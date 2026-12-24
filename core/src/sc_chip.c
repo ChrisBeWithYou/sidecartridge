@@ -7,11 +7,14 @@
  *  - Vibrato from Motion with a delayed onset. Space is reserved.
  *  - Level changes glide over a short linear ramp so note on, note off, stealing
  *    and envelope steps never jump.
+ *  - On a drums seat the pitch is a drum voice id and the same wave sources play a
+ *    kit of one-shots; see "Drum kit" below.
  *
  * Its native character is a gentle DC blocker with optional level quantisation.
  */
 #include "sc_internal.h"
 #include "sc_chip.h"
+#include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
 
@@ -27,34 +30,71 @@ enum { WAVE_PULSE = 0, WAVE_TRIANGLE, WAVE_NOISE };
 #define TRI_GAIN       0.7f
 #define NOISE_GAIN     0.4f
 #define NOISE_CLOCK_MUL 8.0f
+#define DECLICK_S      0.002f  /* fade of what a voice was playing when a drum takes it over */
+
+/* One layer of a drum hit: a wave source with its own envelope and downward sweep. */
+typedef struct drum_layer {
+    float    gain;
+    float    phase;        /* 0..1: wave cycle, or position inside one noise clock */
+    float    dt_end;       /* cycles (or noise clocks) per sample once the sweep is over */
+    float    dt_span;      /* extra at the start of the hit; decays by sweep */
+    float    sweep;        /* 1 falling toward 0 */
+    float    sweep_mul;    /* per sample (tones) or per envelope tick (noise) */
+    float    duty;
+    float    hp, hp_x1;    /* noise: one-zero high-pass, y = x - hp * previous x */
+    float    amp;
+    float    amp_target;
+    float    step_up;
+    float    step_down;
+    float    last;         /* last sample this layer produced */
+    int32_t  tick_frames;  /* frames per envelope tick */
+    int32_t  tick_count;
+    uint16_t tick;         /* envelope ticks since the hit started */
+    uint16_t hold_ticks;
+    uint16_t len_ticks;    /* the level target is 0 from here on */
+    uint16_t lfsr;
+    uint8_t  kind;         /* DRUM_* source */
+    uint8_t  curve;        /* decay is (1 - t) to this power */
+} drum_layer;
+
+#define DRUM_LAYERS 2
 
 typedef struct chip_voice {
     float    sr;
-    float    phase;        /* 0..1 */
-    float    dt_base;      /* cycles per sample at the nominal pitch */
-    float    duty;
-    float    amp;          /* current level, glides toward amp_target */
-    float    amp_target;
-    float    attack_step;
-    float    release_step;
-    float    vib_depth;    /* semitones */
-    float    lfo_phase;
-    float    lfo_inc;
-    float    noise_phase;
-    float    noise_dt;
-    float    noise_val;
-    float    macros[SC_MACROS];
-    int32_t  decay_period; /* frames per envelope step, 0 = hold */
-    int32_t  decay_count;
-    uint32_t age;          /* frames since note on */
-    uint32_t vib_delay;
-    uint32_t vib_fade;
-    uint16_t lfsr;
-    uint8_t  wave;
-    uint8_t  vol4;         /* 0..15 */
-    uint8_t  released;
-    uint8_t  role;          /* sc_seat_role from note_on */
+    float    last_out;     /* last sample this voice added to the mix */
+    float    declick;      /* remainder of a taken-over sound, fading to 0 */
+    float    declick_step;
+    uint8_t  role;         /* sc_seat_role from note_on */
     uint8_t  pitch;
+    uint8_t  is_drum;      /* which member of the union below is in use */
+    union {
+        struct {
+            float    phase;        /* 0..1 */
+            float    dt_base;      /* cycles per sample at the nominal pitch */
+            float    duty;
+            float    amp;          /* current level, glides toward amp_target */
+            float    amp_target;
+            float    attack_step;
+            float    release_step;
+            float    vib_depth;    /* semitones */
+            float    lfo_phase;
+            float    lfo_inc;
+            float    noise_phase;
+            float    noise_dt;
+            float    noise_val;
+            float    macros[SC_MACROS];
+            int32_t  decay_period; /* frames per envelope step, 0 = hold */
+            int32_t  decay_count;
+            uint32_t age;          /* frames since note on */
+            uint32_t vib_delay;
+            uint32_t vib_fade;
+            uint16_t lfsr;
+            uint8_t  wave;
+            uint8_t  vol4;         /* 0..15 */
+            uint8_t  released;
+        };
+        drum_layer layers[DRUM_LAYERS];
+    };
 } chip_voice;
 
 _Static_assert(sizeof(chip_voice) <= SC_VOICE_STATE_MAX, "chip voice state too large");
@@ -129,52 +169,6 @@ static void chip_voice_init(void *vs, uint32_t sample_rate)
     v->duty = 0.5f;
 }
 
-static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
-                         const float macros[SC_MACROS])
-{
-    chip_voice *v = (chip_voice *)vs;
-    float hz = pitch_hz(pitch);
-    v->role = role;
-    v->pitch = pitch;
-    v->dt_base = hz / v->sr;
-    v->noise_dt = clamp01(hz * NOISE_CLOCK_MUL / v->sr);
-    for (int i = 0; i < SC_MACROS; ++i)
-        v->macros[i] = macros[i];
-
-    uint32_t vol = ((uint32_t)velocity * 15u + 32767u) / 65535u;
-    v->vol4 = (uint8_t)(vol < 1u ? 1u : vol);
-    v->released = 0;
-    v->age = 0;
-    v->lfo_phase = 0.0f;
-    v->decay_count = 0;
-    apply_tone(v);
-    apply_shape(v);
-    apply_motion(v);
-    v->amp_target = (float)v->vol4 * (1.0f / 15.0f);
-    /* phase and amp continue: a retriggered or stolen voice glides, never jumps */
-}
-
-static void chip_note_off(void *vs)
-{
-    chip_voice *v = (chip_voice *)vs;
-    v->released = 1;
-    v->amp_target = 0.0f;
-}
-
-static void chip_set_macro(void *vs, uint8_t macro, float value)
-{
-    chip_voice *v = (chip_voice *)vs;
-    if (macro >= SC_MACROS)
-        return;
-    v->macros[macro] = value;
-    switch (macro) {
-    case SC_MACRO_TONE:   apply_tone(v);   break;
-    case SC_MACRO_SHAPE:  apply_shape(v);  break;
-    case SC_MACRO_MOTION: apply_motion(v); break;
-    default: break; /* Space: reserved */
-    }
-}
-
 static float blep(float t, float dt)
 {
     if (t < dt) {
@@ -196,9 +190,406 @@ static float tri_level(int k)
     return (float)l * (2.0f / 15.0f) - 1.0f;
 }
 
+/* Band-limited 16-level triangle, -1..1. Same arithmetic as the note path below, which
+ * keeps its own inline copy so its output and speed are untouched. */
+static float tri_wave(float t, float dt)
+{
+    float pos = t * 32.0f;
+    int k = (int)pos;
+    float frac = pos - (float)k;
+    float out = tri_level(k);
+    float since = frac * (1.0f / 32.0f);
+    float until = (1.0f - frac) * (1.0f / 32.0f);
+    if (since < dt) {
+        float x = since / dt;
+        out += 0.5f * (tri_level(k) - tri_level(k - 1)) * (x + x - x * x - 1.0f);
+    }
+    if (until < dt) {
+        float x = -until / dt;
+        out += 0.5f * (tri_level(k + 1) - tri_level(k)) * (x * x + x + x + 1.0f);
+    }
+    return out;
+}
+
+/* Band-limited pulse with its DC offset removed; peak is 2 * (1 - duty). */
+static float pulse_wave(float t, float dt, float duty)
+{
+    float t2 = t - duty;
+    if (t2 < 0.0f) t2 += 1.0f;
+    return (t < duty ? 1.0f : -1.0f) + blep(t, dt) - blep(t2, dt) - (2.0f * duty - 1.0f);
+}
+
+/* ---- Drum kit ---------------------------------------------------------------
+ *
+ * A hit is two layers, each one of the generator's own sources: stepped triangle,
+ * pulse, or the 15-bit shift register in its long or short (93-step, metallic) mode.
+ * Each layer has a 4-bit envelope on a 240 Hz tick and an exponential downward sweep.
+ * Velocity scales level (and slightly length) after the 4-bit envelope, so a ghost
+ * note keeps its full shape.
+ *
+ * Macros are read once per hit, so moving one never disturbs a sounding drum. The
+ * table is the sound at the default patch (Tone 0.3, Shape 0.25, Motion 0):
+ *   Tone    noise clock x0.5 at 0, x1 at 0.3, x2 at 1, and the noise high-pass
+ *   Shape   length x1.5 at 0, x1 at 0.25, x0.4 at 1 (higher is shorter, as on notes)
+ *   Motion  sweep depth and time: as written at 0, much deeper at 1
+ *   Space   reserved
+ *
+ * Drums are one-shots and ignore note off, except the open hat, which note off chokes:
+ * the drummer ends its open hat notes at the next hat hit.
+ */
+enum { DRUM_OFF = 0, DRUM_TRI, DRUM_PULSE, DRUM_NOISE, DRUM_METAL };
+
+#define DRUM_TICK_HZ    240.0f
+#define DRUM_ATTACK_S   0.0005f
+#define DRUM_STEP_S     0.002f   /* full-scale ramp between envelope steps */
+#define DRUM_CHOKE_S    0.010f
+#define DRUM_TONE_DT_MAX  0.03f  /* below one triangle step per sample */
+#define DRUM_NOISE_DT_MAX 8.0f   /* bounds the shift register work per sample */
+
+typedef struct drum_layer_def {
+    uint8_t kind, curve;
+    float   gain;
+    float   hz;        /* pitch, or noise clock */
+    float   sweep;     /* start is hz * (1 + sweep) */
+    float   sweep_ms;  /* time constant */
+    float   len_ms, hold_ms;
+    float   hp;        /* noise high-pass, 0..0.95 */
+} drum_layer_def;
+
+enum { DRUM_UNKNOWN = SC_BAND_DV_COUNT, DRUM_KIT_COUNT };
+
+/* Noise clocks are the generator's documented rates: 1.789773 MHz / 32, 64, 96, 128. */
+static const drum_layer_def k_kit[DRUM_KIT_COUNT][DRUM_LAYERS] = {
+    [SC_BAND_DV_KICK] = {       /* deep thump with a soft beater tick */
+        { DRUM_TRI,   2, 0.84f,    50.0f, 3.80f, 18.0f,  260.0f, 45.0f, 0.0f },
+        { DRUM_NOISE, 1, 0.16f, 13983.0f, 0.00f, 10.0f,   12.0f,  0.0f, 0.3f } },
+    [SC_BAND_DV_SNARE] = {      /* noise crack over a short falling body */
+        { DRUM_NOISE, 2, 0.42f, 18643.0f, 0.00f, 20.0f,  200.0f, 12.0f, 0.3f },
+        { DRUM_TRI,   2, 0.42f,   185.0f, 0.90f, 14.0f,  100.0f,  8.0f, 0.0f } },
+    [SC_BAND_DV_XSTICK] = {     /* dry woody click */
+        { DRUM_PULSE, 2, 0.38f,   880.0f, 0.50f,  4.0f,   38.0f,  4.0f, 0.0f },
+        { DRUM_NOISE, 1, 0.14f, 27965.0f, 0.00f, 10.0f,   10.0f,  0.0f, 0.6f } },
+    [SC_BAND_DV_HH_CLOSED] = {  /* tight tick */
+        { DRUM_NOISE, 2, 0.23f, 55930.0f, 0.00f, 15.0f,   60.0f,  0.0f, 0.5f },
+        { DRUM_METAL, 2, 0.06f, 55930.0f, 0.00f, 15.0f,   40.0f,  0.0f, 0.6f } },
+    [SC_BAND_DV_HH_OPEN] = {    /* washy, slow to close */
+        { DRUM_NOISE, 2, 0.23f, 55930.0f, 0.00f, 30.0f,  420.0f, 15.0f, 0.5f },
+        { DRUM_METAL, 2, 0.06f, 55930.0f, 0.00f, 30.0f,  320.0f,  0.0f, 0.6f } },
+    [SC_BAND_DV_HH_PEDAL] = {   /* darker and softer than the closed hat */
+        { DRUM_NOISE, 2, 0.17f, 27965.0f, 0.00f, 15.0f,   45.0f,  0.0f, 0.45f },
+        { DRUM_OFF,   1, 0.0f,      0.0f, 0.00f,  1.0f,    0.0f,  0.0f, 0.0f } },
+    [SC_BAND_DV_RIDE] = {       /* stick tick, then a thin metallic ring */
+        { DRUM_NOISE, 3, 0.20f, 55930.0f, 0.00f, 15.0f,  260.0f,  0.0f, 0.6f },
+        { DRUM_METAL, 2, 0.11f, 27965.0f, 0.00f, 30.0f,  520.0f,  0.0f, 0.7f } },
+    [SC_BAND_DV_CRASH] = {      /* wide burst, long tail */
+        { DRUM_NOISE, 3, 0.34f, 27965.0f, 0.00f, 60.0f, 1400.0f, 30.0f, 0.3f },
+        { DRUM_METAL, 3, 0.07f, 55930.0f, 0.00f, 60.0f,  900.0f,  0.0f, 0.7f } },
+    [SC_BAND_DV_TOM_LOW] = {
+        { DRUM_TRI,   2, 0.78f,    82.0f, 1.10f, 40.0f,  340.0f, 30.0f, 0.0f },
+        { DRUM_NOISE, 1, 0.12f, 13983.0f, 0.00f, 10.0f,   16.0f,  0.0f, 0.3f } },
+    [SC_BAND_DV_TOM_MID] = {
+        { DRUM_TRI,   2, 0.78f,   116.0f, 1.10f, 36.0f,  300.0f, 25.0f, 0.0f },
+        { DRUM_NOISE, 1, 0.12f, 13983.0f, 0.00f, 10.0f,   16.0f,  0.0f, 0.3f } },
+    [SC_BAND_DV_TOM_HI] = {
+        { DRUM_TRI,   2, 0.78f,   164.0f, 1.10f, 32.0f,  260.0f, 20.0f, 0.0f },
+        { DRUM_NOISE, 1, 0.12f, 13983.0f, 0.00f, 10.0f,   16.0f,  0.0f, 0.3f } },
+    [SC_BAND_DV_TOM_FLOOR] = {  /* lowest and longest tom; slower fall than the kick */
+        { DRUM_TRI,   2, 0.80f,    62.0f, 1.10f, 45.0f,  400.0f, 35.0f, 0.0f },
+        { DRUM_NOISE, 1, 0.12f, 13983.0f, 0.00f, 10.0f,   16.0f,  0.0f, 0.3f } },
+    [DRUM_UNKNOWN] = {          /* a quiet closed hat: never silent, never loud */
+        { DRUM_NOISE, 2, 0.12f, 55930.0f, 0.00f, 15.0f,   60.0f,  0.0f, 0.5f },
+        { DRUM_OFF,   1, 0.0f,      0.0f, 0.00f,  1.0f,    0.0f,  0.0f, 0.0f } }
+};
+
+/* Straight line through (0, a), (mid, 1), (1, b). A NaN macro reads as 0. */
+static float macro_scale(float m, float mid, float a, float b)
+{
+    if (!(m > 0.0f)) return a;
+    if (m > 1.0f) m = 1.0f;
+    return m < mid ? a + (1.0f - a) * (m / mid) : 1.0f + (b - 1.0f) * ((m - mid) / (1.0f - mid));
+}
+
+static uint16_t ms_to_ticks(float ms)
+{
+    return (uint16_t)(ms * (DRUM_TICK_HZ / 1000.0f) + 0.5f);
+}
+
+static void drum_note_on(chip_voice *v, uint8_t id, uint16_t velocity,
+                         const float macros[SC_MACROS])
+{
+    if (id > DRUM_UNKNOWN)
+        id = DRUM_UNKNOWN;
+    const drum_layer_def *def = k_kit[id];
+    const float sr = v->sr;
+    const float vel = (float)velocity * (1.0f / 65535.0f);
+    /* Curved, so accent, normal and ghost are clearly apart (about +3 and -12 dB). */
+    const float level = 0.25f * vel + 0.75f * vel * vel;
+    const float clock_mul = macro_scale(macros[SC_MACRO_TONE], 0.3f, 0.5f, 2.0f);
+    const float hp_mul = macro_scale(macros[SC_MACRO_TONE], 0.3f, 0.5f, 1.2f);
+    const float len_mul = macro_scale(macros[SC_MACRO_SHAPE], 0.25f, 1.5f, 0.4f) *
+                          (0.6f + 0.5f * vel);
+    const float motion = macros[SC_MACRO_MOTION] > 0.0f ? clamp01(macros[SC_MACRO_MOTION]) : 0.0f;
+
+    /* A voice taken while sounding: fade its last value out under the new hit, which
+     * itself always starts from the same state. */
+    v->declick = v->last_out;
+    v->declick_step = (v->declick < 0.0f ? -v->declick : v->declick) / (DECLICK_S * sr);
+    v->is_drum = 1;
+    memset(v->layers, 0, sizeof v->layers);
+
+    for (int i = 0; i < DRUM_LAYERS; ++i) {
+        const drum_layer_def *d = &def[i];
+        drum_layer *l = &v->layers[i];
+        if (d->kind == DRUM_OFF)
+            continue;
+        const bool noise = d->kind >= DRUM_NOISE;
+        const float dt_max = noise ? DRUM_NOISE_DT_MAX : DRUM_TONE_DT_MAX;
+        float sweep = noise ? d->sweep + 0.8f * motion : d->sweep * (1.0f + 1.5f * motion);
+        float tau_s = d->sweep_ms * 0.001f * (1.0f + 0.5f * motion);
+
+        l->kind = d->kind;
+        l->curve = d->curve;
+        l->gain = d->gain * level;
+        l->dt_end = d->hz * (noise ? clock_mul : 1.0f) / sr;
+        if (l->dt_end > dt_max) l->dt_end = dt_max;
+        l->dt_span = l->dt_end * sweep;
+        if (l->dt_end + l->dt_span > dt_max) l->dt_span = dt_max - l->dt_end;
+        l->sweep = 1.0f;
+        l->sweep_mul = 1.0f - 1.0f / (tau_s * (noise ? DRUM_TICK_HZ : sr) + 1.0f);
+        l->duty = 0.25f;
+        l->hp = d->hp * hp_mul;
+        if (l->hp > 0.95f) l->hp = 0.95f;
+        l->phase = d->kind == DRUM_TRI ? 0.75f : 0.0f; /* the triangle's rising zero */
+        /* Fixed seed per drum and layer. Seed 1 is on the short mode's 93-step cycle. */
+        l->lfsr = d->kind == DRUM_METAL ? 1u : (uint16_t)(0x2A5Du ^ (id * 0x0125u));
+        l->amp_target = 1.0f;
+        l->step_up = 1.0f / (DRUM_ATTACK_S * sr);
+        l->step_down = 1.0f / (DRUM_STEP_S * sr);
+        l->tick_frames = (int32_t)(sr / DRUM_TICK_HZ);
+        l->tick_count = l->tick_frames;
+        l->hold_ticks = ms_to_ticks(d->hold_ms);
+        l->len_ticks = (uint16_t)(l->hold_ticks + ms_to_ticks((d->len_ms - d->hold_ms) * len_mul));
+        if (l->len_ticks < l->hold_ticks + 2u)
+            l->len_ticks = (uint16_t)(l->hold_ticks + 2u);
+    }
+}
+
+/* Note off on the open hat: close it. Every other drum rings out. */
+static void drum_note_off(chip_voice *v)
+{
+    if (v->pitch != SC_BAND_DV_HH_OPEN)
+        return;
+    for (int i = 0; i < DRUM_LAYERS; ++i) {
+        drum_layer *l = &v->layers[i];
+        l->amp_target = 0.0f;
+        l->step_down = 1.0f / (DRUM_CHOKE_S * v->sr);
+        l->tick = l->len_ticks; /* no further envelope steps */
+    }
+}
+
+/* One envelope tick: 4-bit level from the decay curve. */
+static void drum_tick(drum_layer *l)
+{
+    if (l->tick >= l->len_ticks)
+        return;
+    l->tick++;
+    if (l->tick >= l->len_ticks) {
+        l->amp_target = 0.0f;
+    } else if (l->tick > l->hold_ticks) {
+        float y = 1.0f - (float)(l->tick - l->hold_ticks) / (float)(l->len_ticks - l->hold_ticks);
+        float e = y;
+        for (int c = 1; c < l->curve; ++c)
+            e *= y;
+        l->amp_target = (float)(int32_t)(e * 15.0f + 0.5f) * (1.0f / 15.0f);
+    }
+    if (l->kind >= DRUM_NOISE)
+        l->sweep *= l->sweep_mul;
+}
+
+/* Renders the layer up to the next envelope tick with its state in locals (see
+ * chip_render). */
+static void drum_layer_run(drum_layer *l, float *buf, uint32_t frames)
+{
+    const float target = l->amp_target, up = l->step_up, down = l->step_down;
+    const float gain = l->gain;
+    float amp = l->amp, phase = l->phase, last = l->last;
+
+#define DRUM_GLIDE()                                                             \
+    do {                                                                         \
+        if (amp < target)      { amp += up;   if (amp > target) amp = target; }  \
+        else if (amp > target) { amp -= down; if (amp < target) amp = target; }  \
+    } while (0)
+
+    if (l->kind >= DRUM_NOISE) {
+        const int tap = l->kind == DRUM_METAL ? 6 : 1;
+        const float dt = l->dt_end + l->dt_span * l->sweep, inv = 1.0f / dt;
+        const float hp = l->hp;
+        float x1 = l->hp_x1;
+        uint32_t lfsr = l->lfsr;
+        float bit = (lfsr & 1u) ? 1.0f : -1.0f;
+        for (uint32_t i = 0; i < frames; ++i) {
+            DRUM_GLIDE();
+            /* Average of the register output over this sample: clocks may be faster
+             * than the sample rate, and slower ones get exact edge timing. */
+            float acc = 0.0f, need = dt;
+            while (phase + need >= 1.0f) {
+                float part = 1.0f - phase;
+                acc += bit * part;
+                need -= part;
+                phase = 0.0f;
+                lfsr = (lfsr >> 1) | (((lfsr ^ (lfsr >> tap)) & 1u) << 14);
+                bit = (lfsr & 1u) ? 1.0f : -1.0f;
+            }
+            acc += bit * need;
+            phase += need;
+            float x = acc * inv;
+            last = (x - hp * x1) * amp * gain;
+            x1 = x;
+            buf[i] += last;
+        }
+        l->hp_x1 = x1;
+        l->lfsr = (uint16_t)lfsr;
+    } else {
+        const float dt_end = l->dt_end, dt_span = l->dt_span, mul = l->sweep_mul;
+        const float duty = l->duty;
+        const bool tri = l->kind == DRUM_TRI;
+        float sweep = l->sweep;
+        for (uint32_t i = 0; i < frames; ++i) {
+            DRUM_GLIDE();
+            float dt = dt_end + dt_span * sweep;
+            sweep *= mul;
+            float out = tri ? tri_wave(phase, dt)
+                            : 0.5f * pulse_wave(phase, dt, duty);
+            last = out * amp * gain;
+            buf[i] += last;
+            phase += dt;
+            if (phase >= 1.0f) phase -= 1.0f;
+        }
+        l->sweep = sweep;
+    }
+#undef DRUM_GLIDE
+
+    l->amp = amp;
+    l->phase = phase;
+    l->last = last;
+}
+
+static bool drum_render(chip_voice *v, float *buf, uint32_t frames)
+{
+    bool sounding = false;
+    float last = 0.0f;
+    for (int i = 0; i < DRUM_LAYERS; ++i) {
+        drum_layer *l = &v->layers[i];
+        uint32_t done = 0;
+        while (done < frames && l->kind != DRUM_OFF) {
+            uint32_t n = frames - done;
+            if (n > (uint32_t)l->tick_count)
+                n = (uint32_t)l->tick_count;
+            drum_layer_run(l, buf + done, n);
+            done += n;
+            l->tick_count -= (int32_t)n;
+            if (l->tick_count <= 0) {
+                l->tick_count = l->tick_frames;
+                drum_tick(l);
+            }
+            if (l->amp <= 0.0f && l->amp_target <= 0.0f) { /* landed: exact silence */
+                l->kind = DRUM_OFF;
+                l->last = 0.0f;
+            }
+        }
+        last += l->last;
+        sounding = sounding || l->kind != DRUM_OFF;
+    }
+    v->last_out = last;
+    return sounding;
+}
+
+/* Fades out what a taken-over voice was playing. True while there is more to fade. */
+static bool declick_render(chip_voice *v, float *buf, uint32_t frames)
+{
+    float d = v->declick;
+    const float step = v->declick_step;
+    for (uint32_t i = 0; i < frames && d != 0.0f; ++i) {
+        if (d > step)       d -= step;
+        else if (d < -step) d += step;
+        else                d = 0.0f;
+        buf[i] += d;
+    }
+    v->declick = d;
+    v->last_out += d;
+    return d != 0.0f;
+}
+
+static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
+                         const float macros[SC_MACROS])
+{
+    chip_voice *v = (chip_voice *)vs;
+    v->role = role;
+    v->pitch = pitch;
+    if (role == SC_SEAT_DRUMS) {
+        drum_note_on(v, pitch, velocity, macros);
+        return;
+    }
+    if (v->is_drum) { /* taken from a drum: start clean and fade the drum out */
+        float tail = v->last_out;
+        chip_voice_init(v, (uint32_t)v->sr);
+        v->role = role;
+        v->pitch = pitch;
+        v->declick = tail;
+        v->declick_step = (tail < 0.0f ? -tail : tail) / (DECLICK_S * v->sr);
+    }
+    float hz = pitch_hz(pitch);
+    v->dt_base = hz / v->sr;
+    v->noise_dt = clamp01(hz * NOISE_CLOCK_MUL / v->sr);
+    for (int i = 0; i < SC_MACROS; ++i)
+        v->macros[i] = macros[i];
+
+    uint32_t vol = ((uint32_t)velocity * 15u + 32767u) / 65535u;
+    v->vol4 = (uint8_t)(vol < 1u ? 1u : vol);
+    v->released = 0;
+    v->age = 0;
+    v->lfo_phase = 0.0f;
+    v->decay_count = 0;
+    apply_tone(v);
+    apply_shape(v);
+    apply_motion(v);
+    v->amp_target = (float)v->vol4 * (1.0f / 15.0f);
+    /* phase and amp continue: a retriggered or stolen voice glides, never jumps */
+}
+
+static void chip_note_off(void *vs)
+{
+    chip_voice *v = (chip_voice *)vs;
+    if (v->is_drum) {
+        drum_note_off(v);
+        return;
+    }
+    v->released = 1;
+    v->amp_target = 0.0f;
+}
+
+static void chip_set_macro(void *vs, uint8_t macro, float value)
+{
+    chip_voice *v = (chip_voice *)vs;
+    if (macro >= SC_MACROS || v->is_drum) /* a drum hit keeps the macros it started with */
+        return;
+    v->macros[macro] = value;
+    switch (macro) {
+    case SC_MACRO_TONE:   apply_tone(v);   break;
+    case SC_MACRO_SHAPE:  apply_shape(v);  break;
+    case SC_MACRO_MOTION: apply_motion(v); break;
+    default: break; /* Space: reserved */
+    }
+}
+
 static bool chip_render(void *vs, float *buf, uint32_t frames)
 {
     chip_voice *v = (chip_voice *)vs;
+    if (v->is_drum) {
+        bool sounding = drum_render(v, buf, frames);
+        bool fading = v->declick != 0.0f && declick_render(v, buf, frames);
+        return sounding || fading;
+    }
     const float step_up = v->attack_step;
     const float step_down = v->released ? v->release_step : v->attack_step;
 
@@ -217,6 +608,7 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
     uint16_t lfsr = v->lfsr;
     float amp = v->amp, amp_target = v->amp_target, lfo_phase = v->lfo_phase;
     float phase = v->phase, noise_phase = v->noise_phase, noise_val = v->noise_val;
+    float last = v->last_out;
 
     for (uint32_t i = 0; i < frames; ++i) {
         /* 4-bit envelope */
@@ -297,7 +689,8 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
         phase += dt;
         if (phase >= 1.0f) phase -= 1.0f;
 
-        buf[i] += out * amp;
+        last = out * amp;
+        buf[i] += last;
     }
 
     v->vol4 = vol4;
@@ -310,9 +703,11 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
     v->phase = phase;
     v->noise_phase = noise_phase;
     v->noise_val = noise_val;
+    v->last_out = last;
+    bool fading = v->declick != 0.0f && declick_render(v, buf, frames);
 
     /* Silent once released (or decayed to zero) and the glide has landed. */
-    return !(v->amp <= 0.0f && v->amp_target <= 0.0f);
+    return fading || !(v->amp <= 0.0f && v->amp_target <= 0.0f);
 }
 
 const sc_engine_api sc_chip_engine = {

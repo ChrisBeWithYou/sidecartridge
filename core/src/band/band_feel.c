@@ -1,0 +1,40 @@
+/* Swing and lean. See band_feel.h. */
+#include "band_feel.h"
+
+#include "sc/sc.h"
+
+int sc_band_swing_from_pct(uint8_t swing_pct)
+{
+    int pct = swing_pct < 50 ? 50 : swing_pct > 75 ? 75 : swing_pct;
+    return pct * 10;
+}
+
+int64_t sc_band_swing_tick(int64_t tick, int permille, uint8_t grid)
+{
+    if (permille == 500)
+        return tick;
+    int64_t pair = grid == 8 ? SC_PPQ : SC_PPQ / 2;
+    int64_t half = pair / 2;
+    int64_t x = tick % pair;
+    if (x < 0)
+        x += pair;
+    int64_t base = tick - x;
+    /* One division per result: rounding the two terms apart could pull a late tick of the
+     * pair one tick before its straight position. */
+    if (x < half)
+        return base + x * permille / 500;
+    return base + (pair * permille + 2 * (x - half) * (1000 - permille)) / 1000;
+}
+
+void sc_band_swing_note(int64_t *tick, int32_t *length, int permille, uint8_t grid)
+{
+    int64_t end = sc_band_swing_tick(*tick + *length, permille, grid);
+    *tick = sc_band_swing_tick(*tick, permille, grid);
+    *length = end > *tick ? (int32_t)(end - *tick) : 1;
+}
+
+int32_t sc_band_lean_frames(int timing_ms, uint32_t sample_rate)
+{
+    int64_t n = (int64_t)timing_ms * (int64_t)sample_rate;
+    return (int32_t)((n >= 0 ? n + 500 : n - 500) / 1000);
+}

@@ -1,6 +1,6 @@
 /* sc_render: renders the demo song offline to a 16-bit stereo WAV file.
  *
- *   sc_render [--bars N | --loops N] [--rate 48000|44100|32000] [-o out.wav]
+ *   sc_render [--bars N | --loops N | --drums] [--rate 48000|44100|32000] [-o out.wav]
  *
  * Uses only the public engine API, exactly as the application does, so a print
  * made here matches live playback sample for sample.
@@ -17,9 +17,10 @@
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: sc_render [--bars N | --loops N] [--rate 48000|44100|32000] [-o out.wav]\n"
+            "usage: sc_render [--bars N | --loops N | --drums] [--rate 48000|44100|32000] [-o out.wav]\n"
             "  --bars N    render N bars of 4/4 (default: 2 loops of the demo)\n"
             "  --loops N   render N complete loops\n"
+            "  --drums     render the drum kit instead: every hit, then a short pattern\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
             "  -o PATH     output file (default: sc_demo.wav)\n");
 }
@@ -44,9 +45,80 @@ static int write_header(FILE *f, unsigned rate, unsigned long frames)
     return fwrite(h, 1, sizeof h, f) == sizeof h ? 0 : -1;
 }
 
+/* ---- Drum kit audition: live notes on a drums seat, no sequencer -------------- */
+
+#define KIT_SEAT  7u
+#define KIT_IDS   12u    /* drum voice ids: kick .. crash, then low, mid, high, floor tom */
+#define KIT_OPEN  4u
+#define KIT_BPM   96.0
+#define KIT_MAX   256
+
+typedef struct kit_event { uint64_t frame; uint8_t type, id; uint16_t vel; } kit_event;
+
+static int kit_add(kit_event *ev, int n, double at_s, unsigned rate, uint8_t type, unsigned id,
+                   double vel)
+{
+    if (n < KIT_MAX) {
+        ev[n].frame = (uint64_t)(at_s * rate + 0.5);
+        ev[n].type = type;
+        ev[n].id = (uint8_t)id;
+        ev[n].vel = (uint16_t)(vel * 65535.0);
+        ++n;
+    }
+    return n;
+}
+
+/* Each hit two seconds apart at normal velocity, then snare tiers (accent, normal,
+ * ghost), then four bars of 16ths. Events are written in time order. */
+static int kit_script(kit_event *ev, unsigned rate, uint64_t *frames)
+{
+    static const char *const rows[] = { /* id, then 16 steps: X accent, x normal, g ghost */
+        "\x04..............x.", "\x03X.x.X.x.X.x.X...", "\x00X......x..x.....",
+        "\x01....X..g.g..X..g"
+    };
+    int n = 0;
+    double t = 0.1;
+    for (unsigned id = 0; id < KIT_IDS; ++id, t += 2.0)
+        n = kit_add(ev, n, t, rate, SC_CMD_NOTE_ON, id, 0.78);
+    static const double tiers[3] = { 0.95, 0.78, 0.32 };
+    for (int i = 0; i < 3; ++i, t += 0.6)
+        n = kit_add(ev, n, t, rate, SC_CMD_NOTE_ON, 1u, tiers[i]);
+
+    const double step = 60.0 / KIT_BPM / 4.0;
+    for (int bar = 0; bar < 4; ++bar) {
+        for (int s = 0; s < 16; ++s, t += step) {
+            if (s == 0) /* the next closed hat closes the open one */
+                n = kit_add(ev, n, t, rate, SC_CMD_NOTE_OFF, KIT_OPEN, 0.0);
+            if (s == 0 && bar == 0)
+                n = kit_add(ev, n, t, rate, SC_CMD_NOTE_ON, 7u, 0.78);
+            if (bar == 3 && s >= 12) { /* tom fill */
+                n = kit_add(ev, n, t, rate, SC_CMD_NOTE_ON, s < 13 ? 10u : s < 14 ? 9u : s < 15 ? 8u : 11u, 0.9);
+                continue;
+            }
+            for (size_t r = 0; r < sizeof rows / sizeof rows[0]; ++r) {
+                char c = rows[r][1 + s];
+                if (c != '.')
+                    n = kit_add(ev, n, t, rate, SC_CMD_NOTE_ON, (unsigned)rows[r][0],
+                                c == 'X' ? 0.95 : c == 'x' ? 0.78 : 0.32);
+            }
+        }
+    }
+    *frames = (uint64_t)((t + 1.5) * rate);
+    return n;
+}
+
+static void kit_song(sc_song *song)
+{
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        song->seats[i].enabled = 0;
+    sc_seat_default(&song->seats[KIT_SEAT], SC_SEAT_DRUMS);
+    song->seats[KIT_SEAT].level = 1.0f;
+}
+
 int main(int argc, char **argv)
 {
     long bars = 0, loops = 0;
+    int drums = 0;
     unsigned rate = 48000u;
     const char *path = "sc_demo.wav";
 
@@ -55,6 +127,8 @@ int main(int argc, char **argv)
             bars = strtol(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--loops") && i + 1 < argc) {
             loops = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--drums")) {
+            drums = 1;
         } else if (!strcmp(argv[i], "--rate") && i + 1 < argc) {
             rate = (unsigned)strtoul(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "-o") && i + 1 < argc) {
@@ -71,8 +145,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: rate must be 48000, 44100 or 32000\n");
         return 2;
     }
-    if (bars < 0 || loops < 0 || (bars > 0 && loops > 0)) {
-        fprintf(stderr, "sc_render: give either --bars or --loops\n");
+    if (bars < 0 || loops < 0 || (bars > 0 && loops > 0) ||
+        (drums && (bars > 0 || loops > 0))) {
+        fprintf(stderr, "sc_render: give only one of --bars, --loops and --drums\n");
         return 2;
     }
     if (bars == 0 && loops == 0)
@@ -83,7 +158,12 @@ int main(int argc, char **argv)
     sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
 
     uint64_t frames;
-    if (loops > 0) {
+    static kit_event kit[KIT_MAX];
+    int kit_count = 0, kit_next = 0;
+    if (drums) {
+        kit_song(&song);
+        kit_count = kit_script(kit, rate, &frames);
+    } else if (loops > 0) {
         frames = sc_song_loop_frames(&song, rate) * (uint64_t)loops;
     } else {
         /* N bars of 4/4 by the engine's own formula: ticks to frames in double
@@ -114,9 +194,11 @@ int main(int argc, char **argv)
     c.type = SC_CMD_SONG;
     c.u.song = &song;
     sc_engine_post(e, &c);
-    memset(&c, 0, sizeof c);
-    c.type = SC_CMD_PLAY;
-    sc_engine_post(e, &c);
+    if (!drums) {
+        memset(&c, 0, sizeof c);
+        c.type = SC_CMD_PLAY;
+        sc_engine_post(e, &c);
+    }
 
     FILE *f = fopen(path, "wb");
     if (!f) {
@@ -133,6 +215,17 @@ int main(int argc, char **argv)
     uint64_t left = frames;
     while (left > 0) {
         uint32_t n = left > BLOCK ? BLOCK : (uint32_t)left;
+        const uint64_t pos = frames - left;
+        for (; kit_next < kit_count && kit[kit_next].frame <= pos; ++kit_next) {
+            memset(&c, 0, sizeof c);
+            c.type = kit[kit_next].type;
+            c.u.live.seat = KIT_SEAT;
+            c.u.live.pitch = kit[kit_next].id;
+            c.u.live.velocity = kit[kit_next].vel;
+            sc_engine_post(e, &c);
+        }
+        if (kit_next < kit_count && kit[kit_next].frame - pos < n)
+            n = (uint32_t)(kit[kit_next].frame - pos); /* notes start at a block edge */
         sc_engine_render(e, buf, n);
         for (uint32_t i = 0; i < 2u * n; ++i) {
             float x = buf[i];

@@ -12,9 +12,15 @@ set(SC_TESTS
   test_chord_model
   test_seats
   test_band_tables
+  test_band_timeline
+  test_band_feel
+  test_band_bass
+  test_band_voicing
+  test_band_drums
   test_seam
   test_swap
   test_chip
+  test_chip_drums
   test_throughput
 )
 
