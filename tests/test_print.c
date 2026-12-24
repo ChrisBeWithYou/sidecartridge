@@ -624,8 +624,7 @@ static void check_names(void)
     n.seat = "bass";
     n.take = 3;
     sc_print_name_make(out, &n);
-    CHECK_MSG(!strcmp(out, "soul_90_Cmin_4b_16sl_bass_t3") ||
-              !strcmp(out, "soul_90_Cmin_4bar_16sl_bass_take3"), "%s", out);
+    CHECK_MSG(!strcmp(out, "soul_90_Cmin_4b_16sl_bass_t3"), "%s", out);
     for (int i = -1; i < sc_style_count(); ++i)
         for (int k = 0; k < 12; ++k)
             for (int full = 0; full < 2; ++full) {
