@@ -202,42 +202,58 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
     const float step_up = v->attack_step;
     const float step_down = v->released ? v->release_step : v->attack_step;
 
+    /* The voice state is copied into locals for the loop and written back after it.
+     * Through the pointer, every store to buf would force the compiler to reload each
+     * field, because both are floats; that made this loop several times slower on the
+     * small ARM cores this runs on. The arithmetic is unchanged. */
+    const uint8_t  k_released = v->released, k_wave = v->wave;
+    const int32_t  k_decay_period = v->decay_period;
+    const float    k_dt_base = v->dt_base, k_vib_depth = v->vib_depth, k_lfo_inc = v->lfo_inc;
+    const float    k_noise_dt = v->noise_dt, k_duty = v->duty;
+    const uint32_t k_vib_delay = v->vib_delay, k_vib_fade = v->vib_fade;
+    uint8_t  vol4 = v->vol4;
+    int32_t  decay_count = v->decay_count;
+    uint32_t age = v->age;
+    uint16_t lfsr = v->lfsr;
+    float amp = v->amp, amp_target = v->amp_target, lfo_phase = v->lfo_phase;
+    float phase = v->phase, noise_phase = v->noise_phase, noise_val = v->noise_val;
+
     for (uint32_t i = 0; i < frames; ++i) {
         /* 4-bit envelope */
-        if (!v->released && v->decay_period > 0 && v->vol4 > 0) {
-            if (--v->decay_count <= 0) {
-                v->decay_count = v->decay_period;
-                v->vol4--;
-                v->amp_target = (float)v->vol4 * (1.0f / 15.0f);
+        if (!k_released && k_decay_period > 0 && vol4 > 0) {
+            if (--decay_count <= 0) {
+                decay_count = k_decay_period;
+                vol4--;
+                amp_target = (float)vol4 * (1.0f / 15.0f);
             }
         }
         /* level glide */
-        if (v->amp < v->amp_target) {
-            v->amp += step_up;
-            if (v->amp > v->amp_target) v->amp = v->amp_target;
-        } else if (v->amp > v->amp_target) {
-            v->amp -= step_down;
-            if (v->amp < v->amp_target) v->amp = v->amp_target;
+        if (amp < amp_target) {
+            amp += step_up;
+            if (amp > amp_target) amp = amp_target;
+        } else if (amp > amp_target) {
+            amp -= step_down;
+            if (amp < amp_target) amp = amp_target;
         }
 
         /* vibrato with delayed onset */
-        float dt = v->dt_base;
-        if (v->vib_depth > 0.0f && v->age > v->vib_delay) {
-            uint32_t into = v->age - v->vib_delay;
-            float fade = into >= v->vib_fade ? 1.0f : (float)into / (float)v->vib_fade;
-            float x = 2.0f * v->lfo_phase - 1.0f;
+        float dt = k_dt_base;
+        if (k_vib_depth > 0.0f && age > k_vib_delay) {
+            uint32_t into = age - k_vib_delay;
+            float fade = into >= k_vib_fade ? 1.0f : (float)into / (float)k_vib_fade;
+            float x = 2.0f * lfo_phase - 1.0f;
             float s = 4.0f * x * (1.0f - (x < 0.0f ? -x : x)); /* parabolic sine */
-            float semi = s * v->vib_depth * fade;
+            float semi = s * k_vib_depth * fade;
             float lin = semi * 0.057762265f;                      /* ln2 / 12 */
             dt *= 1.0f + lin + lin * lin * 0.5f;
-            v->lfo_phase += v->lfo_inc;
-            if (v->lfo_phase >= 1.0f) v->lfo_phase -= 1.0f;
+            lfo_phase += k_lfo_inc;
+            if (lfo_phase >= 1.0f) lfo_phase -= 1.0f;
         }
-        v->age++;
+        age++;
 
         float out;
-        float t = v->phase;
-        switch (v->wave) {
+        float t = phase;
+        switch (k_wave) {
         case WAVE_TRIANGLE: {
             float pos = t * 32.0f;
             int k = (int)pos;
@@ -257,18 +273,18 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
             break;
         }
         case WAVE_NOISE:
-            v->noise_phase += v->noise_dt;
-            if (v->noise_phase >= 1.0f) {
-                v->noise_phase -= 1.0f;
-                uint16_t fb = (uint16_t)((v->lfsr ^ (v->lfsr >> 1)) & 1u);
-                v->lfsr = (uint16_t)((v->lfsr >> 1) | (fb << 14));
-                v->noise_val = (v->lfsr & 1u) ? NOISE_GAIN : -NOISE_GAIN;
+            noise_phase += k_noise_dt;
+            if (noise_phase >= 1.0f) {
+                noise_phase -= 1.0f;
+                uint16_t fb = (uint16_t)((lfsr ^ (lfsr >> 1)) & 1u);
+                lfsr = (uint16_t)((lfsr >> 1) | (fb << 14));
+                noise_val = (lfsr & 1u) ? NOISE_GAIN : -NOISE_GAIN;
             }
-            out = v->noise_val;
+            out = noise_val;
             break;
         case WAVE_PULSE:
         default: {
-            float d = v->duty;
+            float d = k_duty;
             float naive = t < d ? 1.0f : -1.0f;
             float t2 = t - d;
             if (t2 < 0.0f) t2 += 1.0f;
@@ -278,11 +294,22 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
         }
         }
 
-        v->phase += dt;
-        if (v->phase >= 1.0f) v->phase -= 1.0f;
+        phase += dt;
+        if (phase >= 1.0f) phase -= 1.0f;
 
-        buf[i] += out * v->amp;
+        buf[i] += out * amp;
     }
+
+    v->vol4 = vol4;
+    v->decay_count = decay_count;
+    v->age = age;
+    v->lfsr = lfsr;
+    v->amp = amp;
+    v->amp_target = amp_target;
+    v->lfo_phase = lfo_phase;
+    v->phase = phase;
+    v->noise_phase = noise_phase;
+    v->noise_val = noise_val;
 
     /* Silent once released (or decayed to zero) and the glide has landed. */
     return !(v->amp <= 0.0f && v->amp_target <= 0.0f);
