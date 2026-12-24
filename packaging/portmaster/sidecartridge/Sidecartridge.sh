@@ -31,10 +31,20 @@ echo "firmware: $CFW_NAME $CFW_VERSION, cpu $DEVICE_CPU, display ${DISPLAY_WIDTH
 cat /proc/asound/cards /proc/asound/devices 2>&1
 ls -l /dev/snd 2>&1
 
+# The app may move the sound server's default output (USB audio). Remember where it
+# was, and put it back afterwards even if the app was stopped from outside.
+sc_pactl() { XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/var/run}" LANG=C pactl "$@"; }
+HOME_SINK="$(sc_pactl get-default-sink 2>/dev/null)"
+echo "route: default output at launch: ${HOME_SINK:-unknown}"
+
 $ESUDO chmod +x "$GAMEDIR/$BINARY"
 $GPTOKEYB2 "$BINARY" &
 pm_platform_helper "$GAMEDIR/$BINARY"
 ./$BINARY --fullscreen --no-keyboard --size "${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}" \
   --log-input "$GAMEDIR/conf/input-log.csv"
+
+if [ -n "$HOME_SINK" ] && [ "$(sc_pactl get-default-sink 2>/dev/null)" != "$HOME_SINK" ]; then
+  sc_pactl set-default-sink "$HOME_SINK" && echo "route: default output restored to $HOME_SINK"
+fi
 
 pm_finish

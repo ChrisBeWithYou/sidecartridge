@@ -115,6 +115,7 @@ typedef struct app {
     int           route_tries;       /* remaining attempts to move to a USB output */
     uint64_t      route_next_us;     /* when to try or refresh next */
     char          route_name[ROUTE_NAME_MAX];
+    char          route_home[ROUTE_NAME_MAX]; /* the default output when the app started */
     int           route_volume;
 } app;
 
@@ -1007,6 +1008,8 @@ int main(int argc, char **argv)
         a.route_tries = a.route_ok ? 1 : 0; /* prefer a USB output already present */
         a.route_volume = -1;
         printf("route: sound-server routing %s\n", a.route_ok ? "available" : "not available");
+        if (a.route_ok && route_get_default(a.route_home, sizeof a.route_home) != 0)
+            a.route_home[0] = '\0';
     } else {
         fprintf(stderr, "audio: running without sound\n");
     }
@@ -1085,6 +1088,14 @@ int main(int argc, char **argv)
 
     if (script.f) fclose(script.f);
     printf("shutting down\n");
+    /* The app moves the system's default output (USB audio, the manual step). Put it
+     * back, or the firmware stays on that output after the app has gone. */
+    if (a.route_ok && a.route_home[0]) {
+        char cur[ROUTE_NAME_MAX];
+        if (route_get_default(cur, sizeof cur) != 0 || strcmp(cur, a.route_home) != 0)
+            printf("route: restore %s (%s)\n", a.route_home,
+                   route_set_default(a.route_home) == 0 ? "ok" : "failed");
+    }
     if (a.audio_ok) {
         SDL_PauseAudioDevice(a.audio.dev, 1);
         audio_close(&a.audio);
