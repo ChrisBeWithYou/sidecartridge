@@ -19,6 +19,8 @@ int route_available(void);
 /* Fills names with the server's output names; returns how many. */
 int route_list(char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX]);
 /* Current default output; returns 0 on success. */
+/* 1 if the sound server lists an output with this exact name. Not limited by the list size. */
+int route_exists(const char *name);
 int route_get_default(char *out, size_t cap);
 /* Makes this output the default; playing streams follow. Returns 0 on success. */
 int route_set_default(const char *name);
