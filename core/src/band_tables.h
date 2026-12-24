@@ -2,8 +2,8 @@
  * edit by hand: change the data and run the tool (see its docstring).
  *
  * Const band tables: comp patterns, bass figures, drum grooves, progressions, style
- * presets, arrangement recipes, rhythm cells, timing lean and the small lookup tables. Nothing
- * here is read by the engine yet; the band port consumes it. */
+ * presets, arrangement recipes, rhythm cells, timing lean and the small lookup tables.
+ * Read by the band modules in core/src/band/. */
 #ifndef SC_BAND_TABLES_H
 #define SC_BAND_TABLES_H
 

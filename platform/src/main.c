@@ -95,6 +95,9 @@ typedef struct app {
     uint64_t      frames_drawn;
     int           running;
     int           guide_held;
+
+    /* Band audition (debug screen): style -1 is the plain demo. */
+    int           band_style, band_tier, band_rich, band_drums, band_prog;
     int           out_index;     /* -1 = system default, else index in SDL's output list */
     uint64_t      audio_started_us;
     /* Output routing through the firmware's sound server (see route.h). */
@@ -173,6 +176,50 @@ static void chord_notes_from_demo(app *a)
     }
 }
 
+/* Rebuilds the edited song from the band audition settings, keeping tempo and the
+ * chords seat's tone. */
+static void band_apply(app *a)
+{
+    float tempo = a->edit.tempo_bpm;
+    float tone = a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE];
+    sc_song_demo(&a->edit);
+    if (tempo > 0.0f) {
+        a->edit.tempo_bpm = tempo;
+        a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE] = tone;
+    }
+    if (a->band_prog >= 0)
+        sc_song_apply_progression(&a->edit, a->band_prog);
+    if (a->band_style >= 0) {
+        sc_song_apply_style(&a->edit, a->band_style, 0, a->band_tier, false);
+        a->edit.seats[SC_SEAT_ARP].enabled = 0; /* the arp has no band patterns yet */
+    }
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        a->edit.seats[i].richness = (uint8_t)a->band_rich;
+        if (a->edit.seats[i].role == SC_SEAT_DRUMS && !a->band_drums)
+            a->edit.seats[i].enabled = 0;
+    }
+    /* Played notes get their own seat and sound so they can be told from the band. */
+    a->edit.seats[SC_SEAT_LEAD].enabled = 1;
+    a->edit.seats[SC_SEAT_LEAD].level = LIVE_LEVEL;
+    a->edit.seats[SC_SEAT_LEAD].muted = 0;
+    a->edit.seats[SC_SEAT_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
+    sc_song_compile(&a->edit);
+    chord_notes_from_demo(a);
+    a->song_dirty = 1;
+    printf("band: style %s, tier %d, richness %d, drums %s, progression %s\n",
+           a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)", a->band_tier,
+           a->band_rich, a->band_drums ? "on" : "off",
+           a->band_prog >= 0 ? sc_progression_id(a->band_prog) : "(demo)");
+}
+
+static int step_wrap(int v, int d, int lo, int hi) /* lo..hi inclusive */
+{
+    v += d;
+    if (v > hi) v = lo;
+    if (v < lo) v = hi;
+    return v;
+}
+
 static int face_index(int b)
 {
     switch (b) {
@@ -196,6 +243,32 @@ static void on_button(app *a, const input_event *e)
         return;
     }
     if (!e->down) return;
+    if (input_held(&a->input, BTN_SELECT)) {
+        /* Select held: band audition settings. */
+        switch (e->button) {
+        case BTN_LEFT:
+        case BTN_RIGHT:
+            a->band_rich = step_wrap(a->band_rich, e->button == BTN_RIGHT ? 1 : -1, 0,
+                                     SC_RICHNESS_LEVELS - 1);
+            band_apply(a);
+            return;
+        case BTN_UP:
+            a->band_drums = !a->band_drums;
+            band_apply(a);
+            return;
+        case BTN_DOWN:
+            a->band_prog = step_wrap(a->band_prog, 1, -1, sc_progression_count() - 1);
+            band_apply(a);
+            return;
+        case BTN_L1:
+        case BTN_R1:
+            a->test_mode = (a->test_mode + (e->button == BTN_R1 ? 1 : TEST_MODE_COUNT - 1)) % TEST_MODE_COUNT;
+            if (a->audio_ok) SDL_AtomicSet(&a->audio.test_mode, a->test_mode);
+            return;
+        default:
+            break;
+        }
+    }
     switch (e->button) {
     case BTN_START:
         if (input_held(&a->input, BTN_SELECT) || a->guide_held) {
@@ -216,6 +289,11 @@ static void on_button(app *a, const input_event *e)
     }
     case BTN_LEFT:
     case BTN_RIGHT: {
+        if (a->band_style >= 0) { /* with a band: density tier */
+            a->band_tier = step_wrap(a->band_tier, e->button == BTN_RIGHT ? 1 : -1, 0, 2);
+            band_apply(a);
+            break;
+        }
         float *tone = &a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE];
         float v = *tone + (e->button == BTN_RIGHT ? TONE_STEP : -TONE_STEP);
         if (v < 0.0f) v = 0.0f;
@@ -256,8 +334,9 @@ static void on_button(app *a, const input_event *e)
     }
     case BTN_L1:
     case BTN_R1:
-        a->test_mode = (a->test_mode + (e->button == BTN_R1 ? 1 : TEST_MODE_COUNT - 1)) % TEST_MODE_COUNT;
-        if (a->audio_ok) SDL_AtomicSet(&a->audio.test_mode, a->test_mode);
+        a->band_style = step_wrap(a->band_style, e->button == BTN_R1 ? 1 : -1, -1,
+                                  sc_style_count() - 1);
+        band_apply(a);
         break;
     default:
         break;
@@ -446,6 +525,14 @@ static void draw_hud(app *a)
                  (double)a->edit.tempo_bpm);
     else
         hud_text(h, 0, r++, C_VALUE, "STOPPED  %.0f bpm", (double)a->edit.tempo_bpm);
+    {
+        static const char *tiers[] = { "sparse", "groove", "full" };
+        hud_text(h, 0, r++, C_TITLE, "band %s %s rich %d drums %s",
+                 a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)",
+                 tiers[a->band_tier], a->band_rich, a->band_drums ? "on" : "off");
+        hud_text(h, 0, r++, C_LABEL, "chords %s",
+                 a->band_prog >= 0 ? sc_progression_id(a->band_prog) : "(demo)");
+    }
     hud_text(h, 0, r++, a->test_mode ? C_HOT : C_VALUE, "tone %.2f  test %s",
              (double)a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE], modes[a->test_mode]);
     hud_text(h, 0, r++, st->commands_dropped || a->post_failures ? C_WARN : C_VALUE,
@@ -478,7 +565,7 @@ static void draw_hud(app *a)
     else
         hud_text(h, 0, r++, C_LABEL, "pads 0 (keyboard %s)", a->input.keyboard ? "on" : "off");
     hud_text(h, 0, r++, C_LABEL, "last events (ms):");
-    for (int i = 0; i < INPUT_HISTORY; ++i) {
+    for (int i = 0; i < INPUT_HISTORY && r < l->rows - 5; ++i) {
         if (i < a->input.history_count) {
             int idx = (a->input.history_head - 1 - i + INPUT_HISTORY) % INPUT_HISTORY;
             const input_event *e = &a->input.history[idx];
@@ -489,10 +576,11 @@ static void draw_hud(app *a)
         ++r;
     }
     int help = l->rows - 3;
-    if (help > r) {
-        hud_text(h, 0, help, C_LABEL, a->opt.keyboard ? "START play/stop  ESC quit" : "START play/stop  SELECT+START quit");
-        hud_text(h, 0, help + 1, C_LABEL, "faces notes  UP/DN tempo  LT/RT tone");
-        hud_text(h, 0, help + 2, C_LABEL, "L1/R1 test tone  L2/R2 output device");
+    if (help - 1 > r) {
+        hud_text(h, 0, help - 1, C_LABEL, a->opt.keyboard ? "START play/stop  ESC quit" : "START play/stop  SELECT+START quit");
+        hud_text(h, 0, help, C_LABEL, "faces notes  UP/DN tempo  L2/R2 output");
+        hud_text(h, 0, help + 1, C_LABEL, "L1/R1 style  LT/RT tier (demo: tone)");
+        hud_text(h, 0, help + 2, C_LABEL, "SEL+ LT/RT rich UP drums DN chords");
     }
 }
 
@@ -682,12 +770,16 @@ int main(int argc, char **argv)
     }
     clock_init();
 
-    sc_song_demo(&a.edit);
-    /* Played notes get their own part and sound so they can be told from the demo. */
-    a.edit.seats[SC_SEAT_LEAD].level = LIVE_LEVEL;
-    a.edit.seats[SC_SEAT_LEAD].muted = 0;
-    a.edit.seats[SC_SEAT_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
-    chord_notes_from_demo(&a);
+    a.band_style = -1;
+    a.band_tier = 1;
+    a.band_drums = 1;
+    a.band_prog = -1;
+    for (int i = 0; a.opt.style[0] && i < sc_style_count(); ++i)
+        if (!strcmp(a.opt.style, sc_style_id(i)))
+            a.band_style = i;
+    if (a.opt.style[0] && a.band_style < 0)
+        fprintf(stderr, "band: unknown style '%s', using the demo\n", a.opt.style);
+    band_apply(&a);
     printf("live notes: South %u, West %u, North %u, East %u (seat %d)\n", a.chord_notes[0],
            a.chord_notes[1], a.chord_notes[2], a.chord_notes[3], LIVE_PART);
 

@@ -57,6 +57,9 @@ but nobody has built it yet.
   720x720, 1024x768 or 1280x720 screens.
 - `--cell N`: forces the cell size.
 - `--face-swap`: swaps the face-button layout.
+- `--style ID`: starts with a band style instead of the plain demo. On the debug screen
+  L1/R1 step through the styles; the bottom lines of that screen list the other band
+  controls.
 - `--fast-input`: reads buttons every millisecond instead of once per frame. It turns
   vsync off, so the picture may tear. Not yet tried on a handheld.
 - `--log-input FILE`: writes a button timing log.

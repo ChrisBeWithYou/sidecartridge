@@ -26,6 +26,7 @@ static void usage(FILE *f)
         "Input\n"
         "  --face-swap              swap South/East and West/North face buttons\n"
         "  --no-face-swap\n"
+        "  --style ID               start with this band style (see the HUD's style line)\n"
         "  --fast-input             read buttons every millisecond instead of once per\n"
         "                           frame (turns vsync off; may tear on some screens)\n"
         "  --keyboard, --no-keyboard  accept keyboard input and Escape to quit (default on)\n"
@@ -49,7 +50,7 @@ static void usage(FILE *f)
         "  --version, -h, --help\n"
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
-        "sample_rate, buffer, size, cell, fullscreen, face_swap, fast_input, keyboard, log_input, screen,\n"
+        "sample_rate, buffer, size, cell, fullscreen, face_swap, fast_input, style, keyboard, log_input, screen,\n"
         "theme.\n");
 }
 
@@ -121,6 +122,7 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "fullscreen")) return parse_bool(val, &o->fullscreen);
     if (!strcmp(key, "face_swap"))  return parse_bool(val, &o->face_swap);
     if (!strcmp(key, "fast_input")) return parse_bool(val, &o->fast_input);
+    if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
     if (!strcmp(key, "screen")) {
         static const char *const names[] = { "hud", "demo", "bloom" };
@@ -263,6 +265,8 @@ int options_parse(app_options *o, int argc, char **argv)
             if (o->self_test_seconds < 9.5) o->self_test_seconds = 9.5;
         } else if (!strcmp(a, "--screen") && next) {
             bad = apply(o, "screen", argv[++i]);
+        } else if (!strcmp(a, "--style") && next) {
+            bad = apply(o, "style", argv[++i]);
         } else if (!strcmp(a, "--gfx-demo")) {
             o->start_screen = 1;
         } else if (!strcmp(a, "--bloom")) {

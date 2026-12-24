@@ -33,6 +33,7 @@ typedef struct app_options {
     char   log_input[APP_PATH_MAX];
     char   screenshot[APP_PATH_MAX];   /* BMP written by --self-test */
     char   config_path[APP_PATH_MAX];
+    char   style[48];                  /* band style id to start with; empty = demo */
     int    start_screen;               /* 0 debug HUD, 1 graphics demo, 2 BLOOM */
     int    dark;                       /* 1 = dark theme on editing screens */
     char   gfx_shots[APP_PATH_MAX];    /* folder for --gfx-shots screenshots */
