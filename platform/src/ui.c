@@ -919,7 +919,7 @@ static void picker_service(ui_state *u, const ui_band *band)
     }
     if (shown && !u->help && u->pick.row == ROW_STYLE) { /* flipping through on a held direction */
         int b = press_repeat(&u->press, (1u << BTN_LEFT) | (1u << BTN_RIGHT), u->now_us);
-        if (b >= 0)
+        if (b >= 0 && !(u->eaten & (1u << b))) /* not the press that closed the help page */
             do_action(u, b == BTN_RIGHT ? ACT_NEXT : ACT_PREV, b);
     }
     if (press_long(&u->press, BTN_SELECT, u->now_us) && u->select_armed) {

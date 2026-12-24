@@ -625,7 +625,9 @@ static void hud_hints(app *a, int r)
                      binding_label(b, a->transport_playing, a->band_style >= 0));
         }
         size_t have = strlen(line);
-        if (!b || have + strlen(one) + 2 > (size_t)l->cols) { /* this row is full */
+        /* A row holds at most `cols` characters and `line` keeps one fewer than its size. */
+        size_t room = (size_t)l->cols < sizeof line - 1 ? (size_t)l->cols : sizeof line - 1;
+        if (!b || have + strlen(one) + 2 > room) { /* this row is full */
             if (r >= l->rows) return;
             hud_text(&a->hud, 0, r++, C_LABEL, "%s", line);
             have = 0;
@@ -884,7 +886,12 @@ static void route_go_home(const char *home)
     int cnt = route_list(names);
     if (route_get_default(cur, sizeof cur) != 0) cur[0] = '\0';
     const char *now = *cur ? cur : "unknown";
-    switch (route_plan_home(home, cur, names, cnt)) {
+    route_home_plan plan = route_plan_home(home, cur, names, cnt);
+    /* The list holds a fixed number of names. When it is full, an output missing from it
+     * may still exist, so ask for it by name. */
+    if (plan == ROUTE_HOME_GONE && cnt >= ROUTE_MAX_OUTPUTS && route_exists(home))
+        plan = ROUTE_HOME_SET;
+    switch (plan) {
     case ROUTE_HOME_SET:
         printf("route: at exit: default output %s restored to %s\n",
                route_set_default(home) == 0 ? "was" : "could NOT be", home);

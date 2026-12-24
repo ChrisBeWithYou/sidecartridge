@@ -197,6 +197,8 @@ int overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
         out->cy = (float)(in.y + in.h / 2);
         out->scale = 0.50f * (float)R / FLOWER_R;
     }
+    if (out->scale <= 0.0f) /* a row too short for its flower while it grows */
+        return 0;
     if (r[p->row].h < 240) /* the row is still growing */
         out->clipped = 1;
     out->clip = in;
