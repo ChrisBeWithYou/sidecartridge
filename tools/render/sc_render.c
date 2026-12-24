@@ -20,11 +20,13 @@
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID]\n"
+            "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
             "                 [--bpm N] [--comp N] [--richness N] [--drums] [--rate R] [-o out.wav]\n"
             "       sc_render --list\n"
             "  --bars N    render N bars of 4/4 (default: 2 loops of the demo)\n"
             "  --loops N   render N complete loops\n"
+            "  --session N render N passes of the loop, each a different take (1 to 16)\n"
+            "  --take N    start from take N instead of take 0\n"
             "  --kit       render the drum kit instead: every hit, then a short pattern\n"
             "  --style ID  let a band play in this style (the demo's arp sits out)\n"
             "  --tier T    sparse, groove (default) or full; needs --style\n"
@@ -139,6 +141,17 @@ static int find_id(const char *id, int count, const char *(*id_of)(int))
     return -1;
 }
 
+#define SESSION_MAX 16
+
+/* Take 0 is the song as built; take k > 0 gives every seat a different seed. */
+static void retake(sc_song *song, uint32_t k)
+{
+    if (k == 0)
+        return;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        song->seats[i].take_seed ^= k * 0x9e3779b9u;
+}
+
 static void list_ids(void)
 {
     printf("styles:\n");
@@ -151,7 +164,7 @@ static void list_ids(void)
 
 int main(int argc, char **argv)
 {
-    long bars = 0, loops = 0, richness = 0, comp = -1;
+    long bars = 0, loops = 0, richness = 0, comp = -1, session = 0, take = 0;
     int kit_only = 0, drums = 0, style = -1, prog = -1, tier = -1;
     double bpm = 0.0;
     unsigned rate = 48000u;
@@ -162,6 +175,10 @@ int main(int argc, char **argv)
             bars = strtol(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--loops") && i + 1 < argc) {
             loops = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--session") && i + 1 < argc) {
+            session = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--take") && i + 1 < argc) {
+            take = strtol(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--kit")) {
             kit_only = 1;
         } else if (!strcmp(argv[i], "--drums")) {
@@ -225,6 +242,14 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: --tier and --drums need --style\n");
         return 2;
     }
+    if (session < 0 || session > SESSION_MAX || take < 0 ||
+        (session > 0 && (bars > 0 || loops > 0 || kit_only))) {
+        fprintf(stderr, "sc_render: --session takes 1..%d and replaces --bars, --loops and --kit\n",
+                SESSION_MAX);
+        return 2;
+    }
+    if (session > 0)
+        loops = session;
     if (bars == 0 && loops == 0)
         loops = 2;
 
@@ -247,6 +272,17 @@ int main(int argc, char **argv)
             demo.seats[i].print = 1;
     }
     sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
+    retake(&song, (uint32_t)take);
+
+    /* A session: every pass of the loop is a different take of the same chords. Each
+     * snapshot is posted during the last bar of the pass before it, so the engine
+     * adopts it exactly at the loop point and tails ring across. */
+    static sc_song passes[SESSION_MAX];
+    for (long k = 1; k < session; ++k) {
+        passes[k] = song;
+        retake(&passes[k], (uint32_t)(take + k));
+        sc_song_compile(&passes[k]);
+    }
 
     uint64_t frames;
     static kit_event kit[KIT_MAX];
@@ -302,11 +338,23 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    const uint64_t loop_frames = session > 0 ? sc_song_loop_frames(&song, rate) : 0;
+    const uint64_t bar_frames =
+        (uint64_t)(4.0 * 60.0 * (double)rate / (double)song.tempo_bpm);
+    long next_pass = 1;
+
     float peak = 0.0f;
     uint64_t left = frames;
     while (left > 0) {
         uint32_t n = left > BLOCK ? BLOCK : (uint32_t)left;
         const uint64_t pos = frames - left;
+        if (next_pass < session &&
+            pos + bar_frames - bar_frames / 4u >= (uint64_t)next_pass * loop_frames) {
+            memset(&c, 0, sizeof c);
+            c.type = SC_CMD_SONG;
+            c.u.song = &passes[next_pass++];
+            sc_engine_post(e, &c);
+        }
         for (; kit_next < kit_count && kit[kit_next].frame <= pos; ++kit_next) {
             memset(&c, 0, sizeof c);
             c.type = kit[kit_next].type;

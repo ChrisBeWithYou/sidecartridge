@@ -36,7 +36,7 @@ typedef enum {
     SC_SEAT_ARP,
     SC_SEAT_LEAD,
     SC_SEAT_SECTION,        /* pad, strings, horns */
-    SC_SEAT_DRUMS,          /* style-picked drummer for jamming; out of prints by default */
+    SC_SEAT_DRUMS,          /* style-picked drummer to play along with; out of prints by default */
     SC_SEAT_ROLE_COUNT
 } sc_seat_role;
 typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_COUNT } sc_engine_id;
