@@ -53,6 +53,12 @@ typedef struct sc_band_plan {
 /* The song's frames must be compiled. */
 void sc_band_plan_build(sc_band_plan *plan, const sc_song *song);
 
+/* Fits a bass figure's interval (0..12 semitones above the root) to a chord, read as a role:
+ * third, fifth, sixth and seventh become the chord's own, 1, 2, 5 and 6 go to the chord
+ * scale, and an avoid note on a strong position goes to the nearest chord tone. A stated
+ * chord tone (tensions aside) comes back unchanged. */
+int sc_band_fit_interval(const sc_harmony_frame *f, int iv, bool strong);
+
 /* Notes seat `seat` starts in [from, to), feel included: swung ticks, velocity, offsets.
  * Not for a seat that plays the placeholder. Returns the count. */
 int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from,

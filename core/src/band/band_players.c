@@ -4,11 +4,65 @@
 
 #include <string.h>
 
-/* Mix levels for a seat that a style switches on and that has none yet. */
-#define LEVEL_CHORDS  0.16f
-#define LEVEL_BASS    0.55f
-#define LEVEL_SECTION 0.10f
-#define LEVEL_DRUMS   0.35f
+/* ---- Starting levels --------------------------------------------------------
+ *
+ * Patterns differ by 19 dB in how much of the bar they fill, so one level per role cannot
+ * balance a band. The tables hold the measured loudness of every pattern: RMS at level 1,
+ * per mille of full scale, averaged over six progressions, 84 and 124 BPM and richness 0
+ * and 1, at the swing of the styles that use it, with the Shape set below and the default
+ * chip sounds. The chords get a common loudness, short stabs as much of it as their peaks
+ * allow, and the bass and the section are set against what the chords reach.
+ * test_band_play renders every style and fails when a pattern, a sound or a level drifts
+ * away from this. */
+#define CHORDS_RMS      0.0325f /* target */
+#define CHORDS_MAX      0.19f   /* level cap: three or four stabbed pulses peak high */
+#define BASS_OVER       1.41f   /* bass RMS over chords RMS: +3 dB */
+#define SECTION_OVER    0.52f   /* section: -5.7 dB */
+#define SECTION_LOUD    139
+#define LEVEL_DRUMS     0.35f
+
+static const uint16_t k_comp_loud[] = { /* sc_band_comp_id order */
+    310, 141, 147, 187, 171, 123, 139,  83, 140, 131, /* vamp_half .. metal_chug_stab */
+    146,  76, 113, 140, 234, 106, 153,  91, 133, 300, /* funk_chank_16 .. banjo_roll */
+     68, 141,  46, 229, 398, 108, 182, 384, 213, 320, /* boom_chuck .. alternating_thumb */
+    186, 131, 355, 375, 188                           /* la_pompe .. punk_down8 */
+};
+static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
+    167, 136, 133, 187, 168, 179, 177, 149,  96,      /* sustained_root .. funk_pocket_16 */
+    146, 188, 133, 140, 153, 143, 125, 102            /* reggae_riddim .. tresillo_nola */
+};
+_Static_assert(sizeof k_comp_loud / sizeof k_comp_loud[0] == SC_BAND_COMP_COUNT, "one per comp");
+_Static_assert(sizeof k_bass_loud / sizeof k_bass_loud[0] == SC_BAND_BASS_COUNT, "one per figure");
+
+static float chords_level(uint8_t comp)
+{
+    float level = CHORDS_RMS * 1000.0f / (float)k_comp_loud[comp];
+    return level < CHORDS_MAX ? level : CHORDS_MAX;
+}
+
+/* Level that puts a seat of loudness `loud` at `over` times the RMS of the chords. */
+static float level_against(uint8_t comp, float over, uint16_t loud)
+{
+    return over * chords_level(comp) * (float)k_comp_loud[comp] / (float)loud;
+}
+
+/* Shape for the chords seat. At the default a pulse steps down once in 145 ms, so a stab
+ * of 60 to 110 ms is a flat gate. When every hit of a pattern is short they decay like a
+ * plucked chord (a step in 14 ms, silent after 210); when most are, but some are held,
+ * a step takes 55 ms, which gives the stabs an edge and leaves the held ones 0.8 s. */
+static float chords_shape(uint8_t comp)
+{
+    const sc_band_comp_pattern *p = &sc_band_comp_patterns[comp];
+    int hits = 0, shorts = 0;
+    for (int i = 0; i < p->steps * (1 + p->variants); ++i) {
+        uint8_t step = sc_band_comp_steps[p->offset + i], artic = sc_band_step_artic(step);
+        if (sc_band_step_target(step) == SC_BAND_T_REST)
+            continue;
+        ++hits;
+        shorts += artic == SC_BAND_A_STAB || artic == SC_BAND_A_CHUG || artic == SC_BAND_A_CHUCK;
+    }
+    return hits > 0 && shorts == hits ? 0.8f : hits > 0 && 2 * shorts >= hits ? 0.55f : 0.25f;
+}
 
 int sc_style_count(void)       { return SC_BAND_STYLE_COUNT; }
 int sc_progression_count(void) { return SC_BAND_PROG_COUNT; }
@@ -56,16 +110,15 @@ static sc_seat *seat_for(sc_song *song, uint8_t role)
     return i < 0 ? NULL : &song->seats[i];
 }
 
-/* Switches a seat on. One that was off comes back unmuted and with a level; one that was
- * on keeps its mute and its level. */
+/* Switches a seat on at a level. One that was off comes back unmuted; one that was on keeps
+ * its mute. */
 static void switch_on(sc_seat *st, float level)
 {
     if (!st->enabled) {
         st->enabled = 1;
         st->muted = 0;
-        if (!(st->level > 0.0f))
-            st->level = level;
     }
+    st->level = level;
 }
 
 static int8_t ms_from_us(int us) { return (int8_t)(us / 1000); }
@@ -100,15 +153,15 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         if (sc_band_leans[i].style == style)
             lean = sc_band_leans[i];
 
+    /* A pattern that only works on the instrument it was written for gives way to the
+     * recipe's second comp lane, when it has one. */
+    uint8_t comp = r->comp;
+    if ((sc_band_comp_patterns[comp].flags & SC_BAND_PAT_DROP) && r->lane_comp != SC_BAND_NONE)
+        comp = r->lane_comp;
     sc_seat *seat = seat_for(song, SC_SEAT_CHORDS);
     if (seat) {
-        /* A pattern that only works on the instrument it was written for gives way to the
-         * recipe's second comp lane, when it has one. */
-        uint8_t comp = r->comp;
-        if ((sc_band_comp_patterns[comp].flags & SC_BAND_PAT_DROP) &&
-            r->lane_comp != SC_BAND_NONE)
-            comp = r->lane_comp;
-        switch_on(seat, LEVEL_CHORDS);
+        switch_on(seat, chords_level(comp));
+        seat->patch.macros[SC_MACRO_SHAPE] = chords_shape(comp);
         seat->feel.pattern = (uint8_t)(comp + 1);
         seat->feel.timing_ms = ms_from_us(lean.comp_us);
         seat->feel.busy = busy[tier];
@@ -116,7 +169,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     }
     seat = seat_for(song, SC_SEAT_BASS);
     if (seat && (r->ensemble & SC_BAND_ENS_BASS)) {
-        switch_on(seat, LEVEL_BASS);
+        switch_on(seat, level_against(comp, BASS_OVER, k_bass_loud[r->bass]));
         seat->feel.pattern = (uint8_t)(r->bass + 1);
         seat->feel.timing_ms = ms_from_us(lean.bass_us);
         seat->feel.busy = busy[tier];
@@ -126,7 +179,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     }
     seat = seat_for(song, SC_SEAT_SECTION);
     if (seat && (r->ensemble & SC_BAND_ENS_PAD)) {
-        switch_on(seat, LEVEL_SECTION);
+        switch_on(seat, level_against(comp, SECTION_OVER, SECTION_LOUD));
         seat->feel.pattern = 1;
         seat->feel.timing_ms = 0;
         seat->feel.busy = busy[tier];

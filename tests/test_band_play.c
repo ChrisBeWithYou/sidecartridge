@@ -6,6 +6,7 @@
 #include "sc_internal.h"
 
 #include "band_feel.h"
+#include "band_plan.h"
 #include "band_tables.h"
 
 #define RATE 48000u
@@ -135,10 +136,63 @@ static void test_every_style(void)
             snprintf(what, sizeof what, "%s %s", sc_style_id(k), tiers[tier]);
             outcome o = play(&s, what);
             CHECK_MSG(o.env <= 0.95f, "%s: the limiter works, level %.3f", what, (double)o.env);
+            CHECK_MSG(o.peak < 0.7079f, "%s peaks at %.3f, above -3 dBFS", what, (double)o.peak);
             printf("  %s %.3f", tiers[tier], (double)o.peak);
         }
         printf("\n");
     }
+}
+
+/* RMS of one seat over two loops, the others silent. The bass is turned down rather than
+ * muted, because the chords voice differently without one. */
+static float solo_rms(const sc_song *band, int seat)
+{
+    sc_song s = *band;
+    for (int p = 0; p < SC_MAX_SEATS; ++p)
+        if (p != seat)
+            s.seats[p].level = s.seats[p].role == SC_SEAT_BASS ? 1e-9f : 0.0f;
+    const size_t n = 2 * (size_t)sc_song_loop_frames(&s, RATE);
+    test_engine t = te_make(RATE, 512u);
+    te_post_song(&t, &s);
+    te_post(&t, SC_CMD_PLAY);
+    float *b = te_render(&t, n, 512);
+    double sum = 0.0;
+    for (size_t i = 0; i < n; ++i)
+        sum += (double)b[2 * i] * (double)b[2 * i];
+    free(b);
+    te_free(&t);
+    return (float)sqrt(sum / (double)n);
+}
+
+/* The loudness tables behind the starting levels. Bass 3 dB over the chords and section
+ * 5.7 dB under them, with room for what a progression and a tier change. */
+static void test_balance(void)
+{
+    for (int k = 0; k < sc_style_count(); ++k) {
+        sc_song s;
+        sc_song_demo(&s);
+        CHECK(sc_song_apply_style(&s, k, 0, 1, false));
+        s.seats[SC_SEAT_ARP].enabled = 0;
+        float chords = solo_rms(&s, seat_of(&s, SC_SEAT_CHORDS));
+        float bass = solo_rms(&s, seat_of(&s, SC_SEAT_BASS)) / chords;
+        CHECK_MSG(bass > 1.20f && bass < 1.65f, "%s: bass at %.2f of the chords", sc_style_id(k),
+                  (double)bass);
+        int sec = seat_of(&s, SC_SEAT_SECTION);
+        if (sec >= 0) {
+            float r = solo_rms(&s, sec) / chords;
+            CHECK_MSG(r > 0.45f && r < 0.66f, "%s: section at %.2f of the chords",
+                      sc_style_id(k), (double)r);
+        }
+    }
+    /* levels and Shape follow the style, whatever the seats had */
+    sc_song s;
+    sc_song_demo(&s);
+    CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_reggae, 0, 1, false));
+    CHECK(s.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_SHAPE] == 0.8f);
+    float stabs = s.seats[SC_SEAT_CHORDS].level;
+    CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_pop, 0, 0, false));
+    CHECK(s.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_SHAPE] == 0.25f);
+    CHECK(s.seats[SC_SEAT_CHORDS].level < stabs);
 }
 
 static void test_style_api(void)
@@ -292,6 +346,214 @@ static void test_bass_rules(void)
     sc_band_plan_build(&g_plan, &s);
     CHECK(g_plan.bass_count == 2 && g_plan.seat[b].index == 0 && g_plan.seat[4].index == 1 &&
           g_plan.seat[5].index == 0 && g_plan.seat[6].index == 0);
+}
+
+/* ---- Bass notes against the chord --------------------------------------------------- */
+
+static bool in_scale(const sc_harmony_frame *f, int iv)
+{
+    for (int k = 0; k < 7; ++k)
+        if (f->scale_iv[k] == iv)
+            return true;
+    return (f->stated_mask >> iv) & 1;
+}
+
+static bool is_strong(const sc_band_timeline *tl, int32_t tick)
+{
+    return tick % (2 * SC_PPQ) == 0 || tick == tl->win[sc_band_window_at(tl, tick)].start;
+}
+
+/* One interval on one chord. */
+static void test_fit_interval(void)
+{
+    static const struct { uint8_t degree; int triad, seventh, iv, weak, strong; } c[] = {
+        /* I in a major key: the figure's minor third and flat seventh become its own */
+        { 0, SC_TRIAD_MAJ, 0, 3, 4, 4 }, { 0, SC_TRIAD_MAJ, 0, 10, 11, 11 },
+        { 0, SC_TRIAD_MAJ, 0, 9, 9, 9 }, { 0, SC_TRIAD_MAJ, 0, 5, 5, 4 }, /* avoid note */
+        { 0, SC_TRIAD_MAJ, 0, 2, 2, 2 }, { 0, SC_TRIAD_MAJ, 0, 12, 12, 12 },
+        { 0, SC_TRIAD_MAJ, 0, 0, 0, 0 },
+        /* V7 and ii7: nothing to do */
+        { 4, SC_TRIAD_MAJ, SC_SEV_B7, 4, 4, 4 }, { 4, SC_TRIAD_MAJ, SC_SEV_B7, 9, 9, 9 },
+        { 4, SC_TRIAD_MAJ, SC_SEV_B7, 10, 10, 10 }, { 1, SC_TRIAD_MIN, SC_SEV_B7, 3, 3, 3 },
+        { 1, SC_TRIAD_MIN, SC_SEV_B7, 9, 9, 9 }, { 1, SC_TRIAD_MIN, SC_SEV_B7, 10, 10, 10 },
+        /* iii: flat sixth, which is an avoid note */
+        { 2, SC_TRIAD_MIN, 0, 9, 8, 7 }, { 2, SC_TRIAD_MIN, 0, 4, 3, 3 },
+        { 2, SC_TRIAD_MIN, 0, 2, 3, 3 },
+        /* IV is lydian: the fourth goes to the third, not to the tritone */
+        { 3, SC_TRIAD_MAJ, 0, 5, 4, 4 },
+        /* vii: flat fifth */
+        { 6, SC_TRIAD_DIM, SC_SEV_B7, 7, 6, 6 }, { 6, SC_TRIAD_DIM, SC_SEV_B7, 9, 8, 8 },
+        /* no third: the sus fourth, or the fifth */
+        { 4, SC_TRIAD_SUS4, 0, 3, 5, 5 }, { 0, SC_TRIAD_SUS2, 0, 3, 7, 7 },
+        /* power chords: root, fifth, octave */
+        { 0, SC_TRIAD_POWER, 0, 3, 7, 7 }, { 0, SC_TRIAD_POWER, 0, 9, 7, 7 },
+        { 0, SC_TRIAD_POWER, 0, 10, 12, 12 }, { 0, SC_TRIAD_POWER, 0, 2, 0, 0 },
+        { 0, SC_TRIAD_AUG, 0, 7, 8, 8 }, { 0, SC_TRIAD_AUG, 0, 3, 4, 4 },
+        { 0, SC_TRIAD_MIN, SC_SEV_MAJ7, 10, 11, 11 }, { 6, SC_TRIAD_DIM, SC_SEV_DIM7, 10, 9, 9 },
+        { 0, SC_TRIAD_MAJ, SC_SEV_SIX, 8, 9, 9 },
+    };
+    for (size_t i = 0; i < sizeof c / sizeof c[0]; ++i) {
+        sc_chord ch;
+        sc_harmony_frame f;
+        memset(&ch, 0, sizeof ch);
+        slot(&ch, c[i].degree, c[i].triad, c[i].seventh, 0);
+        ch.top_tone = -1;
+        sc_harmony_compile_one(0, SC_MODE_MAJOR, &ch, NULL, &f);
+        int w = sc_band_fit_interval(&f, c[i].iv, false), s = sc_band_fit_interval(&f, c[i].iv, true);
+        CHECK_MSG(w == c[i].weak && s == c[i].strong,
+                  "degree %d triad %d seventh %d: %d becomes %d weak, %d strong", c[i].degree,
+                  c[i].triad, c[i].seventh, c[i].iv, w, s);
+    }
+    /* an altered fifth left out of the chord: the root, never the perfect fifth */
+    sc_chord ch;
+    sc_harmony_frame f;
+    memset(&ch, 0, sizeof ch);
+    slot(&ch, 6, SC_TRIAD_DIM, 0, 0);
+    ch.h[2] |= SC_TEN_OMIT5;
+    ch.top_tone = -1;
+    sc_harmony_compile_one(0, SC_MODE_MAJOR, &ch, NULL, &f);
+    CHECK(sc_band_fit_interval(&f, 7, false) == 0);
+}
+
+/* Every figure over every progression in every key. The rhythm stays the generator's; the
+ * notes of the fixed figures stay in the chord scale and come through unchanged where they
+ * already fit; nothing is under the floor, and a line passes the top of the register only
+ * where an octave down would go under the floor. */
+static void test_bass_notes(void)
+{
+    static sc_band_bass_plan raw;
+    long walk = 0, walk_high = 0;
+    for (int g = 0; g < SC_BAND_BASS_COUNT; ++g) {
+        const int gen = sc_band_bass_figures[g].generator;
+        long out = 0, moved_fitting = 0, rhythm = 0, range = 0, wide = 0;
+        for (int p = 0; p < SC_BAND_PROG_COUNT; ++p)
+            for (int key = 0; key < 12; ++key) {
+                sc_song s;
+                solo(&s, SC_SEAT_BASS, g + 1, 2);
+                s.key_root = (uint8_t)key;
+                sc_song_apply_progression(&s, p);
+                int b = seat_of(&s, SC_SEAT_BASS);
+                sc_band_plan_build(&g_plan, &s);
+                const sc_band_bass_plan *line = &g_plan.bass[g_plan.seat[b].index];
+                sc_band_bass_plan_build(&raw, &g_plan.tl, s.frames, (uint8_t)g,
+                                        s.seats[b].take_seed);
+                rhythm += raw.count != line->count;
+                for (int i = 0; i < line->count && i < raw.count; ++i) {
+                    const sc_band_bass_note *n = &line->note[i], *r = &raw.note[i];
+                    const sc_harmony_frame *f =
+                        &s.frames[g_plan.tl.win[sc_band_window_at(&g_plan.tl, n->tick)].slot];
+                    int iv = (n->pitch + 120 - f->root_pc) % 12;
+                    int was = (r->pitch + 120 - f->root_pc) % 12;
+                    rhythm += n->tick != r->tick || n->length != r->length || n->tier != r->tier;
+                    range += n->pitch < 28 || n->pitch > 51;
+                    if (gen == SC_BAND_GEN_WALKING) {
+                        int prev = line->note[(i + line->count - 1) % line->count].pitch;
+                        int raw_prev = raw.note[(i + raw.count - 1) % raw.count].pitch;
+                        wide += abs(n->pitch - prev) > 12 && abs(r->pitch - raw_prev) <= 12;
+                        ++walk;
+                        walk_high += n->pitch > 43;
+                    }
+                    if (gen != SC_BAND_GEN_PATTERN)
+                        continue;
+                    out += !in_scale(f, iv);
+                    if ((f->stated_mask >> was) & 1) /* these chords state no tensions */
+                        moved_fitting += n->pitch != r->pitch;
+                }
+            }
+        CHECK_MSG(!out && !moved_fitting && !rhythm && !range && !wide,
+                  "%s: %ld out of scale, %ld moved, %ld rhythm, %ld range, %ld leaps",
+                  sc_band_bass_figures[g].id, out, moved_fitting, rhythm, range, wide);
+    }
+    printf("walking bass above 43: %ld of %ld notes\n", walk_high, walk);
+    CHECK(walk_high * 50 < walk);
+}
+
+/* B4 to B7 and V4 on the chords the progressions do not have. */
+static void test_bass_chord_types(void)
+{
+    static const int8_t type[][2] = {
+        { SC_TRIAD_POWER, 0 }, { SC_TRIAD_AUG, 0 }, { SC_TRIAD_AUG, SC_SEV_MAJ7 },
+        { SC_TRIAD_MIN, SC_SEV_MAJ7 }, { SC_TRIAD_DIM, 0 }, { SC_TRIAD_DIM, SC_SEV_B7 },
+        { SC_TRIAD_DIM, SC_SEV_DIM7 }, { SC_TRIAD_SUS4, SC_SEV_B7 }, { SC_TRIAD_SUS2, 0 } };
+    static const uint16_t lengths[4] = { 16, 8, 24, 16 };
+    for (int g = 0; g < SC_BAND_BASS_COUNT; ++g)
+        for (size_t k = 0; k < sizeof type / sizeof type[0]; ++k)
+            for (int run = 0; run < 24; ++run) {
+                sc_song s;
+                const bool gen = sc_band_bass_figures[g].generator != SC_BAND_GEN_PATTERN;
+                solo(&s, SC_SEAT_BASS, g + 1, 2);
+                s.key_root = (uint8_t)(run % 12);
+                int b = seat_of(&s, SC_SEAT_BASS);
+                s.seats[b].take_seed += (uint32_t)run;
+                for (int i = 0; i < 4; ++i) {
+                    slot(&s.chords[i], (uint8_t)((run + i * 3) % 7), type[k][0], type[k][1], 0);
+                    s.chords[i].length_16ths = lengths[i];
+                }
+                s.chords[2].push = run & 1 ? SC_PUSH_8TH : SC_PUSH_NONE;
+                sc_song_compile(&s);
+                sc_band_plan_build(&g_plan, &s);
+                const sc_band_timeline *tl = &g_plan.tl;
+                const sc_band_bass_plan *line = &g_plan.bass[g_plan.seat[b].index];
+                for (int i = 0; i < line->count; ++i) {
+                    const sc_band_bass_note *n = &line->note[i];
+                    const sc_band_bass_note *nx = &line->note[(i + 1) % line->count];
+                    int w = sc_band_window_at(tl, n->tick), nw = sc_band_window_at(tl, nx->tick);
+                    const sc_harmony_frame *f = &s.frames[tl->win[w].slot];
+                    int iv = (n->pitch + 120 - f->root_pc) % 12;
+                    bool strong = is_strong(tl, n->tick), ok = n->pitch >= 28 && n->pitch <= 51;
+                    /* the walking line's neighbour notes and the approaches are its own */
+                    bool own = gen && (g == SC_BAND_BASS_walking || nw != w ||
+                                       nx->tick / BAR != n->tick / BAR);
+                    if (f->flags & SC_HF_FIFTH_ALTERED)
+                        ok = ok && iv != 7;
+                    if (f->family == SC_FAM_POWER && !own)
+                        ok = ok && (iv == 0 || iv == 7);
+                    if ((f->flags & SC_HF_NO_THIRD) && !own)
+                        ok = ok && iv != 3 && iv != 4;
+                    if (f->family == SC_FAM_AUG && strong && gen)
+                        ok = ok && iv == 0;
+                    if (f->family == SC_FAM_MINMAJ && iv == 11)
+                        ok = ok && !strong && (nx->pitch % 12 == f->root_pc ||
+                                               nx->pitch % 12 == s.frames[tl->win[nw].slot].root_pc);
+                    CHECK_MSG(ok, "%s, triad %d seventh %d, run %d: interval %d at tick %d",
+                              sc_band_bass_figures[g].id, type[k][0], type[k][1], run, iv,
+                              (int)n->tick);
+                }
+            }
+}
+
+/* The pad stays between E3 and C6 in every key. Under a pinned top it may go lower. */
+static void test_pad_register(void)
+{
+    for (int with = 0; with < 2; ++with)
+        for (int p = 0; p < SC_BAND_PROG_COUNT; ++p)
+            for (int key = 0; key < 12; ++key)
+                for (int rich = 0; rich < SC_RICHNESS_LEVELS; ++rich)
+                    for (int pin = -1; pin < 1; ++pin) {
+                        sc_song s;
+                        solo(&s, SC_SEAT_SECTION, 1, 4);
+                        int q = seat_of(&s, SC_SEAT_SECTION);
+                        s.seats[SC_SEAT_CHORDS].enabled = (uint8_t)with;
+                        s.seats[SC_SEAT_CHORDS].feel.pattern = SC_BAND_COMP_vamp_half + 1;
+                        s.seats[SC_SEAT_CHORDS].richness = s.seats[q].richness = (uint8_t)rich;
+                        s.key_root = (uint8_t)key;
+                        sc_song_apply_progression(&s, p);
+                        for (int i = 0; i < s.chord_count; ++i)
+                            s.chords[i].top_tone = (int8_t)pin;
+                        sc_song_compile(&s);
+                        sc_band_plan_build(&g_plan, &s);
+                        for (int i = 0; i < s.chord_count; ++i) {
+                            const sc_band_voicing *v = &g_plan.seat[q].voicing[i];
+                            int top = v->count ? v->midi[v->count - 1] : 0;
+                            bool ok = v->count > 0 && top <= 84 && (pin >= 0 || v->midi[0] >= 52);
+                            if (with && pin >= 0) {
+                                const sc_band_voicing *c = &g_plan.seat[SC_SEAT_CHORDS].voicing[i];
+                                ok = ok && top < c->midi[c->count - 1];
+                            }
+                            CHECK_MSG(ok, "%s key %d richness %d pin %d chord %d: pad %d..%d",
+                                      sc_progression_id(p), key, rich, pin, i, v->midi[0], top);
+                        }
+                    }
 }
 
 /* Pinned tops, richness and the never-rules on sus chords, for every template. */
@@ -499,6 +761,10 @@ int main(void)
 {
     test_style_api();
     test_bass_rules();
+    test_fit_interval();
+    test_bass_notes();
+    test_bass_chord_types();
+    test_pad_register();
     test_chord_rules();
     test_feel_rules();
     test_pad();
@@ -506,5 +772,6 @@ int main(void)
     test_cap_and_loops();
     test_every_pattern();
     test_every_style();
+    test_balance();
     return test_finish("test_band_play");
 }

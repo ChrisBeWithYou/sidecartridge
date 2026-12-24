@@ -12,6 +12,9 @@
 #define ANCHOR_CENTER 55 /* at the top of the form a voicing this far off its register */
 #define ANCHOR_DRIFT  5  /* centre starts afresh */
 #define PAD_VEL_PCT 78
+#define SECTION_HI  84 /* a pad above this drops by octaves */
+#define BASS_HI     43 /* top of the bass register in the spec (section 10) */
+#define BASS_LEAP   9  /* widest leap a fold may leave in a walking line */
 #define MIN_HIT_S   0.06
 
 static int iabs(int v) { return v < 0 ? -v : v; }
@@ -214,6 +217,10 @@ static void build_pad(sc_band_plan *plan, const sc_song *song, int seat)
             for (int k = comp.count > 1 ? 1 : 0; k < comp.count; ++k)
                 insert(&pad, comp.midi[k]);
         }
+        /* The shape stays, the register comes down: high pulse waves are harsh. */
+        while (pad.count && pad.midi[pad.count - 1] > SECTION_HI)
+            for (int k = 0; k < pad.count; ++k)
+                pad.midi[k] = (uint8_t)(pad.midi[k] - 12);
         int top = pinned_note(&song->chords[w->slot], f);
         if (top >= 0) { /* a pinned top stays the highest note of the band's chord */
             sc_band_voicing r = { 0, { 0 } };
@@ -227,34 +234,235 @@ static void build_pad(sc_band_plan *plan, const sc_song *song, int seat)
 
 /* ---- Bass --------------------------------------------------------------------------- */
 
-/* Fits a line to what the chords state: a slash bass is played on the first strike of its
- * chord (on every strike when it is no chord tone, spec B6), and a figure's perfect fifth
- * becomes the chord's own where that is altered. The walking line needs no such fix: it
- * picks from the chord tones, and its approach notes belong to the next chord. */
+static int tone_with_role(const sc_harmony_frame *f, uint8_t role)
+{
+    for (int i = 0; i < f->tone_count && i < SC_MAX_CHORD_NOTES; ++i)
+        if (f->tone_role[i] == role)
+            return f->tone_iv[i];
+    return -1;
+}
+
+/* The fifth a bass may play: the chord's own, or the root when an altered fifth was left
+ * out of the chord (spec B4: never the perfect one there). */
+static int bass_fifth(const sc_harmony_frame *f)
+{
+    int alt = tone_with_role(f, SC_ROLE_ALT_FIFTH);
+    return !(f->flags & SC_HF_FIFTH_ALTERED) ? 7 : alt >= 0 ? alt : 0;
+}
+
+/* Nearest interval to `iv` in `mask`; a tie goes to one that is also in `prefer`, else
+ * down. `iv` itself if the mask is empty. */
+static int nearest_in(uint16_t mask, uint16_t prefer, int iv)
+{
+    for (int d = 0; d < 12; ++d) {
+        int lo = iv - d, hi = iv + d;
+        bool has_lo = lo >= 0 && (mask & (1u << lo)), has_hi = hi < 12 && (mask & (1u << hi));
+        if (has_lo && has_hi)
+            return !(prefer & (1u << lo)) && (prefer & (1u << hi)) ? hi : lo;
+        if (has_lo || has_hi)
+            return has_lo ? lo : hi;
+    }
+    return iv;
+}
+
+int sc_band_fit_interval(const sc_harmony_frame *f, int iv, bool strong)
+{
+    if (iv <= 0 || iv >= 12)
+        return iv;
+    if (f->family == SC_FAM_POWER) /* root, fifth and octave only (B5) */
+        return iv < 3 ? 0 : iv < 10 ? 7 : 12;
+
+    uint16_t scale = 1u, chord = 1u;
+    for (int k = 0; k < 7; ++k)
+        scale = (uint16_t)(scale | (1u << f->scale_iv[k]));
+    for (int i = 0; i < f->tone_count && i < SC_MAX_CHORD_NOTES; ++i)
+        if (f->tone_role[i] != SC_ROLE_TENSION)
+            chord = (uint16_t)(chord | (1u << f->tone_iv[i]));
+    if (chord & (1u << iv)) /* fits as written */
+        return iv;
+    int fifth = bass_fifth(f), r;
+
+    switch (iv) {
+    case 3:
+    case 4:
+        r = tone_with_role(f, SC_ROLE_THIRD);
+        if (r < 0) /* no third: the sus tone B3 allows (interval 5), else the fifth */
+            r = tone_with_role(f, SC_ROLE_SUS) == 5 ? 5 : fifth;
+        break;
+    case 7:
+        return fifth;
+    case 8:
+    case 9:
+        r = tone_with_role(f, SC_ROLE_SIXTH);
+        if (r < 0) r = f->scale_iv[5];
+        break;
+    case 10:
+    case 11:
+        r = tone_with_role(f, SC_ROLE_SEVENTH);
+        if (r < 0) r = f->scale_iv[6];
+        break;
+    default: { /* passing notes: to the chord scale, without what V4 and B4 forbid */
+        uint16_t mask = (uint16_t)(scale | f->stated_mask);
+        if (f->flags & SC_HF_NO_THIRD)
+            mask = (uint16_t)(mask & ~(1u << 3 | 1u << 4));
+        if (f->flags & SC_HF_FIFTH_ALTERED)
+            mask = (uint16_t)(mask & ~(1u << 7));
+        r = nearest_in(mask, chord, iv);
+        break;
+    }
+    }
+    if (strong)
+        for (int k = 1; k < 7; ++k)
+            if (f->scale_iv[k] == r && (f->avoid_steps & (1u << k)))
+                return nearest_in(chord, chord, r);
+    return r;
+}
+
+/* What B4 and B7 ask of a generated line, which picks its own notes. Returns the interval
+ * to play in place of `iv`. */
+static int fit_generated(const sc_harmony_frame *f, int iv, bool strong)
+{
+    if (f->flags & SC_HF_FIFTH_ALTERED) {
+        if (strong && (iv == 7 || iv == tone_with_role(f, SC_ROLE_ALT_FIFTH)))
+            return 0;
+        if (iv == 7)
+            return bass_fifth(f);
+    }
+    return strong && f->family == SC_FAM_AUG ? 0 : iv;
+}
+
+/* The major seventh of a minor-major chord is a passing note into a root, on a weak
+ * position (B7). Anywhere else the root takes its place. */
+static void fit_minmaj(const sc_band_timeline *tl, const sc_song *song, sc_band_bass_plan *line,
+                       int k, const sc_harmony_frame *f, bool strong)
+{
+    sc_band_bass_note *b = &line->note[k];
+    const sc_band_bass_note *next = &line->note[(k + 1) % line->count];
+    int w = sc_band_window_at(tl, next->tick);
+    if (f->family != SC_FAM_MINMAJ || mod12(b->pitch - f->root_pc) != 11 || w < 0)
+        return;
+    int pc = next->pitch % 12;
+    if (strong || (pc != f->root_pc && pc != song->frames[tl->win[w].slot].root_pc))
+        b->pitch++;
+}
+
+/* Best place to cut a line between notes from..to (each paired with the one before it, or
+ * after it for dir +1) so that the side holding the note drops an octave: the cut that
+ * leaves the smallest leap. -1 if every cut leaves a repeat or too wide a leap. */
+static int fold_cut(const sc_band_bass_plan *line, int from, int to, int dir)
+{
+    int best = -1, best_leap = BASS_LEAP + 1, n = line->count;
+    for (int k = from; k <= to; ++k) {
+        int leap = iabs(line->note[k % n].pitch - 12 - line->note[(k + dir + n) % n].pitch);
+        if (leap > 0 && leap < best_leap) {
+            best = k;
+            best_leap = leap;
+        }
+    }
+    return best;
+}
+
+/* Brings the stretches of a walking line that pass the top of the register down an octave.
+ * A stretch moves as a whole, stays above the floor, and is cut only where the line can
+ * leap, so its shape and its chromatic approaches survive. */
+static void fold_walk(sc_band_bass_plan *line)
+{
+    const int n = line->count, low = sc_band_bass_range.floor + 12;
+    int base = 0;
+    while (base < n && line->note[base].pitch >= low)
+        ++base;
+    if (base == n) { /* the whole loop fits an octave down */
+        int hi = 0;
+        for (int k = 0; k < n; ++k)
+            hi = line->note[k].pitch > hi ? line->note[k].pitch : hi;
+        for (int k = 0; hi > BASS_HI && k < n; ++k)
+            line->note[k].pitch = (uint8_t)(line->note[k].pitch - 12);
+        return;
+    }
+    /* From a note that must stay, once round the loop. */
+    for (int k = base + 1; k < base + n;) {
+        if (line->note[k % n].pitch < low) {
+            ++k;
+            continue;
+        }
+        int start = k, first = -1, last = -1;
+        for (; k < base + n && line->note[k % n].pitch >= low; ++k)
+            if (line->note[k % n].pitch > BASS_HI) {
+                if (first < 0) first = k;
+                last = k;
+            }
+        if (first < 0)
+            continue;
+        int a = fold_cut(line, start, first, -1), z = fold_cut(line, last, k - 1, 1);
+        for (int i = a; a >= 0 && z >= 0 && i <= z; ++i)
+            line->note[i % n].pitch = (uint8_t)(line->note[i % n].pitch - 12);
+    }
+}
+
+/* Fits a line to its chords. A slash bass is played on the first strike of its chord, on
+ * every strike when it is no chord tone (B6). The figures are tables of semitones written
+ * for one chord quality: each step is read as a chord role and played as this chord has
+ * it. Notes a generator picked already follow the chord and only get what B4 and B7 ask;
+ * the counter-line's fixed intervals are fitted like a figure's, but not its approach. */
 static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan *line,
                      uint8_t figure)
 {
     bool struck[SC_MAX_CHORDS] = { false };
     const sc_band_timeline *tl = &plan->tl;
-    bool walking = sc_band_bass_figures[figure].generator == SC_BAND_GEN_WALKING;
-    bool wrapped = tl->count > 0 && (tl->win[tl->count - 1].flags & SC_BAND_WIN_WRAPPED);
+    const uint8_t gen = sc_band_bass_figures[figure].generator;
+    const bool wrapped = tl->count > 0 && (tl->win[tl->count - 1].flags & SC_BAND_WIN_WRAPPED);
     /* A first chord pushed across the seam strikes at the end of the loop. */
     int first = 0;
     while (wrapped && first < line->count && line->note[first].tick < tl->win[tl->count - 1].start)
         ++first;
     for (int k = 0; k < line->count; ++k) {
-        sc_band_bass_note *b = &line->note[(first + k) % line->count];
+        int at = (first + k) % line->count;
+        sc_band_bass_note *b = &line->note[at];
+        const sc_band_bass_note *next = &line->note[(at + 1) % line->count];
         int i = sc_band_window_at(tl, b->tick);
         if (i < 0)
             continue;
         const sc_harmony_frame *f = &song->frames[tl->win[i].slot];
         bool strike = !struck[tl->win[i].slot];
+        bool strong = strike || b->tick % (2 * SC_PPQ) == 0; /* and beats 1 and 3 */
         struck[tl->win[i].slot] = true;
-        if (f->bass_iv != 0 && (strike || (f->flags & SC_HF_BASS_NONCHORD)))
-            b->pitch = (uint8_t)sc_band_bass_nearest(f->bass_pc, b->pitch);
-        else if (!walking && mod12(b->pitch - f->root_pc) == 7)
-            b->pitch = (uint8_t)(b->pitch + own_fifth(f) - 7);
+
+        int root = sc_band_bass_root(f->root_pc, 0); /* where every figure puts its root */
+        int iv = b->pitch - root;
+        if (f->bass_iv != 0 && (strike || (f->flags & SC_HF_BASS_NONCHORD))) {
+            if (gen == SC_BAND_GEN_PATTERN) { /* a pedal keeps the figure's octave jumps */
+                b->pitch = (uint8_t)(sc_band_bass_root(f->bass_pc, 0) + (iv == 12 ? 12 : 0));
+            } else {
+                int m = sc_band_bass_nearest(f->bass_pc, b->pitch);
+                b->pitch = (uint8_t)(m > BASS_HI ? m - 12 : m);
+            }
+            continue;
+        }
+        bool approach = gen != SC_BAND_GEN_PATTERN && !strike &&
+                        (sc_band_window_at(tl, next->tick) != i ||
+                         next->tick / SC_TICKS_PER_BAR != b->tick / SC_TICKS_PER_BAR);
+        if (gen != SC_BAND_GEN_WALKING && !approach && iv >= 0 && iv <= 12) {
+            iv = sc_band_fit_interval(f, iv, strong);
+            b->pitch = (uint8_t)(root + iv);
+        }
+        if (gen != SC_BAND_GEN_PATTERN) {
+            int pc_iv = mod12(b->pitch - f->root_pc), fit = fit_generated(f, pc_iv, strong);
+            if (fit != pc_iv)
+                b->pitch = (uint8_t)sc_band_bass_nearest((f->root_pc + fit) % 12, b->pitch);
+        }
     }
+    for (int k = 0; k < line->count; ++k) { /* reads the next note, so all must be fitted */
+        const sc_band_bass_note *b = &line->note[k];
+        int i = sc_band_window_at(tl, b->tick);
+        if (i < 0)
+            continue;
+        const sc_harmony_frame *f = &song->frames[tl->win[i].slot];
+        if (f->bass_iv == 0)
+            fit_minmaj(tl, song, line, k, f,
+                       b->tick % (2 * SC_PPQ) == 0 || b->tick == tl->win[i].start);
+    }
+    if (gen == SC_BAND_GEN_WALKING)
+        fold_walk(line);
 }
 
 static uint8_t bass_line(sc_band_plan *plan, const sc_song *song, uint8_t figure, uint32_t seed)

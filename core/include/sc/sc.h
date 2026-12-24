@@ -433,7 +433,9 @@ void sc_song_for_print(sc_song *dst, const sc_song *src);
 
 /* Sets up the band for a style: comp pattern, bass figure and drum groove on the first
  * chords, bass and drums seats, section on or off, swing (on 8ths), timing lean, voice
- * caps and `busy`. A seat that was off comes back unmuted; the drums stay out of prints.
+ * caps, `busy`, starting levels and the chords seat's Shape (short stabs decay, held
+ * chords do not); this replaces what those seats had. A seat that was off comes back
+ * unmuted; the drums stay out of prints.
  * Seats of other roles (arp, lead), tempo, chords and mode are left alone.
  * `feel`: 0 = the style's own; one the style does not have falls back to it. `tier`:
  * 0 sparse, 1 groove, 2 full; clamped, and the nearest one the style has is used.
