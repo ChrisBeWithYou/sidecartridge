@@ -3,6 +3,22 @@
 Enforces the project rule: no brand or trademark names in anything committed to the
 repository. Runs as git hooks locally and in CI.
 
+## The rule
+
+Nothing that goes into the repository may name a company, a game console, a handheld device,
+a game, or any other commercial product or trademark. This covers code, comments,
+identifiers, file names, preset and patch names, docs, assets, commit messages, and issue
+and PR text. Use generic labels: sound eras ("8-bit", "16-bit FM", "16-bit sampler"), target
+hardware by SoC and firmware ("H700-based handhelds"), "a hardware sampler".
+
+Allowed:
+
+1. Chip part numbers and chip family names used descriptively (for example YM2612, OPN2,
+   OPL, 2A03, SPC700, S-DSP, H700), never paired with a console, company or product name.
+2. Third-party license and copyright notices, kept unmodified.
+3. Names of software dependencies and platforms needed to build, install or run the app
+   (for example SDL2, CMake, PortMaster, Knulli, muOS, ROCKNIX, Linux).
+
 ## How it works
 
 - `denylist.txt` holds salted, truncated SHA-256 hashes of normalized terms, never plain text.
