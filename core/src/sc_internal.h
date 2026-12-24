@@ -202,9 +202,12 @@ uint8_t sc__default_role(uint8_t seat);
 
 /* Sounding window of every chord after pushes, in loop ticks: [start, start + len)
  * modulo the loop length (a pushed chord starts early and the previous chord ends
- * there; a push on chord 0 takes the tail of the last chord). A push is limited to
- * the previous slot's length minus a 16th. Returns the chord count. Not yet applied
- * by the placeholder generator: the band port reads it. */
+ * there; a push on the first chord takes the tail of the last chord). Slots of length 0
+ * and slots starting at or past the loop end get len 0 and are skipped by the rules; the
+ * last sounding slot is cut at the loop end. The push applied is the longest note value
+ * no longer than the stated push that leaves the previous sounding slot at least a 16th
+ * (spec 3.4). Returns the chord count. Not yet applied by the placeholder generator:
+ * the band port reads it. */
 int sc__chord_windows(const sc_song *s, int64_t start[SC_MAX_CHORDS],
                       int64_t len[SC_MAX_CHORDS]);
 

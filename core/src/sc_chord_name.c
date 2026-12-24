@@ -204,6 +204,7 @@ static void build_parts(const name_in *n, sym_parts *p)
         int step = BASS_STEP[n->bass_iv];
         if (n->bass_iv == 6 && n->triad == SC_TRIAD_DIM) step = 4;
         if (n->bass_iv == 8 && n->triad == SC_TRIAD_AUG) step = 4;
+        if (n->bass_iv == 9 && n->seventh == SC_SEV_DIM7) step = 6;
         spell_note(p->bass, sizeof p->bass, (n->root_pc + n->bass_iv) % 12,
                    (n->root_letter + step) % 7, n->sharp_key);
     }
@@ -236,7 +237,7 @@ static int finish_symbol(sym_parts *p, int limit, char out[SC_SYMBOL_MAX],
     int len = assemble(p, bass_inline, buf, sizeof buf);
     if (len > limit) { p->no5 = false; len = assemble(p, bass_inline, buf, sizeof buf); }
     if (len > limit && p->bracket[0]) {
-        copy(p->bracket, sizeof p->bracket, "+");
+        copy(p->bracket, sizeof p->bracket, "*"); /* not "+": that reads as aug */
         len = assemble(p, bass_inline, buf, sizeof buf);
     }
     if (len > limit && strstr(p->suffix, "sus4")) {
@@ -481,14 +482,23 @@ slash:
         static const char *const FIG[12] = { "", "b2", "2", "b3", "3", "4", "#4", "5",
                                              "b6", "6", "b7", "7" };
         int iv = r.bass_iv;
+        int third = T == SC_TRIAD_SUS2 || T == SC_TRIAD_SUS4 ? 0 : sc__triad_third[T];
+        int fifth = sc__triad_fifth[T], sev = sc__seventh_iv[V];
         const char *fig = FIG[iv];
-        if (T != SC_TRIAD_POWER && T != SC_TRIAD_SUS2 && T != SC_TRIAD_SUS4 &&
-            iv == sc__triad_third[T])
+        /* The chord's own third, fifth and sixth or seventh take the plain figure. A bass
+         * note that would share it gets an accidental against the chord's own tone. */
+        if (iv == third)
             fig = "3";
-        else if (!(r.tensions & SC_TEN_OMIT5) && iv == sc__triad_fifth[T])
+        else if (iv == fifth)
             fig = "5";
-        else if (V != SC_SEV_NONE && iv == sc__seventh_iv[V])
+        else if (iv == sev)
             fig = V == SC_SEV_SIX ? "6" : "7";
+        else if (iv == 4 && third == 3)
+            fig = "#3";
+        else if (iv == 7)
+            fig = fifth == 6 ? "#5" : "b5";
+        else if (iv == 11 && (V == SC_SEV_B7 || V == SC_SEV_DIM7))
+            fig = "#7";
         cat(out, SC_NUMERAL_MAX, "/");
         cat(out, SC_NUMERAL_MAX, fig);
     }

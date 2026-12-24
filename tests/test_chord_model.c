@@ -1,5 +1,5 @@
 /* Chord model: every test vector of docs/design/chord-model.md section 11 (1-99), the
- * richness rows R1-R17, and the rules around them: slot bytes, reserved values,
+ * richness rows R1-R22, and the rules around them: slot bytes, reserved values,
  * canonical rules, the borrow action per mode, the diatonic tables, tonic
  * spelling, symbol length, frame layout, and the old engine's two wrong sevenths.
  */
@@ -150,6 +150,14 @@ static const vec VECTORS[] = {
     { 99, kC, 9,   { 0x00, 0, 0, 0 },  0, T3(0, 4, 7),      -1, "C", "I", true },
 };
 
+/* Chords of richness rows R19-R22 that are not vectors of section 11. */
+static const vec RICH_CHORDS[] = {
+    { 119, kA, MIN, { 0x40, 0, 0x01, 0 }, 9, T5(9, 0, 4, 7, 11), -1, "Am9", "i9", false },
+    { 120, kC, MAJ, { 0x00, 0, 0x01, 0 }, 0, T4(0, 4, 7, 2), -1, "Cadd9", "Iadd9", false },
+    { 121, kC, MAJ, { 0x00, 0, 0x08, 0 }, 0, T4(0, 4, 7, 5), -1, "Cadd11", "Iadd11", false },
+    { 122, kC, MAJ, { 0x44, 0, 0x20, 0 }, 7, T5(7, 11, 2, 5, 4), -1, "G13", "V13", false },
+};
+
 static sc_chord make_chord(const uint8_t b[4], int top_tone)
 {
     sc_chord c;
@@ -165,6 +173,8 @@ static const vec *find_vec(int id)
 {
     for (size_t i = 0; i < sizeof VECTORS / sizeof VECTORS[0]; ++i)
         if (VECTORS[i].id == id) return &VECTORS[i];
+    for (size_t i = 0; i < sizeof RICH_CHORDS / sizeof RICH_CHORDS[0]; ++i)
+        if (RICH_CHORDS[i].id == id) return &RICH_CHORDS[i];
     return NULL;
 }
 
@@ -236,6 +246,11 @@ static const rich_row RICH[] = {
     { 15, 92, -1,  0, S_ION5, { E, { 2, -1 }, { 11, -1 }, { 2, 11, -1 }, { 2, 11, -1 } } },
     { 16, 94, -1,  0, S_MELM, { E, { 11, -1 }, { 8, -1 }, { 11, 8, -1 }, { 11, 2, 8, -1 } } },
     { 17, 91, -1,  0, S_LOC,  { E, E, { 9, -1 }, { 4, 9, -1 }, { 4, 7, 9, -1 } } },
+    { 18, 30, -1,  0, S_AEO,  { E, E, { 7, -1 }, { 7, -1 }, { 2, 7, -1 } } },
+    { 19, 119, -1, 0, S_AEO,  { E, E, E, E, { 2, -1 } } },
+    { 20, 120, 0,  0, S_ION,  { E, E, { 9, -1 }, { 9, -1 }, { 9, -1 } } },
+    { 21, 121, -1, 0, S_ION,  { E, { 2, -1 }, { 11, -1 }, { 2, 11, -1 }, { 2, 11, -1 } } },
+    { 22, 122, -1, 17, S_MIX, { E, { 9, -1 }, { 9, -1 }, { 9, -1 }, { 9, -1 } } },
 };
 #undef E
 
@@ -299,6 +314,31 @@ static void test_richness(void)
         sc_chord_sounds_as(&c, kC, MAJ, f.add_mask[0], SC_SYMBOL_FULL, sym, NULL);
         CHECK(!strcmp(sym, "Fadd9"));
     }
+    /* Stated rung (9.2): a tension without a seventh is rung 1, an 11 or 13 class
+     * tension on a seventh chord is 4, and a bit that repeats a chord tone is nothing. */
+    {
+        static const struct { uint8_t b[4]; int k; } K[] = {
+            { { 0x00, 0x00, 0x08, 0 }, 1 }, { { 0x44, 0x00, 0x20, 0 }, 4 },
+            { { 0x40, 0x00, 0x01, 0 }, 3 }, { { 0x00, 0x18, 0x20, 0 }, 2 },
+            { { 0x00, 0x18, 0x21, 0 }, 3 }, { { 0x21, 0x04, 0x01, 0 }, 0 },
+        };
+        for (size_t i = 0; i < sizeof K / sizeof K[0]; ++i) {
+            sc_chord c = make_chord(K[i].b, -1);
+            sc_harmony_frame f;
+            sc_harmony_compile_one(kC, MAJ, &c, NULL, &f);
+            CHECK_MSG(f.stated_rung == K[i].k, "rung case %u: %u", (unsigned)i, f.stated_rung);
+        }
+    }
+    /* Level 0 adds nothing, whatever is stated. */
+    for (int m = 0; m < SC_MODE_COUNT; ++m)
+        for (int d = 0; d < 14; ++d)
+            for (int ten = 0; ten < 256; ++ten) {
+                uint8_t b[4] = { (uint8_t)(d % 7 | (d >= 7 ? 0x40 : 0)), 0, (uint8_t)ten, 0 };
+                sc_chord c = make_chord(b, -1);
+                sc_harmony_frame f;
+                sc_harmony_compile_one(kC, (uint8_t)m, &c, NULL, &f);
+                CHECK(f.add_mask[0] == 0);
+            }
     /* C major triad: F is the avoid note, lead mask is the scale minus F. */
     {
         sc_chord c = make_chord(find_vec(17)->b, -1);
@@ -326,6 +366,85 @@ static void test_richness(void)
         CHECK(sc_seat_richness(&s, SC_SEAT_ARP) == 2);
         s.seats[5].enabled = 0;
         CHECK(sc_seat_richness(&s, SC_SEAT_ARP) == 0);
+    }
+}
+
+/* ---- Slash bass: numeral figure (6.8), spelling (6.3), chord-tone flag (7.2) -- */
+
+static void test_slash_bass(void)
+{
+    static const struct { uint8_t key, mode, b[4]; const char *sym, *num; } F[] = {
+        { kA, MIN,  { 0x00, 0, 0, 3 },     "Am/C",    "i/3" },
+        { kA, MIN,  { 0x00, 0, 0, 4 },     "Am/C#",   "i/#3" },
+        { kA, MIN,  { 0x00, 0, 0, 11 },    "Am/G#",   "i/7" },
+        { kA, MIN,  { 0x40, 0, 0, 10 },    "Am7/G",   "i7/7" },
+        { kA, MIN,  { 0x40, 0, 0, 11 },    "Am7/G#",  "i7/#7" },
+        { kC, MAJ,  { 0x06, 0, 0, 6 },     "Bdim/F",  "vii" DEG "/5" },
+        { kC, MAJ,  { 0x06, 0, 0, 7 },     "Bdim/F#", "vii" DEG "/#5" },
+        { kA, HMIN, { 0x02, 0, 0, 7 },     "Caug/G",  "bIII+/b5" },
+        { kC, MAJ,  { 0x24, 0x05, 0, 4 },  "Gsus4/B", "Vsus4/3" },
+        { kC, MAJ,  { 0x00, 0, 0x80, 7 },  "C(no5)/G", "I(no5)/5" },
+        { kE, HMIN, { 0x46, 0, 0, 9 },     "D#dim7/C", "vii" DEG "7/7" },
+        { kC, HMIN, { 0x46, 0, 0, 9 },     "Bdim7/Ab", "vii" DEG "7/7" },
+    };
+    for (size_t i = 0; i < sizeof F / sizeof F[0]; ++i) {
+        sc_chord c = make_chord(F[i].b, -1);
+        char sym[SC_SYMBOL_MAX], num[SC_NUMERAL_MAX];
+        sc_chord_symbol(&c, F[i].key, F[i].mode, SC_SYMBOL_FULL, sym, NULL);
+        sc_chord_numeral(&c, NULL, F[i].key, F[i].mode, num);
+        CHECK_MSG(!strcmp(sym, F[i].sym) && !strcmp(num, F[i].num),
+                  "slash case %u: '%s' '%s' want '%s' '%s'", (unsigned)i, sym, num, F[i].sym,
+                  F[i].num);
+    }
+    /* No two bass notes under one chord share a figure. */
+    for (int t = 0; t < SC_TRIAD_COUNT; ++t)
+        for (int v = 0; v < SC_SEV_COUNT; ++v) {
+            char num[12][SC_NUMERAL_MAX];
+            for (int bass = 0; bass < 12; ++bass) {
+                uint8_t b[4] = { 0x20, (uint8_t)(t | v << 3), 0, (uint8_t)bass };
+                sc_chord c = make_chord(b, -1);
+                sc_chord_numeral(&c, NULL, kC, MAJ, num[bass]);
+                for (int o = 0; o < bass; ++o)
+                    CHECK_MSG(strcmp(num[o], num[bass]), "triad %d seventh %d: bass %d and %d "
+                              "are both '%s'", t, v, o, bass, num[o]);
+            }
+        }
+    static const struct { uint8_t b[4]; bool nonchord; } B[] = {
+        { { 0x00, 0, 0x80, 7 }, false }, /* C(no5)/G */
+        { { 0x44, 0, 0x29, 7 }, false }, /* G13 with 9 and 11: the limit drops the fifth */
+        { { 0x06, 0, 0x00, 7 }, true },  /* Bdim/F# */
+        { { 0x00, 0, 0x00, 2 }, true },  /* C/D */
+        { { 0x00, 0, 0x01, 2 }, false }, /* Cadd9/D: a stated tension */
+        { { 0x23, 0x03, 0x80, 8 }, false }, /* aug without its fifth, over that fifth */
+        { { 0x23, 0x03, 0x00, 7 }, true },
+    };
+    for (size_t i = 0; i < sizeof B / sizeof B[0]; ++i) {
+        sc_chord c = make_chord(B[i].b, -1);
+        sc_harmony_frame f;
+        sc_harmony_compile_one(kC, MAJ, &c, NULL, &f);
+        CHECK_MSG(((f.flags & SC_HF_BASS_NONCHORD) != 0) == B[i].nonchord, "bass flag case %u",
+                  (unsigned)i);
+    }
+}
+
+/* ---- Tones the chord scale lacks (8.1 step 3) -------------------------------- */
+
+static void test_scale_replacement(void)
+{
+    static const struct { uint8_t key, mode, b[4], scale[7]; } R[] = {
+        { kA, HMIN, { 0x41, 0, 0x40, 0 }, { 0, 1, 3, 5, 6, 8, 10 } }, /* Bm7b5(b13) */
+        { kA, HMIN, { 0x42, 0, 0x10, 0 }, { 0, 2, 4, 6, 8, 9, 11 } }, /* Cmaj7#5(#11) */
+        { kA, HMIN, { 0x02, 0, 0x80, 7 }, { 0, 2, 4, 5, 7, 9, 11 } }, /* Caug(no5)/G */
+        { kA, HMIN, { 0x02, 0, 0x00, 7 }, { 0, 2, 4, 5, 8, 9, 11 } }, /* Caug/G: unchanged */
+        { kC, MAJ,  { 0x64, 3, 0x00, 0 }, { 0, 2, 4, 6, 8, 9, 10 } }, /* G7#5: fallback */
+    };
+    for (size_t i = 0; i < sizeof R / sizeof R[0]; ++i) {
+        sc_chord c = make_chord(R[i].b, -1);
+        sc_harmony_frame f;
+        sc_harmony_compile_one(R[i].key, R[i].mode, &c, NULL, &f);
+        CHECK_MSG(!memcmp(f.scale_iv, R[i].scale, 7), "scale case %u: %u %u %u %u %u %u %u",
+                  (unsigned)i, f.scale_iv[0], f.scale_iv[1], f.scale_iv[2], f.scale_iv[3],
+                  f.scale_iv[4], f.scale_iv[5], f.scale_iv[6]);
     }
 }
 
@@ -745,6 +864,21 @@ static void test_symbol_length(void)
         CHECK_MSG(!strcmp(full, "G#susadd9") && !strcmp(second, "/D#"), "'%s' '%s'", full,
                   second);
     }
+    /* A bracket group that does not fit becomes "*" (6.6 step 2). */
+    {
+        static const struct { uint8_t key, mode, b[4]; const char *full, *grid; } G[] = {
+            { kC, MAJ, { 0x20, 0x10, 0x10, 0 }, "Cmaj7(#11)", "Cmaj7*" },
+            { kA, MIN, { 0x44, 0x00, 0x42, 0 }, "E7(b9,b13)", "E7*" },
+        };
+        for (int i = 0; i < 2; ++i) {
+            sc_chord c = make_chord(G[i].b, -1);
+            char full[SC_SYMBOL_MAX], grid[SC_SYMBOL_MAX];
+            sc_chord_symbol(&c, G[i].key, G[i].mode, SC_SYMBOL_FULL, full, NULL);
+            sc_chord_symbol(&c, G[i].key, G[i].mode, SC_SYMBOL_GRID, grid, NULL);
+            CHECK_MSG(!strcmp(full, G[i].full) && !strcmp(grid, G[i].grid), "'%s' '%s'", full,
+                      grid);
+        }
+    }
     /* The spec's longest v1 symbol fits the full form unchanged. */
     {
         /* degree 0 sharp, explicit 7sus4, ninth, omit5, bass a fifth up */
@@ -844,6 +978,8 @@ int main(void)
 {
     test_vectors();
     test_richness();
+    test_slash_bass();
+    test_scale_replacement();
     test_old_engine_sevenths();
     test_slot_bytes();
     test_zeroed_and_reserved();

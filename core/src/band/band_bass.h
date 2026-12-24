@@ -1,0 +1,90 @@
+/* sidecartridge core: the bass player.
+ *
+ * Per song, sc_band_bass_plan_build() writes every note of the loop into a fixed-size
+ * plan (all whole-loop passes and random draws happen there). Per step,
+ * sc_band_bass_plan_notes() is a lookup. Integer only, no allocation, bounded loops.
+ *
+ * Windows are cut into segments at bar lines, so a chord held for several bars is
+ * played as a repeated one-bar chord: figures restart each bar and the generated lines
+ * keep moving.
+ *
+ * Pushed chords: the pattern grid stays on the nominal slot. Only the first note moves
+ * to the early start, and it is tied over to where it would have ended. */
+#ifndef SC_BAND_BASS_H
+#define SC_BAND_BASS_H
+
+#include "band_rng.h"
+#include "band_timeline.h"
+
+#define SC_BAND_BASS_MAX_SEGS  (SC_MAX_LOOP_BARS + SC_MAX_CHORDS)
+#define SC_BAND_BASS_MAX_NOTES (SC_MAX_LOOP_BARS * 16) /* a note on every 16th */
+#define SC_BAND_BASS_MAX_BEATS 4                       /* of one segment */
+
+/* One chord inside one bar. */
+typedef struct sc_band_bass_seg {
+    int32_t  grid;     /* nominal start: step 0 or beat 1 falls here */
+    int32_t  start;    /* sounding start, <= grid; negative when chord 0 is pushed
+                          across the loop seam */
+    int32_t  end;      /* sounding end, > grid */
+    uint16_t iv_mask;  /* bit i: interval i above the root is a chord tone */
+    uint8_t  root_pc;
+} sc_band_bass_seg;
+
+typedef struct sc_band_bass_note {
+    int32_t  tick;
+    uint16_t length;
+    uint8_t  pitch;
+    uint8_t  tier;     /* 0 ghost, 1 normal, 2 accent: index of sc_band_vel_tier_pct */
+} sc_band_bass_note;
+
+typedef struct sc_band_bass_plan {
+    int32_t count;
+    sc_band_bass_note note[SC_BAND_BASS_MAX_NOTES]; /* by tick, all in the loop */
+} sc_band_bass_plan;
+
+/* ---- Register helpers (MIDI notes, limits from sc_band_bass_range) -------- */
+
+/* Chord root in the figure's root window: at or above the floor, and low enough that
+ * root + max_iv stays under the ceiling where an octave down allows it. */
+int sc_band_bass_root(int pc, int max_iv);
+/* Octave of `pc` nearest to `ref` (a tritone goes up), folded into the range. */
+int sc_band_bass_nearest(int pc, int ref);
+/* Folds a note into the range by octaves. */
+int sc_band_bass_clamp(int note);
+
+/* ---- Generators ------------------------------------------------------------
+ * Each returns the number of notes written (at most `max`). Ticks may be negative for
+ * a first segment that starts before the loop. */
+
+/* Cuts the timeline into segments in musical order. Returns the count. */
+int sc_band_bass_segments(const sc_band_timeline *tl, const sc_harmony_frame *frames,
+                          sc_band_bass_seg out[SC_BAND_BASS_MAX_SEGS]);
+
+/* Pattern figure (sc_band_bass_id) over one segment. `first_step` is the figure step
+ * that falls on seg->grid: 0, or the start of the second bar of a two-bar figure. */
+int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_step,
+                         sc_band_bass_note *out, int max);
+
+/* Walking line. Draws: one per segment that repeats the previous chord, then one per
+ * segment of two beats or more. At most SC_BAND_BASS_MAX_SEGS segments are read. */
+int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
+                      sc_band_bass_note *out, int max);
+
+/* Syncopated chord-tone counter-line on 8ths. Draws: three per segment of four beats,
+ * one per segment of two or three. */
+int sc_band_bass_counterline(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
+                             sc_band_bass_note *out, int max);
+
+/* ---- Plan ------------------------------------------------------------------ */
+
+/* Fills the plan for a figure of either kind. The same arguments always give the same
+ * plan. An unknown figure gives an empty plan. */
+void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl,
+                             const sc_harmony_frame *frames, uint8_t figure, uint32_t seed);
+
+/* Notes whose nominal tick lies in [from, to). Swing and feel are not applied: offsets
+ * are 0. Velocity is set from the tier, accent is the tier, the seat is left at 0. */
+int sc_band_bass_plan_notes(const sc_band_bass_plan *plan, int64_t from, int64_t to,
+                            sc_note *out, int max);
+
+#endif /* SC_BAND_BASS_H */

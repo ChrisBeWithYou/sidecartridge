@@ -53,7 +53,7 @@ TIERS = ["sparse", "groove", "full"]
 LANE_KINDS = ["lane2", "stab"]
 ENERGIES = ["chill", "groove", "drive"]
 DRUM_VOICES = ["kick", "snare", "snare_xstick", "hh_closed", "hh_open", "hh_pedal",
-               "ride", "crash"]
+               "ride", "crash", "tom_low", "tom_mid", "tom_hi", "tom_floor"]
 DRUM_HITS = ".angx"
 DRUM_FILLS = [None, "rock_tom", "funk_snare", "jazz_tom"]
 NOTE_PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -862,6 +862,7 @@ typedef struct sc_band_lean {
 typedef enum {
     SC_BAND_DV_KICK = 0, SC_BAND_DV_SNARE, SC_BAND_DV_XSTICK, SC_BAND_DV_HH_CLOSED,
     SC_BAND_DV_HH_OPEN, SC_BAND_DV_HH_PEDAL, SC_BAND_DV_RIDE, SC_BAND_DV_CRASH,
+    SC_BAND_DV_TOM_LOW, SC_BAND_DV_TOM_MID, SC_BAND_DV_TOM_HI, SC_BAND_DV_TOM_FLOOR, /* fills */
     SC_BAND_DV_COUNT
 } sc_band_drum_voice;
 typedef enum {

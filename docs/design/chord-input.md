@@ -245,7 +245,7 @@ Confirmed by the project owner on 2026-12-24:
 - L2 + R2 deletes, Select + R2 redoes, engine switches are undoable, and the one-handed
   latch mode exists but is off by default.
 
-`chord-model.md` is the authority on harmony. It supports the six modes listed in section 6.
+`chord-model.md` is the authority on harmony. It supports nine modes, all listed in section 6.
 The fifth degree's automatic seventh is a dominant 7th in minor and dorian only; in phrygian
 and mixolydian it follows the mode's own scale.
 

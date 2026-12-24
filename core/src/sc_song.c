@@ -37,27 +37,45 @@ int sc__chord_windows(const sc_song *s, int64_t start[SC_MAX_CHORDS],
     if (n == 0)
         return 0;
     int64_t total = sc__song_total_ticks(s);
-    int64_t slot[SC_MAX_CHORDS], slot_len[SC_MAX_CHORDS], t = 0;
+    int64_t t = 0, prev_len = 0;
+    int first = -1, prev = -1;
+    /* Nominal slots, cut at the loop end. A slot sounds if it has a length and starts
+     * before the loop end; the others keep a window of length 0. */
     for (int i = 0; i < n; ++i) {
-        slot[i] = t;
-        slot_len[i] = (int64_t)s->chords[i].length_16ths * SC_TICKS_PER_16;
-        t += slot_len[i];
-    }
-    for (int i = 0; i < n; ++i) {
-        /* A push may not reach past the previous chord's own slot, so the windows
-         * keep their order; on chord 0 the previous chord is the last one. */
-        int64_t prev_len = slot_len[(i + n - 1) % n];
-        int64_t push = sc_push_ticks(s->chords[i].push);
-        int64_t limit = prev_len - SC_TICKS_PER_16;
-        if (push > limit) push = limit > 0 ? limit : 0;
-        int64_t st = (slot[i] - push) % total;
-        start[i] = st < 0 ? st + total : st;
-    }
-    for (int i = 0; i < n; ++i) {
-        int64_t l = (start[(i + 1) % n] - start[i]) % total;
-        if (l <= 0) l += total;
+        int64_t l = (int64_t)s->chords[i].length_16ths * SC_TICKS_PER_16;
+        if (l > total - t) l = total - t;
+        start[i] = t % total;
         len[i] = l;
+        t += l;
+        if (l > 0) {
+            if (first < 0) first = i;
+            prev_len = l; /* ends as the last sounding slot: the one before the first */
+        }
     }
+    if (first < 0)
+        return n;
+    /* Pushes: the longest note value no longer than the stated push that leaves the
+     * previous sounding slot at least one 16th. */
+    for (int i = first; i < n; ++i) {
+        if (len[i] == 0)
+            continue;
+        int64_t push = sc_push_ticks(s->chords[i].push);
+        while (push > prev_len - SC_TICKS_PER_16)
+            push = push > SC_TICKS_PER_16 ? push / 2 : 0;
+        prev_len = len[i];
+        start[i] = (start[i] - push + total) % total;
+    }
+    /* Each window ends where the next sounding one starts. */
+    for (int i = first; i < n; ++i) {
+        if (len[i] == 0)
+            continue;
+        if (prev >= 0)
+            len[prev] = (start[i] - start[prev] + total) % total;
+        prev = i;
+    }
+    len[prev] = (start[first] - start[prev] + total) % total;
+    if (len[prev] == 0) /* a single sounding slot takes the whole loop */
+        len[prev] = total;
     return n;
 }
 

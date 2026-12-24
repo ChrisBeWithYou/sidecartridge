@@ -238,6 +238,70 @@ static void test_timeline(void)
     sc__chord_windows(&s, st, len);
     CHECK(st[0] == 3840 - 240 && len[0] == 3840); /* starts in its own tail */
 
+    /* A push steps down to the longest note value that leaves the previous slot a 16th. */
+    static const struct { uint16_t prev16; int64_t push[4]; } P[] = {
+        { 16, { 0, 240, 480, 960 } }, { 5, { 0, 240, 480, 960 } }, { 4, { 0, 240, 480, 480 } },
+        { 3, { 0, 240, 480, 480 } },  { 2, { 0, 240, 240, 240 } }, { 1, { 0, 0, 0, 0 } },
+    };
+    for (size_t k = 0; k < sizeof P / sizeof P[0]; ++k)
+        for (int pu = 0; pu < 4; ++pu) {
+            sc_song_demo(&s);
+            s.chord_count = 2;
+            s.chords[0].length_16ths = P[k].prev16;
+            s.chords[1].push = (uint8_t)pu;
+            sc__chord_windows(&s, st, len);
+            int64_t own = P[k].prev16 * 240;
+            CHECK_MSG(st[1] == own - P[k].push[pu] && len[0] == own - P[k].push[pu] &&
+                      len[0] + len[1] == own + 3840, "prev %d push %d: start %ld",
+                      P[k].prev16, pu, (long)st[1]);
+        }
+
+    /* Slots past the loop end do not sound: 64 bars stated, 32 played. */
+    sc_song_demo(&s);
+    s.chord_count = SC_MAX_CHORDS;
+    for (int i = 0; i < SC_MAX_CHORDS; ++i) {
+        s.chords[i] = s.chords[0];
+        s.chords[i].length_16ths = 64;
+    }
+    CHECK(sc__chord_windows(&s, st, len) == SC_MAX_CHORDS);
+    sum = 0;
+    for (int i = 0; i < SC_MAX_CHORDS; ++i) {
+        CHECK_MSG(len[i] == (i < 8 ? 15360 : 0), "slot %d len %ld", i, (long)len[i]);
+        if (i < 8) CHECK(st[i] == i * 15360);
+        sum += len[i];
+    }
+    CHECK(sum == 122880);
+    /* the first slot's push takes the tail of the last sounding slot, not of slot 15 */
+    s.chords[0].push = SC_PUSH_QUARTER;
+    sc__chord_windows(&s, st, len);
+    CHECK(st[0] == 122880 - 960 && len[0] == 15360 + 960 && len[7] == 15360 - 960);
+    CHECK(len[15] == 0);
+    /* the last sounding slot is cut at the loop end, and its cut length limits a push */
+    s.chord_count = 3;
+    s.chords[0].length_16ths = 510;
+    sc__chord_windows(&s, st, len);
+    CHECK(len[1] == 2 * 240 - 240 && len[2] == 0);
+    CHECK(st[0] == 122880 - 240 && len[0] == 510 * 240 + 240);
+
+    /* Empty slots are skipped: "previous" and "next" are sounding slots. */
+    sc_song_demo(&s);
+    s.chord_count = 3;
+    s.chords[1].length_16ths = 0;
+    s.chords[1].push = SC_PUSH_QUARTER;
+    CHECK(sc__chord_windows(&s, st, len) == 3);
+    CHECK(st[0] == 0 && len[0] == 3840 && len[1] == 0 && st[2] == 3840 && len[2] == 3840);
+    s.chords[2].push = SC_PUSH_QUARTER;
+    sc__chord_windows(&s, st, len);
+    CHECK(len[0] == 3840 - 960 && len[1] == 0 && st[2] == 3840 - 960 && len[2] == 3840 + 960);
+    /* one sounding slot among empty ones takes the whole loop, from its own tail */
+    s.chords[0].length_16ths = 0;
+    sc__chord_windows(&s, st, len);
+    CHECK(len[0] == 0 && len[1] == 0 && st[2] == 3840 - 960 && len[2] == 3840);
+    /* nothing sounds */
+    s.chords[2].length_16ths = 0;
+    CHECK(sc__chord_windows(&s, st, len) == 3);
+    CHECK(len[0] == 0 && len[1] == 0 && len[2] == 0);
+
     /* loop clamp */
     sc_song_demo(&s);
     s.chord_count = SC_MAX_CHORDS;

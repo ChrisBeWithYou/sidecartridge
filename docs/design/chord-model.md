@@ -10,7 +10,8 @@ Each slot stores what the user stated: the root as a scale degree, the triad, th
 seventh or sixth, any tensions they asked for, and the bass note. These tones are the chord's
 identity, and its symbol is built only from them. Separately, each part has a RICHNESS level
 from 0 (plain) to 4 (lush). Richness adds natural tensions and diatonic sevenths that suit the
-chord's degree, the next chord and the pinned top note. Richness never removes or changes a
+chord's degree, the next chord and the pinned top note. Level 0 adds nothing at all: it sounds
+exactly the stated tones. Richness never removes or changes a
 stated identity tone, and it never changes the stored symbol. The UI shows the real symbol and,
 when richness adds notes, a small "sounds as" line. Identity tones are the third, the sus tone,
 the seventh or sixth, an altered fifth, stated tensions and the bass. The root and the perfect
@@ -82,7 +83,9 @@ the root in the bass. That is C in C major and Am in A minor.
 
 Reserved or invalid values (degree 7, accidental 3, triad 7, seventh 5-7, bass 12-15) compile
 as degree 0, natural, maj, none and 0. The frame's `SC_HF_INVALID` flag is set, and
-`sc_slot_valid()` returns false. Spare bits are ignored.
+`sc_slot_valid()` returns false. This also holds for a field that is ignored at the time (a
+triad of 7 with triad_explicit 0): the sound is right, but the slot was written wrongly, so it
+is flagged. Spare bits are ignored.
 
 Change from the review proposal: the auto-quality bit is inverted (`triad_explicit`) so a
 zeroed slot follows the key. With the old meaning it was a major I even in a minor key. The bit
@@ -105,8 +108,13 @@ typedef struct sc_chord {
 2 dorian, 3 mixolydian, 4 phrygian, 5 lydian, 6 harmonic minor, 7 melodic minor (ascending
 form), 8 locrian. Values of 9 or more compile as major (0) and set `SC_HF_INVALID`. A zeroed
 slot is still the tonic triad of the key in every mode. In locrian that tonic is diminished
-(Bdim in B locrian). There is no special case for it. `sc_part` gains
-`uint8_t richness` (0..4, or 0xFF = follow the chords part).
+(Bdim in B locrian). There is no special case for it. `sc_seat` gains
+`uint8_t richness` (0..4, or 0xFF = follow the first enabled chords seat). With no enabled
+chords seat to follow, and for the values 5..254, the level is 0. In this document "the chords
+part" means that first enabled chords seat.
+
+`push` holds 0 none, 1 a 16th, 2 an eighth, 3 a quarter. Its timing rules are in 3.4. A
+`top_tone` at or beyond the frame's tone count is treated as free.
 
 ### 3.3 Rules for the auto bits
 
@@ -118,6 +126,35 @@ slot is still the tonic triad of the key in every mode. In locrian that tonic is
   diatonic seventh) sets seventh_auto. The 6th step writes seventh 3. The dominant action
   writes triad_explicit 1 with maj (or sus4 if the slot is sus4) and seventh 1 (b7).
 - The borrow action (5.2) writes triad_explicit 1 only when the auto triad would differ.
+
+### 3.4 Pushes and sounding windows
+
+A push makes a chord arrive early. The whole harmony moves: chords, bass, arp and lead all
+change at the pushed time, and the previous chord ends there. The slot itself, its length and
+the loop length do not change.
+
+1. Take the slots in order. A slot **sounds** if its length is not 0 and it starts before the
+   loop end (32 bars at most). The last sounding slot is cut at the loop end. A slot that does
+   not sound has a window of length 0, and the rules below skip it.
+2. Let P be the length of the previous sounding slot in 16ths, before any push and after the cut
+   in rule 1. The first slot's previous slot is the last sounding one.
+3. The previous chord always keeps at least one 16th of its own slot. The push used is the
+   longest of quarter (4), eighth (2) and 16th (1) that is no longer than the stated push and no
+   longer than P - 1. If none fits, there is no push. A push that is too long therefore steps
+   down to the next note value. It never lands on a position that no push value names.
+4. The window starts at the slot start minus the push, modulo the loop length, and ends where
+   the next sounding slot's window starts. A push on the first slot wraps: it takes the tail of
+   the last chord. The windows always add up to the loop length.
+5. If only one slot sounds, its window is the whole loop, starting in its own tail.
+6. In a chop-ready print the first slot is not pushed, so the file starts on a struck chord.
+
+| Previous slot | Stated push | Used |
+|---|---|---|
+| 1 bar (16) | quarter | quarter |
+| 1 beat (4) | quarter | eighth |
+| dotted eighth (3) | quarter | eighth |
+| eighth (2) | quarter or eighth | 16th |
+| 16th (1) | any | none |
 
 ## 4. Diatonic resolution
 
@@ -216,6 +253,37 @@ Modes 6..8, with the same stacking rule:
 | 5 | V / 7 | V / 7 | bV / maj7 |
 | 6 | bVI / maj7 | vi° / m7b5 | bVI / 7 |
 | 7 | vii° / dim7 | vii° / m7b5 | bvii / m7 |
+
+### 4.7 What the three newer modes need from the button layout
+
+This section states what the harmony needs. It does not place anything on a button.
+**It needs an interaction review**: the layouts in `chord-input.md` section 6 were written by
+analogy with the six older modes. "Offer first" means the chords that make a loop in this mode
+work, best first. "Offer second" means useful but not needed for a first loop.
+
+| Mode | Home | Offer first | Offer second | Keep out of the way |
+|---|---|---|---|---|
+| harmonic minor | i | i, V, iv, bVI | bVII, bIII (plain major), bII, ii° | bIII+, vii° (it works as V7 without its root) |
+| melodic minor | i | i, IV, V, ii | bVI, bVII, bIII (plain major) | bIII+, vi°, vii° |
+| locrian | i° | i°, bII, bV, iv | bvii, bVI, i (plain minor), i5 | biii |
+
+Bytes (b0 b1) of the ones that are not the plain degree: harmonic and melodic minor bVII
+`0E 00`, plain major bIII `22 00`, bII `09 00`; melodic minor bVI `0D 00`; locrian i `20 01`,
+i5 `20 06`.
+
+Points for the review:
+
+1. **Harmonic minor has no quick bVII or plain bIII.** Both belong to very common minor loops
+   (i-bVII-bVI-V and i-bVI-bIII-bVII). The third degree gives the augmented bIII+, the seventh
+   gives vii°, and borrowing from major gives iii and "same". Both chords need the detail view
+   today. Borrowing from natural minor instead would give v, bIII and bVII. That is an open
+   question (section 13, item 6).
+2. **The auto seventh on i is m(maj7)** in harmonic and melodic minor. That is right for the
+   mode, but it is a tense colour, not a resting one. The resting colours are the plain triad,
+   m6 (`00 18`) and m7 (`00 08`). m6 is one more Up step. m7 is not on any Up step in these two
+   modes, so it needs a route.
+3. **Locrian's home chord is unstable.** That is the mode's character, so i° stays the home.
+   bII and bV are its colour. The layout has bV in the first bank, but bII only in the second.
 
 ## 5. Borrowed and other non-diatonic chords
 
@@ -321,9 +389,11 @@ sharps C C# D D# E F F# G G# A A# B. Text is ASCII: `b` for flat, `#` for sharp.
 
 ### 6.3 Bass note
 
-The bass letter is `root_letter + STEP[iv]` with STEP = {0,1,1,2,2,3,3,4,5,5,6,6}. Two
-exceptions: iv 6 on a chord with a b5 uses 4, and iv 8 on an aug chord uses 4. The accidental
-and respelling follow 6.2.
+The bass letter is `root_letter + STEP[iv]` with STEP = {0,1,1,2,2,3,3,4,5,5,6,6}. Three
+exceptions, so that a chord's own tone in the bass is spelled as that tone: iv 6 on a dim triad
+uses 4 (its b5), iv 8 on an aug triad uses 4 (its #5), and iv 9 on a dim7 chord uses 6 (its
+seventh). The accidental and respelling follow 6.2. Example: in E harmonic minor,
+`46 00 00 09` is `D#dim7/C`, not `D#dim7/B#`.
 
 ### 6.4 Suffix
 
@@ -344,9 +414,11 @@ b5, b13 with a #5.
 
 1. Natural tensions (9, 11, 13). With b7 or maj7, replace the first `7` in the suffix by the
    highest set natural (`maj7` becomes `maj9`, `m7b5` becomes `m9b5`, `7sus4` becomes
-   `13sus4`). Lower naturals are implied. With six, 9 turns `6` into `6/9`. With no seventh,
-   append `add9`, `add11`, `add13` in ascending order (minor: `madd9`). With dim7, append
-   `add9`.
+   `13sus4`). Lower naturals are implied. With six, 9 turns `6` into `6/9`, and 11 appends
+   `add11`: `C6add11`, `C6/9add11`, `Am6add11`. A sixth chord is not a stack of thirds, so an
+   11 on it is never implied and always written. 13 is the sixth itself, so it is skipped. With
+   no seventh, append `add9`, `add11`, `add13` in ascending order (minor: `madd9`). With dim7,
+   append `add9` and `add11` the same way.
 2. Other bits (b9, #9, #11, b13), in bit order, comma-separated inside one pair of brackets:
    `7(b9)`, `maj7(#11)`.
 3. omit5 appends `(no5)`.
@@ -360,14 +432,53 @@ The full symbol is at most 15 characters (buffer `SC_SYMBOL_MAX` = 16 with the N
 form is at most 9. When a form is too long, apply these steps in order until it fits:
 
 1. Drop `(no5)`.
-2. Replace the bracket group with `+`.
+2. Replace the bracket group with `*`, meaning "more in the detail view": `Cmaj7(#11)` becomes
+   `Cmaj7*` in the grid. (Not `+`: on a chord symbol that reads as a raised fifth, so `Cmaj7+`
+   would name a different chord.)
 3. Replace `sus4` with `sus`.
-4. Move the slash bass to the cell's second line.
+4. Move the slash bass to the cell's second line. Skipped when there is no second line.
 5. Truncate to limit - 1 characters and add `~`.
 
-The longest v1 symbol is `C#9sus4(no5)/G#` (15). Step 5 must never be reached by v1 types,
-and the tests check this. The "sounds as" line runs the same algorithm on the stated tones
-plus `add_mask[r]`.
+The longest v1 symbol before shortening is 18 characters: sus4 with the ninth, omit5 and a
+slash bass, for example `G#sus4add9(no5)/D#`. In the full form step 1 turns it into
+`G#sus4add9/D#` (13), and the grid form is `G#susadd9` with `/D#` on the second line. After
+sus4add9 come `C#m(maj9)(no5)/G#` and `C#augadd9(no5)/G#` (17) and `C#maj9#5(no5)/G#` (16),
+which also lose `(no5)`. The longest symbols shown whole have exactly 15 characters:
+`C#9sus4(no5)/G#`, `C#7sus4(no5)/G#` and `G#madd9(no5)/D#`.
+
+A stated v1 symbol must never reach step 5, and the tests check this. A "sounds as" line, or a
+chord built in the detail view, may reach it.
+
+### 6.6.1 The "sounds as" line
+
+The "sounds as" line names the stated chord plus `add_mask[r]`. Each added interval first
+becomes a slot field, then 6.4 to 6.6 run as usual. Take the rows in this order:
+
+| Added interval | Becomes |
+|---|---|
+| 11 | seventh = maj7 |
+| 10 | seventh = b7 |
+| 9 | seventh = six if the chord has no seventh or sixth yet, otherwise tension 13 |
+| 2, 1, 3, 5, 6, 8 | tension 9, b9, #9, 11, #11, b13 |
+
+The seventh comes first because it decides what an added 9 is: C plus 9 alone is `C6`, but C
+plus 11 and 9 is `Cmaj13`. A stated seventh or sixth is never replaced. On a dim triad an added
+9 gives dim7. Dropped notes (a rootless voicing, or the fifth under V3) do not change the name.
+If nothing is added, the result is the stated symbol and the UI hides the line.
+
+| Stated | Added intervals | Sounds as |
+|---|---|---|
+| C | 2 11 | Cmaj9 |
+| C, root pinned on top | 2 9 | C6/9 |
+| Em | 5 | Emadd11 |
+| Em | 5 10 | Em11 |
+| Dsus2 | 9 | D6sus2 |
+| Gsus4 | 2 9 10 | G13sus4 |
+| E7 going to Am | 1 8 | E7(b9,b13) |
+| Db7 going to C | 2 6 9 | Db13(#11) |
+
+As in 6.5, the highest natural implies the lower ones, so `Em11` here does not claim that the 9
+sounds. In C major it does not, because F# is outside the key.
 
 ### 6.7 Examples
 
@@ -402,9 +513,38 @@ Precedence, first match wins:
    `vii°7/x`, `viiø7/x` or `vii°/x`.
 6. **Plain**: the numeral with its accidental and real quality.
 
-A slash bass appends `/` plus a figure. For a chord tone the figure is 3, 5, 6 or 7.
-Otherwise it is b2, 2, b3, 4, #4, b6, 6 or b7 by interval. Arabic figures cannot be confused
-with roman targets.
+A slash bass appends `/` plus a figure. Arabic figures cannot be confused with roman targets.
+A plain 3, 5, 6 or 7 means the chord's **own** third, fifth, sixth or seventh, whatever its
+size. "Own" comes from the resolved triad and seventh. omit5 does not matter here: a fifth in
+the bass is still the fifth. Any other bass note takes its figure from this table. Where the
+plain figure would already mean the chord's own tone, an accidental says how the bass differs
+from that tone.
+
+| Interval | Figure | Interval | Figure |
+|---|---|---|---|
+| 1 | b2 | 7 | 5; `#5` if the own fifth is 6 (dim); `b5` if it is 8 (aug) |
+| 2 | 2 | 8 | b6 |
+| 3 | b3 | 9 | 6 |
+| 4 | 3; `#3` if the own third is 3 (min, dim) | 10 | b7 |
+| 5 | 4 | 11 | 7; `#7` if the own seventh is b7 or dim7 |
+| 6 | #4 | | |
+
+So no two bass notes under the same chord share a figure. Examples:
+
+| Key | Bytes | Symbol | Numeral |
+|---|---|---|---|
+| A minor | 00 00 00 03 | Am/C | i/3 |
+| A minor | 00 00 00 04 | Am/C# | i/#3 |
+| A minor | 00 00 00 0B | Am/G# | i/7 |
+| A minor | 40 00 00 0A | Am7/G | i7/7 |
+| A minor | 40 00 00 0B | Am7/G# | i7/#7 |
+| C major | 06 00 00 06 | Bdim/F | vii°/5 |
+| C major | 06 00 00 07 | Bdim/F# | vii°/#5 |
+| A harmonic minor | 02 00 00 07 | Caug/G | bIII+/b5 |
+| C major | 24 05 00 04 | Gsus4/B | Vsus4/3 |
+
+The figure is only a name. Whether the bass counts as a chord tone for the players is decided in
+7.2 step 6.
 
 ## 7. The harmony frame
 
@@ -441,7 +581,8 @@ The enums are as follows.
 - `sc_resolve`: 0 NONE, 1 FIFTH_TO_MAJOR, 2 FIFTH_TO_MINOR, 3 SEMITONE_DOWN, 4 OTHER.
 - Flags: bit0 OMIT5, bit1 NO_THIRD (sus and power), bit2 FIFTH_ALTERED, bit3 BASS_NONCHORD,
   bit4 NO_ADD (POWER, DIM7; AUG and MINMAJ now have ladders, 9.1), bit5 HARMONIC_V, bit6 BORROWED (accidental != 0 or
-  T differs from the diatonic triad), bit7 INVALID.
+  T differs from the diatonic triad; the harmonic V of 4.5 counts as diatonic and is not
+  marked), bit7 INVALID. FIFTH_ALTERED and NO_THIRD come from the triad, also with omit5.
 
 The frame order of tones is: root, then the third or sus tone, then the fifth (left out with
 omit5), then the seventh or sixth, then stated tensions in bit order. Tensions are skipped
@@ -466,10 +607,16 @@ Pass 2, for each slot, with the next slot `(i + 1) mod chord_count`:
 3. Compute the avoid steps (8.3).
 4. Compute avail_mask (8.4).
 5. Compute stated_rung and add_mask[0..4] (9).
-6. Set bass_pc = (root + bass_iv) mod 12, with BASS_NONCHORD if that pc is not a stated tone.
+6. Set bass_pc = (root + bass_iv) mod 12. Set BASS_NONCHORD unless bass_iv is a stated tone
+   (stated tensions count) or the triad's own fifth. The fifth counts even when omit5 or the
+   6-tone limit took it off the tone list: `C(no5)/G` and an 11th chord over its fifth are
+   inversions, not pedal notes. Under dim and aug triads interval 7 is not the triad's fifth,
+   so `Bdim/F#` and `Caug/G` are BASS_NONCHORD.
 7. Set the remaining flags and lead_mask.
 
-Editing slot i recompiles slots i and i-1. The audio thread only reads frames.
+In a loop of one slot, the next slot is the slot itself. Editing slot i can change only frames
+i and i-1. Compiling the whole song gives the same result and is what the engine does. The
+audio thread only reads frames.
 
 ## 8. Tension availability
 
@@ -502,12 +649,20 @@ Steps:
    remain, use the first candidate on the list.
 2. Pick the one with the largest overlap. Overlap is the number of the scale's 7 pcs
    (root + interval) that lie in the key-mode scale. Ties go to list order.
-3. Each stated tension, and a non-chord-tone bass interval, that is missing from the scale
-   replaces the note at its step. The step map is 1,2 to step 1; 3 to step 1 if the chord has
-   a major third, else step 2; 4 to step 2; 5 to step 3; 6 to step 3 if the chord has a
-   perfect fifth, else step 4; 8 to step 5 if the chord has a perfect fifth, else step 4; 9 to
-   step 6 for dim7, else step 5; 10,11 to step 6. The replacement is skipped when the step
-   holds a chord tone.
+3. Each stated tone, and a bass interval that is not a stated tone, that is missing from the
+   scale replaces the note at its step. Go in this order: non-tension chord tones (they can only
+   be missing after the fallback in step 1), then tensions in bit order, then the bass. The step
+   map is 1,2 to step 1; 3 to step 1 if the triad has a major third, else step 2; 4 to step 2;
+   5 to step 3; 6 to step 4 on a dim triad, else step 3; 7 to step 4; 8 to step 4 on an aug
+   triad, else step 5; 9 to step 6 for dim7, else step 5; 10,11 to step 6. The replacement is
+   skipped when the step holds a stated tone, tensions included. So with both b9 and #9, the b9
+   takes step 1; the #9 still sounds, and lead_mask includes it.
+
+   Examples in A harmonic minor. `41 00 40 00`, Bm7b5(b13): G replaces the G# of LOC6 at step 5.
+   `42 00 10 00`, Cmaj7#5(#11): F# replaces F at step 3. `02 00 80 07`, Caug(no5)/G: G
+   replaces G# at step 4. For `02 00 00 07`, Caug/G, step 4 holds the chord's own G#, so the
+   scale stays as it is, and only the bass plays G. Fallback, in C major: `64 03 00 00`, G7#5, is
+   on no scale of its list, so LYDAUG gets F at step 6 in place of F#.
 
 Every diatonic chord gets its mode rotation, because the rotation's overlap is 7.
 
@@ -556,7 +711,8 @@ Never-rules for the voicer, which all parts check on MIDI notes:
 - V1: no seconds (adjacent notes 1 or 2 apart) with the lower note below 60.
 - V2: no thirds (3 or 4 apart) with the lower note below 48.
 - V3: when b13 (interval 8) sounds as an engine addition, drop the perfect fifth.
-- V4: sus chords never sound interval 3 or 4 in any part.
+- V4: sus chords never sound interval 3 or 4 in any part, unless the user stated it as the bass
+  (`Gsus4/B`). Then only the bass plays it.
 - V5: the N3 test applies to the voicer's actual top note when top_tone = -1.
 
 ### 8.5 Tables
@@ -644,14 +800,18 @@ item adds nothing.
 
 ### 9.2 Stated rung and combination with stated tones
 
-`k = 4` if any 11-class or 13-class bit is set. Otherwise `k = (V != none ? 2 : 0) + (9-class
-bit set ? 1 : 0)`. The effective rung is `e = max(k, r)`, and
+Only stated tones with the TENSION role count here, so a bit that repeats a chord tone (13 on a
+sixth chord) does not. `k = 4` if V != none and an 11-class or 13-class tension is stated.
+Otherwise `k = (V != none ? 2 : 0) + (any tension stated ? 1 : 0)`. The effective rung is
+`e = max(k, r)`. `add_mask[0]` is always 0. For r = 1..4,
 `add_mask[r] = resolve(ladder[family][e]) & ~stated_mask`.
 
-So a stated chord starts at its own rung, and a whole progression at one richness has a
-uniform density. Example: at r = 2 the triads gain sevenths and stated sevenths stay as
+So level 0 plays exactly what was stated, and any chord can be had without additions. From
+level 1 up, a stated chord starts at its own rung, and a whole progression at one richness has
+a uniform density. Example: at r = 2 the triads gain sevenths and stated sevenths stay as
 sevenths. A stated ninth flag is always heard, at every richness. Fadd9 at r2 sounds as
-Fmaj9.
+Fmaj9. An add chord (V = none) counts as a triad with one added note, so Cadd11 does not turn
+into a seventh chord below r2.
 
 ### 9.3 Item resolution
 
@@ -670,6 +830,9 @@ Fmaj9.
 - **13c** is 13, else b13.
 - **X** is #11, else 13.
 - **11, #11, 13, b13** each add their interval only if it is available.
+- **Already stated.** 9', 9\* and 9c add nothing when a 9-class tension (1, 2 or 3) is stated.
+  X adds nothing when an 11-class tension (5 or 6) is stated. The "else" choices are for a note
+  that does not fit, not for one that is already there. Without this rule Am9 would gain an 11.
 
 The degree acts through the chord scale. iii and vii get no 9. IV, bVI and the other lydian
 chords get #11 at r4. V and the other MIX major triads have no maj7, so they get 6 instead.
@@ -679,15 +842,18 @@ and 9'.
 ### 9.4 Per part
 
 Each part with notes reads `add_mask[richness]`. A part with richness 0xFF uses the chords
-part's level. Defaults: chords 1, arp 0xFF, lead 0xFF. Migrated songs use 0 everywhere.
+part's level. Intended defaults: chords 1, arp 0xFF, lead 0xFF. Until the listening test settles
+the chords level (section 13, item 1), new seats are created with 0. Migrated songs use 0
+everywhere.
 
 ### 9.5 Note budget (chords part)
 
 The chords part plays 3 to 5 notes, and at most `SC_MAX_CHORD_NOTES` (6) when only stated
 tones are present. To fit, drop in this order:
 
-1. The root, when the bass part is active and at least 3 notes remain. POWER always keeps
-   its root.
+1. The root, when the bass part is active, bass_iv is 0 and at least 3 notes remain. With a
+   slash bass the bass part is not playing the root, so the chords must keep it. POWER always
+   keeps its root.
 2. The perfect fifth.
 3. Engine items, last listed first: X, 13c, #11, b13, 11, then the 9 items, then 7.
 
@@ -709,7 +875,7 @@ Bass (range E1..G2, 28..43). Strong positions are a slot's first tick and beats 
 - B5: POWER uses only the root, interval 7 and octaves. NO_THIRD forbids 3 and 4.
 - B6: with bass_iv != 0, the first tick plays bass_pc. If BASS_NONCHORD is set, the bass
   stays on bass_pc for the whole slot. Otherwise it may move to the other B1/B2 notes after
-  the first tick.
+  the first tick. A stated bass note is played even where B3, B4, B5 or B7 would forbid it.
 - B7: AUG never plays interval 7. Strong positions take the root or octave. The #5 (ALT_FIFTH)
   and the third go on weak positions only. MINMAJ plays its maj7 (11) only on weak positions,
   and only as a passing note into the root of the next slot or back to the root. A locrian
@@ -863,8 +1029,14 @@ Richness. Each column lists the pcs in add_mask, in ascending interval order abo
 | 15 | 92 Caug | - | - | ION5 | - | 2 | 11 | 2 11 | 2 11 |
 | 16 | 94 Am (mmin) | - | - | MELM | - | 11 | 8 | 11 8 | 11 2 8 |
 | 17 | 91 Bdim (loc) | - | - | LOC | - | - | 9 | 4 9 | 4 7 9 |
+| 18 | 30 Amadd9 | - | - | AEO | - | - | 7 | 7 | 2 7 |
+| 19 | Am9, A min, 40 00 01 00 | - | - | AEO | - | - | - | - | 2 |
+| 20 | Cadd9, C maj, 00 00 01 00 | top_tone 0 | - | ION | - | - | 9 | 9 | 9 |
+| 21 | Cadd11, C maj, 00 00 08 00 | - | - | ION | - | 2 | 11 | 2 11 | 2 11 |
+| 22 | G7 with 13, C maj, 44 00 20 00 | - | 17 C | MIX | - | 9 | 9 | 9 | 9 |
 
-R5 at r4 also drops B (V3). R12 has k = 1, so its r0 and r1 equal rung 1, whose 9 is stated.
+R5 at r4 also drops B (V3). R12 has k = 1, so its r1 is rung 1, whose 9 is stated. R18 to R22
+cover level 0 and the "already stated" rule in 9.3. In R21, k = 1. In R22, k = 4.
 
 ## 12. Migration from the current sc_chord
 
@@ -908,3 +1080,8 @@ checks should become frame tests built from section 11.
    V, and Up then gives V7.
 5. **Spelling of `madd9`.** Some readers expect `m(add9)`. Recommended: `madd9`, which is
    shorter and unambiguous.
+6. **What harmonic minor borrows from.** Today it borrows from major (4.2, 5.2). Recommended:
+   natural minor. Borrow would then give v `24 01`, bIII `22 00` and bVII `0E 00`, and "same" on
+   the other four degrees. These are the chords minor loops need and the mode lacks (4.7). The
+   cost is that I, ii, iii, IV and vi would need the detail view. Until this is decided, the
+   tables and the code keep major.
