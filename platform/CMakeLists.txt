@@ -69,6 +69,10 @@ add_executable(sidecartridge
   src/theme.c
   src/cart.c
   src/bloom.c
+  src/block_shape.c
+  src/material.c
+  src/stage_model.c
+  src/stage.c
   src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
@@ -97,4 +101,14 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_gfx_pure PRIVATE m)
   endif()
   add_test(NAME test_gfx_pure COMMAND test_gfx_pure)
+
+  # Pure parts of the Stage: chairs, layout, petals, song position, hits, and the block
+  # material's geometry. No SDL.
+  add_executable(test_stage tests/test_stage.c src/stage_model.c src/block_shape.c src/motion.c)
+  target_include_directories(test_stage PRIVATE src)
+  target_link_libraries(test_stage PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_stage PRIVATE m)
+  endif()
+  add_test(NAME test_stage COMMAND test_stage)
 endif()

@@ -109,3 +109,15 @@ void sc__ui_beat(sc_engine *e, uint32_t bar, uint32_t beat, int64_t frame)
     ev.beat = (uint8_t)beat;
     (void)sc_ui_ring_push(e->ui_ring, &ev);
 }
+
+void sc__ui_song(sc_engine *e, int64_t frame)
+{
+    if (!e->ui_ring)
+        return;
+    sc_ui_event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.frame = frame;
+    ev.type = SC_UI_SONG;
+    ev.serial = e->song_serial;
+    (void)sc_ui_ring_push(e->ui_ring, &ev);
+}

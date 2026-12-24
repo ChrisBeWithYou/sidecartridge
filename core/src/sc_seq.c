@@ -73,6 +73,7 @@ void sc_gen_adopt_now(sc_engine *e, const sc_song *s)
     e->marker_pending = 0;
     gen_load(e);
     e->song_serial++;
+    sc__ui_song(e, e->cursor);
 }
 
 void sc_gen_start(sc_engine *e, int64_t origin)
@@ -115,6 +116,7 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
         e->play_slot = slot;
         e->play_origin = g->loop_origin;
         e->song_serial++;
+        sc__ui_song(e, e->cursor);
     }
 }
 

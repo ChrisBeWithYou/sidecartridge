@@ -1,0 +1,146 @@
+/* The Stage's state and geometry, without any drawing. No SDL, unit tested.
+ *
+ * What the picture shows is decided here: how many chairs, who sits in them (by the
+ * seat's role, never by its index), which petals the chord flower has, and how far each
+ * hit has decayed. stage.c turns this into shapes through a material.
+ *
+ * All times are interface milliseconds of the moment something is heard. */
+#ifndef SC_STAGE_MODEL_H
+#define SC_STAGE_MODEL_H
+
+#include "sc/sc.h"
+#include "sc/sc_events.h"
+
+#include <stdint.h>
+
+/* ---- Players ------------------------------------------------------------------- */
+
+typedef enum {
+    PLAYER_KEYS = 0, PLAYER_PAD, PLAYER_STRINGS, PLAYER_HORNS, PLAYER_BASS, PLAYER_ARP,
+    PLAYER_LEAD, PLAYER_DRUMS, PLAYER_KINDS
+} player_kind;
+
+/* Which player a seat role is drawn as. The core has one section role; it is a pad until
+ * strings and horns can be told apart. Unknown roles are keys. */
+player_kind stage_player_for_role(uint8_t role);
+
+#define STAGE_MAX_CHAIRS SC_MAX_SEATS
+
+typedef enum { CHAIR_EMPTY = 0, CHAIR_PLAYING, CHAIR_MUTED } chair_state;
+
+typedef struct stage_chair {
+    uint8_t state;  /* chair_state */
+    uint8_t seat;   /* index into sc_song.seats, valid unless empty */
+    uint8_t kind;   /* player_kind */
+} stage_chair;
+
+/* Seats everyone in the lineup in seat order and returns the number of chairs to show:
+ * 4, 6 or 8, the fewest that hold them all. Chairs past the last player are empty. */
+int stage_seat_players(const sc_song *song, stage_chair out[STAGE_MAX_CHAIRS]);
+
+/* ---- Layout -------------------------------------------------------------------- */
+
+#define STAGE_HOP   12.0f
+#define STAGE_EMPTY 40
+
+typedef struct stage_layout {
+    float cx, cy;       /* flower centre */
+    float scale;        /* on the flower's radii: 1, or 1.5 on tall screens */
+    int   chairs, pitch;
+    int   rest, hit;    /* player size at rest and at the top of a hit */
+    int   feet_y, number_y;
+    int   chair_x[STAGE_MAX_CHAIRS]; /* centre of each chair */
+    int   left, right;  /* text margins */
+} stage_layout;
+
+void stage_layout_compute(stage_layout *l, int w, int h, int chairs);
+
+/* ---- The chord flower ---------------------------------------------------------- */
+
+typedef enum { HUE_HOME = 0, HUE_AWAY, HUE_TENSE, HUE_BORROWED, HUE_COUNT } flower_hue;
+
+typedef struct flower_spec {
+    int     petals;                     /* inner row: one per stated tone; 0 = no flower */
+    int     added;                      /* outer pairs filled, one per tone richness adds */
+    int     hue;                        /* flower_hue: distance from home */
+    int     density;                    /* 0 sparse, 1 groove, 2 full */
+    uint8_t pc[SC_MAX_CHORD_NOTES];     /* pitch class of each inner petal */
+    uint8_t add_pc[SC_MAX_CHORD_NOTES]; /* pitch class of each filled outer pair */
+    int     root;                       /* inner petal that is the root, -1 if none */
+} flower_spec;
+
+/* The flower of chord slot i, from its compiled frame. */
+void stage_flower_spec(const sc_song *song, int i, int density, flower_spec *out);
+
+/* How far petal i of an opening or folding flower is out, 0..1, t ms after the chord
+ * changed. The old flower folds away while the new one opens petal by petal. */
+double stage_petal_open(int i, double t_ms);
+double stage_petal_fold(double t_ms);
+/* Until the new flower is fully open. */
+double stage_open_length(int petals);
+
+/* ---- Where the song is --------------------------------------------------------- */
+
+typedef struct stage_position {
+    int    chord, next;  /* slot sounding, slot after it; -1 when there are none */
+    double since;        /* ticks since the slot started */
+    double to_next;      /* ticks until the next slot starts */
+} stage_position;
+
+/* Position at `tick` (any non-negative value; the loop wraps). A chord with a push starts
+ * early by it, like the band plays it. */
+void stage_position_at(const sc_song *song, double tick, stage_position *out);
+
+/* Splits a chord symbol for display: root with its accidental, the rest, and the slash
+ * bass including the slash. Buffers of SC_SYMBOL_MAX. */
+void stage_split_symbol(const char *sym, char root[SC_SYMBOL_MAX], char rest[SC_SYMBOL_MAX],
+                        char bass[SC_SYMBOL_MAX]);
+
+/* ---- Hits ---------------------------------------------------------------------- */
+
+#define STAGE_COPIES   32
+#define STAGE_COPY_MS  250.0
+#define STAGE_BUD_MS   250.0
+
+typedef enum { MOTION_OFF = 0, MOTION_CALM, MOTION_FULL } motion_level;
+
+typedef struct stage_copy {  /* the small copy a note throws upwards */
+    double  t;
+    uint8_t seat, pitch, used;
+} stage_copy;
+
+typedef struct stage_model {
+    double     t_seat[SC_MAX_SEATS];    /* last note of each seat */
+    float      v_seat[SC_MAX_SEATS];    /* its strength 0..1 */
+    double     t_pc[12];                /* last chord note per pitch class */
+    double     t_bass, t_beat, t_bar;
+    uint32_t   beats;                   /* beats heard, turns the flower */
+    stage_copy copy[STAGE_COPIES];
+    int        copy_next;
+
+    flower_spec cur, old;
+    int        chord;                   /* slot shown, -1 before the first */
+    double     t_change;
+} stage_model;
+
+void stage_init(stage_model *m);
+/* Feeds one heard event. `song` is the song that is being heard (its seats give the
+ * roles); at_ms is when the event sounded. */
+void stage_event(stage_model *m, const sc_ui_event *ev, const sc_song *song, double at_ms);
+/* Shows chord slot `chord` with this flower. Starts the change when either differs from
+ * what is shown. at_ms: when the chord started. */
+void stage_show_chord(stage_model *m, int chord, const flower_spec *spec, double at_ms);
+
+/* Decay of a hit that happened at t0, 1 at the hit and falling with the beat; 0 before it
+ * and when it is too small to see. */
+double stage_hit(double now_ms, double t0, double beat_ms);
+/* Player at hit strength u (0..1): size in pixels and height above the floor. */
+float  stage_player_size(const stage_layout *l, double u);
+float  stage_player_hop(double u);
+/* How high a note's copy flies: 0 for the lowest notes, 1 for the highest. */
+double stage_pitch_height(uint8_t pitch);
+/* A drum hit's blocks: distance from the player's edge in pixels, t ms after the hit. They
+ * fly out and are back after STAGE_COPY_MS. */
+double stage_burst(double t_ms);
+
+#endif /* SC_STAGE_MODEL_H */

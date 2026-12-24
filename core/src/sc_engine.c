@@ -187,6 +187,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
             e->play_slot = e->gen.slot;
             e->marker_pending = 0;
             e->song_serial++;
+            sc__ui_song(e, e->cursor);
             push_macros(e);
         }
         if (e->pending) {
@@ -260,6 +261,7 @@ static void fire_event(sc_engine *e, const sc_event *ev)
         e->play_origin = ev->origin;
         e->marker_pending = 0;
         e->song_serial++;
+        sc__ui_song(e, ev->frame);
         push_macros(e);
         return;
     }

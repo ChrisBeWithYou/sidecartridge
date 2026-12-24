@@ -158,6 +158,9 @@ static void song_service(app *a)
         a->serial_at_post = a->stats.song_serial;
         a->song_dirty = 0;
         ++a->songs_posted;
+        /* one song is posted at a time and each one is adopted, so the count is its serial */
+        ui_song_posted(&a->ui, slot, a->songs_posted,
+                       a->band_style >= 0 ? sc_style_id(a->band_style) : NULL, a->band_tier);
     } else {
         ++a->post_failures; /* try again next frame */
     }
@@ -174,6 +177,24 @@ static void chord_notes_from_demo(app *a)
     for (int i = 0; i < 4; ++i) {
         int t = i < n ? tones[i] : tones[i - n] + 12;
         a->chord_notes[i] = (uint8_t)(base + t);
+    }
+}
+
+/* Testing (--lineup): fills the band to 4, 6 or 8 players, so the Stage can be looked at
+ * with each number of chairs. The last of eight is muted. */
+static void lineup_fill(app *a)
+{
+    static const uint8_t on[3] = { 0x87, 0x9F, 0xFF }; /* a bit per seat of the demo song */
+    int n = a->opt.lineup;
+    if (n < 4) return;
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        sc_seat *s = &a->edit.seats[i];
+        s->enabled = (uint8_t)((on[(n - 4) / 2] >> i) & 1u);
+        if (!s->enabled) continue;
+        s->muted = i == 6;
+        if (s->role == SC_SEAT_SECTION && !(s->level > 0.0f)) s->level = 0.05f;
+        if (s->role == SC_SEAT_SECTION && !s->feel.pattern) s->feel.pattern = 1;
+        if (s->role == SC_SEAT_DRUMS && !(s->level > 0.0f)) s->level = 0.3f;
     }
 }
 
@@ -200,11 +221,12 @@ static void band_apply(app *a)
         if (a->edit.seats[i].role == SC_SEAT_DRUMS && !a->band_drums)
             a->edit.seats[i].enabled = 0;
     }
+    lineup_fill(a);
     if (a->band_take > 0) /* same chords, a different performance */
         for (int i = 0; i < SC_MAX_SEATS; ++i)
             a->edit.seats[i].take_seed ^= (uint32_t)a->band_take * 0x9e3779b9u;
     /* Played notes get their own seat and sound so they can be told from the band. */
-    a->edit.seats[SC_SEAT_LEAD].enabled = 1;
+    a->edit.seats[SC_SEAT_LEAD].enabled = a->opt.lineup != 4;
     a->edit.seats[SC_SEAT_LEAD].level = LIVE_LEVEL;
     a->edit.seats[SC_SEAT_LEAD].muted = 0;
     a->edit.seats[SC_SEAT_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
@@ -786,6 +808,11 @@ int main(int argc, char **argv)
             a.band_style = i;
     if (a.opt.style[0] && a.band_style < 0)
         fprintf(stderr, "band: unknown style '%s', using the demo\n", a.opt.style);
+    for (int i = 0; a.opt.progression[0] && i < sc_progression_count(); ++i)
+        if (!strcmp(a.opt.progression, sc_progression_id(i)))
+            a.band_prog = i;
+    if (a.opt.progression[0] && a.band_prog < 0)
+        fprintf(stderr, "band: unknown progression '%s', using the demo\n", a.opt.progression);
     band_apply(&a);
     printf("live notes: South %u, West %u, North %u, East %u (seat %d)\n", a.chord_notes[0],
            a.chord_notes[1], a.chord_notes[2], a.chord_notes[3], LIVE_PART);

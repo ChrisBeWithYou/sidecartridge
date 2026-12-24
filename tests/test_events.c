@@ -168,9 +168,81 @@ static void engine_events(void)
     te_free(&t);
 }
 
+/* A song change is reported once, on the bar line where it becomes audible, before any
+ * note of the new song. */
+static void song_events(void)
+{
+    const uint32_t rate = 48000u;
+    test_engine t = te_make(rate, 256u);
+    size_t need = sc_ui_ring_size();
+    void *mem = malloc(need);
+    sc_ui_ring *r = sc_ui_ring_init(mem, need);
+    sc_engine_set_ui_ring(t.e, r);
+    float *buf = (float *)malloc(sizeof(float) * 2u * 256u);
+    sc_ui_event ev;
+
+    /* adopted while stopped: reported at once */
+    sc_song a, b;
+    sc_song_demo(&a);
+    CHECK(te_post_song(&t, &a));
+    sc_engine_render(t.e, buf, 256);
+    CHECK(sc_ui_ring_pop(r, &ev) && ev.type == SC_UI_SONG && ev.serial == 1u && ev.frame == 0);
+    CHECK(!sc_ui_ring_pop(r, &ev));
+
+    CHECK(te_post(&t, SC_CMD_PLAY));
+    int64_t origin = 256;
+    for (int i = 0; i < 40; ++i)
+        sc_engine_render(t.e, buf, 256);
+    while (sc_ui_ring_pop(r, &ev))
+        CHECK(ev.type != SC_UI_SONG);
+
+    /* posted mid-bar: the new song has only its bass seat, so its notes can be told apart */
+    b = a;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        b.seats[i].enabled = i == SC_SEAT_BASS;
+    sc_song_compile(&b);
+    CHECK(te_post_song(&t, &b));
+    const double beat_frames = 60.0 * rate / (double)a.tempo_bpm;
+    int songs = 0, order_ok = 1;
+    int64_t at = -1;
+    sc_stats st;
+    for (size_t done = 0; done < (size_t)(beat_frames * 6.0); done += 256) {
+        sc_engine_render(t.e, buf, 256);
+        while (sc_ui_ring_pop(r, &ev)) {
+            if (ev.type == SC_UI_SONG) {
+                ++songs;
+                at = ev.frame;
+                CHECK(ev.serial == 2u);
+            } else if (ev.type == SC_UI_NOTE_ON) {
+                if (songs && ev.seat != SC_SEAT_BASS) order_ok = 0;
+                if (!songs && ev.frame >= origin + (int64_t)(beat_frames * 4.0 + 0.5)) order_ok = 0;
+            }
+        }
+    }
+    CHECK_MSG(songs == 1, "songs %d", songs);
+    CHECK_MSG(fabs((double)(at - origin) - beat_frames * 4.0) <= 1.0, "at %lld", (long long)at);
+    CHECK(order_ok);
+    sc_engine_stats(t.e, &st);
+    CHECK(st.song_serial == 2u);
+
+    /* stopping before the bar line makes the waiting song audible at once */
+    CHECK(te_post_song(&t, &a));
+    CHECK(te_post(&t, SC_CMD_STOP));
+    sc_engine_render(t.e, buf, 256);
+    songs = 0;
+    while (sc_ui_ring_pop(r, &ev))
+        if (ev.type == SC_UI_SONG) { ++songs; CHECK(ev.serial == 3u); }
+    CHECK(songs == 1);
+
+    free(buf);
+    free(mem);
+    te_free(&t);
+}
+
 int main(void)
 {
     ring_mechanics();
     engine_events();
+    song_events();
     return test_finish("test_events");
 }

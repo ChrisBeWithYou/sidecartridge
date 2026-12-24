@@ -1,5 +1,6 @@
-/* Interface screens on top of the drawing layer: the graphics demo (cartridges,
- * type, the swap) and BLOOM, alongside the debug HUD that main.c still draws.
+/* Interface screens on top of the drawing layer: the Stage, the graphics demo
+ * (cartridges, type, the swap) and BLOOM, alongside the debug HUD that main.c still
+ * draws. Select switches the HUD and the Stage; the other two only open by option.
  *
  * The interface never touches engine state. It reads sc_stats snapshots and the
  * audio-to-interface event ring, delays events to when they are heard, and
@@ -13,10 +14,11 @@
 #include "cart.h"
 #include "gfx.h"
 #include "input.h"
+#include "stage_model.h"
 #include "sc/sc.h"
 #include "sc/sc_events.h"
 
-typedef enum { SCREEN_HUD = 0, SCREEN_DEMO, SCREEN_BLOOM, SCREEN_COUNT } ui_screen;
+typedef enum { SCREEN_HUD = 0, SCREEN_DEMO, SCREEN_BLOOM, SCREEN_STAGE, SCREEN_COUNT } ui_screen;
 
 #define UI_PENDING 1024
 
@@ -27,6 +29,15 @@ typedef struct ui_timing {
     uint32_t calls_max, quads_max, tris_max;
     uint64_t calls_sum, quads_sum, tris_sum;
 } ui_timing;
+
+/* A song as it was posted to the engine, kept until it is heard. */
+#define UI_POSTED 4
+typedef struct ui_posted {
+    uint32_t serial;     /* the sc_stats.song_serial it will get, 0 = unused */
+    sc_song  song;
+    char     style[24];  /* ASCII label, empty without a style */
+    int      density;    /* 0 sparse, 1 groove, 2 full */
+} ui_posted;
 
 typedef struct ui_state {
     gfx        g;
@@ -56,6 +67,14 @@ typedef struct ui_state {
     int        pend_head, pend_count;
     uint32_t   pend_dropped;
     int        heard_bar, heard_beat, heard_playing;
+    double     heard_frame;               /* engine frame being heard now */
+    double     beat_frame, beat_tick;     /* the last beat heard: where and when */
+
+    /* the Stage */
+    stage_model stage;
+    ui_posted  posted[UI_POSTED];
+    ui_posted  heard;                     /* serial 0 until a song has been heard */
+    int        motion;                    /* motion_level */
 
     /* timing */
     ui_timing  tm[SCREEN_COUNT];   /* current log window */
@@ -67,6 +86,7 @@ typedef struct ui_state {
     /* screenshots (--gfx-shots) */
     char       shots_dir[APP_PATH_MAX];
     int        shot_step;
+    uint32_t   stage_shots;               /* bit per Stage screenshot taken */
 } ui_state;
 
 int  ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz);
@@ -74,6 +94,10 @@ int  ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_h
 void ui_reset(ui_state *u);
 /* Attaches the event ring to the engine. Call before the audio device starts. */
 void ui_attach(ui_state *u, sc_engine *e, int sample_rate, int buffer_frames);
+/* Tells the interface about a song just posted to the engine. serial: the value
+ * sc_stats.song_serial takes when it becomes audible. The song is copied. */
+void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, const char *style,
+                    int density);
 /* Offers a button event to the interface. Returns 1 when it was consumed; 0 means
  * main.c handles it as before. held = input_state.mask after the event. */
 int  ui_button(ui_state *u, const input_event *e, uint32_t held);

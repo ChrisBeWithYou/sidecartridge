@@ -39,10 +39,13 @@ static void usage(FILE *f)
         "  --self-test-seconds S    length of the self test (default 2)\n"
         "  --screenshot FILE.bmp    with --self-test: save the last frame\n"
         "  --gfx-shots DIR          quiet self-test that saves the graphics demo, the swap\n"
-        "                           and BLOOM screenshots into DIR\n"
-        "Screens (Select tap switches HUD and BLOOM)\n"
-        "  --screen hud|demo|bloom  start screen (default hud)\n"
+        "                           and Stage screenshots into DIR\n"
+        "  --progression ID         start with this chord progression (default: the demo)\n"
+        "  --lineup 4|6|8           fill the band to this many players\n"
+        "Screens (Select tap switches HUD and Stage)\n"
+        "  --screen NAME            start screen: hud (default), demo, bloom or stage\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
+        "  --motion full|calm|off   how much the Stage moves (default full)\n"
         "  --theme light|dark       editing-screen theme (default light)\n"
         "Other\n"
         "  --config FILE            read settings from FILE (default: conf/" DEFAULT_CONFIG
@@ -51,7 +54,7 @@ static void usage(FILE *f)
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
         "sample_rate, buffer, size, cell, fullscreen, face_swap, fast_input, style, keyboard, log_input, screen,\n"
-        "theme.\n");
+        "theme, motion.\n");
 }
 
 static void copy_str(char *dst, size_t cap, const char *src)
@@ -125,14 +128,20 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
     if (!strcmp(key, "screen")) {
-        static const char *const names[] = { "hud", "demo", "bloom" };
-        for (int i = 0; i < 3; ++i)
+        static const char *const names[] = { "hud", "demo", "bloom", "stage" };
+        for (int i = 0; i < 4; ++i)
             if (!strcmp(val, names[i])) { o->start_screen = i; return 0; }
         return -1;
     }
     if (!strcmp(key, "theme")) {
         if (!strcmp(val, "light")) { o->dark = 0; return 0; }
         if (!strcmp(val, "dark"))  { o->dark = 1; return 0; }
+        return -1;
+    }
+    if (!strcmp(key, "motion")) {
+        static const char *const names[] = { "off", "calm", "full" };
+        for (int i = 0; i < 3; ++i)
+            if (!strcmp(val, names[i])) { o->motion = i; return 0; }
         return -1;
     }
     return -2; /* unknown key */
@@ -189,6 +198,7 @@ int options_parse(app_options *o, int argc, char **argv)
     o->win_h = 480;
     o->keyboard = 1;
     o->self_test_seconds = 2.0;
+    o->motion = 2;
 
     /* The config file comes first so the command line can override it. */
     int explicit_config = 0;
@@ -267,6 +277,12 @@ int options_parse(app_options *o, int argc, char **argv)
             bad = apply(o, "screen", argv[++i]);
         } else if (!strcmp(a, "--style") && next) {
             bad = apply(o, "style", argv[++i]);
+        } else if (!strcmp(a, "--motion") && next) {
+            bad = apply(o, "motion", argv[++i]);
+        } else if (!strcmp(a, "--progression") && next) {
+            copy_str(o->progression, sizeof o->progression, argv[++i]);
+        } else if (!strcmp(a, "--lineup") && next) {
+            bad = parse_int(argv[++i], 4, 8, &o->lineup) || o->lineup % 2;
         } else if (!strcmp(a, "--gfx-demo")) {
             o->start_screen = 1;
         } else if (!strcmp(a, "--bloom")) {

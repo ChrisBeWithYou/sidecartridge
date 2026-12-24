@@ -21,7 +21,10 @@ typedef enum {
     SC_UI_NOTE_ON = 1, /* seat, pitch, velocity */
     SC_UI_NOTE_OFF,    /* seat, pitch */
     SC_UI_BEAT,        /* bar, beat; beat 0 is the bar line */
-    SC_UI_TRANSPORT    /* pitch = 1 play, 0 stop */
+    SC_UI_TRANSPORT,   /* pitch = 1 play, 0 stop */
+    SC_UI_SONG         /* a posted song becomes audible: serial = the new
+                          sc_stats.song_serial. Comes before the song's own notes, so the
+                          interface can change its picture on the bar line that is heard */
 } sc_ui_event_type;
 
 enum { SC_UI_FLAG_LIVE = 1 }; /* note came from SC_CMD_NOTE_ON, not the sequencer */
@@ -35,7 +38,8 @@ typedef struct sc_ui_event {
     uint8_t  pitch;    /* MIDI note number */
     uint8_t  beat;     /* SC_UI_BEAT: beat within the bar */
     uint8_t  flags;
-    uint8_t  reserved[7];
+    uint8_t  reserved[3];
+    uint32_t serial;   /* SC_UI_SONG */
 } sc_ui_event;
 
 #define SC_UI_RING_CAP 512u /* power of two */

@@ -24,8 +24,8 @@ and edit it (audio output device, sample rate, buffer size, face-button swap).
 | South, West, North, East | Play one note of a chord while held |
 | D-pad Up / Down | Tempo up / down (takes effect at the next bar) |
 | D-pad Left / Right | Tone of the chords part down / up |
-| L1 / R1 | Test mode: off, 1 kHz tone at -12 dBFS, silence (on the demo and BLOOM screens: swap the cartridge) |
-| Select (tap) | Next screen: debug readout, graphics demo, BLOOM |
+| L1 / R1 | Test mode: off, 1 kHz tone at -12 dBFS, silence (not used yet on the Stage) |
+| Select (tap) | Switch between the debug readout and the Stage, where the chord and the players move with the music |
 | L2 / R2 | Step through the sound outputs: system default, then each listed device |
 | Menu + Start | Quit |
 | Select + Start | New take: the band plays the same chords differently |

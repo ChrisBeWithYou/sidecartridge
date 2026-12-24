@@ -28,13 +28,22 @@ typedef struct theme {
     uint32_t shell_edge; /* 2-px outline on every shell */
     uint32_t flash;      /* one-frame seat flash */
     uint32_t label_ink;  /* ink on paper labels: always dark */
+    uint32_t veil;       /* plates over the Stage, see-through; the same in both themes */
+    uint32_t focus;      /* the selected thing on the Stage, nothing else */
 } theme;
 
 extern const theme theme_light;
 extern const theme theme_dark;
 
-/* Stage ground per character band (all within a few luminance points of each other). */
+/* Stage ground per character band: dark, each with its own cast. */
 extern const uint32_t stage_ground[BAND_COUNT];
 extern const char *const band_names[BAND_COUNT];
+
+/* Stage players by player_kind and chord flowers by flower_hue (stage_model.h). Every one
+ * reads at 4.9:1 or better on the lightest ground. */
+#define THEME_PLAYERS 8
+#define THEME_HUES    4
+extern const uint32_t player_colour[THEME_PLAYERS];
+extern const uint32_t flower_colour[THEME_HUES];
 
 #endif /* SC_THEME_H */
