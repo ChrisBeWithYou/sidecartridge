@@ -1,6 +1,6 @@
-# Testing milestone 1 on a handheld
+# Testing on a handheld
 
-These steps cover installing the sidecartridge hardware test build on an H700-based
+These steps cover installing an early sidecartridge build on an H700-based
 handheld running Knulli, running it, and reporting what you find. No programming
 knowledge is needed.
 
@@ -50,16 +50,12 @@ The installed files end up in `roms/ports/sidecartridge/`, next to a script call
 
 ## 3. Run it
 
-Select **sidecartridge** in Ports. The screen shows a debug readout and nothing else.
+Select **sidecartridge** in Ports. The app opens on a test readout: audio driver, buffer size
+and timing, output levels and button timing. Tap Select to switch to the Stage, and press
+Start to play.
 
-| Button | What it does |
-|---|---|
-| Start | Play or stop the demo loop |
-| South, West, North, East face buttons | Play one note of a chord while held |
-| D-pad Up / Down | Tempo up / down (changes at the next bar) |
-| D-pad Left / Right | Tone of the chord part down / up |
-| L1 / R1 | Test mode: off, then a 1 kHz tone at -12 dBFS, then silence |
-| L2 / R2 | Step through the sound outputs: system default, then each listed device |
+Hold Select for half a second on any screen for a list of every button. The same list is in
+the port's `sidecartridge.md`, next to the app.
 
 **To quit,** hold the Menu (Function) button and press Start. Select with Start no longer
 quits: it asks the band for a new take. On firmwares where the launcher's input helper
@@ -93,7 +89,7 @@ system default output, so whatever output Knulli has selected is what you hear.
   folder and set `audio_device =` to the device's number or part of its name.
 - Volume comes from the handheld's own volume buttons.
 
-## 6. Milestone 1 hardware checklist
+## 6. Hardware checklist
 
 Fill in one line per item. "Not tested" is a fine answer. Send the filled list with
 the `log.txt` and `input-log.csv` files.
@@ -161,10 +157,10 @@ Exit shortcut that worked (Menu + Start, Select + Start, other): _______________
 
 ## What has and has not been tested
 
-Before this build reached a handheld:
-
-- **Tested:** the desktop build on Windows, the aarch64 build (compiled, all tests run
-  under emulation), and the PortMaster package contents.
-- **Not tested on any handheld:** everything in the checklist above. The behaviour of
-  the launcher's exit shortcut, the audio driver and buffer Knulli gives, and how the
-  app behaves under the firmware's display driver are all unknown until someone runs it.
+- **Tested on one device:** an H700-based handheld running Knulli at 640x480. The package
+  installs through PortMaster, the app runs, sound plays through the speakers and through a
+  USB audio device, and the Stage runs smoothly on the 8-bit chip's look.
+- **Tested off the device:** the desktop build on Windows, and the aarch64 build with every
+  test run under emulation.
+- **Not tested:** other firmwares, other screen sizes on a device, and the frame rate of the
+  16-bit look on a device.
