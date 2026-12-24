@@ -1,0 +1,42 @@
+/* Engine and character tables. */
+#include "sc_internal.h"
+#include "sc_chip.h"
+
+static void clean_init(void *cs, uint32_t sample_rate)
+{
+    (void)cs;
+    (void)sample_rate;
+}
+
+static void clean_process(void *cs, float *buf, uint32_t frames)
+{
+    (void)cs;
+    (void)buf;
+    (void)frames;
+}
+
+const sc_character_api sc_clean_character = {
+    "clean", 0, clean_init, clean_process
+};
+
+static const sc_engine_api *const k_engines[SC_ENGINE_COUNT] = {
+    &sc_chip_engine
+};
+
+const sc_engine_api *sc_engine_api_get(uint8_t engine_id)
+{
+    return engine_id < SC_ENGINE_COUNT ? k_engines[engine_id] : NULL;
+}
+
+/* SC_CHAR_NATIVE has no stage of its own: the core resolves it through the
+ * engine's native_character before asking for an api. Asking for it here gives
+ * the clean stage. */
+const sc_character_api *sc_character_api_get(uint8_t character_id)
+{
+    switch (character_id) {
+    case SC__CHAR_CHIP:  return &sc_chip_character;
+    case SC_CHAR_CLEAN:
+    case SC_CHAR_NATIVE: return &sc_clean_character;
+    default:             return NULL;
+    }
+}

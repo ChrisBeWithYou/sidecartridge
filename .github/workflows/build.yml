@@ -1,0 +1,57 @@
+# Builds and tests on Linux and Windows, and cross-builds the aarch64 handheld
+# port. Not yet run on the hosted runners: treat the first runs as a shakedown.
+name: build
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install SDL2
+        run: sudo apt-get update && sudo apt-get install -y libsdl2-dev ninja-build
+      - name: Configure
+        run: cmake -S . -B build/linux -G Ninja -DCMAKE_BUILD_TYPE=Release -DSC_WERROR=ON
+      - name: Build
+        run: cmake --build build/linux
+      - name: Test
+        run: ctest --test-dir build/linux --output-on-failure
+      - name: App self-test (dummy video, disk audio)
+        continue-on-error: true
+        env:
+          SDL_VIDEODRIVER: dummy
+          SDL_AUDIODRIVER: disk
+          SDL_DISKAUDIOFILE: /dev/null
+        run: build/linux/platform/sidecartridge --self-test-quiet
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure (SDL2 fetched and linked statically)
+        run: cmake -S . -B build/win -A x64 -DSC_FETCH_SDL2=ON
+      - name: Build
+        run: cmake --build build/win --config Release
+      - name: Test
+        run: ctest --test-dir build/win -C Release --output-on-failure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sidecartridge-windows-x64
+          path: build/win/platform/Release/sidecartridge.exe
+
+  handheld-aarch64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Cross-build, test under qemu and package
+        run: bash packaging/build-port.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: sidecartridge-portmaster
+          path: build/sidecartridge.zip

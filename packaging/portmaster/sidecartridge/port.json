@@ -1,0 +1,35 @@
+{
+  "version": 4,
+  "name": "sidecartridge.zip",
+  "items": [
+    "Sidecartridge.sh",
+    "sidecartridge"
+  ],
+  "items_opt": [],
+  "attr": {
+    "title": "sidecartridge",
+    "porter": [
+      "sidecartridge contributors"
+    ],
+    "desc": "A chords-first music instrument with chip-style sound engines, made to be recorded into a hardware sampler. This build is a hardware test: it plays a demo loop and shows a debug readout of audio timing, levels and button timing.",
+    "desc_md": null,
+    "inst": "Ready to run. The log is written to log.txt in the port folder.",
+    "inst_md": null,
+    "genres": [
+      "other"
+    ],
+    "image": null,
+    "rtr": true,
+    "exp": true,
+    "runtime": [],
+    "store": [],
+    "availability": "free",
+    "reqs": [
+      "!lowres"
+    ],
+    "arch": [
+      "aarch64"
+    ],
+    "min_glibc": "2.17"
+  }
+}

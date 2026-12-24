@@ -1,0 +1,170 @@
+# Testing milestone 1 on a handheld
+
+These steps cover installing the sidecartridge hardware test build on an H700-based
+handheld running Knulli, running it, and reporting what you find. No programming
+knowledge is needed.
+
+What you need:
+
+- The handheld, with Knulli installed and PortMaster installed. To install PortMaster,
+  press Start, open Device Settings and choose Install PortMaster.
+- The file `sidecartridge.zip`. A developer makes it with `bash packaging/build-port.sh`,
+  which writes it to `build/sidecartridge.zip`. CI also produces it.
+- Either a microSD card reader for your computer, or the handheld and computer on the
+  same Wi-Fi network.
+- For the sound checks: headphones, a cable from the handheld's headphone jack to your
+  sampler's line input, and optionally a USB sound device and a USB MIDI keyboard.
+
+## 1. Copy the port to the handheld
+
+Do not unzip the file. PortMaster installs it from a folder called `autoinstall`.
+
+**With a card reader**
+
+1. Turn the handheld off and take out the microSD card that holds your games.
+2. Put it in the card reader. On a computer it shows up as a drive, often named SHARE.
+3. Open `roms`, then `ports`. If there is no `autoinstall` folder inside `ports`,
+   create one.
+4. Copy `sidecartridge.zip` into `roms/ports/autoinstall/`.
+5. Eject the card safely, put it back in the handheld and turn it on.
+
+**Over Wi-Fi**
+
+1. On the handheld, open System Settings, then Services, and turn on SAMBA.
+2. On a Windows computer, type `\\KNULLI` into the File Explorer address bar and open
+   the `share` folder. If it asks for a login, the user is `root` and the password is in
+   the handheld's System Settings, under Security.
+3. Open `roms`, then `ports`, and create `autoinstall` there if it is missing.
+4. Copy `sidecartridge.zip` into `roms/ports/autoinstall/`.
+
+## 2. Install and find it
+
+1. On the handheld, open the Ports section and start PortMaster. It installs whatever
+   it finds in `autoinstall` when it starts.
+2. Leave PortMaster. The menu reloads.
+3. Open the Ports section again. **sidecartridge** should be in the list.
+4. If it is not there, press Start, open Game settings and choose Update gamelists.
+
+The installed files end up in `roms/ports/sidecartridge/`, next to a script called
+`Sidecartridge.sh`.
+
+## 3. Run it
+
+Select **sidecartridge** in Ports. The screen shows a debug readout and nothing else.
+
+| Button | What it does |
+|---|---|
+| Start | Play or stop the demo loop |
+| South, West, North, East face buttons | Play one note of a chord while held |
+| D-pad Up / Down | Tempo up / down (changes at the next bar) |
+| D-pad Left / Right | Tone of the chord part down / up |
+| L1 / R1 | Test mode: off, then a 1 kHz tone at -12 dBFS, then silence |
+| L2 / R2 | Step through the sound outputs: system default, then each listed device |
+
+**To quit,** hold Select and press Start. The app handles this itself. Holding the Menu
+(Function) button and pressing Start should also quit, if the firmware passes that button
+to the app. In the first device test the launcher's own exit shortcut did not close the
+app, which is why the app has its own.
+
+## 4. Get the log off the handheld
+
+Each launch replaces the log. Copy the files after each test you want to keep.
+
+- `roms/ports/sidecartridge/log.txt` holds everything the app reports: audio driver,
+  output devices, buffer size, screen size, controllers, sound and MIDI devices.
+- `roms/ports/sidecartridge/conf/input-log.csv` holds every button press and release,
+  with a timestamp in microseconds.
+
+Use the card reader or the Wi-Fi share from step 1. Both files are plain text.
+Rename them before copying more, for example `log-usb-audio.txt`.
+
+## 5. Sound output and USB audio on Knulli
+
+Knulli sends all sound through its own sound server, PipeWire. The app plays to the
+system default output, so whatever output Knulli has selected is what you hear.
+
+- **To use a USB sound device,** plug it into the handheld's USB host port, then open
+  Settings, System Settings, Audio Output and select it there. Start sidecartridge
+  afterwards. This is the main way to change the output.
+- **The app's own device option is a fallback** for when the firmware setting does not
+  work. The log lists every output device the app can see (lines starting
+  `audio:   0:`, `audio:   1:` and so on). To pick one, copy
+  `sidecartridge/sidecartridge.cfg.example` to `conf/sidecartridge.cfg` in the port
+  folder and set `audio_device =` to the device's number or part of its name.
+- Volume comes from the handheld's own volume buttons.
+
+## 6. Milestone 1 hardware checklist
+
+Fill in one line per item. "Not tested" is a fine answer. Send the filled list with
+the `log.txt` and `input-log.csv` files.
+
+Handheld model and firmware version: ____________________
+
+Exit shortcut that worked (Menu + Start, Select + Start, other): ____________________
+
+1. **Sound plays.** Press Start: the demo loop plays from the speaker and from
+   headphones.
+   Result: ____________________
+
+2. **Button to sound feels immediate.** Tap a face button with the loop stopped. Does
+   the note start the instant you press? Is it fine for playing chords? Would it be fine
+   for fast melodies?
+   Result: ____________________
+
+3. **Callback load.** Read the line starting `cb avg` on screen while the loop plays.
+   Write down both percentages, then the `cb worst` value, `over` and `late` after a
+   minute of playing.
+   Result: avg ____ %  max ____ %  worst ____ us  over ____  late ____
+
+4. **Buffer size obtained.** Read the line under `audio`, for example
+   `48000Hz buf 256 = 5.33ms`. The same numbers are in the log line starting
+   `audio: requested`.
+   Result: rate ____ Hz, buffer ____ frames, ____ ms
+
+5. **Headphone output noise and level.** Connect the headphone jack to your sampler's
+   line input. Press R1 once so the screen shows `test 1kHz -12dBFS`. Raise the
+   handheld's volume step by step and note the highest step where the sampler's meter
+   still peaks cleanly, without clipping. Then press R1 again for `test silence` and
+   listen or record: is there hiss, hum or whine with the signal silent? Press L1 twice
+   to get back to `off`.
+   Result: clean volume step ____, noise ____________________
+
+6. **USB sound device as the output.** Plug a USB sound device into the handheld's USB
+   host port, select it in Audio Output (section 5) and start the app. Does it play? Is
+   it listed in the log's `audio:` device lines? Did you need `conf/sidecartridge.cfg`?
+   Result: ____________________
+
+7. **USB MIDI devices appear.** Plug a USB MIDI keyboard in before launching. The app
+   does not use MIDI yet. The log section printed before the app's first line (the
+   contents of `/proc/asound` and `/dev/snd`) should show the keyboard, and entries
+   named `midiC1D0` or similar under `/dev/snd`.
+   Result: ____________________
+
+8. **Input timing log captured.** Press each button a few times, including fast
+   repeated taps, quit, and check that `conf/input-log.csv` has one line per press and
+   release.
+   Result: ____________________
+
+9. **Screen size and cell grid.** Read the second line on screen, for example
+   `screen 640x480 cell 16 grid 40x30`. Is the text sharp, with no black bars except
+   even margins? Does the log mention a mismatch with the launcher's size?
+   Result: ____________________
+
+10. **D-pad release feel.** Hold and release each D-pad direction while watching the
+    `held:` line and the event list. Does every release register at once? Do you ever
+    see a direction stuck as held, or a diagonal you did not mean?
+    Result: ____________________
+
+11. **Exit.** Quit with the shortcut. Does the sound stop cleanly, without a click,
+    and does the handheld return to the menu?
+    Result: ____________________
+
+## What has and has not been tested
+
+Before this build reached a handheld:
+
+- **Tested:** the desktop build on Windows, the aarch64 build (compiled, all tests run
+  under emulation), and the PortMaster package contents.
+- **Not tested on any handheld:** everything in the checklist above. The behaviour of
+  the launcher's exit shortcut, the audio driver and buffer Knulli gives, and how the
+  app behaves under the firmware's display driver are all unknown until someone runs it.

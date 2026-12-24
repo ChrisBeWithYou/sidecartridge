@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<gameList>
+  <game>
+    <path>./Sidecartridge.sh</path>
+    <name>sidecartridge</name>
+    <desc>A chords-first music instrument with chip-style sound engines, made to be recorded into a hardware sampler. Hardware test build with a debug readout.</desc>
+    <releasedate>20261223T000000</releasedate>
+    <developer>sidecartridge contributors</developer>
+    <publisher>sidecartridge contributors</publisher>
+    <genre>Music</genre>
+    <image>./sidecartridge/screenshot.png</image>
+  </game>
+</gameList>

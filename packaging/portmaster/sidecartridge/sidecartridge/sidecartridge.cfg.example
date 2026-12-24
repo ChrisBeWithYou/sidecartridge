@@ -1,0 +1,24 @@
+# sidecartridge settings. Copy this file to conf/sidecartridge.cfg and edit.
+# Lines are "key = value"; "#" starts a comment. Command-line options override these.
+
+# Audio output device: a name, part of a name, or an index from --list-audio.
+# Empty means the system default, which on Knulli follows the firmware's
+# Audio Output setting. Prefer changing that setting first.
+#audio_device = USB
+
+# SDL audio driver, only if the default does not work (see log.txt for the list).
+#audio_driver = alsa
+
+# 48000, 44100 or 32000.
+#sample_rate = 48000
+
+# Requested buffer in frames. The device may give a different size; log.txt and the
+# screen show what was obtained.
+#buffer = 256
+
+# 1 swaps South/East and West/North, for controller mappings that follow printed
+# labels instead of positions.
+#face_swap = 0
+
+# Force the cell size in pixels (16, 24 or 32). 0 chooses automatically.
+#cell = 0

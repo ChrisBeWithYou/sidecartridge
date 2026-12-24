@@ -1,0 +1,77 @@
+/* sidecartridge application: shared declarations for the SDL2 platform layer.
+ *
+ * The platform layer owns everything the core is not allowed to do: windows, audio
+ * devices, input devices, files and clocks. It talks to the core only through
+ * core/include/sc/sc.h.
+ */
+#ifndef SC_APP_H
+#define SC_APP_H
+
+#include <stdint.h>
+#include <stdio.h>
+
+#define APP_PATH_MAX 512
+#define APP_NAME_MAX 128
+
+/* ---- Options (config file, then command line) ------------------------------ */
+
+typedef struct app_options {
+    char   audio_device[APP_NAME_MAX]; /* name, name fragment or index; empty = default */
+    char   audio_driver[64];           /* SDL audio driver; empty = SDL's choice */
+    int    sample_rate;                /* 48000, 44100 or 32000 */
+    int    buffer_frames;              /* requested callback size */
+    int    win_w, win_h;               /* desktop window size */
+    int    cell;                       /* 0 = choose automatically */
+    int    fullscreen;
+    int    face_swap;                  /* 1 = swap South/East and West/North */
+    int    keyboard;                   /* 1 = accept keyboard input */
+    int    list_audio;
+    int    self_test;
+    int    quiet;                      /* send zeros to the device (quiet self-test) */
+    double self_test_seconds;
+    char   log_input[APP_PATH_MAX];
+    char   screenshot[APP_PATH_MAX];   /* BMP written by --self-test */
+    char   config_path[APP_PATH_MAX];
+} app_options;
+
+/* Returns 0 to continue, 1 to exit with success (help shown), 2 on a usage error. */
+int  options_parse(app_options *o, int argc, char **argv);
+void options_print(const app_options *o, FILE *f);
+
+/* ---- Clock ----------------------------------------------------------------- */
+
+void     clock_init(void);
+uint64_t clock_us(void); /* monotonic microseconds since clock_init */
+
+/* ---- Layout: the cell grid on the real output size -------------------------- */
+
+#define LAYOUT_MIN_W    640
+#define LAYOUT_MIN_H    480
+#define LAYOUT_MIN_COLS 40
+#define LAYOUT_MIN_ROWS 30
+
+typedef struct layout {
+    int out_w, out_h;       /* real output pixels */
+    int cell;               /* cell size in pixels */
+    int cols, rows;         /* grid size in cells */
+    int origin_x, origin_y; /* top-left of the grid; the rest is margin */
+    int too_small;          /* output below 640x480 */
+} layout;
+
+/* Picks the largest cell in {32, 24, 16} that still fits a 40x30 grid, or uses
+ * cell_override when it is non-zero. Never stretches: leftover pixels are margins. */
+void layout_compute(layout *l, int out_w, int out_h, int cell_override);
+
+/* ---- Logical buttons ------------------------------------------------------- */
+
+typedef enum {
+    BTN_UP = 0, BTN_DOWN, BTN_LEFT, BTN_RIGHT,
+    BTN_NORTH, BTN_EAST, BTN_SOUTH, BTN_WEST,
+    BTN_L1, BTN_L2, BTN_R1, BTN_R2,
+    BTN_START, BTN_SELECT,
+    BTN_COUNT
+} app_button;
+
+const char *button_name(int b);
+
+#endif /* SC_APP_H */

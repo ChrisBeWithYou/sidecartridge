@@ -1,0 +1,176 @@
+/* sidecartridge core: internal types shared by the engine's translation units.
+ * Not part of the public contract. Tests may include it through sc_core_internal.
+ */
+#ifndef SC_INTERNAL_H
+#define SC_INTERNAL_H
+
+#include "sc/sc.h"
+#include "sc/sc_engine_api.h"
+#include "sc_harmony.h"
+#include "sc_ring.h"
+#include "sc_rng.h"
+
+#define SC_VERSION_STRING "0.1.0"
+
+#define SC_CHUNK        256  /* internal processing span, frames */
+#define SC_EVENT_CAP    512  /* pending note events */
+#define SC_TICKS_PER_BAR (SC_PPQ * 4)
+#define SC_STEP_TICKS   SC_TICKS_PER_16
+#define SC_MIX_CENTRE   0.70710678f  /* equal-power centre: cos(pi/4) */
+
+/* ---- Song timing helpers (sc_song.c) ------------------------------------ */
+
+/* Tempo clamped to a safe range. */
+double  sc__song_bpm(const sc_song *s);
+int     sc__song_chord_count(const sc_song *s);
+/* Total ticks of the loop; an empty song counts as one silent bar. */
+int64_t sc__song_total_ticks(const sc_song *s);
+/* Frame of `tick` measured from the loop start: double precision, rounded once.
+ * sc_song_loop_frames() is exactly sc__tick_frames(s, sr, total_ticks). */
+int64_t sc__tick_frames(const sc_song *s, uint32_t sr, int64_t tick);
+
+/* ---- Feel (sc_feel.c) ---------------------------------------------------- */
+
+/* Applies a part's feel to notes generated for one step. Only the grid-tight feel
+ * exists in this milestone: offsets zero, velocity from accent, length_pct honoured. */
+void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, sc_pcg32 *rng,
+                   uint32_t sample_rate);
+
+/* ---- Voices (sc_voice.c) ------------------------------------------------- */
+
+typedef struct sc_voice {
+    union {
+        uint8_t     bytes[SC_VOICE_STATE_MAX];
+        double      align_d;
+        uint64_t    align_u;
+    } state;
+    const sc_engine_api *api;
+    int64_t  off_frame;     /* absolute frame of the scheduled note off; INT64_MAX = none */
+    uint64_t start_order;
+    uint64_t release_order;
+    uint8_t  active;
+    uint8_t  released;
+    uint8_t  live;          /* started by SC_CMD_NOTE_ON */
+    uint8_t  part;
+    uint8_t  pitch;
+    uint8_t  engine;
+} sc_voice;
+
+typedef struct sc_voice_pool {
+    sc_voice voices[SC_MAX_VOICES];
+    uint64_t order;
+    uint32_t stolen;
+    uint32_t sample_rate;
+} sc_voice_pool;
+
+void      sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate);
+/* Returns a voice already started, stealing if needed. Never NULL. */
+sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t part,
+                         uint8_t pitch, uint16_t velocity, int64_t off_frame, bool live);
+void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
+int       sc_voice_count_active(const sc_voice_pool *p);
+
+/* ---- Event queue and sequencer (sc_seq.c) -------------------------------- */
+
+enum { SC_EV_NOTE = 1, SC_EV_MARKER };
+
+typedef struct sc_event {
+    int64_t  frame;
+    int64_t  off_frame;     /* SC_EV_NOTE: absolute note-off frame */
+    int64_t  origin;        /* SC_EV_MARKER: loop origin of the adopted song */
+    uint16_t velocity;
+    uint8_t  type;
+    uint8_t  part;
+    uint8_t  pitch;
+    uint8_t  slot;          /* SC_EV_MARKER: song slot becoming audible */
+} sc_event;
+
+typedef struct sc_event_queue {
+    sc_event ev[SC_EVENT_CAP];
+    uint32_t count;
+    uint32_t dropped;
+} sc_event_queue;
+
+void sc_queue_clear(sc_event_queue *q);
+bool sc_queue_push(sc_event_queue *q, const sc_event *ev); /* stable by frame */
+void sc_queue_pop(sc_event_queue *q);
+
+/* The generator runs ahead of the audio cursor by the look-ahead and turns the
+ * song into timed note events. */
+typedef struct sc_gen {
+    int64_t  loop_origin;   /* absolute frame of tick 0 of the current iteration */
+    int64_t  tick;          /* next step to generate, within the loop */
+    int64_t  total_ticks;
+    int64_t  chord_start[SC_MAX_CHORDS + 1];
+    int      chord_count;
+    uint8_t  slot;          /* song slot being generated */
+    uint8_t  running;
+    sc_pcg32 rng[SC_MAX_PARTS];
+    sc_harmony_plan plan;
+} sc_gen;
+
+/* ---- Engine -------------------------------------------------------------- */
+
+typedef struct sc_part_mix {
+    float   gain;           /* smoothed */
+    uint8_t character;      /* resolved character currently initialised */
+    union {
+        uint8_t bytes[SC_CHAR_STATE_MAX];
+        double  align_d;
+    } cstate;
+    const sc_character_api *capi;
+} sc_part_mix;
+
+struct sc_engine {
+    uint32_t magic;
+    uint32_t sample_rate;
+    uint32_t max_block;
+    int64_t  lookahead;     /* frames */
+
+    sc_cmd_ring   cmds;
+    sc_stats_box  stats_box;
+
+    /* Song slots: the audio thread owns copies so posted pointers are released
+     * as soon as a song is adopted. */
+    sc_song  songs[2];
+    uint8_t  has_song;
+    uint8_t  play_slot;     /* audible song */
+    uint8_t  marker_pending;
+    const sc_song *pending; /* posted, waiting for a bar line */
+    uint32_t song_serial;
+
+    uint8_t  playing;
+    int64_t  cursor;        /* absolute frames rendered since init */
+    int64_t  play_origin;   /* loop origin matching play_slot, for position display */
+
+    sc_gen         gen;
+    sc_event_queue queue;
+    sc_voice_pool  pool;
+    sc_part_mix    mix[SC_MAX_PARTS];
+
+    float    lim_env;
+    float    lim_release;
+    float    gain_step;
+    float    peak_acc[SC_CHANNELS];
+    uint32_t stats_reader_seen;
+
+    /* Test hook: constant offset added to every generated note of a part. */
+    int32_t  debug_offset[SC_MAX_PARTS];
+
+    float    part_buf[SC_MAX_PARTS][SC_CHUNK];
+};
+
+#define SC_ENGINE_MAGIC 0x53434531u
+
+/* Sequencer entry points used by sc_engine.c */
+void sc_gen_start(sc_engine *e, int64_t origin);
+void sc_gen_run(sc_engine *e, int64_t horizon);
+void sc_gen_adopt_now(sc_engine *e, const sc_song *s); /* while stopped */
+
+/* Test hook (not in the public header). */
+void sc__engine_debug_offset(sc_engine *e, uint8_t part, int32_t offset_frames);
+
+/* Default patch used by live notes when no song is loaded. */
+void sc__default_patch(sc_patch *p, uint8_t part);
+
+#endif /* SC_INTERNAL_H */

@@ -1,0 +1,80 @@
+# sidecartridge application: SDL2 platform layer.
+#
+# SDL2 comes from one of three places:
+#   - SC_FETCH_SDL2=ON: downloaded at a pinned release and linked statically
+#     (the default way to build on Windows).
+#   - an installed SDL2 that provides a CMake package (desktop Linux, macOS).
+#   - pkg-config (older Linux packages, and the aarch64 cross build, where the
+#     binary links dynamically against the firmware's own libSDL2-2.0.so.0).
+
+set(SC_SDL2_VERSION 2.32.10)
+set(SC_SDL2_SHA256 5f5993c530f084535c65a6879e9b26ad441169b3e25d789d83287040a9ca5165)
+
+if(SC_FETCH_SDL2)
+  include(FetchContent)
+  set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+  set(SDL_STATIC ON CACHE BOOL "" FORCE)
+  set(SDL_TEST OFF CACHE BOOL "" FORCE)
+  set(SDL2_DISABLE_INSTALL ON CACHE BOOL "" FORCE)
+  set(SDL2_DISABLE_UNINSTALL ON CACHE BOOL "" FORCE)
+  FetchContent_Declare(sdl2
+    URL https://github.com/libsdl-org/SDL/releases/download/release-${SC_SDL2_VERSION}/SDL2-${SC_SDL2_VERSION}.tar.gz
+    URL_HASH SHA256=${SC_SDL2_SHA256}
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+  FetchContent_MakeAvailable(sdl2)
+  set(SC_SDL2_LIBS SDL2::SDL2-static)
+  message(STATUS "sidecartridge: SDL2 ${SC_SDL2_VERSION} fetched, linked statically")
+else()
+  find_package(SDL2 CONFIG QUIET)
+  if(TARGET SDL2::SDL2)
+    set(SC_SDL2_LIBS SDL2::SDL2)
+    message(STATUS "sidecartridge: SDL2 ${SDL2_VERSION} from its CMake package (SDL2::SDL2)")
+  else()
+    find_package(PkgConfig QUIET)
+    if(PKG_CONFIG_FOUND)
+      pkg_check_modules(SC_SDL2 IMPORTED_TARGET sdl2)
+    endif()
+    if(TARGET PkgConfig::SC_SDL2)
+      set(SC_SDL2_LIBS PkgConfig::SC_SDL2)
+      message(STATUS "sidecartridge: SDL2 ${SC_SDL2_VERSION} from pkg-config")
+    elseif(SDL2_LIBRARIES AND SDL2_INCLUDE_DIRS)
+      add_library(sc_sdl2 INTERFACE)
+      target_include_directories(sc_sdl2 INTERFACE ${SDL2_INCLUDE_DIRS})
+      string(STRIP "${SDL2_LIBRARIES}" _sc_sdl2_libs)
+      target_link_libraries(sc_sdl2 INTERFACE ${_sc_sdl2_libs})
+      set(SC_SDL2_LIBS sc_sdl2)
+      message(STATUS "sidecartridge: SDL2 from sdl2-config.cmake variables")
+    else()
+      message(FATAL_ERROR
+        "SDL2 not found. Install the SDL2 development package, or configure with "
+        "-DSC_FETCH_SDL2=ON to download and build it, or -DSC_BUILD_APP=OFF to skip the app.")
+    endif()
+  endif()
+endif()
+
+add_executable(sidecartridge
+  src/main.c
+  src/options.c
+  src/util.c
+  src/layout.c
+  src/audio.c
+  src/route.c
+  src/input.c
+  src/hud.c)
+
+target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
+target_link_libraries(sidecartridge PRIVATE sc_core ${SC_SDL2_LIBS} sc_warnings)
+if(NOT WIN32)
+  target_link_libraries(sidecartridge PRIVATE m)
+endif()
+
+install(TARGETS sidecartridge RUNTIME DESTINATION bin)
+
+# Layout rule test: plain C, no SDL.
+if(SC_BUILD_TESTS)
+  enable_testing()
+  add_executable(test_layout tests/test_layout.c src/layout.c)
+  target_include_directories(test_layout PRIVATE src)
+  target_link_libraries(test_layout PRIVATE sc_warnings)
+  add_test(NAME test_layout COMMAND test_layout)
+endif()

@@ -1,0 +1,27 @@
+# Plain C test executables, registered with CTest. No framework.
+
+set(SC_TESTS
+  test_init
+  test_silence
+  test_demo
+  test_determinism
+  test_loop
+  test_live
+  test_ring
+  test_chords
+  test_seam
+  test_swap
+  test_chip
+  test_throughput
+)
+
+foreach(t IN LISTS SC_TESTS)
+  add_executable(${t} ${t}.c)
+  target_link_libraries(${t} PRIVATE sc_core sc_core_internal sc_warnings)
+  if(NOT MSVC)
+    target_link_libraries(${t} PRIVATE m)
+  endif()
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+set_tests_properties(test_throughput PROPERTIES LABELS informational)

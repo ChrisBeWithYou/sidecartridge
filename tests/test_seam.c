@@ -1,0 +1,76 @@
+/* A note with a negative offset at bar one wraps to the end of the loop. */
+#include "test_util.h"
+#include "sc_internal.h"
+
+static void make_song(sc_song *s)
+{
+    sc_song_demo(s);
+    s->tempo_bpm = 120.0f; /* one bar = 2 s = 96000 frames at 48 kHz */
+    s->chord_count = 1;
+    s->chords[0].root = 0;
+    s->chords[0].quality = SC_Q_MAJOR;
+    s->chords[0].extension = SC_EXT_NONE;
+    s->chords[0].length_16ths = 16;
+    for (int p = 0; p < SC_MAX_PARTS; ++p)
+        s->parts[p].muted = 1;
+    s->parts[SC_PART_BASS].muted = 0;
+    s->parts[SC_PART_BASS].level = 0.8f;
+    s->parts[SC_PART_BASS].patch.character = SC_CHAR_CLEAN; /* exact zeros when idle */
+    s->parts[SC_PART_BASS].feel.length_pct = 25;
+}
+
+static size_t first_nonzero(const float *b, size_t from, size_t to)
+{
+    for (size_t i = from; i < to; ++i)
+        if (b[2 * i] != 0.0f) return i;
+    return (size_t)-1;
+}
+
+int main(void)
+{
+    const uint32_t rate = 48000u;
+    const int32_t early = 2000; /* frames, well inside the look-ahead */
+    sc_song s;
+    make_song(&s);
+    size_t L = (size_t)sc_song_loop_frames(&s, rate);
+    CHECK(L == 96000);
+    CHECK((uint32_t)early < rate * SC_LOOKAHEAD_MS / 1000u);
+
+    /* Reference: no offset, so the end of the loop is exactly silent. */
+    {
+        test_engine t = te_make(rate, 256u);
+        te_post_song(&t, &s);
+        te_post(&t, SC_CMD_PLAY);
+        float *b = te_render(&t, 2 * L, 256);
+        CHECK(first_nonzero(b, 0, L) == 0);
+        CHECK_MSG(first_nonzero(b, L - 20000, L) == (size_t)-1, "loop tail not silent");
+        CHECK(first_nonzero(b, L, 2 * L) == L);
+        free(b);
+        te_free(&t);
+    }
+
+    /* Bass pushed early by `early` frames on every note, including bar one. */
+    {
+        test_engine t = te_make(rate, 256u);
+        sc__engine_debug_offset(t.e, SC_PART_BASS, -early);
+        te_post_song(&t, &s);
+        te_post(&t, SC_CMD_PLAY);
+        float *b = te_render(&t, 3 * L, 256);
+        /* first iteration: bar one cannot sound before play, so it starts at 0 */
+        CHECK(first_nonzero(b, 0, 10) == 0);
+        /* beat three arrives early */
+        size_t half = L / 2;
+        CHECK_MSG(first_nonzero(b, half - 20000, half) == half - (size_t)early,
+                  "beat three at %zu", first_nonzero(b, half - 20000, half));
+        /* bar one of the next loop sounds at the end of this one */
+        for (int k = 1; k <= 2; ++k) {
+            size_t seam = L * (size_t)k;
+            size_t at = first_nonzero(b, seam - 20000, seam);
+            CHECK_MSG(at == seam - (size_t)early, "loop %d seam note at %zu, want %zu", k,
+                      at, seam - (size_t)early);
+        }
+        free(b);
+        te_free(&t);
+    }
+    return test_finish("test_seam");
+}

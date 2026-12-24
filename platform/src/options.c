@@ -1,0 +1,256 @@
+/* Options: defaults, then the config file, then the command line. */
+#include "app.h"
+
+#include <ctype.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define DEFAULT_CONFIG "sidecartridge.cfg"
+
+static void usage(FILE *f)
+{
+    fprintf(f,
+        "usage: sidecartridge [options]\n"
+        "\n"
+        "Audio\n"
+        "  --list-audio             list audio drivers and output devices, then exit\n"
+        "  --audio-device D         output device by name, part of a name, or index\n"
+        "  --audio-driver NAME      SDL audio driver (default: SDL's choice)\n"
+        "  --rate R                 sample rate, 48000 (default), 44100 or 32000\n"
+        "  --buffer N               requested buffer in frames (default 256)\n"
+        "Display\n"
+        "  --size WxH               window size on the desktop (default 640x480)\n"
+        "  --cell N                 force the cell size in pixels (8..64, multiple of 8)\n"
+        "  --fullscreen             fill the screen (used on handhelds)\n"
+        "  --windowed               use a window even if the config says fullscreen\n"
+        "Input\n"
+        "  --face-swap              swap South/East and West/North face buttons\n"
+        "  --no-face-swap\n"
+        "  --keyboard, --no-keyboard  accept keyboard input and Escape to quit (default on)\n"
+        "  --log-input FILE         log every button event with a microsecond timestamp\n"
+        "Testing\n"
+        "  --self-test              open audio and video, play the demo for a few\n"
+        "                           seconds, print statistics and exit (0 = pass)\n"
+        "  --self-test-quiet        the same test with the output muted: everything is\n"
+        "                           rendered and measured, the device gets silence\n"
+        "  --self-test-seconds S    length of the self test (default 2)\n"
+        "  --screenshot FILE.bmp    with --self-test: save the last frame\n"
+        "Other\n"
+        "  --config FILE            read settings from FILE (default: conf/" DEFAULT_CONFIG
+        ", then ./" DEFAULT_CONFIG ")\n"
+        "  --version, -h, --help\n"
+        "\n"
+        "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
+        "sample_rate, buffer, size, cell, fullscreen, face_swap, keyboard, log_input.\n");
+}
+
+static void copy_str(char *dst, size_t cap, const char *src)
+{
+    size_t n = strlen(src);
+    if (n >= cap) n = cap - 1;
+    memcpy(dst, src, n);
+    dst[n] = '\0';
+}
+
+static int parse_size(const char *s, int *w, int *h)
+{
+    char *end = NULL;
+    long a = strtol(s, &end, 10);
+    if (!end || (*end != 'x' && *end != 'X')) return -1;
+    long b = strtol(end + 1, &end, 10);
+    if (!end || *end != '\0' || a < 160 || b < 120 || a > 8192 || b > 8192) return -1;
+    *w = (int)a;
+    *h = (int)b;
+    return 0;
+}
+
+static int parse_bool(const char *s, int *out)
+{
+    if (!strcmp(s, "1") || !strcmp(s, "yes") || !strcmp(s, "true") || !strcmp(s, "on")) {
+        *out = 1; return 0;
+    }
+    if (!strcmp(s, "0") || !strcmp(s, "no") || !strcmp(s, "false") || !strcmp(s, "off")) {
+        *out = 0; return 0;
+    }
+    return -1;
+}
+
+static int parse_int(const char *s, long lo, long hi, int *out)
+{
+    char *end = NULL;
+    long v = strtol(s, &end, 10);
+    if (!end || *end != '\0' || v < lo || v > hi) return -1;
+    *out = (int)v;
+    return 0;
+}
+
+static int check_cell(int c)
+{
+    return c == 0 || (c >= 8 && c <= 64 && c % 8 == 0) ? 0 : -1;
+}
+
+/* Applies one key/value pair. Shared by the config file and the command line. */
+static int apply(app_options *o, const char *key, const char *val)
+{
+    if (!strcmp(key, "audio_device")) { copy_str(o->audio_device, sizeof o->audio_device, val); return 0; }
+    if (!strcmp(key, "audio_driver")) { copy_str(o->audio_driver, sizeof o->audio_driver, val); return 0; }
+    if (!strcmp(key, "log_input"))    { copy_str(o->log_input, sizeof o->log_input, val); return 0; }
+    if (!strcmp(key, "sample_rate")) {
+        int r;
+        if (parse_int(val, 0, 1000000, &r) || (r != 48000 && r != 44100 && r != 32000)) return -1;
+        o->sample_rate = r;
+        return 0;
+    }
+    if (!strcmp(key, "buffer"))     return parse_int(val, 16, 8192, &o->buffer_frames);
+    if (!strcmp(key, "size"))       return parse_size(val, &o->win_w, &o->win_h);
+    if (!strcmp(key, "cell")) {
+        int c;
+        if (parse_int(val, 0, 64, &c) || check_cell(c)) return -1;
+        o->cell = c;
+        return 0;
+    }
+    if (!strcmp(key, "fullscreen")) return parse_bool(val, &o->fullscreen);
+    if (!strcmp(key, "face_swap"))  return parse_bool(val, &o->face_swap);
+    if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
+    return -2; /* unknown key */
+}
+
+static char *trim(char *s)
+{
+    while (*s && isspace((unsigned char)*s)) ++s;
+    char *e = s + strlen(s);
+    while (e > s && isspace((unsigned char)e[-1])) --e;
+    *e = '\0';
+    return s;
+}
+
+static void load_config(app_options *o, const char *path, int must_exist)
+{
+    FILE *f = fopen(path, "r");
+    if (!f) {
+        if (must_exist)
+            fprintf(stderr, "config: cannot open %s, using defaults\n", path);
+        return;
+    }
+    printf("config: reading %s\n", path);
+    char line[1024];
+    int lineno = 0;
+    while (fgets(line, sizeof line, f)) {
+        ++lineno;
+        char *hash = strchr(line, '#');
+        if (hash) *hash = '\0';
+        char *s = trim(line);
+        if (!*s) continue;
+        char *eq = strchr(s, '=');
+        if (!eq) {
+            fprintf(stderr, "config: %s:%d: expected key = value\n", path, lineno);
+            continue;
+        }
+        *eq = '\0';
+        char *key = trim(s), *val = trim(eq + 1);
+        int r = apply(o, key, val);
+        if (r == -2)
+            fprintf(stderr, "config: %s:%d: unknown key '%s' ignored\n", path, lineno, key);
+        else if (r != 0)
+            fprintf(stderr, "config: %s:%d: bad value '%s' for %s ignored\n", path, lineno, val, key);
+    }
+    fclose(f);
+}
+
+int options_parse(app_options *o, int argc, char **argv)
+{
+    memset(o, 0, sizeof *o);
+    o->sample_rate = 48000;
+    o->buffer_frames = 256;
+    o->win_w = 640;
+    o->win_h = 480;
+    o->keyboard = 1;
+    o->self_test_seconds = 2.0;
+
+    /* The config file comes first so the command line can override it. */
+    int explicit_config = 0;
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--config") && i + 1 < argc) {
+            copy_str(o->config_path, sizeof o->config_path, argv[i + 1]);
+            explicit_config = 1;
+        }
+    }
+    if (!explicit_config) {
+        /* conf/ first: the PortMaster convention for user settings in the port folder. */
+        FILE *probe = fopen("conf/" DEFAULT_CONFIG, "r");
+        copy_str(o->config_path, sizeof o->config_path,
+                 probe ? "conf/" DEFAULT_CONFIG : DEFAULT_CONFIG);
+        if (probe) fclose(probe);
+    }
+    load_config(o, o->config_path, explicit_config);
+
+    for (int i = 1; i < argc; ++i) {
+        const char *a = argv[i];
+        const char *next = i + 1 < argc ? argv[i + 1] : NULL;
+        int bad = 0;
+        if (!strcmp(a, "-h") || !strcmp(a, "--help")) {
+            usage(stdout);
+            return 1;
+        } else if (!strcmp(a, "--version")) {
+            return 1; /* main prints the version banner */
+        } else if (!strcmp(a, "--config") && next) {
+            ++i;
+        } else if (!strcmp(a, "--list-audio")) {
+            o->list_audio = 1;
+        } else if (!strcmp(a, "--audio-device") && next) {
+            bad = apply(o, "audio_device", argv[++i]);
+        } else if (!strcmp(a, "--audio-driver") && next) {
+            bad = apply(o, "audio_driver", argv[++i]);
+        } else if (!strcmp(a, "--rate") && next) {
+            bad = apply(o, "sample_rate", argv[++i]);
+        } else if (!strcmp(a, "--buffer") && next) {
+            bad = apply(o, "buffer", argv[++i]);
+        } else if (!strcmp(a, "--size") && next) {
+            bad = apply(o, "size", argv[++i]);
+        } else if (!strcmp(a, "--cell") && next) {
+            bad = apply(o, "cell", argv[++i]);
+        } else if (!strcmp(a, "--fullscreen")) {
+            o->fullscreen = 1;
+        } else if (!strcmp(a, "--windowed")) {
+            o->fullscreen = 0;
+        } else if (!strcmp(a, "--face-swap")) {
+            o->face_swap = 1;
+        } else if (!strcmp(a, "--no-face-swap")) {
+            o->face_swap = 0;
+        } else if (!strcmp(a, "--keyboard")) {
+            o->keyboard = 1;
+        } else if (!strcmp(a, "--no-keyboard")) {
+            o->keyboard = 0;
+        } else if (!strcmp(a, "--log-input") && next) {
+            bad = apply(o, "log_input", argv[++i]);
+        } else if (!strcmp(a, "--self-test")) {
+            o->self_test = 1;
+        } else if (!strcmp(a, "--self-test-quiet")) {
+            o->self_test = 1;
+            o->quiet = 1;
+        } else if (!strcmp(a, "--self-test-seconds") && next) {
+            double s = strtod(argv[++i], NULL);
+            if (s > 0.2 && s < 600.0) o->self_test_seconds = s; else bad = 1;
+        } else if (!strcmp(a, "--screenshot") && next) {
+            copy_str(o->screenshot, sizeof o->screenshot, argv[++i]);
+        } else {
+            fprintf(stderr, "sidecartridge: unknown or incomplete option '%s'\n\n", a);
+            usage(stderr);
+            return 2;
+        }
+        if (bad) {
+            fprintf(stderr, "sidecartridge: bad value for %s\n", a);
+            return 2;
+        }
+    }
+    return 0;
+}
+
+void options_print(const app_options *o, FILE *f)
+{
+    fprintf(f, "options: rate %d, buffer %d, size %dx%d, cell %s%d, %s, face_swap %d, "
+               "keyboard %d, audio_device '%s', audio_driver '%s'\n",
+            o->sample_rate, o->buffer_frames, o->win_w, o->win_h,
+            o->cell ? "" : "auto/", o->cell, o->fullscreen ? "fullscreen" : "windowed",
+            o->face_swap, o->keyboard, o->audio_device, o->audio_driver);
+}

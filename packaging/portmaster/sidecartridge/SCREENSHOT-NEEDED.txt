@@ -1,0 +1,5 @@
+PLACEHOLDER: screenshot.png is missing on purpose.
+
+PortMaster requires screenshot.png (or .jpg) in this folder: exactly 640x480, at most
+100 KB, and a real capture of the port running on a handheld. A desktop render does not
+qualify. Capture one on the device, check its size and remove this file.

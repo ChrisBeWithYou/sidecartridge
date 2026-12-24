@@ -1,0 +1,428 @@
+/* Engine lifecycle, command handling, render loop, mix, limiter and stats. */
+#include "sc_internal.h"
+#include "sc_chip.h"
+#include "sc_fpu.h"
+
+#include <math.h>
+#include <string.h>
+
+#define ENGINE_ALIGN   64u
+#define LIMIT_CEILING  0.95f   /* the limiter never lets a sample past this */
+#define LIMIT_RELEASE_S 0.08f
+#define GAIN_GLIDE_S   0.01f
+#define LIVE_GAIN      0.25f   /* part gain for live notes before any song */
+
+static bool config_ok(const sc_config *cfg)
+{
+    return cfg && cfg->sample_rate >= 8000u && cfg->sample_rate <= 192000u &&
+           cfg->max_block >= 1u && cfg->max_block <= 65536u;
+}
+
+size_t sc_engine_size(const sc_config *cfg)
+{
+    if (!config_ok(cfg))
+        return 0;
+    return sizeof(sc_engine) + ENGINE_ALIGN;
+}
+
+sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
+{
+    if (!mem || !config_ok(cfg) || size < sc_engine_size(cfg))
+        return NULL;
+    uintptr_t p = ((uintptr_t)mem + (ENGINE_ALIGN - 1u)) & ~(uintptr_t)(ENGINE_ALIGN - 1u);
+    sc_engine *e = (sc_engine *)p;
+    memset(e, 0, sizeof *e);
+
+    e->magic = SC_ENGINE_MAGIC;
+    e->sample_rate = cfg->sample_rate;
+    e->max_block = cfg->max_block;
+    e->lookahead = ((int64_t)cfg->sample_rate * SC_LOOKAHEAD_MS + 999) / 1000;
+    e->lim_env = 0.0f;
+    e->lim_release = 1.0f - 1.0f / (LIMIT_RELEASE_S * (float)cfg->sample_rate);
+    e->gain_step = 1.0f / (GAIN_GLIDE_S * (float)cfg->sample_rate);
+
+    sc_cmd_ring_init(&e->cmds);
+    sc_stats_box_init(&e->stats_box);
+    sc_voice_pool_init(&e->pool, cfg->sample_rate);
+    sc_queue_clear(&e->queue);
+
+    for (int i = 0; i < SC_MAX_PARTS; ++i) {
+        sc_part_mix *m = &e->mix[i];
+        m->gain = 0.0f;
+        m->character = 0xFFu; /* forces initialisation on first use */
+        m->capi = NULL;
+    }
+    return e;
+}
+
+bool sc_engine_post(sc_engine *e, const sc_cmd *cmd)
+{
+    if (!e || !cmd)
+        return false;
+    return sc_cmd_ring_push(&e->cmds, cmd);
+}
+
+void sc__engine_debug_offset(sc_engine *e, uint8_t part, int32_t offset_frames)
+{
+    if (e && part < SC_MAX_PARTS)
+        e->debug_offset[part] = offset_frames;
+}
+
+/* ---- Part state ------------------------------------------------------------ */
+
+static const sc_patch *part_patch(sc_engine *e, uint8_t part, sc_patch *fallback)
+{
+    if (e->has_song)
+        return &e->songs[e->play_slot].parts[part].patch;
+    sc__default_patch(fallback, part);
+    return fallback;
+}
+
+static uint8_t resolve_character(const sc_patch *patch)
+{
+    uint8_t c = patch->character;
+    if (c == SC_CHAR_NATIVE) {
+        const sc_engine_api *api = sc_engine_api_get(patch->engine);
+        c = api ? api->native_character : (uint8_t)SC_CHAR_CLEAN;
+    }
+    if (c == SC_CHAR_NATIVE || !sc_character_api_get(c))
+        c = SC_CHAR_CLEAN;
+    return c;
+}
+
+static void sync_parts(sc_engine *e)
+{
+    for (uint8_t p = 0; p < SC_MAX_PARTS; ++p) {
+        sc_patch tmp;
+        uint8_t c = resolve_character(part_patch(e, p, &tmp));
+        sc_part_mix *m = &e->mix[p];
+        if (c != m->character) {
+            m->character = c;
+            m->capi = sc_character_api_get(c);
+            memset(&m->cstate, 0, sizeof m->cstate);
+            m->capi->init(m->cstate.bytes, e->sample_rate);
+        }
+    }
+}
+
+/* After a song becomes audible, push its macros to the voices still sounding. */
+static void push_macros(sc_engine *e)
+{
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &e->pool.voices[i];
+        if (!v->active || v->part >= SC_MAX_PARTS)
+            continue;
+        const sc_patch *patch = &e->songs[e->play_slot].parts[v->part].patch;
+        if (patch->engine != v->engine)
+            continue;
+        for (uint8_t k = 0; k < SC_MACROS; ++k)
+            v->api->set_macro(v->state.bytes, k, patch->macros[k]);
+    }
+}
+
+static void release_voices(sc_engine *e, bool sequenced, bool live)
+{
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &e->pool.voices[i];
+        if (!v->active)
+            continue;
+        if ((v->live && live) || (!v->live && sequenced))
+            sc_voice_release(&e->pool, v);
+    }
+}
+
+/* ---- Commands -------------------------------------------------------------- */
+
+static void handle_command(sc_engine *e, const sc_cmd *c)
+{
+    switch (c->type) {
+    case SC_CMD_PLAY:
+        if (!e->has_song)
+            break;
+        release_voices(e, true, false);
+        sc_gen_start(e, e->cursor);
+        e->playing = 1;
+        break;
+
+    case SC_CMD_STOP:
+        e->playing = 0;
+        e->gen.running = 0;
+        sc_queue_clear(&e->queue);
+        release_voices(e, true, false);
+        if (e->marker_pending) { /* the adopted song never got its bar line */
+            e->play_slot = e->gen.slot;
+            e->marker_pending = 0;
+            e->song_serial++;
+            push_macros(e);
+        }
+        if (e->pending) {
+            sc_gen_adopt_now(e, e->pending);
+            e->pending = NULL;
+            push_macros(e);
+        }
+        break;
+
+    case SC_CMD_SONG:
+        if (!c->u.song)
+            break;
+        if (!e->playing || !e->has_song) {
+            sc_gen_adopt_now(e, c->u.song);
+            e->pending = NULL;
+            push_macros(e);
+        } else {
+            e->pending = c->u.song; /* replaces any song still waiting */
+        }
+        break;
+
+    case SC_CMD_NOTE_ON: {
+        uint8_t part = c->u.live.part < SC_MAX_PARTS ? c->u.live.part : 0;
+        uint8_t pitch = c->u.live.pitch > 127 ? 127 : c->u.live.pitch;
+        if (c->u.live.velocity == 0) { /* velocity zero means note off */
+            for (int i = 0; i < SC_MAX_VOICES; ++i) {
+                sc_voice *v = &e->pool.voices[i];
+                if (v->active && v->live && !v->released && v->part == part &&
+                    v->pitch == pitch)
+                    sc_voice_release(&e->pool, v);
+            }
+            break;
+        }
+        sc_patch tmp;
+        const sc_patch *patch = part_patch(e, part, &tmp);
+        (void)sc_voice_start(&e->pool, patch, part, pitch, c->u.live.velocity,
+                             INT64_MAX, true);
+        break;
+    }
+
+    case SC_CMD_NOTE_OFF: {
+        uint8_t part = c->u.live.part < SC_MAX_PARTS ? c->u.live.part : 0;
+        for (int i = 0; i < SC_MAX_VOICES; ++i) {
+            sc_voice *v = &e->pool.voices[i];
+            if (v->active && v->live && !v->released && v->part == part &&
+                v->pitch == c->u.live.pitch)
+                sc_voice_release(&e->pool, v);
+        }
+        break;
+    }
+
+    case SC_CMD_ALL_NOTES_OFF:
+        release_voices(e, true, true);
+        break;
+
+    default:
+        break;
+    }
+}
+
+/* ---- Rendering ------------------------------------------------------------- */
+
+static void fire_event(sc_engine *e, const sc_event *ev)
+{
+    if (ev->type == SC_EV_MARKER) {
+        e->play_slot = ev->slot;
+        e->play_origin = ev->origin;
+        e->marker_pending = 0;
+        e->song_serial++;
+        push_macros(e);
+        return;
+    }
+    if (ev->part >= SC_MAX_PARTS)
+        return;
+    const sc_patch *patch = &e->songs[e->play_slot].parts[ev->part].patch;
+    (void)sc_voice_start(&e->pool, patch, ev->part, ev->pitch, ev->velocity,
+                         ev->off_frame, false);
+}
+
+static float part_target_gain(const sc_engine *e, int p)
+{
+    if (!e->has_song)
+        return LIVE_GAIN;
+    const sc_part *part = &e->songs[e->play_slot].parts[p];
+    if (part->muted)
+        return 0.0f;
+    float g = part->level;
+    if (!(g >= 0.0f)) g = 0.0f;
+    if (g > 4.0f) g = 4.0f;
+    return g;
+}
+
+static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
+{
+    sync_parts(e);
+    for (int p = 0; p < SC_MAX_PARTS; ++p)
+        memset(e->part_buf[p], 0, len * sizeof(float));
+
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &e->pool.voices[i];
+        if (!v->active)
+            continue;
+        if (!v->api->render(v->state.bytes, e->part_buf[v->part], len)) {
+            v->active = 0;
+            v->off_frame = INT64_MAX;
+        }
+    }
+
+    float target[SC_MAX_PARTS];
+    for (int p = 0; p < SC_MAX_PARTS; ++p) {
+        e->mix[p].capi->process(e->mix[p].cstate.bytes, e->part_buf[p], len);
+        target[p] = part_target_gain(e, p);
+    }
+
+    const float step = e->gain_step;
+    const float ceiling = LIMIT_CEILING;
+    const float rel = e->lim_release;
+    float env = e->lim_env;
+    float pk = *peak;
+
+    for (uint32_t i = 0; i < len; ++i) {
+        float m = 0.0f;
+        for (int p = 0; p < SC_MAX_PARTS; ++p) {
+            float g = e->mix[p].gain;
+            if (g != target[p]) {
+                if (g < target[p]) { g += step; if (g > target[p]) g = target[p]; }
+                else               { g -= step; if (g < target[p]) g = target[p]; }
+                e->mix[p].gain = g;
+            }
+            m += e->part_buf[p][i] * g;
+        }
+        m *= SC_MIX_CENTRE;
+        if (!(fabsf(m) <= 1.0e6f)) /* NaN or runaway: drop the sample */
+            m = 0.0f;
+
+        /* Safety limiter: instant attack, smooth release, never past the ceiling. */
+        float a = fabsf(m);
+        env *= rel;
+        if (a > env)
+            env = a;
+        if (env > ceiling) {
+            m *= ceiling / env;
+            if (m > ceiling) m = ceiling;   /* rounding guard */
+            if (m < -ceiling) m = -ceiling;
+        }
+
+        float am = fabsf(m);
+        if (am > pk) pk = am;
+        out[2 * i] = m;
+        out[2 * i + 1] = m;
+    }
+    e->lim_env = env;
+    *peak = pk;
+}
+
+static void process_chunk(sc_engine *e, float *out, uint32_t n, float *peak)
+{
+    const int64_t start = e->cursor;
+    const int64_t end = start + (int64_t)n;
+
+    if (e->playing)
+        sc_gen_run(e, end + e->lookahead);
+
+    int64_t pos = start;
+    while (pos < end) {
+        /* Note offs first, then note ons, both due at or before pos. */
+        for (int i = 0; i < SC_MAX_VOICES; ++i) {
+            sc_voice *v = &e->pool.voices[i];
+            if (v->active && v->off_frame <= pos)
+                sc_voice_release(&e->pool, v);
+        }
+        while (e->queue.count > 0 && e->queue.ev[0].frame <= pos) {
+            sc_event ev = e->queue.ev[0];
+            sc_queue_pop(&e->queue);
+            fire_event(e, &ev);
+        }
+
+        int64_t next = end;
+        if (e->queue.count > 0 && e->queue.ev[0].frame < next)
+            next = e->queue.ev[0].frame;
+        for (int i = 0; i < SC_MAX_VOICES; ++i) {
+            const sc_voice *v = &e->pool.voices[i];
+            if (v->active && v->off_frame < next)
+                next = v->off_frame;
+        }
+        render_span(e, out + 2 * (pos - start), (uint32_t)(next - pos), peak);
+        pos = next;
+    }
+    e->cursor = end;
+}
+
+static void publish_stats(sc_engine *e, float block_peak)
+{
+    sc_stats *s = sc_stats_box_back(&e->stats_box);
+    memset(s, 0, sizeof *s);
+    s->frames_rendered = (uint64_t)e->cursor;
+    s->song_serial = e->song_serial;
+    s->playing = e->playing;
+
+    if (e->playing && e->has_song) {
+        const sc_song *song = &e->songs[e->play_slot];
+        int64_t loop = (int64_t)sc_song_loop_frames(song, e->sample_rate);
+        int64_t rel = e->cursor - e->play_origin;
+        if (loop > 0)
+            rel = ((rel % loop) + loop) % loop;
+        /* the last tick whose rounded grid frame is at or before the cursor */
+        int64_t tick = (int64_t)(((double)rel * (sc__song_bpm(song) * (double)SC_PPQ)) /
+                                 (60.0 * (double)e->sample_rate));
+        while (tick > 0 && sc__tick_frames(song, e->sample_rate, tick) > rel)
+            --tick;
+        while (sc__tick_frames(song, e->sample_rate, tick + 1) <= rel)
+            ++tick;
+        s->bar = (uint32_t)(tick / SC_TICKS_PER_BAR);
+        s->beat = (uint32_t)((tick % SC_TICKS_PER_BAR) / SC_PPQ);
+        s->tick_in_beat = (uint32_t)(tick % SC_PPQ);
+    }
+
+    s->voices_active = (uint16_t)sc_voice_count_active(&e->pool);
+    s->voices_stolen = (uint16_t)e->pool.stolen;
+    s->commands_dropped =
+        (uint16_t)atomic_load_explicit(&e->cmds.dropped, memory_order_relaxed);
+
+    /* Peaks accumulate until the reader has taken a snapshot. */
+    unsigned reads = atomic_load_explicit(&e->stats_box.reads, memory_order_acquire);
+    if (reads != e->stats_reader_seen) {
+        e->stats_reader_seen = reads;
+        e->peak_acc[0] = e->peak_acc[1] = 0.0f;
+    }
+    if (block_peak > e->peak_acc[0]) e->peak_acc[0] = block_peak;
+    if (block_peak > e->peak_acc[1]) e->peak_acc[1] = block_peak;
+    s->peak[0] = e->peak_acc[0];
+    s->peak[1] = e->peak_acc[1];
+
+    sc_stats_box_publish(&e->stats_box);
+}
+
+void sc_engine_render(sc_engine *e, float *out, uint32_t frames)
+{
+    if (!e || !out || e->magic != SC_ENGINE_MAGIC)
+        return;
+    sc_fpu_state fpu = sc_fpu_enter();
+
+    sc_cmd c;
+    while (sc_cmd_ring_pop(&e->cmds, &c))
+        handle_command(e, &c);
+
+    float peak = 0.0f;
+    uint32_t done = 0;
+    while (done < frames) {
+        uint32_t n = frames - done;
+        if (n > SC_CHUNK)
+            n = SC_CHUNK;
+        process_chunk(e, out + 2u * done, n, &peak);
+        done += n;
+    }
+
+    publish_stats(e, peak);
+    sc_fpu_leave(fpu);
+}
+
+void sc_engine_stats(sc_engine *e, sc_stats *out)
+{
+    if (!out)
+        return;
+    if (!e) {
+        memset(out, 0, sizeof *out);
+        return;
+    }
+    if (!sc_stats_box_read(&e->stats_box, out)) {
+        out->peak[0] = 0.0f; /* nothing rendered since the last call */
+        out->peak[1] = 0.0f;
+    }
+}

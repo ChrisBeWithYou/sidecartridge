@@ -1,0 +1,8 @@
+docs/private/
+build/
+build-*/
+out/
+*.wav
+!tests/golden/*.wav
+.vs/
+CMakeUserPresets.json

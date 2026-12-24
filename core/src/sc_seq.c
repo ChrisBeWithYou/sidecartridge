@@ -1,0 +1,186 @@
+/* Sequencer: event queue and the look-ahead generator.
+ *
+ * Time is a sample counter. The loop's grid is anchored at loop_origin (an
+ * absolute frame); every grid position is loop_origin + sc__tick_frames(tick),
+ * computed in double precision and rounded once, so a loop is always exactly
+ * sc_song_loop_frames() long. The generator works one 16th step at a time and
+ * runs at least SC_LOOKAHEAD_MS ahead of the audio, so notes with a negative
+ * offset can still be placed; an early note at the loop seam lands at the end of
+ * the previous iteration because it is measured from the next loop_origin.
+ */
+#include "sc_internal.h"
+
+#include <string.h>
+
+void sc_queue_clear(sc_event_queue *q)
+{
+    q->count = 0;
+}
+
+bool sc_queue_push(sc_event_queue *q, const sc_event *ev)
+{
+    if (q->count >= SC_EVENT_CAP) {
+        q->dropped++;
+        return false;
+    }
+    uint32_t i = q->count;
+    while (i > 0 && q->ev[i - 1].frame > ev->frame)
+        --i;
+    if (i < q->count)
+        memmove(&q->ev[i + 1], &q->ev[i], (size_t)(q->count - i) * sizeof(sc_event));
+    q->ev[i] = *ev;
+    q->count++;
+    return true;
+}
+
+void sc_queue_pop(sc_event_queue *q)
+{
+    if (q->count == 0)
+        return;
+    q->count--;
+    if (q->count > 0)
+        memmove(&q->ev[0], &q->ev[1], (size_t)q->count * sizeof(sc_event));
+}
+
+/* Rebuilds the generator's tables for the song in its slot. */
+static void gen_load(sc_engine *e, bool reseed)
+{
+    sc_gen *g = &e->gen;
+    const sc_song *s = &e->songs[g->slot];
+    g->chord_count = sc__song_chord_count(s);
+    int64_t t = 0;
+    for (int i = 0; i < g->chord_count; ++i) {
+        g->chord_start[i] = t;
+        t += (int64_t)s->chords[i].length_16ths * SC_TICKS_PER_16;
+    }
+    g->chord_start[g->chord_count] = t;
+    g->total_ticks = sc__song_total_ticks(s);
+    sc_harmony_plan_build(&g->plan, s);
+    if (reseed)
+        for (int p = 0; p < SC_MAX_PARTS; ++p)
+            sc_pcg32_seed(&g->rng[p], s->seed, (uint64_t)p + 1u);
+}
+
+void sc_gen_adopt_now(sc_engine *e, const sc_song *s)
+{
+    e->songs[0] = *s;
+    e->play_slot = 0;
+    e->gen.slot = 0;
+    e->has_song = 1;
+    e->marker_pending = 0;
+    gen_load(e, true);
+    e->song_serial++;
+}
+
+void sc_gen_start(sc_engine *e, int64_t origin)
+{
+    sc_gen *g = &e->gen;
+    g->slot = e->play_slot;
+    gen_load(e, true);
+    g->loop_origin = origin;
+    g->tick = 0;
+    g->running = 1;
+    e->play_origin = origin;
+    e->marker_pending = 0;
+    sc_queue_clear(&e->queue);
+}
+
+static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
+{
+    sc_gen *g = &e->gen;
+    uint8_t slot = (uint8_t)(g->slot ^ 1u);
+    e->songs[slot] = *e->pending;
+    e->pending = NULL; /* the posted pointer is no longer read */
+
+    int64_t old_tick = g->tick;
+    g->slot = slot;
+    gen_load(e, true);
+    const sc_song *s = &e->songs[slot];
+    g->tick = old_tick < g->total_ticks ? old_tick : 0;
+    g->loop_origin = bar_frame - sc__tick_frames(s, e->sample_rate, g->tick);
+
+    sc_event m;
+    memset(&m, 0, sizeof m);
+    m.type = SC_EV_MARKER;
+    m.frame = bar_frame;
+    m.origin = g->loop_origin;
+    m.slot = slot;
+    if (sc_queue_push(&e->queue, &m)) {
+        e->marker_pending = 1;
+    } else {
+        /* Queue full: make the song audible now rather than lose track of it. */
+        e->play_slot = slot;
+        e->play_origin = g->loop_origin;
+        e->song_serial++;
+    }
+}
+
+static int find_chord(const sc_gen *g, int64_t tick)
+{
+    for (int i = 0; i < g->chord_count; ++i)
+        if (tick >= g->chord_start[i] && tick < g->chord_start[i + 1])
+            return i;
+    return -1;
+}
+
+static void emit_step(sc_engine *e)
+{
+    sc_gen *g = &e->gen;
+    const sc_song *s = &e->songs[g->slot];
+    int idx = find_chord(g, g->tick);
+    if (idx < 0)
+        return;
+    int64_t cstart = g->chord_start[idx];
+    int64_t clen = g->chord_start[idx + 1] - cstart;
+
+    for (uint8_t p = 0; p < SC_MAX_PARTS; ++p) {
+        sc_note notes[SC_MAX_CHORD_NOTES * 4];
+        int n = sc_harmony_notes(&g->plan, s, idx, cstart, clen, p, g->tick,
+                                 g->tick + SC_STEP_TICKS, notes,
+                                 (int)(sizeof notes / sizeof notes[0]));
+        if (n <= 0)
+            continue;
+        sc_feel_apply(&s->parts[p].feel, notes, n, &g->rng[p], e->sample_rate);
+
+        for (int i = 0; i < n; ++i) {
+            const sc_note *nt = &notes[i];
+            int64_t off = (int64_t)nt->offset_frames + e->debug_offset[p];
+            if (off < -e->lookahead) off = -e->lookahead;
+            if (off > e->lookahead)  off = e->lookahead;
+
+            sc_event ev;
+            memset(&ev, 0, sizeof ev);
+            ev.type = SC_EV_NOTE;
+            ev.frame = g->loop_origin + sc__tick_frames(s, e->sample_rate, nt->tick) + off;
+            ev.off_frame = g->loop_origin +
+                           sc__tick_frames(s, e->sample_rate, nt->tick + nt->length_ticks) + off;
+            if (ev.off_frame <= ev.frame)
+                ev.off_frame = ev.frame + 1;
+            ev.part = nt->part;
+            ev.pitch = nt->pitch;
+            ev.velocity = nt->velocity;
+            (void)sc_queue_push(&e->queue, &ev);
+        }
+    }
+}
+
+void sc_gen_run(sc_engine *e, int64_t horizon)
+{
+    sc_gen *g = &e->gen;
+    while (g->running) {
+        const sc_song *s = &e->songs[g->slot];
+        if (g->tick >= g->total_ticks) {
+            g->loop_origin += sc__tick_frames(s, e->sample_rate, g->total_ticks);
+            g->tick = 0;
+        }
+        int64_t frame = g->loop_origin + sc__tick_frames(s, e->sample_rate, g->tick);
+        if (frame >= horizon)
+            break;
+        if (g->tick % SC_TICKS_PER_BAR == 0 && e->pending && !e->marker_pending) {
+            adopt_at_bar(e, frame);
+            continue; /* re-evaluate the step against the new song */
+        }
+        emit_step(e);
+        g->tick += SC_STEP_TICKS;
+    }
+}
