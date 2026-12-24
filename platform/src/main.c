@@ -887,9 +887,9 @@ static void route_go_home(const char *home)
     if (route_get_default(cur, sizeof cur) != 0) cur[0] = '\0';
     const char *now = *cur ? cur : "unknown";
     route_home_plan plan = route_plan_home(home, cur, names, cnt);
-    /* The list holds a fixed number of names. When it is full, an output missing from it
-     * may still exist, so ask for it by name. */
-    if (plan == ROUTE_HOME_GONE && cnt >= ROUTE_MAX_OUTPUTS && route_exists(home))
+    /* The list can be empty or incomplete: it holds a fixed number of names, and listing
+     * can fail. An output missing from it may still exist, so ask for it by name. */
+    if (plan == ROUTE_HOME_GONE && route_exists(home))
         plan = ROUTE_HOME_SET;
     switch (plan) {
     case ROUTE_HOME_SET:
