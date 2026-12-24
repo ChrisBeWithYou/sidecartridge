@@ -160,9 +160,11 @@ static void test_text(void)
     CHECK(font_fit(FONT_UI_S, "hello world", w) == 11);
     CHECK(font_fit(FONT_UI_S, "hello world", w - 1) == 10);
     CHECK(font_fit(FONT_UI_S, "hello", 0) == 0);
-    /* the chord face has only the chord glyph set */
+    /* the largest face has the chord glyphs and the capitals, not all of the lower case */
     CHECK(font_glyph_get(FONT_XL, 'z') == NULL);
     CHECK(font_measure(FONT_XL, "z") == 0);
+    for (int c = 'A'; c <= 'Z'; ++c)
+        CHECK(font_glyph_get(FONT_XL, c) != NULL);
     CHECK(font_glyph_get(FONT_XL, '#') != NULL && font_glyph_get(FONT_XL, 'b') != NULL);
     CHECK(font_measure(FONT_XL, "Am7") > font_measure(FONT_UI_L, "Am7"));
     /* baked sizes follow the spec: cap 9, 12, 23 and 46 (one pixel of slack) */

@@ -15,7 +15,7 @@ typedef enum {
     FONT_UI_S = 0, /* 12 px, labels and hints */
     FONT_UI_M,     /* 16 px bold, values and names */
     FONT_UI_L,     /* 32 px bold, large readouts */
-    FONT_XL,       /* 64 px bold, chord names (chord glyph set only) */
+    FONT_XL,       /* 64 px bold, chord and style names (chord glyphs and capitals) */
     FONT_COUNT
 } font_id;
 

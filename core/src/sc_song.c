@@ -134,6 +134,23 @@ void sc_seat_default(sc_seat *seat, uint8_t role)
     seat->player = 0xFFu;
 }
 
+void sc_song_set_engine(sc_song *song, uint8_t engine)
+{
+    if (!song || engine >= SC_ENGINE_COUNT)
+        return;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        song->seats[i].patch.engine = engine;
+}
+
+const char *sc_engine_label(uint8_t engine)
+{
+    static const char *const label[SC_ENGINE_COUNT] = {
+        [SC_ENGINE_CHIP] = "8-BIT",
+        [SC_ENGINE_FM] = "16-BIT FM"
+    };
+    return engine < SC_ENGINE_COUNT ? label[engine] : NULL;
+}
+
 int sc_song_find_seat(const sc_song *s, uint8_t role)
 {
     for (int i = 0; i < SC_MAX_SEATS; ++i)

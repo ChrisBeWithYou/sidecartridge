@@ -24,6 +24,7 @@ typedef struct app_options {
     int    cell;                       /* 0 = choose automatically */
     int    fullscreen;
     int    face_swap;                  /* 1 = swap South/East and West/North */
+    int    tap_ms;                     /* a shoulder let go sooner than this is a tap */
     int    fast_input;                 /* 1 = no vsync; buttons read every millisecond */
     int    keyboard;                   /* 1 = accept keyboard input */
     int    list_audio;
@@ -40,6 +41,7 @@ typedef struct app_options {
     int    lineup;                     /* testing: players to fill the band to, 0 = as is */
     int    dark;                       /* 1 = dark theme on editing screens */
     char   gfx_shots[APP_PATH_MAX];    /* folder for --gfx-shots screenshots */
+    char   script[APP_PATH_MAX];       /* button and screenshot script for --script */
 } app_options;
 
 /* Returns 0 to continue, 1 to exit with success (help shown), 2 on a usage error. */

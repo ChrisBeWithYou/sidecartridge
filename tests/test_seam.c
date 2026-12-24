@@ -25,12 +25,13 @@ static size_t first_nonzero(const float *b, size_t from, size_t to)
     return (size_t)-1;
 }
 
-int main(void)
+static void check_engine(uint8_t engine)
 {
     const uint32_t rate = 48000u;
     const int32_t early = 2000; /* frames, well inside the look-ahead */
     sc_song s;
     make_song(&s);
+    sc_song_set_engine(&s, engine);
     size_t L = (size_t)sc_song_loop_frames(&s, rate);
     CHECK(L == 96000);
     CHECK((uint32_t)early < rate * SC_LOOKAHEAD_MS / 1000u);
@@ -71,5 +72,11 @@ int main(void)
         free(b);
         te_free(&t);
     }
+}
+
+int main(void)
+{
+    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+        check_engine(engine);
     return test_finish("test_seam");
 }

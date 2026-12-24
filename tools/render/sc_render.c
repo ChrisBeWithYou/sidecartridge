@@ -2,7 +2,7 @@
  * stereo WAV file.
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
- *             [--comp N] [--richness N] [--drums] [--rate 48000|44100|32000] [-o out.wav]
+ *             [--engine chip|fm] [--comp N] [--richness N] [--drums] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --list
  *
  * Uses only the public engine API, exactly as the application does, so a print
@@ -21,7 +21,8 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
-            "                 [--bpm N] [--comp N] [--richness N] [--drums] [--rate R] [-o out.wav]\n"
+            "                 [--engine chip|fm] [--bpm N] [--comp N] [--richness N] [--drums] [--rate R]\n"
+            "                 [-o out.wav]\n"
             "       sc_render --list\n"
             "  --bars N    render N bars of 4/4 (default: 2 loops of the demo)\n"
             "  --loops N   render N complete loops\n"
@@ -31,11 +32,12 @@ static void usage(void)
             "  --style ID  let a band play in this style (the demo's arp sits out)\n"
             "  --tier T    sparse, groove (default) or full; needs --style\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
+            "  --engine E  sound engine for every seat: chip (default) or fm\n"
             "  --bpm N     tempo, 20 to 400\n"
             "  --comp N    chords pattern number (sc_feel.pattern) in place of the style's\n"
             "  --richness N  0 plain .. 4 lush, for the whole band (default: the style's own)\n"
             "  --drums     include the drummer (left out by default, as in a print)\n"
-            "  --list      print the style and progression ids\n"
+            "  --list      print the engine, style and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
             "  -o PATH     output file (default: sc_demo.wav)\n");
 }
@@ -152,8 +154,18 @@ static void retake(sc_song *song, uint32_t k)
         song->seats[i].take_seed ^= k * 0x9e3779b9u;
 }
 
+static const char *const k_engine_id[SC_ENGINE_COUNT] = {
+    [SC_ENGINE_CHIP] = "chip",
+    [SC_ENGINE_FM] = "fm"
+};
+
+static const char *engine_id(int engine) { return k_engine_id[engine]; }
+
 static void list_ids(void)
 {
+    printf("engines:\n");
+    for (int i = 0; i < SC_ENGINE_COUNT; ++i)
+        printf("  %-16s %s\n", engine_id(i), sc_engine_label((uint8_t)i));
     printf("styles:\n");
     for (int i = 0; i < sc_style_count(); ++i)
         printf("  %-16s %s\n", sc_style_id(i), sc_style_label(i));
@@ -165,7 +177,7 @@ static void list_ids(void)
 int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0;
-    int kit_only = 0, drums = 0, style = -1, prog = -1, tier = -1;
+    int kit_only = 0, drums = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
     double bpm = 0.0;
     unsigned rate = 48000u;
     const char *path = "sc_demo.wav";
@@ -192,6 +204,9 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--prog") && i + 1 < argc) {
             prog = find_id(argv[++i], sc_progression_count(), sc_progression_id);
             if (prog < 0) return 2;
+        } else if (!strcmp(argv[i], "--engine") && i + 1 < argc) {
+            engine = find_id(argv[++i], SC_ENGINE_COUNT, engine_id);
+            if (engine < 0) return 2;
         } else if (!strcmp(argv[i], "--tier") && i + 1 < argc) {
             const char *t = argv[++i];
             tier = !strcmp(t, "sparse") ? 0 : !strcmp(t, "groove") ? 1 : !strcmp(t, "full") ? 2 : -1;
@@ -272,6 +287,7 @@ int main(int argc, char **argv)
         if (drums && demo.seats[i].role == SC_SEAT_DRUMS)
             demo.seats[i].print = 1;
     }
+    sc_song_set_engine(&demo, (uint8_t)engine);
     sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
     retake(&song, (uint32_t)take);
 
@@ -290,6 +306,7 @@ int main(int argc, char **argv)
     int kit_count = 0, kit_next = 0;
     if (kit_only) {
         kit_song(&song);
+        sc_song_set_engine(&song, (uint8_t)engine);
         kit_count = kit_script(kit, rate, &frames);
     } else if (loops > 0) {
         frames = sc_song_loop_frames(&song, rate) * (uint64_t)loops;

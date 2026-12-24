@@ -355,6 +355,60 @@ void gfx_line(gfx *g, float x0, float y0, float x1, float y1, float thick, uint3
     gfx_poly(g, p, 4, argb);
 }
 
+static int solid(gfx *g, const float *pts, int n, SDL_Color c)
+{
+    float u = ((float)g->white.x + 2.0f) / (float)g->img.w;
+    float v = ((float)g->white.y + 2.0f) / (float)g->img.h;
+    int b = g->nv;
+    for (int i = 0; i < n; ++i)
+        put_vert(g, pts[2 * i], pts[2 * i + 1], c, u, v);
+    return b;
+}
+
+void gfx_fan(gfx *g, float cx, float cy, const float *pts, int n, uint32_t argb)
+{
+    const float mid[2] = { cx, cy };
+    if (n < 3 || (argb >> 24) == 0)
+        return;
+    if (!g->geometry) {
+        for (int i = 0, j = n - 1; i < n; j = i++)
+            gfx_tri(g, cx, cy, pts[2 * j], pts[2 * j + 1], pts[2 * i], pts[2 * i + 1], argb);
+        return;
+    }
+    if (!reserve(g, n + 1, 3 * n))
+        return;
+    g->cur.tris += (uint32_t)n;
+    int b = solid(g, pts, n, to_color(argb)), c = solid(g, mid, 1, to_color(argb));
+    for (int i = 0, j = n - 1; i < n; j = i++) {
+        g->idx[g->ni++] = c;
+        g->idx[g->ni++] = b + j;
+        g->idx[g->ni++] = b + i;
+    }
+}
+
+void gfx_band(gfx *g, const float *outer, const float *inner, int n, uint32_t argb)
+{
+    if (n < 3 || (argb >> 24) == 0)
+        return;
+    if (!g->geometry) {
+        for (int i = 0, j = n - 1; i < n; j = i++) {
+            const float q[8] = { outer[2 * j], outer[2 * j + 1], outer[2 * i], outer[2 * i + 1],
+                                 inner[2 * i], inner[2 * i + 1], inner[2 * j], inner[2 * j + 1] };
+            gfx_poly(g, q, 4, argb);
+        }
+        return;
+    }
+    if (!reserve(g, 2 * n, 6 * n))
+        return;
+    g->cur.tris += 2u * (uint32_t)n;
+    int a = solid(g, outer, n, to_color(argb)), b = solid(g, inner, n, to_color(argb));
+    for (int i = 0, j = n - 1; i < n; j = i++) {
+        const int q[6] = { a + j, a + i, b + i, a + j, b + i, b + j };
+        for (int k = 0; k < 6; ++k)
+            g->idx[g->ni++] = q[k];
+    }
+}
+
 void gfx_disc(gfx *g, float cx, float cy, float r, int segs, uint32_t argb)
 {
     float p[128];

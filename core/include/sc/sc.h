@@ -39,7 +39,7 @@ typedef enum {
     SC_SEAT_DRUMS,          /* style-picked drummer to play along with; out of prints by default */
     SC_SEAT_ROLE_COUNT
 } sc_seat_role;
-typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_COUNT } sc_engine_id;
+typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_FM, SC_ENGINE_COUNT } sc_engine_id;
 typedef enum { SC_CHAR_NATIVE = 0, SC_CHAR_CLEAN, SC_CHAR_COUNT } sc_character_id;
 typedef enum { SC_MACRO_TONE = 0, SC_MACRO_SHAPE, SC_MACRO_MOTION, SC_MACRO_SPACE } sc_macro_id;
 
@@ -419,6 +419,14 @@ int sc_seat_richness(const sc_song *song, int seat);
  * for every role but drums, take seed derived from the role. */
 void sc_seat_default(sc_seat *seat, uint8_t role);
 
+/* Gives every seat this sound engine (sc_engine_id). Characters, macros and levels stay, so
+ * a seat on SC_CHAR_NATIVE takes the new engine's own character. An unknown engine leaves
+ * the song untouched. Nothing to recompile. Control thread. */
+void sc_song_set_engine(sc_song *song, uint8_t engine);
+
+/* Short display name of an engine ("8-BIT", "16-BIT FM"), NULL for an unknown one. */
+const char *sc_engine_label(uint8_t engine);
+
 /* Index of the first enabled seat with this role, or -1. */
 int sc_song_find_seat(const sc_song *song, uint8_t role);
 
@@ -451,6 +459,24 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
 /* Replaces the chords with a table progression, one bar per chord, sets its mode and
  * compiles the song. The key root stays. False for an unknown progression. */
 bool sc_song_apply_progression(sc_song *song, int prog);
+
+/* Puts one player on a seat the way a style would play it: a role, its pattern, level, feel
+ * and voice cap at a density tier. The seat comes back enabled and unmuted and keeps its
+ * engine, character and take seed; the other seats are not touched. Works for roles the
+ * style leaves out: a drummer it does not have gets a plain groove in its swing, a section
+ * holds a pad, a second chords seat plays under the first. Arp and lead have no patterns
+ * yet and get their placeholders. False (song untouched) for an unknown seat, role or
+ * style. Nothing to recompile. Control thread. */
+bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int tier);
+
+/* One bar of a style's rhythm on a 16-step grid, for drawing it: the drummer's groove as
+ * kick, snare and hats, or bass and chords for a style without a drummer. Strengths are
+ * 0 rest, 1 ghost, 2 normal, 3 accent; triplet grooves go to the nearest 16th. */
+#define SC_RHYTHM_STEPS 16
+typedef enum { SC_RHYTHM_LOW = 0, SC_RHYTHM_MID, SC_RHYTHM_HIGH, SC_RHYTHM_ROWS } sc_rhythm_row;
+typedef struct sc_rhythm { uint8_t hit[SC_RHYTHM_ROWS][SC_RHYTHM_STEPS]; } sc_rhythm;
+/* False (all rests) for an unknown style. The nearest tier the style has is used. */
+bool sc_style_rhythm(int style, int tier, sc_rhythm *out);
 
 int         sc_style_count(void);
 const char *sc_style_id(int style);     /* NULL out of range */

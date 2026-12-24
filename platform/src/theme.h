@@ -46,4 +46,10 @@ extern const char *const band_names[BAND_COUNT];
 extern const uint32_t player_colour[THEME_PLAYERS];
 extern const uint32_t flower_colour[THEME_HUES];
 
+/* Sleeves in the style crate: card, the snare's spokes and the hats' spokes. Ink reads at
+ * 5:1 or better on every card. */
+typedef struct sleeve_colours { uint32_t card, mid, high; } sleeve_colours;
+#define THEME_SLEEVES 8
+extern const sleeve_colours sleeve_colour[THEME_SLEEVES];
+
 #endif /* SC_THEME_H */

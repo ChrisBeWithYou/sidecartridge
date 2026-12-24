@@ -1,5 +1,5 @@
-/* Informational: how fast the demo renders, the cost of one chip voice, and the cost of
- * the band on the audio thread. */
+/* Informational: how fast the demo renders, the cost of one voice of each engine, and
+ * the cost of the band on the audio thread. */
 #include "test_util.h"
 #include "sc_internal.h"
 
@@ -75,6 +75,58 @@ static void band_cost(void)
            (unsigned)sizeof(sc_engine));
 }
 
+/* 32 held voices of one role on each engine, less the same render without notes. A full pool
+ * is the worst case. */
+static void voice_cost(void)
+{
+    static const char *const role_name[SC_SEAT_DRUMS] = { "chords", "bass", "arp", "lead",
+                                                          "section" };
+    const uint32_t rate = 48000u, block = 256u;
+    const size_t frames = 5u * rate;
+    float *buf = (float *)malloc(sizeof(float) * 2u * block);
+    if (!buf) exit(2);
+    printf("%d voices, ns (reference cycles) per sample per voice:\n", SC_MAX_VOICES);
+    for (uint8_t role = 0; role < SC_SEAT_DRUMS; ++role) {
+        double ns[SC_ENGINE_COUNT], cyc[SC_ENGINE_COUNT];
+        for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
+            double best_ns[2] = { 1e30, 1e30 }, best_cyc[2] = { 1e30, 1e30 };
+            for (int run = 0; run < 6; ++run) { /* best of three each, with and without */
+                const int with = run & 1;
+                test_engine v = te_make(rate, block);
+                sc_song s;
+                sc_song_demo(&s);
+                sc_seat_default(&s.seats[0], role);
+                s.seats[0].level = 0.03f;
+                s.seats[0].patch.macros[SC_MACRO_SHAPE] = 0.0f;
+                s.seats[0].patch.macros[SC_MACRO_MOTION] = 1.0f;
+                sc_song_set_engine(&s, engine);
+                te_post_song(&v, &s);
+                for (int k = 0; with && k < SC_MAX_VOICES; ++k)
+                    te_post_note(&v, SC_CMD_NOTE_ON, 0, (uint8_t)(40 + k), 50000);
+                sc_engine_render(v.e, buf, block);
+                clock_t a = clock();
+                unsigned long long ta = tsc();
+                for (size_t done = 0; done < frames; done += block)
+                    sc_engine_render(v.e, buf, block);
+                double c = (double)(tsc() - ta), t = (double)(clock() - a) / CLOCKS_PER_SEC * 1e9;
+                if (t < best_ns[with]) best_ns[with] = t;
+                if (c < best_cyc[with]) best_cyc[with] = c;
+                sc_stats st;
+                sc_engine_stats(v.e, &st);
+                CHECK(st.voices_active == (with ? SC_MAX_VOICES : 0));
+                te_free(&v);
+            }
+            ns[engine] = (best_ns[1] - best_ns[0]) / ((double)frames * SC_MAX_VOICES);
+            cyc[engine] = (best_cyc[1] - best_cyc[0]) / ((double)frames * SC_MAX_VOICES);
+        }
+        printf("  %-8s", role_name[role]);
+        for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+            printf("  %s %5.1f (%5.1f)", sc_engine_label(engine), ns[engine], cyc[engine]);
+        printf("  ratio %.1f\n", ns[SC_ENGINE_FM] / ns[SC_ENGINE_CHIP]);
+    }
+    free(buf);
+}
+
 int main(void)
 {
     const uint32_t rate = 48000u, block = 256u;
@@ -133,6 +185,7 @@ int main(void)
                "fixed mix overhead\n", cpsv, base);
     }
     free(buf);
+    voice_cost();
     band_cost();
     return test_finish("test_throughput");
 }

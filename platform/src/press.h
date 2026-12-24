@@ -1,0 +1,60 @@
+/* Press grammar: one place that decides what a button press means before any screen sees
+ * it. No SDL, unit tested.
+ *
+ * L1 and R1 do two things each, told apart without ever making the player wait:
+ *  - Held, a shoulder is a layer. A second button belongs to it from the moment that button
+ *    goes down; there is no hold timer.
+ *  - Tapped, it fires on release, and only if no other button went down while it was held
+ *    and the press was shorter than the tap window.
+ *  - A long press with nothing else does nothing, so changing your mind costs nothing.
+ * Two shoulders held together are neither: both give up their tap, and the one that went
+ * down first keeps the layer. A shoulder pressed while Select is held is part of a Select
+ * combination, never a tap.
+ *
+ * A button keeps the meaning it had when it went down: its release carries the same layer,
+ * whichever is let go first. */
+#ifndef SC_PRESS_H
+#define SC_PRESS_H
+
+#include "app.h"
+
+#define PRESS_NO_LAYER   0xFF
+#define PRESS_TAP_MS     250 /* default tap window */
+#define PRESS_TAP_MIN_MS 80
+#define PRESS_TAP_MAX_MS 600
+
+/* A held direction repeats where a screen asks for it. */
+#define PRESS_REPEAT_FIRST_US 420000u
+#define PRESS_REPEAT_NEXT_US  150000u
+
+typedef enum { PRESS_DOWN = 0, PRESS_UP, PRESS_TAP } press_kind;
+
+typedef struct press {
+    uint8_t kind;    /* press_kind */
+    uint8_t button;  /* app_button */
+    uint8_t layer;   /* BTN_L1 or BTN_R1 when it was pressed inside that hold */
+} press;
+
+typedef struct press_state {
+    uint64_t tap_us;
+    uint64_t t_down[BTN_COUNT];
+    uint32_t held;
+    uint32_t clean;             /* shoulders that may still be a tap */
+    uint8_t  layer[BTN_COUNT];  /* of each held button */
+    uint8_t  first;             /* the shoulder that owns the layer, PRESS_NO_LAYER if none */
+    uint64_t t_repeat;
+    uint8_t  repeat_button;
+} press_state;
+
+void press_init(press_state *s, int tap_ms);
+/* Feeds one change of a button. Returns how many presses it means (0 to 2); a tap comes
+ * after the release it belongs to. */
+int  press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2]);
+/* True once a held shoulder cannot be a tap any more: something was pressed with it, or the
+ * window has passed. Screens show what the layer does from then on. */
+int  press_layer_open(const press_state *s, int shoulder, uint64_t now_us);
+/* The held button out of `mask` that is due to repeat now, or -1. Buttons inside a layer do
+ * not repeat. Call once per frame. */
+int  press_repeat(press_state *s, uint32_t mask, uint64_t now_us);
+
+#endif /* SC_PRESS_H */

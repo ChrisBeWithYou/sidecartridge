@@ -37,6 +37,12 @@ typedef struct material {
     void (*burst)(gfx *g, float cx, float cy, float size, float dist, uint32_t argb);
 } material;
 
+/* Rippling shells, for the FM family (material_shell.c). */
+extern const material material_shell;
+
+/* a and b in proportion u, opaque. */
+uint32_t material_mix(uint32_t a, uint32_t b, double u);
+
 /* The material of an engine family (family_id in theme.h). Never NULL. */
 const material *material_get(int family);
 

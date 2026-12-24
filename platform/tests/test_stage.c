@@ -39,31 +39,89 @@ static void test_players(void)
     CHECK(stage_player_for_role(SC_SEAT_DRUMS) == PLAYER_DRUMS);
     CHECK(stage_player_for_role(200) == PLAYER_KEYS);
 
-    /* roles in an order that has nothing to do with their numbers */
+    /* every chair has its own seat for good */
+    int seen = 0;
+    for (int i = 0; i < STAGE_MAX_CHAIRS; ++i) {
+        seen |= 1 << stage_chair_seat(i);
+        CHECK(stage_seat_chair(stage_chair_seat(i)) == i);
+    }
+    CHECK(seen == 0xFF && stage_seat_chair(8) == -1);
+
+    /* fill the chairs from the left, with roles that have nothing to do with the seats */
     static const uint8_t roles[8] = { SC_SEAT_DRUMS, SC_SEAT_BASS, SC_SEAT_SECTION, SC_SEAT_CHORDS,
                                       SC_SEAT_LEAD, SC_SEAT_ARP, SC_SEAT_LEAD, SC_SEAT_SECTION };
     static const int chairs_for[9] = { 4, 4, 4, 4, 4, 6, 6, 8, 8 };
     sc_song s;
     stage_chair c[STAGE_MAX_CHAIRS];
     sc_song_demo(&s);
+    lineup(&s, roles, 8);
     for (int n = 0; n <= 8; ++n) {
-        lineup(&s, roles, n);
+        for (int i = 0; i < 8; ++i)
+            s.seats[stage_chair_seat(i)].enabled = i < n;
         CHECK(stage_seat_players(&s, c) == chairs_for[n]);
         int ok = 1;
         for (int i = 0; i < 8; ++i)
-            ok &= i < n ? c[i].state == CHAIR_PLAYING && c[i].seat == i &&
-                              c[i].kind == stage_player_for_role(roles[i])
-                        : c[i].state == CHAIR_EMPTY;
+            ok &= c[i].seat == stage_chair_seat(i) &&
+                  (i < n ? c[i].state == CHAIR_PLAYING &&
+                               c[i].kind == stage_player_for_role(roles[c[i].seat])
+                         : c[i].state == CHAIR_EMPTY);
         CHECK(ok);
     }
 
-    /* seats that are off leave no hole, muted ones stay */
+    /* an emptied chair leaves a gap and nobody moves; muted ones stay */
     lineup(&s, roles, 8);
-    s.seats[1].enabled = s.seats[2].enabled = s.seats[4].enabled = 0;
-    s.seats[3].muted = 1;
+    s.seats[stage_chair_seat(1)].enabled = s.seats[stage_chair_seat(4)].enabled = 0;
+    s.seats[stage_chair_seat(6)].enabled = s.seats[stage_chair_seat(7)].enabled = 0;
+    s.seats[stage_chair_seat(2)].muted = 1;
     CHECK(stage_seat_players(&s, c) == 6);
-    CHECK(c[0].seat == 0 && c[1].seat == 3 && c[2].seat == 5 && c[3].seat == 6 && c[4].seat == 7);
-    CHECK(c[1].state == CHAIR_MUTED && c[1].kind == PLAYER_KEYS && c[5].state == CHAIR_EMPTY);
+    CHECK(c[1].state == CHAIR_EMPTY && c[4].state == CHAIR_EMPTY && c[2].state == CHAIR_MUTED);
+    CHECK(c[0].state == CHAIR_PLAYING && c[3].state == CHAIR_PLAYING && c[5].state == CHAIR_PLAYING);
+
+    /* the band's engine is that of its first player */
+    for (int i = 0; i < 8; ++i)
+        s.seats[i].patch.engine = SC_ENGINE_CHIP;
+    s.seats[stage_chair_seat(0)].enabled = 0;
+    s.seats[stage_chair_seat(2)].patch.engine = SC_ENGINE_FM;
+    CHECK(stage_song_engine(&s) == SC_ENGINE_FM && stage_song_engine(NULL) == 0);
+
+    /* a style's own band fills four chairs, or five when it has a section */
+    for (int k = 0; k < sc_style_count(); ++k) {
+        sc_song_demo(&s);
+        sc_song_apply_style(&s, k, 0, 1, false);
+        s.seats[SC_SEAT_ARP].enabled = 0;
+        CHECK(stage_seat_players(&s, c) == (sc_song_find_seat(&s, SC_SEAT_SECTION) < 0 ? 4 : 6));
+    }
+}
+
+static void test_glide_and_walk(void)
+{
+    stage_layout a, b, l;
+    stage_layout_compute(&a, 640, 480, 4);
+    stage_layout_compute(&b, 640, 480, 8);
+    CHECK(a.chair_x[4] > 640); /* chairs not shown wait beyond the edge */
+    stage_layout_blend(&l, 640, 480, 4, 8, 0.0);
+    CHECK(l.pitch == a.pitch && l.hit == a.hit && !memcmp(l.chair_x, a.chair_x, sizeof l.chair_x));
+    CHECK(l.chairs == 8);
+    stage_layout_blend(&l, 640, 480, 4, 8, 1.0);
+    CHECK(!memcmp(&l, &b, sizeof l));
+    int order = 1;
+    for (int k = 0; k <= 10; ++k) {
+        stage_layout_blend(&l, 640, 480, 8, 6, 0.1 * k);
+        for (int i = 1; i < 8; ++i)
+            order &= l.chair_x[i] > l.chair_x[i - 1];
+    }
+    CHECK(order && l.chairs == 6);
+
+    /* the walk-on: left to right, all landed within the ceiling for interface motion */
+    stage_model m;
+    stage_init(&m);
+    CHECK(stage_walk(&m, 0, 0.0) == 1.0);
+    stage_walk_on(&m, 0xFFu, 1000.0);
+    CHECK(stage_walk(&m, stage_chair_seat(0), 1000.0) == 0.0);
+    CHECK(stage_walk(&m, stage_chair_seat(0), 1100.0) > stage_walk(&m, stage_chair_seat(1), 1100.0));
+    CHECK(stage_walk(&m, stage_chair_seat(7), 1000.0 + T_XL) == 1.0);
+    stage_walk_on(&m, 1u << 3, 2000.0); /* one alone, at once */
+    CHECK(stage_walk(&m, 3, 2160.0) == 1.0 && stage_walk(&m, 0, 2000.0) == 1.0);
 }
 
 static void test_layout(void)
@@ -406,6 +464,7 @@ static void test_blocks(void)
 int main(void)
 {
     test_players();
+    test_glide_and_walk();
     test_layout();
     test_flower();
     test_position();

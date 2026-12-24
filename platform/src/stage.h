@@ -11,8 +11,20 @@
 #include "gfx.h"
 #include "stage_model.h"
 
+/* What of the Stage to draw; the pages over it leave parts out. */
+enum {
+    STAGE_SHOW_TEXT    = 1 << 0,
+    STAGE_SHOW_PLAYERS = 1 << 1,
+    STAGE_SHOW_BUD     = 1 << 2,
+    STAGE_SHOW_FLOWER  = 1 << 3,
+    STAGE_SHOW_WAVES   = 1 << 4,
+    STAGE_SHOW_ALL     = 31,
+    STAGE_KEEP         = 1 << 5  /* draw over what is there instead of clearing first */
+};
+
 typedef struct stage_view {
     int    w, h;             /* output size */
+    int    show;             /* STAGE_SHOW_* */
     const sc_song *song;     /* the song being heard, never NULL */
     int    playing;
     double beat_ms;
@@ -22,12 +34,34 @@ typedef struct stage_view {
     const char *next;
     const char *style;       /* ASCII, may be empty */
     int    density;          /* 0..2 */
-    int    family, band;     /* family_id for the material, band_id for ground and name */
+    int    chairs_from;      /* the row glides from this many chairs to `chairs` */
+    int    chairs;
+    double chairs_u;         /* 0..1, 1 = arrived */
     int    selected;         /* chair drawn as selected, -1 = none */
+    int    mute_hint;        /* 1: the numbers give way to the buttons that mute */
+    uint32_t want_muted;     /* seats that are or will be muted; the number is struck */
+    uint32_t waiting;        /* seats with a change on its way: the number blinks */
+    float  flower_dx, flower_scale; /* for the pages that cut a window around it */
     int    motion;           /* motion_level */
     int    degrade;          /* over the frame budget */
 } stage_view;
 
+/* Clears the screen and draws the parts asked for. */
 void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now_ms);
+/* The players alone, over whatever is there. */
+void stage_draw_players(const stage_model *m, gfx *g, const stage_view *v, double now_ms);
+
+/* Material family and ground (family_id, band_id in theme.h) of a sound engine. */
+int  stage_family(int engine);
+int  stage_band(int engine);
+
+/* A still player of a kind standing on (cx, feet). engine picks its material; outline: only
+ * the edge, as for a muted one. kind < 0: the dashed square of an empty chair. */
+void stage_draw_figure(gfx *g, int kind, int engine, float cx, float feet, float size,
+                       int outline, double hit);
+/* A small flower in an engine's material, to stand for its cartridge. */
+void stage_draw_emblem(gfx *g, int engine, float cx, float cy, float r, float turn);
+/* A button on the screen by its position: an arrow, or four dots with one lit. */
+void stage_draw_button(gfx *g, int button, int cx, int cy, uint32_t on, uint32_t off);
 
 #endif /* SC_STAGE_H */

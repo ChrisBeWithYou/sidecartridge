@@ -23,14 +23,15 @@ import sys
 from PIL import Image, ImageDraw, ImageFont
 
 ASCII = "".join(chr(c) for c in range(32, 127))
-CHORD_SET = " ABCDEFG#bmajsudiog0123456789/+-()"
+# chord symbols, and all capitals for the style names on the sleeves
+XL_SET = " ABCDEFGHIJKLMNOPQRSTUVWXYZ#&bmajsudiog0123456789/+-()"
 
 # name, weight, pixel size, line height, glyphs
 FACES = [
     ("UI_S", "regular", 12, 16, ASCII),
     ("UI_M", "bold", 16, 16, ASCII),
     ("UI_L", "bold", 32, 32, ASCII),
-    ("XL", "bold", 64, 64, CHORD_SET),
+    ("XL", "bold", 64, 64, XL_SET),
 ]
 
 

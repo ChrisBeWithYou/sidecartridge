@@ -1,0 +1,86 @@
+/* Press grammar. See press.h. No SDL. */
+#include "press.h"
+
+#include <string.h>
+
+#define BIT(b) (1u << (b))
+#define SHOULDERS (BIT(BTN_L1) | BIT(BTN_R1))
+
+void press_init(press_state *s, int tap_ms)
+{
+    memset(s, 0, sizeof *s);
+    if (tap_ms < PRESS_TAP_MIN_MS) tap_ms = PRESS_TAP_MIN_MS;
+    if (tap_ms > PRESS_TAP_MAX_MS) tap_ms = PRESS_TAP_MAX_MS;
+    s->tap_us = (uint64_t)tap_ms * 1000u;
+    s->first = PRESS_NO_LAYER;
+    memset(s->layer, PRESS_NO_LAYER, sizeof s->layer);
+    s->repeat_button = PRESS_NO_LAYER;
+}
+
+static void put(press *out, int kind, int button, uint8_t layer)
+{
+    out->kind = (uint8_t)kind;
+    out->button = (uint8_t)button;
+    out->layer = layer;
+}
+
+int press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2])
+{
+    if (button < 0 || button >= BTN_COUNT || !!(s->held & BIT(button)) == !!down)
+        return 0; /* no change: a second source holding the same button */
+    const uint32_t bit = BIT(button);
+
+    if (down) {
+        uint8_t layer = PRESS_NO_LAYER;
+        s->clean = 0; /* anything going down spoils the tap of what is already held */
+        if (bit & SHOULDERS) {
+            if (!(s->held & (SHOULDERS | BIT(BTN_SELECT))))
+                s->clean = bit;
+            if (s->first == PRESS_NO_LAYER)
+                s->first = (uint8_t)button;
+        } else {
+            layer = s->first;
+        }
+        s->held |= bit;
+        s->layer[button] = layer;
+        s->t_down[button] = t_us;
+        if (layer == PRESS_NO_LAYER) {
+            s->repeat_button = (uint8_t)button;
+            s->t_repeat = t_us + PRESS_REPEAT_FIRST_US;
+        } else {
+            s->repeat_button = PRESS_NO_LAYER;
+        }
+        put(out, PRESS_DOWN, button, layer);
+        return 1;
+    }
+
+    uint8_t layer = s->layer[button];
+    int tap = (s->clean & bit) && t_us - s->t_down[button] < s->tap_us;
+    s->held &= ~bit;
+    s->clean &= ~bit;
+    s->layer[button] = PRESS_NO_LAYER;
+    if (s->repeat_button == button)
+        s->repeat_button = PRESS_NO_LAYER;
+    if (s->first == button) /* the other shoulder, if still down, takes over */
+        s->first = s->held & BIT(BTN_L1) ? (uint8_t)BTN_L1
+                 : s->held & BIT(BTN_R1) ? (uint8_t)BTN_R1 : (uint8_t)PRESS_NO_LAYER;
+    put(out, PRESS_UP, button, layer);
+    if (tap)
+        put(out + 1, PRESS_TAP, button, PRESS_NO_LAYER);
+    return tap ? 2 : 1;
+}
+
+int press_layer_open(const press_state *s, int shoulder, uint64_t now_us)
+{
+    if (s->first != shoulder)
+        return 0;
+    return !(s->clean & BIT(shoulder)) || now_us - s->t_down[shoulder] >= s->tap_us;
+}
+
+int press_repeat(press_state *s, uint32_t mask, uint64_t now_us)
+{
+    if (s->repeat_button >= BTN_COUNT || !(mask & BIT(s->repeat_button)) || now_us < s->t_repeat)
+        return -1;
+    s->t_repeat = now_us + PRESS_REPEAT_NEXT_US; /* never catches up after a slow frame */
+    return s->repeat_button;
+}

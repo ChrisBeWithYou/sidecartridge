@@ -17,6 +17,7 @@
 #include "audio.h"
 #include "hud.h"
 #include "input.h"
+#include "motion.h"
 #include "ui.h"
 #include "sc/sc.h"
 
@@ -71,11 +72,13 @@ typedef struct app {
     int           song_pending;
     uint32_t      serial_at_post;
     int           song_dirty;
+    uint64_t      dirty_us;         /* since when the edit copy waits to be posted */
     uint32_t      songs_posted;
 
     int           transport_playing;
     int           test_mode;
     uint8_t       chord_notes[4]; /* South, West, North, East */
+    uint8_t       chord_seat[4];  /* seat each held note was sent to */
     uint32_t      post_failures;
 
     sc_stats      stats;
@@ -99,6 +102,12 @@ typedef struct app {
 
     /* Band audition (debug screen): style -1 is the plain demo. */
     int           band_style, band_tier, band_rich, band_drums, band_prog, band_take;
+    /* Picked on the Stage, on top of the style. The chairs and mutes belong to the band that
+     * is playing: another style brings its own players, all of them heard. */
+    int           band_engine;               /* sc_engine_id for every seat */
+    int8_t        chair_role[SC_MAX_SEATS];  /* a role, or one of the two below */
+    uint32_t      band_mutes;                /* a bit per seat */
+    float         band_tone;                 /* Tone of the chords seat, below 0 = the demo's */
     int           out_index;     /* -1 = system default, else index in SDL's output list */
     uint64_t      audio_started_us;
     /* Output routing through the firmware's sound server (see route.h). */
@@ -108,6 +117,8 @@ typedef struct app {
     char          route_name[ROUTE_NAME_MAX];
     int           route_volume;
 } app;
+
+enum { CHAIR_AS_STYLE = -1, CHAIR_NOBODY = -2 };
 
 /* ---- Engine commands -------------------------------------------------------- */
 
@@ -126,26 +137,51 @@ static void post_simple(app *a, uint8_t type)
     post(a, &c);
 }
 
-static void post_live(app *a, uint8_t type, uint8_t pitch)
+static void post_live(app *a, uint8_t type, uint8_t seat, uint8_t pitch)
 {
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = type;
-    c.u.live.seat = LIVE_PART;
+    c.u.live.seat = seat;
     c.u.live.pitch = pitch;
     c.u.live.velocity = type == SC_CMD_NOTE_ON ? (uint16_t)LIVE_VEL : 0;
     post(a, &c);
+}
+
+/* The seat that plays the face buttons: the lead, or the chords when nobody sits there. */
+static uint8_t live_seat(const app *a)
+{
+    if (a->edit.seats[LIVE_PART].enabled && a->edit.seats[LIVE_PART].role == SC_SEAT_LEAD)
+        return LIVE_PART;
+    int i = sc_song_find_seat(&a->edit, SC_SEAT_LEAD);
+    if (i < 0) i = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
+    return (uint8_t)(i < 0 ? LIVE_PART : i);
+}
+
+/* Whether a changed song should go to the engine now. The engine holds one waiting song and
+ * takes it at the bar line, so while the band plays the post waits until shortly before
+ * that: everything picked during a bar lands together on the next one, the last choice
+ * included. */
+static int post_now(const app *a)
+{
+    if (!a->stats.playing) return 1;
+    if (clock_us() - a->dirty_us > 8000000u) return 1; /* never lose an edit to a bad clock */
+    double beat = motion_beat_ms(a->edit.tempo_bpm);
+    double left = 4.0 - (double)a->stats.beat - (double)a->stats.tick_in_beat / SC_PPQ;
+    return picker_post_window(left * beat);
 }
 
 /* Posts the edit copy when the previous post has taken effect. */
 static void song_service(app *a)
 {
     if (!a->audio_ok) return;
+    if (!a->song_dirty)
+        a->dirty_us = clock_us();
     if (a->song_pending && a->stats.song_serial != a->serial_at_post) {
         a->song_pending = 0;
         a->next_slot ^= 1; /* the slot before the one now playing is free */
     }
-    if (!a->song_dirty || a->song_pending) return;
+    if (!a->song_dirty || a->song_pending || !post_now(a)) return;
     sc_song *slot = &a->slots[a->next_slot];
     *slot = a->edit;
     sc_song_compile(slot); /* frames are built here, never on the audio thread */
@@ -159,8 +195,7 @@ static void song_service(app *a)
         a->song_dirty = 0;
         ++a->songs_posted;
         /* one song is posted at a time and each one is adopted, so the count is its serial */
-        ui_song_posted(&a->ui, slot, a->songs_posted,
-                       a->band_style >= 0 ? sc_style_id(a->band_style) : NULL, a->band_tier);
+        ui_song_posted(&a->ui, slot, a->songs_posted, a->band_style, a->band_tier);
     } else {
         ++a->post_failures; /* try again next frame */
     }
@@ -184,7 +219,7 @@ static void chord_notes_from_demo(app *a)
  * with each number of chairs. The last of eight is muted. */
 static void lineup_fill(app *a)
 {
-    static const uint8_t on[3] = { 0x87, 0x9F, 0xFF }; /* a bit per seat of the demo song */
+    static const uint8_t on[3] = { 0x8B, 0x9F, 0xFF }; /* a bit per seat of the demo song */
     int n = a->opt.lineup;
     if (n < 4) return;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
@@ -198,17 +233,38 @@ static void lineup_fill(app *a)
     }
 }
 
+/* Seats whoever was picked by hand, then the mutes and the cartridge. */
+static void band_apply_picks(app *a)
+{
+    int style = a->band_style;
+    for (int i = 0; style < 0 && i < sc_style_count(); ++i)
+        if (!strcmp(sc_style_id(i), "pop"))
+            style = i; /* the plain demo borrows its extra players from a plain style */
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        sc_seat *s = &a->edit.seats[i];
+        if (a->chair_role[i] == CHAIR_NOBODY) {
+            s->enabled = 0;
+        } else if (a->chair_role[i] >= 0) {
+            sc_song_seat_player(&a->edit, i, (uint8_t)a->chair_role[i], style, a->band_tier);
+            if (a->band_rich >= 0)
+                s->richness = (uint8_t)a->band_rich;
+        }
+        if (s->enabled && ((a->band_mutes >> i) & 1u))
+            s->muted = 1;
+    }
+    sc_song_set_engine(&a->edit, (uint8_t)a->band_engine);
+}
+
 /* Rebuilds the edited song from the band audition settings, keeping tempo and the
  * chords seat's tone. */
 static void band_apply(app *a)
 {
     float tempo = a->edit.tempo_bpm;
-    float tone = a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE];
     sc_song_demo(&a->edit);
-    if (tempo > 0.0f) {
+    if (tempo > 0.0f)
         a->edit.tempo_bpm = tempo;
-        a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE] = tone;
-    }
+    if (a->band_tone >= 0.0f)
+        a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE] = a->band_tone;
     if (a->band_prog >= 0)
         sc_song_apply_progression(&a->edit, a->band_prog);
     if (a->band_style >= 0) {
@@ -221,20 +277,21 @@ static void band_apply(app *a)
         if (a->edit.seats[i].role == SC_SEAT_DRUMS && !a->band_drums)
             a->edit.seats[i].enabled = 0;
     }
-    lineup_fill(a);
     if (a->band_take > 0) /* same chords, a different performance */
         for (int i = 0; i < SC_MAX_SEATS; ++i)
             a->edit.seats[i].take_seed ^= (uint32_t)a->band_take * 0x9e3779b9u;
     /* Played notes get their own seat and sound so they can be told from the band. */
-    a->edit.seats[SC_SEAT_LEAD].enabled = a->opt.lineup != 4;
+    a->edit.seats[SC_SEAT_LEAD].enabled = 1;
     a->edit.seats[SC_SEAT_LEAD].level = LIVE_LEVEL;
     a->edit.seats[SC_SEAT_LEAD].muted = 0;
     a->edit.seats[SC_SEAT_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
+    lineup_fill(a);
+    band_apply_picks(a);
     sc_song_compile(&a->edit);
     chord_notes_from_demo(a);
     a->song_dirty = 1;
-    printf("band: style %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
-           a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)", a->band_tier,
+    printf("band: %s, style %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
+           sc_engine_label((uint8_t)a->band_engine), a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)", a->band_tier,
            a->band_rich, a->band_drums ? "on" : "off", a->band_take,
            a->band_prog >= 0 ? sc_progression_id(a->band_prog) : "(demo)");
 }
@@ -245,6 +302,49 @@ static int step_wrap(int v, int d, int lo, int hi) /* lo..hi inclusive */
     if (v > hi) v = lo;
     if (v < lo) v = hi;
     return v;
+}
+
+/* Another style: its own players, nobody muted. */
+static void band_set_style(app *a, int style)
+{
+    a->band_style = style;
+    memset(a->chair_role, CHAIR_AS_STYLE, sizeof a->chair_role);
+    a->band_mutes = 0;
+    band_apply(a);
+}
+
+/* Applies the changes the pages over the Stage ask for. */
+static void band_requests(app *a)
+{
+    picker_request r;
+    while (ui_take_request(&a->ui, &r)) {
+        switch (r.type) {
+        case REQ_ENGINE:
+            a->band_engine = step_wrap(a->band_engine, r.dir, 0, SC_ENGINE_COUNT - 1);
+            break;
+        case REQ_DENSITY:
+            a->band_tier = step_wrap(a->band_tier, r.dir, 0, 2);
+            break;
+        case REQ_PLAYER: {
+            const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
+            int role = picker_next_role(s->enabled ? s->role : -1, picker_home_role(r.seat), r.dir);
+            a->chair_role[r.seat % SC_MAX_SEATS] = (int8_t)(role < 0 ? CHAIR_NOBODY : role);
+            a->band_mutes &= ~(1u << r.seat); /* somebody new is heard */
+            break;
+        }
+        case REQ_STYLE:
+            band_set_style(a, step_wrap(a->band_style, r.dir, 0, sc_style_count() - 1));
+            continue;
+        case REQ_MUTES:
+            for (int i = 0; i < SC_MAX_SEATS; ++i)
+                if (((r.seats >> i) & 1u) && a->edit.seats[i].enabled)
+                    a->band_mutes ^= 1u << i;
+            break;
+        default:
+            continue;
+        }
+        band_apply(a);
+    }
 }
 
 static int face_index(int b)
@@ -262,11 +362,15 @@ static int face_index(int b)
 
 static void on_button(app *a, const input_event *e)
 {
-    if (ui_button(&a->ui, e, a->input.mask))
+    int used = ui_button(&a->ui, e, a->input.mask);
+    band_requests(a);
+    if (used)
         return; /* the interface screens' own bindings */
     int fi = face_index(e->button);
     if (fi >= 0) {
-        post_live(a, e->down ? SC_CMD_NOTE_ON : SC_CMD_NOTE_OFF, a->chord_notes[fi]);
+        if (e->down) a->chord_seat[fi] = live_seat(a);
+        post_live(a, e->down ? SC_CMD_NOTE_ON : SC_CMD_NOTE_OFF, a->chord_seat[fi],
+                  a->chord_notes[fi]);
         return;
     }
     if (!e->down) return;
@@ -329,7 +433,7 @@ static void on_button(app *a, const input_event *e)
         float v = *tone + (e->button == BTN_RIGHT ? TONE_STEP : -TONE_STEP);
         if (v < 0.0f) v = 0.0f;
         if (v > 1.0f) v = 1.0f;
-        *tone = floorf(v * 100.0f + 0.5f) / 100.0f;
+        *tone = a->band_tone = floorf(v * 100.0f + 0.5f) / 100.0f;
         a->song_dirty = 1;
         break;
     }
@@ -362,9 +466,8 @@ static void on_button(app *a, const input_event *e)
     }
     case BTN_L1:
     case BTN_R1:
-        a->band_style = step_wrap(a->band_style, e->button == BTN_R1 ? 1 : -1, -1,
-                                  sc_style_count() - 1);
-        band_apply(a);
+        band_set_style(a, step_wrap(a->band_style, e->button == BTN_R1 ? 1 : -1, -1,
+                                    sc_style_count() - 1));
         break;
     default:
         break;
@@ -648,6 +751,68 @@ static void self_test_script(app *a, double t, int *step)
     }
 }
 
+/* --script: a time in ms and an action per line; see options.c. Lines are read as their
+ * time comes, so a script can be as long as it likes. */
+typedef struct script_run {
+    FILE *f;
+    int   have;           /* a line is waiting */
+    double at;
+    char  what[APP_PATH_MAX];
+    char  shot[APP_PATH_MAX]; /* save the frame being drawn here */
+    int   up_button;      /* released again a moment after a tap, -1 = none */
+    double up_at;
+    uint64_t up_us;
+} script_run;
+
+static void script_press(app *a, int button, int down, uint64_t t_us)
+{
+    input_event out[INPUT_MAX_EVENTS];
+    int n = input_inject(&a->input, button, down, t_us, out);
+    for (int i = 0; i < n; ++i)
+        on_button(a, &out[i]);
+}
+
+/* Returns 0 when the script is over. */
+static int script_service(app *a, script_run *s, double ms)
+{
+    uint64_t t_us = clock_us();
+    if (s->up_button >= 0 && ms >= s->up_at) {
+        script_press(a, s->up_button, 0, s->up_us);
+        s->up_button = -1;
+    }
+    while (s->up_button < 0 && !s->shot[0]) {
+        if (!s->have) {
+            char line[APP_PATH_MAX + 32];
+            if (!fgets(line, sizeof line, s->f))
+                return 0;
+            s->have = sscanf(line, " %lf %511[^\r\n]", &s->at, s->what) == 2;
+            continue;
+        }
+        if (ms < s->at)
+            return 1;
+        s->have = 0;
+        if (!strncmp(s->what, "shot ", 5)) {
+            memcpy(s->shot, s->what + 5, strlen(s->what + 5) + 1);
+            break;
+        }
+        size_t len = strlen(s->what);
+        char sign = len ? s->what[len - 1] : '\0';
+        if (sign == '+' || sign == '-')
+            s->what[len - 1] = '\0';
+        for (int b = 0; b < BTN_COUNT; ++b) {
+            if (strcmp(s->what, button_name(b)) != 0)
+                continue;
+            script_press(a, b, sign != '-', t_us);
+            if (sign != '+' && sign != '-') {
+                s->up_button = b;
+                s->up_at = ms + 50.0;
+                s->up_us = t_us + 50000u;
+            }
+        }
+    }
+    return 1;
+}
+
 static int self_test_report(app *a)
 {
     const audio_state *au = &a->audio;
@@ -803,6 +968,8 @@ int main(int argc, char **argv)
     a.band_drums = 1;
     a.band_rich = -1; /* the style's own fullness until changed */
     a.band_prog = -1;
+    a.band_tone = -1.0f;
+    memset(a.chair_role, CHAIR_AS_STYLE, sizeof a.chair_role);
     for (int i = 0; a.opt.style[0] && i < sc_style_count(); ++i)
         if (!strcmp(a.opt.style, sc_style_id(i)))
             a.band_style = i;
@@ -849,6 +1016,12 @@ int main(int argc, char **argv)
     a.pump_window_start = start;
     a.last_snap_us = start;
     int st_step = 0;
+    static script_run script;
+    script.up_button = -1;
+    if (a.opt.script[0]) {
+        script.f = fopen(a.opt.script, "r");
+        if (!script.f) fprintf(stderr, "script: cannot open %s\n", a.opt.script);
+    }
     uint64_t frame_us = 1000000u / (uint64_t)(a.refresh_hz > 0 ? a.refresh_hz : 60);
 
     while (a.running) {
@@ -858,16 +1031,24 @@ int main(int argc, char **argv)
         pump_events(&a);
 
         double t = (double)(clock_us() - start) / 1e6;
-        if (a.opt.self_test) {
+        if (script.f) {
+            if (!script_service(&a, &script, 1000.0 * t)) a.running = 0;
+        } else if (a.opt.self_test) {
             self_test_script(&a, t, &st_step);
             if (t >= a.opt.self_test_seconds) a.running = 0;
         }
 
         stats_update(&a, now);
         route_service(&a, now);
+        band_requests(&a); /* from a direction held on a page */
         song_service(&a);
-        if (!ui_frame(&a.ui, &a.lay, &a.edit, &a.stats, a.audio_ok))
+        const ui_band band = { &a.edit, a.band_style, a.band_tier };
+        if (!ui_frame(&a.ui, &a.lay, &band, &a.stats, a.audio_ok))
             draw_hud(&a);
+        if (script.shot[0]) {
+            save_screenshot(&a, script.shot);
+            script.shot[0] = '\0';
+        }
         if (!a.running && a.opt.self_test && a.opt.screenshot[0])
             save_screenshot(&a, a.opt.screenshot);
         SDL_RenderPresent(a.ren);
@@ -902,6 +1083,7 @@ int main(int argc, char **argv)
         rc = self_test_report(&a);
     }
 
+    if (script.f) fclose(script.f);
     printf("shutting down\n");
     if (a.audio_ok) {
         SDL_PauseAudioDevice(a.audio.dev, 1);

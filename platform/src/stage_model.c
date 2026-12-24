@@ -26,20 +26,45 @@ player_kind stage_player_for_role(uint8_t role)
     }
 }
 
+/* Seats of the demo song by role: chords 0, bass 1, arp 2, lead 3, section 4, spare
+ * section 5, spare lead 6, drums 7. */
+static const uint8_t chair_seat[STAGE_MAX_CHAIRS] = { 0, 1, 7, 3, 4, 2, 5, 6 };
+
+int stage_chair_seat(int chair)
+{
+    return chair >= 0 && chair < STAGE_MAX_CHAIRS ? chair_seat[chair] : 0;
+}
+
+int stage_seat_chair(int seat)
+{
+    for (int i = 0; i < STAGE_MAX_CHAIRS; ++i)
+        if (chair_seat[i] == seat)
+            return i;
+    return -1;
+}
+
 int stage_seat_players(const sc_song *song, stage_chair out[STAGE_MAX_CHAIRS])
 {
-    int n = 0;
+    int last = 0;
     memset(out, 0, sizeof(stage_chair) * STAGE_MAX_CHAIRS);
-    for (int i = 0; song && i < SC_MAX_SEATS; ++i) {
-        const sc_seat *s = &song->seats[i];
-        if (!s->enabled)
+    for (int i = 0; i < STAGE_MAX_CHAIRS; ++i) {
+        out[i].seat = chair_seat[i];
+        const sc_seat *s = song ? &song->seats[chair_seat[i]] : NULL;
+        if (!s || !s->enabled)
             continue;
-        out[n].state = (uint8_t)(s->muted ? CHAIR_MUTED : CHAIR_PLAYING);
-        out[n].seat = (uint8_t)i;
-        out[n].kind = (uint8_t)stage_player_for_role(s->role);
-        ++n;
+        out[i].state = (uint8_t)(s->muted ? CHAIR_MUTED : CHAIR_PLAYING);
+        out[i].kind = (uint8_t)stage_player_for_role(s->role);
+        last = i + 1;
     }
-    return n <= 4 ? 4 : n <= 6 ? 6 : 8;
+    return last <= 4 ? 4 : last <= 6 ? 6 : 8;
+}
+
+int stage_song_engine(const sc_song *song)
+{
+    for (int i = 0; song && i < STAGE_MAX_CHAIRS; ++i)
+        if (song->seats[chair_seat[i]].enabled)
+            return song->seats[chair_seat[i]].patch.engine;
+    return song ? song->seats[0].patch.engine : 0;
 }
 
 /* ---- Layout -------------------------------------------------------------------- */
@@ -67,8 +92,30 @@ void stage_layout_compute(stage_layout *l, int w, int h, int chairs)
     l->number_y = h - 32;
     l->left = 32;
     l->right = w - 32;
-    for (int i = 0; i < l->chairs; ++i)
+    for (int i = 0; i < STAGE_MAX_CHAIRS; ++i)
         l->chair_x[i] = w / 2 + ((2 * i - (l->chairs - 1)) * l->pitch) / 2;
+}
+
+static int between(int a, int b, double u)
+{
+    double v = motion_lerp((double)a, (double)b, u);
+    return (int)(v < 0.0 ? v - 0.5 : v + 0.5);
+}
+
+void stage_layout_blend(stage_layout *l, int w, int h, int from, int to, double u)
+{
+    stage_layout_compute(l, w, h, to);
+    if (from == to || u >= 1.0)
+        return;
+    stage_layout a;
+    stage_layout_compute(&a, w, h, from);
+    l->pitch = between(a.pitch, l->pitch, u);
+    l->rest = between(a.rest, l->rest, u);
+    l->hit = between(a.hit, l->hit, u);
+    for (int i = 0; i < STAGE_MAX_CHAIRS; ++i)
+        l->chair_x[i] = between(a.chair_x[i], l->chair_x[i], u);
+    if (a.chairs > l->chairs) /* those leaving are drawn until the row has closed */
+        l->chairs = a.chairs;
 }
 
 /* ---- The chord flower ---------------------------------------------------------- */
@@ -186,12 +233,12 @@ void stage_init(stage_model *m)
 {
     memset(m, 0, sizeof *m);
     for (int i = 0; i < SC_MAX_SEATS; ++i)
-        m->t_seat[i] = LONG_AGO;
+        m->t_seat[i] = m->t_walk[i] = LONG_AGO;
     for (int i = 0; i < 12; ++i)
         m->t_pc[i] = LONG_AGO;
     for (int i = 0; i < STAGE_COPIES; ++i)
         m->copy[i].t = LONG_AGO;
-    m->t_bass = m->t_beat = m->t_bar = m->t_change = LONG_AGO;
+    m->t_bass = m->t_beat = m->t_bar = m->t_change = m->t_skin = LONG_AGO;
     m->chord = -1;
     m->cur.root = m->old.root = -1;
 }
@@ -251,6 +298,25 @@ void stage_show_chord(stage_model *m, int chord, const flower_spec *spec, double
     m->cur = *spec;
     m->chord = chord;
     m->t_change = at;
+}
+
+void stage_walk_on(stage_model *m, uint32_t seats, double at)
+{
+    int k = 0;
+    for (int i = 0; i < STAGE_MAX_CHAIRS; ++i)
+        if ((seats >> chair_seat[i]) & 1u)
+            m->t_walk[chair_seat[i]] = at + STAGE_WALK_STAGGER * k++;
+}
+
+double stage_walk(const stage_model *m, int seat, double now)
+{
+    return ease_in(motion_progress(now, m->t_walk[seat], T_M));
+}
+
+void stage_reskin(stage_model *m, double at)
+{
+    m->old = m->cur;
+    m->t_change = m->t_skin = at;
 }
 
 double stage_hit(double now, double t0, double beat_ms)

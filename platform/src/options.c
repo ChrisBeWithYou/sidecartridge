@@ -1,5 +1,6 @@
 /* Options: defaults, then the config file, then the command line. */
 #include "app.h"
+#include "press.h"
 
 #include <ctype.h>
 #include <stdlib.h>
@@ -26,6 +27,8 @@ static void usage(FILE *f)
         "Input\n"
         "  --face-swap              swap South/East and West/North face buttons\n"
         "  --no-face-swap\n"
+        "  --tap-ms N               a shoulder button let go within N ms is a tap, longer is\n"
+        "                           a hold (80..600, default 250)\n"
         "  --style ID               start with this band style (see the HUD's style line)\n"
         "  --fast-input             read buttons every millisecond instead of once per\n"
         "                           frame (turns vsync off; may tear on some screens)\n"
@@ -42,6 +45,9 @@ static void usage(FILE *f)
         "                           and Stage screenshots into DIR\n"
         "  --progression ID         start with this chord progression (default: the demo)\n"
         "  --lineup 4|6|8           fill the band to this many players\n"
+        "  --script FILE            a muted self-test that replays buttons and takes\n"
+        "                           screenshots. Each line is a time in ms and one of:\n"
+        "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp\n"
         "Screens (Select tap switches HUD and Stage)\n"
         "  --screen NAME            start screen: hud (default), demo, bloom or stage\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
@@ -53,7 +59,7 @@ static void usage(FILE *f)
         "  --version, -h, --help\n"
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
-        "sample_rate, buffer, size, cell, fullscreen, face_swap, fast_input, style, keyboard, log_input, screen,\n"
+        "sample_rate, buffer, size, cell, fullscreen, face_swap, tap_ms, fast_input, style, keyboard, log_input, screen,\n"
         "theme, motion.\n");
 }
 
@@ -124,6 +130,8 @@ static int apply(app_options *o, const char *key, const char *val)
     }
     if (!strcmp(key, "fullscreen")) return parse_bool(val, &o->fullscreen);
     if (!strcmp(key, "face_swap"))  return parse_bool(val, &o->face_swap);
+    if (!strcmp(key, "tap_ms"))
+        return parse_int(val, PRESS_TAP_MIN_MS, PRESS_TAP_MAX_MS, &o->tap_ms);
     if (!strcmp(key, "fast_input")) return parse_bool(val, &o->fast_input);
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
@@ -199,6 +207,7 @@ int options_parse(app_options *o, int argc, char **argv)
     o->keyboard = 1;
     o->self_test_seconds = 2.0;
     o->motion = 2;
+    o->tap_ms = PRESS_TAP_MS;
 
     /* The config file comes first so the command line can override it. */
     int explicit_config = 0;
@@ -273,6 +282,12 @@ int options_parse(app_options *o, int argc, char **argv)
             o->self_test = 1;
             o->quiet = 1;
             if (o->self_test_seconds < 9.5) o->self_test_seconds = 9.5;
+        } else if (!strcmp(a, "--script") && next) {
+            copy_str(o->script, sizeof o->script, argv[++i]);
+            o->self_test = 1;
+            o->quiet = 1;
+        } else if (!strcmp(a, "--tap-ms") && next) {
+            bad = apply(o, "tap_ms", argv[++i]);
         } else if (!strcmp(a, "--screen") && next) {
             bad = apply(o, "screen", argv[++i]);
         } else if (!strcmp(a, "--style") && next) {

@@ -280,3 +280,150 @@ bool sc_song_apply_progression(sc_song *song, int prog)
     sc_song_compile(song);
     return true;
 }
+
+/* ---- One chair at a time --------------------------------------------------------- */
+
+#define SECOND_KEYS 0.7f  /* a second chords seat, on the level of the first */
+#define LEVEL_ARP   0.14f
+#define LEVEL_LEAD  0.30f /* silent until somebody plays it */
+
+/* The groove a style that has no drummer of its own gets when one is asked for. */
+static uint8_t guest_groove(const sc_band_style *st)
+{
+    return st->swing == SC_BAND_SWING_SWING ? (uint8_t)SC_BAND_DRUM_jazz_swing
+         : st->swing == SC_BAND_SWING_SHUFFLE ? (uint8_t)SC_BAND_DRUM_shuffle_blues
+         : (uint8_t)SC_BAND_DRUM_straight_8th_rock;
+}
+
+bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int tier)
+{
+    if (!song || seat < 0 || seat >= SC_MAX_SEATS || role >= SC_SEAT_ROLE_COUNT || style < 0 ||
+        style >= SC_BAND_STYLE_COUNT)
+        return false;
+    if (tier < 0) tier = 0;
+    if (tier >= SC_BAND_TIER_COUNT) tier = SC_BAND_TIER_COUNT - 1;
+
+    /* Let the style set up a demo band of its own and take the player from there, so a chair
+     * filled by hand plays exactly what the style's own lineup would. */
+    sc_song band;
+    sc_song_demo(&band);
+    if (!sc_song_apply_style(&band, style, 0, tier, false))
+        return false;
+    const sc_band_recipe *r = find_recipe(style, SC_BAND_FEEL_default, tier);
+    const uint8_t busy = band.seats[SC_SEAT_CHORDS].feel.busy;
+    float loud = 0.0f;
+    if (r) {
+        uint8_t comp = band.seats[SC_SEAT_CHORDS].feel.pattern;
+        loud = comp ? comp_loud((uint8_t)(comp - 1), k_style_richness[style]) : 0.0f;
+    }
+    sc_seat *from = NULL;
+    for (int i = 0; i < SC_MAX_SEATS && !from; ++i)
+        if (band.seats[i].role == role)
+            from = &band.seats[i];
+    if (!from || !r)
+        return false;
+
+    switch (role) {
+    case SC_SEAT_CHORDS:
+        for (int i = 0; i < SC_MAX_SEATS; ++i) {
+            const sc_seat *o = &song->seats[i];
+            if (i != seat && o->enabled && o->role == SC_SEAT_CHORDS) {
+                if (r->lane_comp != SC_BAND_NONE)
+                    from->feel.pattern = (uint8_t)(r->lane_comp + 1);
+                from->level *= SECOND_KEYS;
+                break;
+            }
+        }
+        break;
+    case SC_SEAT_BASS:
+        break; /* every recipe has one */
+    case SC_SEAT_SECTION:
+        if (!from->enabled) {
+            from->level = level_against(loud, SECTION_OVER, SECTION_LOUD);
+            from->feel.pattern = 1;
+            from->voice_cap = 4;
+        }
+        break;
+    case SC_SEAT_DRUMS:
+        if (!from->enabled) {
+            from->level = LEVEL_DRUMS;
+            from->print = 0;
+            from->feel.pattern = (uint8_t)(guest_groove(&sc_band_styles[style]) + 1);
+            from->feel.loose_ms = 8;
+            from->voice_cap = 8;
+        }
+        break;
+    case SC_SEAT_ARP:
+        from->level = LEVEL_ARP;
+        break;
+    default:
+        from->level = LEVEL_LEAD;
+        break;
+    }
+    from->feel.busy = busy;
+    from->enabled = 1;
+    from->muted = 0;
+
+    sc_seat *to = &song->seats[seat];
+    from->take_seed = to->take_seed; /* the take belongs to the chair, the sound to the band */
+    from->patch.engine = to->patch.engine;
+    from->patch.character = to->patch.character;
+    *to = *from;
+    return true;
+}
+
+/* ---- A style's rhythm, for pictures ------------------------------------------------ */
+
+bool sc_style_rhythm(int style, int tier, sc_rhythm *out)
+{
+    static const uint8_t of_hit[SC_BAND_HIT_COUNT] = { 0, 3, 2, 1, 1 };
+    if (!out)
+        return false;
+    memset(out, 0, sizeof *out);
+    const sc_band_recipe *r = style >= 0 && style < SC_BAND_STYLE_COUNT
+                                  ? find_recipe(style, SC_BAND_FEEL_default, tier) : NULL;
+    if (!r)
+        return false;
+
+    if (r->drums != SC_BAND_NONE) {
+        const sc_band_drum_groove *g = &sc_band_drum_grooves[r->drums];
+        for (int i = 0; i < g->lane_count; ++i) {
+            const sc_band_drum_lane *l = &sc_band_drum_lanes[g->lane_offset + i];
+            int row = l->voice == SC_BAND_DV_KICK ? SC_RHYTHM_LOW
+                    : l->voice == SC_BAND_DV_SNARE || l->voice == SC_BAND_DV_XSTICK
+                        ? SC_RHYTHM_MID : SC_RHYTHM_HIGH;
+            int bar = l->div * 4; /* the first bar stands for the groove */
+            for (int k = 0; k < bar && k < l->steps; ++k) {
+                uint8_t v = of_hit[sc_band_drum_steps[l->offset + k] % SC_BAND_HIT_COUNT];
+                int at = (k * SC_RHYTHM_STEPS + bar / 2) / bar % SC_RHYTHM_STEPS;
+                if (v > out->hit[row][at])
+                    out->hit[row][at] = v;
+            }
+        }
+        return true;
+    }
+
+    /* no drummer: the bass figure below, the chords' strong hits in the middle, all of
+     * their hits on top */
+    const sc_band_bass_figure *b = &sc_band_bass_figures[r->bass];
+    for (int k = 0; k < b->div * 4 && k < b->steps; ++k) {
+        uint8_t f = sc_band_bass_steps[b->offset + k].flags;
+        if (f & SC_BAND_B_ON)
+            out->hit[SC_RHYTHM_LOW][k * 4 / b->div] =
+                f & SC_BAND_B_ACCENT ? 3 : f & SC_BAND_B_GHOST ? 1 : 2;
+    }
+    if (b->steps == 0) /* a walking line is worked out per song: quarters */
+        for (int k = 0; k < SC_RHYTHM_STEPS; k += 4)
+            out->hit[SC_RHYTHM_LOW][k] = 2;
+    const sc_band_comp_pattern *c = &sc_band_comp_patterns[r->comp];
+    for (int k = 0; k < c->div * 4 && k < c->steps; ++k) {
+        uint8_t s = sc_band_comp_steps[c->offset + k];
+        if (sc_band_step_target(s) == SC_BAND_T_REST)
+            continue;
+        int at = k * 4 / c->div;
+        out->hit[SC_RHYTHM_HIGH][at] = sc_band_step_accent(s) ? 3 : 2;
+        if (sc_band_step_accent(s))
+            out->hit[SC_RHYTHM_MID][at] = 2;
+    }
+    return true;
+}

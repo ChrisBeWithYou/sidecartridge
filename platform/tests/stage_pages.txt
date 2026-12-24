@@ -1,0 +1,29 @@
+100 Start
+2400 shot stage-chip.bmp
+2500 L1
+3000 shot cartridge-chip.bmp
+3100 Right
+3190 shot cartridge-swap.bmp
+6600 shot cartridge-fm.bmp
+6700 Down
+7000 Right
+7100 Right
+7500 shot chairs-selected.bmp
+7600 Down
+11000 shot chairs-emptied.bmp
+11100 South
+11700 shot sleeve-1.bmp
+11800 Right
+15300 shot sleeve-2.bmp
+15400 Right
+15500 Right
+19000 shot sleeve-3.bmp
+19100 South
+19240 shot walk-on.bmp
+20500 shot stage-fm.bmp
+20600 L1+
+21000 shot mute-hint.bmp
+21050 Up
+21150 Left
+21250 L1-
+24500 shot muted.bmp

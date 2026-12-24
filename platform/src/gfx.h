@@ -81,6 +81,11 @@ void gfx_tri(gfx *g, float x0, float y0, float x1, float y1, float x2, float y2,
 /* Convex polygon, pts = n (x, y) pairs, n <= 64. */
 void gfx_poly(gfx *g, const float *pts, int n, uint32_t argb);
 void gfx_line(gfx *g, float x0, float y0, float x1, float y1, float thick, uint32_t argb);
+/* A closed outline of n points filled as a fan from (cx, cy), which must see every edge:
+ * waves and stars, not only convex shapes. */
+void gfx_fan(gfx *g, float cx, float cy, const float *pts, int n, uint32_t argb);
+/* The band between two closed outlines of n points each. */
+void gfx_band(gfx *g, const float *outer, const float *inner, int n, uint32_t argb);
 void gfx_disc(gfx *g, float cx, float cy, float r, int segs, uint32_t argb);
 void gfx_ring(gfx *g, float cx, float cy, float r_in, float r_out, int segs, uint32_t argb);
 

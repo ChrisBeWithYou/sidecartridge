@@ -49,3 +49,14 @@ const uint32_t flower_colour[THEME_HUES] = {
 const char *const band_names[BAND_COUNT] = {
     "CLEAN", "TAPE", "8-BIT", "16-FM", "16-SMP", "DISC", "CART",
 };
+
+const sleeve_colours sleeve_colour[THEME_SLEEVES] = {
+    { SC_RGB(0x7A2B1E), SC_RGB(0xF4B43C), SC_RGB(0xFFC2CF) }, /* rust */
+    { SC_RGB(0x123F52), SC_RGB(0xFF8A6B), SC_RGB(0x8CC8FF) }, /* petrol */
+    { SC_RGB(0x4E2360), SC_RGB(0xB8D94A), SC_RGB(0xD9A8FF) }, /* plum */
+    { SC_RGB(0x1F4A30), SC_RGB(0xF4B43C), SC_RGB(0x9BE3B8) }, /* forest */
+    { SC_RGB(0x23296B), SC_RGB(0xFF8A6B), SC_RGB(0xA9B8FF) }, /* navy */
+    { SC_RGB(0x6E5210), SC_RGB(0xFFF0B8), SC_RGB(0xF4B43C) }, /* ochre */
+    { SC_RGB(0x6E1B3E), SC_RGB(0x8CE0D2), SC_RGB(0xFFC2CF) }, /* wine */
+    { SC_RGB(0x34383F), SC_RGB(0xEF6F5E), SC_RGB(0xD7DBE0) }, /* slate */
+};

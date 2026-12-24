@@ -8,6 +8,7 @@ add_library(sc_core STATIC
   src/sc_feel.c
   src/sc_voice.c
   src/sc_chip.c
+  src/sc_fm.c
   src/sc_registry.c
   src/sc_song.c
   src/sc_chord.c

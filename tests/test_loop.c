@@ -83,18 +83,22 @@ int main(void)
     check_formula(133.0f, 44100u, 12, 3);
     check_formula(71.0f, 48000u, 5, 7);
 
-    sc_song s;
-    sc_song_demo(&s);
-    check_loops(&s, 48000u, 256);
-    s.tempo_bpm = 97.3f; /* non-integer frames per tick */
-    check_loops(&s, 48000u, 333);
-    s.tempo_bpm = 140.0f;
-    check_loops(&s, 32000u, 64);
+    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
+        sc_song s;
+        sc_song_demo(&s);
+        sc_song_set_engine(&s, engine);
+        check_loops(&s, 48000u, 256);
+        s.tempo_bpm = 97.3f; /* non-integer frames per tick */
+        check_loops(&s, 48000u, 333);
+        s.tempo_bpm = 140.0f;
+        check_loops(&s, 32000u, 64);
 
-    /* Odd chord lengths: the loop seam is not on a bar line. */
-    sc_song_demo(&s);
-    s.chords[1].length_16ths = 12;
-    s.chords[3].length_16ths = 6;
-    check_loops(&s, 48000u, 512);
+        /* Odd chord lengths: the loop seam is not on a bar line. */
+        sc_song_demo(&s);
+        sc_song_set_engine(&s, engine);
+        s.chords[1].length_16ths = 12;
+        s.chords[3].length_16ths = 6;
+        check_loops(&s, 48000u, 512);
+    }
     return test_finish("test_loop");
 }

@@ -71,8 +71,12 @@ add_executable(sidecartridge
   src/bloom.c
   src/block_shape.c
   src/material.c
+  src/material_shell.c
   src/stage_model.c
   src/stage.c
+  src/press.c
+  src/picker.c
+  src/overlay.c
   src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
@@ -111,4 +115,13 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_stage PRIVATE m)
   endif()
   add_test(NAME test_stage COMMAND test_stage)
+
+  # The press grammar (tap or hold) and the band picker's state. No SDL.
+  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/motion.c)
+  target_include_directories(test_picker PRIVATE src)
+  target_link_libraries(test_picker PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_picker PRIVATE m)
+  endif()
+  add_test(NAME test_picker COMMAND test_picker)
 endif()

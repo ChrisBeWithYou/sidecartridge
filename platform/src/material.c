@@ -13,7 +13,7 @@
 #define SMALL_CELL 2      /* shapes up to this many pixels use the finer grid */
 #define SMALL_SIZE 28.0f
 
-static uint32_t mix(uint32_t a, uint32_t b, double u)
+uint32_t material_mix(uint32_t a, uint32_t b, double u)
 {
     uint32_t out = 0xFF000000u;
     for (int sh = 0; sh <= 16; sh += 8) {
@@ -62,8 +62,8 @@ static void block_mat_fill(gfx *g, const mat_shape *s)
     block_rect q[BLOCK_MAX_RECTS];
     cover(s, &rows);
     keyline(g, s, &rows, q);
-    const uint32_t shade[SHADE_COUNT] = { mix(s->colour, s->ground, 0.42), s->colour,
-                                          mix(s->colour, SC_RGB(0xFFFFFF), s->axis ? 0.42 : 0.55) };
+    const uint32_t shade[SHADE_COUNT] = { material_mix(s->colour, s->ground, 0.42), s->colour,
+                                          material_mix(s->colour, SC_RGB(0xFFFFFF), s->axis ? 0.42 : 0.55) };
     block_style st;
     st.tiers = rows.cell < CELL ? 1 : s->degrade || rows.n < 9 ? 2 : 3;
     st.step = s->hit > 0.9 ? 1 : 0;
@@ -146,7 +146,7 @@ static const material block = {
 
 const material *material_get(int family)
 {
-    static const material *const table[FAMILY_COUNT] = { &block };
+    static const material *const table[FAMILY_COUNT] = { &block, &material_shell };
     if (family < 0 || family >= FAMILY_COUNT || !table[family])
         return &block;
     return table[family];

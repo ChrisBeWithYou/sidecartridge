@@ -20,6 +20,11 @@
 # labels instead of positions.
 #face_swap = 0
 
+# Tapping and holding L1 do different things. Let go within this many milliseconds is a
+# tap, longer is a hold (80 to 600). Raise it if taps are missed, lower it if holds act as
+# taps. log_input shows how long you really press.
+#tap_ms = 250
+
 # Read buttons every millisecond instead of once per frame. Turns vsync off, so the
 # picture may tear on some screens. Try it if notes feel late.
 #fast_input = 0
