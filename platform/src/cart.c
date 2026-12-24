@@ -1,5 +1,6 @@
 /* Cartridge sprites: shells, emblems, bands; and drawing them. See cart.h. */
 #include "cart.h"
+#include "motion.h"
 
 #include <math.h>
 #include <string.h>
@@ -155,7 +156,7 @@ static void emblem_analog(emblem_px e)
     int prev = 12;
     for (int x = 12; x < EMBLEM_W; ++x) {
         double d = x - 16.0;
-        double yy = 9.0 - 5.0 * exp(-(d * d) / 3.0) + (d > 0.0 ? d * 0.6 : 0.0);
+        double yy = 9.0 - 5.0 * motion_exp(-(d * d) / 3.0) + (d > 0.0 ? d * 0.6 : 0.0);
         int y = (int)floor(yy + 0.5);
         for (int r = y + 1; r <= 14; ++r)
             if (((x + r) & 1) == 0)
@@ -172,7 +173,7 @@ static void emblem_sample(emblem_px e)
                                       0.75f, 0.85f, 0.55f, 0.7f, 0.5f, 0.6f };
     for (int i = 0; i < 12; ++i) {
         int x = 1 + 2 * i;
-        float env = x < 6 ? (float)x / 6.0f : expf(-(float)(x - 6) / 8.0f);
+        float env = x < 6 ? (float)x / 6.0f : (float)motion_exp(-(double)(x - 6) / 8.0);
         int a = (int)floorf(7.0f * env * jitter[i] + 0.5f);
         if (a < 1) a = 1;
         em_rect(e, x, 8 - a, 1, 2 * a, 2);

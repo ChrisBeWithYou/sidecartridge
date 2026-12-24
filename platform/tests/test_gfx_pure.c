@@ -192,8 +192,24 @@ static void test_text(void)
     CHECK(pix_glyph('-') != NULL && pix_glyph('8') != NULL);
 }
 
+/* The local exponential against known values (the desktop C library is not used as
+ * the reference, so the test means the same on every target). */
+static void test_exp(void)
+{
+    static const struct { double x, y; } K[] = {
+        { 0.0, 1.0 }, { 1.0, 2.718281828459045 }, { -1.0, 0.36787944117144233 },
+        { -3.0, 0.049787068367863944 }, { -0.125, 0.8824969025845955 },
+        { 5.5, 244.69193226422038 }, { -20.0, 2.061153622438558e-09 },
+    };
+    for (size_t i = 0; i < sizeof K / sizeof K[0]; ++i)
+        CHECK(approx(motion_exp(K[i].x), K[i].y, K[i].y * 1e-9));
+    CHECK(motion_exp(-1000.0) == 0.0);
+    CHECK(motion_exp(-0.5) > motion_exp(-0.6));
+}
+
 int main(void)
 {
+    test_exp();
     test_eases();
     test_swap();
     test_atlas();

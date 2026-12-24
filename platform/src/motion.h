@@ -17,6 +17,11 @@ double ease_clamp(double u);
 double ease_out(double u);
 /* Leaving, ejecting, falling: u^3. */
 double ease_in(double u);
+/* e to the x. Written out here because the C library's exp and expf carry a newer
+ * symbol version than the oldest firmware the port supports. Good to about 1e-9
+ * relative over the range the interface uses; 0 below -700. */
+double motion_exp(double x);
+
 /* Beat pulse decay: exp(-t / (beat / 4)), 1 at t = 0. t and beat in ms. */
 double ease_decay(double t_ms, double beat_ms);
 /* Progress of an animation that started at start_ms and lasts dur_ms, clamped. */

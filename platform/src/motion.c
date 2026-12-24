@@ -23,11 +23,27 @@ double ease_in(double u)
     return u * u * u;
 }
 
+double motion_exp(double x)
+{
+    if (x < -700.0) return 0.0;
+    if (x > 700.0) x = 700.0;
+    /* x = k ln2 + r with |r| <= ln2 / 2, then a Taylor series for e^r. */
+    double kf = x * 1.4426950408889634;
+    int k = (int)(kf < 0.0 ? kf - 0.5 : kf + 0.5);
+    double r = x - (double)k * 0.6931471805599453;
+    double term = 1.0, sum = 1.0;
+    for (int i = 1; i <= 13; ++i) {
+        term *= r / (double)i;
+        sum += term;
+    }
+    return ldexp(sum, k);
+}
+
 double ease_decay(double t_ms, double beat_ms)
 {
     if (t_ms <= 0.0) return t_ms < 0.0 ? 0.0 : 1.0;
     double tau = beat_ms > 1.0 ? beat_ms / 4.0 : 1.0;
-    return exp(-t_ms / tau);
+    return motion_exp(-t_ms / tau);
 }
 
 double motion_progress(double now_ms, double start_ms, double dur_ms)
