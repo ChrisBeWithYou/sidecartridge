@@ -40,11 +40,14 @@ Every control scheme and screen design must work within these limits.
 ## Reserved by the platform
 
 - Select + Start is the exit combination PortMaster's input helper assigns on most devices
-  (it varies by device). It closes the app there, so no feature may use it. Tested
+  (it varies by device). It closes the app there. Tested
   2026-12-23 on an H700 handheld running Knulli, in one installed port: Select + Start did
-  nothing and Function + Start exited. The combination stays reserved for other devices.
-  In our own first build on that device the launcher's exit did not close the app at all,
-  so the app handles Select + Start (and Function + Start) as exit itself.
+  nothing and Function + Start exited.
+  Decided 2026-12-24: the app no longer exits on Select + Start, because Function + Start
+  exits on the test device, and the combination is free for a feature. A feature placed
+  there must be harmless to lose, since on a firmware where the input helper keeps
+  Select + Start as its exit, the app closes instead. The app handles Function + Start as
+  exit itself.
 - Function (Menu) + Start belongs to the firmware: on Knulli a tap quits emulated games and a
   5-second hold force-quits any application. No feature may use the Function button.
 

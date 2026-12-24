@@ -194,7 +194,8 @@ What the pieces are:
   - Knulli's docs give Function+Start as the quit shortcut, and a tester saw Menu+Start
     quit a PortMaster game on Knulli while Select+Start did nothing. Which chord gptokeyb2
     uses depends on the firmware's `HOTKEY` setting.
-  - The app leaves Select+Start unassigned either way, and ignores keyboard input on the
+  - The app does not treat Select+Start as exit (it handles Function+Start itself), so a
+    feature placed there is lost on firmwares where gptokeyb2 exits on it. It ignores keyboard input on the
     device (`--no-keyboard`), so keys that gptokeyb2 sends cannot double the pad input.
 - **pm_platform_helper** runs per-firmware fixes before launch. **pm_finish** stops
   gptokeyb and resets the terminal [6].

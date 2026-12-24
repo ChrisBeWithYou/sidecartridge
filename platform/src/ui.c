@@ -34,7 +34,7 @@ typedef struct ui_binding {
 
 /* First match wins, so entries with a held modifier come first. Select is a tap:
  * it acts on release, and only when nothing else was pressed while it was held,
- * so Select + Start (exit) never changes the screen. */
+ * so Select + Start (new take) never changes the screen. */
 static const ui_binding bindings[] = {
     { SCR_DEMO, BTN_SELECT, BTN_UP,     ACT_THEME,     "Select+Up", "theme" },
     { SCR_DEMO, BTN_SELECT, BTN_DOWN,   ACT_THEME,     NULL, NULL },

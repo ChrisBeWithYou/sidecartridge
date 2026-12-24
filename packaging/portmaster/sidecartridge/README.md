@@ -27,7 +27,8 @@ and edit it (audio output device, sample rate, buffer size, face-button swap).
 | L1 / R1 | Test mode: off, 1 kHz tone at -12 dBFS, silence (on the demo and BLOOM screens: swap the cartridge) |
 | Select (tap) | Next screen: debug readout, graphics demo, BLOOM |
 | L2 / R2 | Step through the sound outputs: system default, then each listed device |
-| Select + Start | Quit (Menu + Start also quits where the firmware passes that button on) |
+| Menu + Start | Quit |
+| Select + Start | New take: the band plays the same chords differently |
 
 ## Compile
 

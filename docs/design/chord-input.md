@@ -2,7 +2,7 @@
 
 Status: proposal, to be frozen after the device tests in section 9.
 Respects `constraints.md`: at most two buttons at once, no diagonals, no Function button,
-Select + Start reserved for exit, every edit undoable.
+Menu + Start exits, every edit undoable.
 
 **The rule.** The right thumb picks the chord and the left hand changes it. Hold L2 for the
 layer below (the second bank on the face buttons, the next choice on the D-pad). Hold Select
@@ -30,7 +30,7 @@ The one exception is the face-first window in section 3.
 | R2 tap | Undo. Fires on press. |
 | L1 / R1 tap | Previous / next sound engine (already agreed). Undoable. |
 | Start tap | Play / stop. |
-| Select + Start | Reserved: the app exits. |
+| Select + Start | Not an exit any more (Menu + Start exits). Free for a feature; see constraints.md for the firmware caveat. |
 | Function + anything | Never used. |
 | Unassigned | Select + direction, Select + L1/R1/L2, L1 or R1 with anything, R2 as a modifier, Start with anything else, two face buttons, two directions. |
 

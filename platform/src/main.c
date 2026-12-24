@@ -3,9 +3,10 @@
  * Opens audio and video, plays the demo song, turns buttons into live notes and
  * shows a debug HUD for latency, timing and level checks on the device.
  * Quitting: SDL_QUIT (window close, SIGTERM), Escape on a desktop keyboard, the
- * launcher's exit hotkey on handhelds, or the app's own exit chords: Start with
- * Select, or Start with the function (guide) button. The app handles those itself
- * because the launcher's hotkey does not work on every firmware.
+ * launcher's exit hotkey on handhelds, or the app's own exit chord: Start with the
+ * function (guide) button. The app handles that itself because the launcher's hotkey
+ * does not work on every firmware. Select with Start is not an exit: it asks the band
+ * for a new take.
  *
  * Threads: the main thread owns SDL events, rendering and every sc_engine_post;
  * the SDL audio thread owns sc_engine_render.
@@ -97,7 +98,7 @@ typedef struct app {
     int           guide_held;
 
     /* Band audition (debug screen): style -1 is the plain demo. */
-    int           band_style, band_tier, band_rich, band_drums, band_prog;
+    int           band_style, band_tier, band_rich, band_drums, band_prog, band_take;
     int           out_index;     /* -1 = system default, else index in SDL's output list */
     uint64_t      audio_started_us;
     /* Output routing through the firmware's sound server (see route.h). */
@@ -198,6 +199,9 @@ static void band_apply(app *a)
         if (a->edit.seats[i].role == SC_SEAT_DRUMS && !a->band_drums)
             a->edit.seats[i].enabled = 0;
     }
+    if (a->band_take > 0) /* same chords, a different performance */
+        for (int i = 0; i < SC_MAX_SEATS; ++i)
+            a->edit.seats[i].take_seed ^= (uint32_t)a->band_take * 0x9e3779b9u;
     /* Played notes get their own seat and sound so they can be told from the band. */
     a->edit.seats[SC_SEAT_LEAD].enabled = 1;
     a->edit.seats[SC_SEAT_LEAD].level = LIVE_LEVEL;
@@ -206,9 +210,9 @@ static void band_apply(app *a)
     sc_song_compile(&a->edit);
     chord_notes_from_demo(a);
     a->song_dirty = 1;
-    printf("band: style %s, tier %d, richness %d, drums %s, progression %s\n",
+    printf("band: style %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
            a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)", a->band_tier,
-           a->band_rich, a->band_drums ? "on" : "off",
+           a->band_rich, a->band_drums ? "on" : "off", a->band_take,
            a->band_prog >= 0 ? sc_progression_id(a->band_prog) : "(demo)");
 }
 
@@ -260,6 +264,10 @@ static void on_button(app *a, const input_event *e)
             a->band_prog = step_wrap(a->band_prog, 1, -1, sc_progression_count() - 1);
             band_apply(a);
             return;
+        case BTN_START: /* new take: lands at the next bar */
+            a->band_take = (a->band_take + 1) % 100;
+            band_apply(a);
+            return;
         case BTN_L1:
         case BTN_R1:
             a->test_mode = (a->test_mode + (e->button == BTN_R1 ? 1 : TEST_MODE_COUNT - 1)) % TEST_MODE_COUNT;
@@ -271,7 +279,7 @@ static void on_button(app *a, const input_event *e)
     }
     switch (e->button) {
     case BTN_START:
-        if (input_held(&a->input, BTN_SELECT) || a->guide_held) {
+        if (a->guide_held) {
             a->running = 0; /* exit chord */
             break;
         }
@@ -302,9 +310,6 @@ static void on_button(app *a, const input_event *e)
         a->song_dirty = 1;
         break;
     }
-    case BTN_SELECT:
-        if (input_held(&a->input, BTN_START)) a->running = 0; /* exit chord, other order */
-        break;
     case BTN_L2:
     case BTN_R2: {
         /* Step through the output devices by hand: default, then each listed one. */
@@ -527,9 +532,9 @@ static void draw_hud(app *a)
         hud_text(h, 0, r++, C_VALUE, "STOPPED  %.0f bpm", (double)a->edit.tempo_bpm);
     {
         static const char *tiers[] = { "sparse", "groove", "full" };
-        hud_text(h, 0, r++, C_TITLE, "band %s %s rich %d drums %s",
+        hud_text(h, 0, r++, C_TITLE, "band %s %s rich %d drums %s take %d",
                  a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)",
-                 tiers[a->band_tier], a->band_rich, a->band_drums ? "on" : "off");
+                 tiers[a->band_tier], a->band_rich, a->band_drums ? "on" : "off", a->band_take);
         hud_text(h, 0, r++, C_LABEL, "chords %s",
                  a->band_prog >= 0 ? sc_progression_id(a->band_prog) : "(demo)");
     }
@@ -577,7 +582,7 @@ static void draw_hud(app *a)
     }
     int help = l->rows - 3;
     if (help - 1 > r) {
-        hud_text(h, 0, help - 1, C_LABEL, a->opt.keyboard ? "START play/stop  ESC quit" : "START play/stop  SELECT+START quit");
+        hud_text(h, 0, help - 1, C_LABEL, a->opt.keyboard ? "START play  SEL+START take  ESC quit" : "START play SEL+ST take MENU+START quit");
         hud_text(h, 0, help, C_LABEL, "faces notes  UP/DN tempo  L2/R2 output");
         hud_text(h, 0, help + 1, C_LABEL, "L1/R1 style  LT/RT tier (demo: tone)");
         hud_text(h, 0, help + 2, C_LABEL, "SEL+ LT/RT rich UP drums DN chords");

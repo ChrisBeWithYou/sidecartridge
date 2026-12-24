@@ -61,10 +61,10 @@ Select **sidecartridge** in Ports. The screen shows a debug readout and nothing 
 | L1 / R1 | Test mode: off, then a 1 kHz tone at -12 dBFS, then silence |
 | L2 / R2 | Step through the sound outputs: system default, then each listed device |
 
-**To quit,** hold Select and press Start. The app handles this itself. Holding the Menu
-(Function) button and pressing Start should also quit, if the firmware passes that button
-to the app. In the first device test the launcher's own exit shortcut did not close the
-app, which is why the app has its own.
+**To quit,** hold the Menu (Function) button and press Start. Select with Start no longer
+quits: it asks the band for a new take. On firmwares where the launcher's input helper
+still treats Select with Start as its own exit shortcut, that shortcut closes the app
+before the app sees it; note it in your report if that happens.
 
 ## 4. Get the log off the handheld
 
