@@ -22,6 +22,10 @@
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
+#define EXPECT_DRUM 19
+#define EXPECT_DRUM_LANES 63
+#define EXPECT_DRUM_OVERLAYS 4
+#define EXPECT_DRUM_POOL 804
 
 static size_t g_string_bytes = 0;
 
@@ -62,6 +66,11 @@ _Static_assert(SC_BAND_LEAN_COUNT == EXPECT_LEAN, "SC_BAND_LEAN_COUNT differs fr
 _Static_assert(N_OF(sc_band_leans) == EXPECT_LEAN, "sc_band_leans size differs from the summary");
 _Static_assert(SC_BAND_VOICE_ORDER_COUNT == EXPECT_VOICE_ORDER, "SC_BAND_VOICE_ORDER_COUNT differs from the generator summary");
 _Static_assert(N_OF(sc_band_voice_order) == EXPECT_VOICE_ORDER, "sc_band_voice_order size differs from the summary");
+_Static_assert(SC_BAND_DRUM_COUNT == EXPECT_DRUM, "SC_BAND_DRUM_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_drum_grooves) == EXPECT_DRUM, "sc_band_drum_grooves size differs from the summary");
+_Static_assert(N_OF(sc_band_drum_lanes) == EXPECT_DRUM_LANES, "sc_band_drum_lanes size differs from the summary");
+_Static_assert(N_OF(sc_band_drum_overlays) == EXPECT_DRUM_OVERLAYS, "sc_band_drum_overlays size differs from the summary");
+_Static_assert(N_OF(sc_band_drum_steps) == EXPECT_DRUM_POOL, "sc_band_drum_steps size differs from the summary");
 
 static void test_comp(void)
 {
@@ -258,7 +267,11 @@ static void test_styles_and_recipes(void)
         CHECK(r->style < SC_BAND_STYLE_COUNT && r->feel < SC_BAND_FEEL_COUNT);
         CHECK(r->tier < SC_BAND_TIER_COUNT);
         CHECK(r->comp < SC_BAND_COMP_COUNT && r->bass < SC_BAND_BASS_COUNT);
-        CHECK((r->ensemble & ~7u) == 0);
+        CHECK((r->ensemble & ~15u) == 0);
+        /* the drummer plays exactly where a groove is picked */
+        CHECK(((r->ensemble & SC_BAND_ENS_DRUMS) != 0) == (r->drums != SC_BAND_NONE));
+        if (r->drums != SC_BAND_NONE)
+            CHECK(r->drums < SC_BAND_DRUM_COUNT);
         CHECK((r->lane_comp == SC_BAND_NONE) == (r->lane_kind == SC_BAND_NONE));
         if (r->lane_comp != SC_BAND_NONE)
             CHECK(r->lane_comp < SC_BAND_COMP_COUNT && r->lane_kind <= SC_BAND_LANE_STAB);
@@ -276,6 +289,74 @@ static void test_styles_and_recipes(void)
         CHECK_MSG(style_has[s], "style %s has no recipe", sc_band_styles[s].id);
     printf("recipes: %d, %d pick a comp that needs retargeting\n", SC_BAND_RECIPE_COUNT,
            unplayable);
+}
+
+/* Checks `count` lanes from `first`; each lane covers `bars` bars. Returns the number
+ * of hits. `next_lane` and `next_step` track that lanes and steps are laid out in order
+ * with no gaps. */
+static int check_drum_lanes(const char *id, int first, int count, int bars, int *next_lane,
+                            size_t *next_step)
+{
+    int hits = 0;
+    CHECK_MSG(first == *next_lane, "drum %s: lane offset %d, expected %d", id, first, *next_lane);
+    CHECK(first + count <= SC_BAND_DRUM_LANE_COUNT);
+    for (int i = first; i < first + count && i < SC_BAND_DRUM_LANE_COUNT; ++i) {
+        const sc_band_drum_lane *l = &sc_band_drum_lanes[i];
+        CHECK(l->voice < SC_BAND_DV_COUNT);
+        CHECK(l->div >= 1 && l->div <= 4);
+        CHECK(l->steps == l->div * 4 * bars);
+        CHECK(l->vel_pct >= 1 && l->vel_pct <= 100);
+        CHECK((size_t)l->offset == *next_step);
+        CHECK((size_t)l->offset + l->steps <= SC_BAND_DRUM_POOL);
+        for (int k = 0; k < l->steps && (size_t)l->offset + k < SC_BAND_DRUM_POOL; ++k) {
+            uint8_t h = sc_band_drum_steps[l->offset + k];
+            CHECK(h < SC_BAND_HIT_COUNT);
+            hits += h != SC_BAND_HIT_REST;
+        }
+        *next_step += l->steps;
+    }
+    *next_lane = first + count;
+    return hits;
+}
+
+static void test_drums(void)
+{
+    int next_lane = 0, next_overlay = 0, with_fill = 0;
+    size_t next_step = 0;
+    for (int i = 0; i < SC_BAND_DRUM_COUNT; ++i) {
+        const sc_band_drum_groove *g = &sc_band_drum_grooves[i];
+        check_str(g->id);
+        CHECK(g->div >= 2 && g->div <= 4 && (g->bars == 1 || g->bars == 2));
+        CHECK(g->fill < SC_BAND_FILL_COUNT && g->fill_every_bars <= 32);
+        CHECK((g->flags & ~1u) == 0);
+        /* a pre-swung groove is written in triplets */
+        CHECK(((g->flags & SC_BAND_DRUM_PRE_SWUNG) != 0) == (g->div == 3));
+        CHECK(g->lane_count >= 2);
+        int hits = check_drum_lanes(g->id, g->lane_offset, g->lane_count, g->bars, &next_lane,
+                                    &next_step);
+        CHECK_MSG(hits > 0, "drum groove %s has no hits", g->id);
+        with_fill += g->fill != SC_BAND_FILL_NONE;
+        if (g->overlay_count == 0)
+            continue;
+        CHECK(g->overlay_offset == next_overlay);
+        CHECK(g->overlay_offset + g->overlay_count <= SC_BAND_DRUM_OVERLAY_COUNT);
+        for (int k = 0; k < g->overlay_count; ++k) {
+            const sc_band_drum_overlay *ov = &sc_band_drum_overlays[g->overlay_offset + k];
+            check_drum_lanes(g->id, ov->lane_offset, ov->lane_count, 1, &next_lane, &next_step);
+        }
+        /* the first overlay is the empty one: a bar may carry no extra lane */
+        CHECK(sc_band_drum_overlays[g->overlay_offset].lane_count == 0);
+        next_overlay += g->overlay_count;
+    }
+    CHECK(next_lane == SC_BAND_DRUM_LANE_COUNT && next_step == SC_BAND_DRUM_POOL);
+    CHECK(next_overlay == SC_BAND_DRUM_OVERLAY_COUNT);
+    CHECK(sc_band_drum_hit_pct[SC_BAND_HIT_REST] == 0);
+    CHECK(sc_band_drum_hit_pct[SC_BAND_HIT_ACCENT] > sc_band_drum_hit_pct[SC_BAND_HIT_NORMAL] &&
+          sc_band_drum_hit_pct[SC_BAND_HIT_NORMAL] > sc_band_drum_hit_pct[SC_BAND_HIT_GHOST] &&
+          sc_band_drum_hit_pct[SC_BAND_HIT_GHOST] > sc_band_drum_hit_pct[SC_BAND_HIT_FEATHER] &&
+          sc_band_drum_hit_pct[SC_BAND_HIT_FEATHER] > 0);
+    printf("drum grooves: %d (%d with a fill family), %d lanes\n", SC_BAND_DRUM_COUNT, with_fill,
+           SC_BAND_DRUM_LANE_COUNT);
 }
 
 static void test_small_tables(void)
@@ -298,7 +379,9 @@ static void test_small_tables(void)
         CHECK(l->style < SC_BAND_STYLE_COUNT);
         CHECK(l->comp_us >= -20000 && l->comp_us <= 20000);
         CHECK(l->bass_us >= -20000 && l->bass_us <= 20000);
-        CHECK(l->comp_us != 0 || l->bass_us != 0);
+        CHECK(l->snare_us >= 0 && l->snare_us <= 20000);
+        CHECK(l->xstick_us >= 0 && l->xstick_us <= 20000);
+        CHECK(l->comp_us != 0 || l->bass_us != 0 || l->snare_us != 0 || l->xstick_us != 0);
     }
     CHECK(sc_band_artic_len_pct[SC_BAND_A_STAB] == 45);
     CHECK(sc_band_artic_len_pct[SC_BAND_A_SUS] == SC_BAND_LEN_TO_NEXT);
@@ -328,7 +411,9 @@ static void report_size(void)
                   sizeof sc_band_artic_len_pct + sizeof sc_band_vel_tier_pct +
                   sizeof sc_band_swing_permille + sizeof sc_band_energy_tier +
                   sizeof sc_band_tier_vel_pct + sizeof sc_band_bass_range +
-                  sizeof sc_band_voice_order;
+                  sizeof sc_band_voice_order + sizeof sc_band_drum_steps +
+                  sizeof sc_band_drum_lanes + sizeof sc_band_drum_overlays +
+                  sizeof sc_band_drum_grooves + sizeof sc_band_drum_hit_pct;
     printf("band tables const size: %zu bytes of tables + %zu bytes of strings = %zu bytes\n",
            data, g_string_bytes, data + g_string_bytes);
 }
@@ -340,6 +425,7 @@ int main(void)
     test_scales_and_progressions();
     test_progression_spots();
     test_styles_and_recipes();
+    test_drums();
     test_small_tables();
     report_size();
     return test_finish("test_band_tables");

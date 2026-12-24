@@ -19,6 +19,7 @@ Encodings (see band_tables.h for the C side):
   progression 4 bytes per chord: the chord slot bytes, relative to the song key, read
               in the progression's suggested mode
   rhythm cell onset durations in ticks at 960 per quarter
+  drum step   1 byte:  0 rest, 1 accent, 2 normal, 3 ghost, 4 feathered
 """
 
 from __future__ import annotations
@@ -51,6 +52,10 @@ PAD_ROLES = [None, "comp", "sustain"]
 TIERS = ["sparse", "groove", "full"]
 LANE_KINDS = ["lane2", "stab"]
 ENERGIES = ["chill", "groove", "drive"]
+DRUM_VOICES = ["kick", "snare", "snare_xstick", "hh_closed", "hh_open", "hh_pedal",
+               "ride", "crash"]
+DRUM_HITS = ".angx"
+DRUM_FILLS = [None, "rock_tom", "funk_snare", "jazz_tom"]
 NOTE_PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
 
 # Modes, numbered as sc_mode in sc.h, with their scales (must match the chord model).
@@ -317,6 +322,8 @@ def generate(folder: Path) -> Out:
     p_rules = load(folder, "progression_root_rules.json")
     cells = load(folder, "rhythm_cells.json")
     lean = load(folder, "feel_lean.json")
+    drums = load(folder, "drum_grooves.json")
+    drum_vel = load(folder, "drum_velocity.json")
     artic = load(folder, "comp_articulation.json")
     density = load(folder, "density.json")
     swing = load(folder, "swing_ratios.json")
@@ -466,8 +473,8 @@ def generate(folder: Path) -> Out:
     o.table("progression slots (pool)", len(slots), 4 * len(slots))
 
     # -- styles
-    H.append("/* Style presets: harmony defaults and swing feel (sound and drum fields are")
-    H.append(" * not part of the data). */")
+    H.append("/* Style presets: harmony defaults and swing feel (sound fields are not part")
+    H.append(" * of the data). */")
     H.append("typedef enum {")
     sprog: list[int] = []
     sscale: list[int] = []
@@ -508,6 +515,73 @@ def generate(folder: Path) -> Out:
     C.append("")
     o.table("styles", len(srows), 0)
 
+    # -- drum grooves
+    dpool: list[int] = []
+    dlanes: list[tuple[int, int, int, int, int]] = []  # offset, voice, div, steps, vel
+    dover: list[tuple[int, int]] = []                  # lane offset, lane count
+    drows = []
+    drum_ids = list(drums)
+
+    def add_lanes(gid: str, lanes: list, bars: int) -> tuple[int, int]:
+        first = len(dlanes)
+        for ln in lanes:
+            div = int(ln["div"])
+            steps = div * 4 * bars
+            pat = ln["pat"]
+            if len(pat) != steps or steps > 255:
+                fail(f"drum groove {gid}: lane {ln['lane']} has {len(pat)} steps, expected {steps}")
+            vel = round(float(ln.get("vel", 1.0)) * 100)
+            if not 1 <= vel <= 100:
+                fail(f"drum groove {gid}: lane velocity {vel}")
+            dlanes.append((len(dpool), index_of(DRUM_VOICES, ln["lane"], "drum voice"), div,
+                           steps, vel))
+            for ch in pat:
+                if ch not in DRUM_HITS:
+                    fail(f"drum groove {gid}: unknown hit {ch!r}")
+                dpool.append(DRUM_HITS.index(ch))
+        return first, len(dlanes) - first
+
+    H.append("/* Drum grooves (the drummer's patterns; the drums seat reads them). */")
+    H.append("typedef enum {")
+    for k in drum_ids:
+        v = drums[k]
+        bars = int(v.get("bars", 1))
+        lo, ln = add_lanes(k, v["lanes"], bars)
+        oo, on = len(dover), 0
+        for ov in v.get("overlays", []):
+            dover.append(add_lanes(k, ov, 1))
+            on += 1
+        flags = 1 if v.get("preSwung") else 0
+        drows.append((k, lo, ln, int(v["div"]), bars,
+                      index_of(DRUM_FILLS, v.get("fillFamily"), "fill family"),
+                      int(v.get("fillEveryBars", 0)), flags, oo, on))
+        H.append(f"    {enum_name('SC_BAND_DRUM_', k)},")
+    H.append("    SC_BAND_DRUM_COUNT")
+    H.append("} sc_band_drum_id;")
+    H.append("")
+    C.append(f"const uint8_t sc_band_drum_steps[{len(dpool)}] = {{")
+    C.extend(wrap_numbers([str(b) for b in dpool]))
+    C.append("};")
+    C.append(f"const sc_band_drum_lane sc_band_drum_lanes[{len(dlanes)}] = {{")
+    C.extend(wrap_numbers(["{ " + ", ".join(str(x) for x in r) + " }" for r in dlanes]))
+    C.append("};")
+    C.append(f"const sc_band_drum_overlay sc_band_drum_overlays[{max(len(dover), 1)}] = {{")
+    C.extend(wrap_numbers([f"{{ {a}, {b} }}" for a, b in dover] or ["{ 0, 0 }"]))
+    C.append("};")
+    C.append("const sc_band_drum_groove sc_band_drum_grooves[SC_BAND_DRUM_COUNT] = {")
+    for r in drows:
+        C.append(f"    {{ {c_str(r[0])}, " + ", ".join(str(x) for x in r[1:]) + " },")
+    C.append("};")
+    if set(drum_vel) != set("angx"):
+        fail("drum velocity table changed")
+    C.append("const uint8_t sc_band_drum_hit_pct[5] = { 0, "
+             + ", ".join(str(round(drum_vel[ch] * 100)) for ch in "angx") + " };")
+    C.append("")
+    o.table("drum grooves", len(drows), 0)
+    o.table("drum lanes", len(dlanes), 0)
+    o.table("drum overlays", len(dover), 0)
+    o.table("drum steps (pool)", len(dpool), len(dpool))
+
     # -- arrangement recipes
     feels: list[str] = []
     for key in arr:
@@ -537,7 +611,7 @@ def generate(folder: Path) -> Out:
         picks = v["picks"]
         ens = v.get("ensemble", {})
         ef = 0
-        for bit, name in ((1, "bass"), (2, "comp"), (4, "pad")):
+        for bit, name in ((1, "bass"), (2, "comp"), (4, "pad"), (8, "drums")):
             if ens.get(name, "off") == "on":
                 ef |= bit
         lanes = v.get("extraCompLanes", [])
@@ -547,9 +621,15 @@ def generate(folder: Path) -> Out:
         if lanes:
             lane_comp = index_of(comp_ids, lanes[0]["cell"], "lane comp pattern")
             lane_kind = index_of(LANE_KINDS, lanes[0]["id"], "lane kind")
+        drum = 255
+        if "drums" in picks:
+            drum = index_of(drum_ids, picks["drums"], "drum groove")
+        elif ef & 8:
+            fail(f"recipe {key}: drums on but no groove picked")
         C.append(f"    {{ {index_of(style_ids, st, 'style')}, {feels.index(fe)}, "
                  f"{index_of(TIERS, ti, 'tier')}, {index_of(comp_ids, picks['comp'], 'comp')}, "
-                 f"{index_of(bass_ids, picks['bass'], 'bass')}, {ef}, {lane_comp}, {lane_kind} }},")
+                 f"{index_of(bass_ids, picks['bass'], 'bass')}, {ef}, {lane_comp}, {lane_kind}, "
+                 f"{drum} }},")
         nrec += 1
     C.append("};")
     C.append("")
@@ -583,16 +663,18 @@ def generate(folder: Path) -> Out:
     o.table("rhythm cells", len(crows), 0)
     o.table("rhythm cell onsets (pool)", len(cpool), 2 * len(cpool))
 
-    # -- feel lean rows (pitched roles only)
+    # -- feel lean rows
     C.append("const sc_band_lean sc_band_leans[SC_BAND_LEAN_COUNT] = {")
     nlean = 0
     for k, v in lean.items():
-        extra = set(v) - {"comp_sec", "bass_sec"}
+        extra = set(v) - {"comp_sec", "bass_sec", "snare_sec", "xstick_sec"}
         if extra:
             fail(f"lean {k}: unknown fields {sorted(extra)}")
         cu = round(v.get("comp_sec", 0) * 1e6)
         bu = round(v.get("bass_sec", 0) * 1e6)
-        C.append(f"    {{ {index_of(style_ids, k, 'style')}, {cu}, {bu} }},")
+        su = round(v.get("snare_sec", 0) * 1e6)
+        xu = round(v.get("xstick_sec", 0) * 1e6)
+        C.append(f"    {{ {index_of(style_ids, k, 'style')}, {cu}, {bu}, {su}, {xu} }},")
         nlean += 1
     C.append("};")
     C.append("")
@@ -642,6 +724,8 @@ def generate(folder: Path) -> Out:
         "SC_BAND_COMP_POOL": comp_pool_len, "SC_BAND_BASS_POOL": len(bpool),
         "SC_BAND_PROG_POOL": len(slots), "SC_BAND_CELL_POOL": len(cpool),
         "SC_BAND_STYLE_PROG_POOL": len(sprog), "SC_BAND_STYLE_SCALE_POOL": len(sscale),
+        "SC_BAND_DRUM_POOL": len(dpool), "SC_BAND_DRUM_LANE_COUNT": len(dlanes),
+        "SC_BAND_DRUM_OVERLAY_COUNT": max(len(dover), 1),
     }
     return o
 
@@ -650,8 +734,8 @@ HEADER_TOP = """\
 /* GENERATED by tools/bandgen/gen_band_tables.py from the scrubbed band data. Do not
  * edit by hand: change the data and run the tool (see its docstring).
  *
- * Const band tables: comp patterns, bass figures, progressions, style presets,
- * arrangement recipes, rhythm cells, timing lean and the small lookup tables. Nothing
+ * Const band tables: comp patterns, bass figures, drum grooves, progressions, style
+ * presets, arrangement recipes, rhythm cells, timing lean and the small lookup tables. Nothing
  * here is read by the engine yet; the band port consumes it. */
 #ifndef SC_BAND_TABLES_H
 #define SC_BAND_TABLES_H
@@ -742,11 +826,12 @@ typedef struct sc_band_style {
 } sc_band_style;
 
 typedef enum { SC_BAND_TIER_SPARSE = 0, SC_BAND_TIER_GROOVE, SC_BAND_TIER_FULL, SC_BAND_TIER_COUNT } sc_band_tier;
-enum { SC_BAND_ENS_BASS = 1, SC_BAND_ENS_COMP = 2, SC_BAND_ENS_PAD = 4 };
+enum { SC_BAND_ENS_BASS = 1, SC_BAND_ENS_COMP = 2, SC_BAND_ENS_PAD = 4, SC_BAND_ENS_DRUMS = 8 };
 typedef enum { SC_BAND_LANE_SECOND = 0, SC_BAND_LANE_STAB } sc_band_lane_kind;
 #define SC_BAND_NONE 255
 
-/* One arrangement recipe: style + feel variant + density tier -> comp and bass picks. */
+/* One arrangement recipe: style + feel variant + density tier -> comp, bass and drum
+ * picks. */
 typedef struct sc_band_recipe {
     uint8_t style;     /* sc_band_style_id */
     uint8_t feel;      /* sc_band_feel_id */
@@ -756,6 +841,7 @@ typedef struct sc_band_recipe {
     uint8_t ensemble;  /* SC_BAND_ENS_* */
     uint8_t lane_comp; /* extra comp lane pattern, SC_BAND_NONE if none */
     uint8_t lane_kind; /* sc_band_lane_kind, SC_BAND_NONE if none */
+    uint8_t drums;     /* sc_band_drum_id, SC_BAND_NONE if the style has no drummer here */
 } sc_band_recipe;
 
 typedef struct sc_band_cell {
@@ -764,8 +850,53 @@ typedef struct sc_band_cell {
     uint8_t  count;
 } sc_band_cell;
 
-/* Constant timing lean per style for the pitched roles, microseconds (+ late). */
-typedef struct sc_band_lean { uint8_t style; int16_t comp_us, bass_us; } sc_band_lean;
+/* Constant timing lean per style, microseconds (+ late): comp, bass, and the two
+ * backbeat drum voices (snare, cross-stick). */
+typedef struct sc_band_lean {
+    uint8_t style;
+    int16_t comp_us, bass_us, snare_us, xstick_us;
+} sc_band_lean;
+
+/* Drum grooves. A lane is one drum voice's pattern; a lane may run on a finer grid
+ * than its groove. Step values are sc_band_drum_hit. */
+typedef enum {
+    SC_BAND_DV_KICK = 0, SC_BAND_DV_SNARE, SC_BAND_DV_XSTICK, SC_BAND_DV_HH_CLOSED,
+    SC_BAND_DV_HH_OPEN, SC_BAND_DV_HH_PEDAL, SC_BAND_DV_RIDE, SC_BAND_DV_CRASH,
+    SC_BAND_DV_COUNT
+} sc_band_drum_voice;
+typedef enum {
+    SC_BAND_HIT_REST = 0, SC_BAND_HIT_ACCENT, SC_BAND_HIT_NORMAL, SC_BAND_HIT_GHOST,
+    SC_BAND_HIT_FEATHER, SC_BAND_HIT_COUNT
+} sc_band_drum_hit;
+typedef enum {
+    SC_BAND_FILL_NONE = 0, SC_BAND_FILL_ROCK_TOM, SC_BAND_FILL_FUNK_SNARE,
+    SC_BAND_FILL_JAZZ_TOM, SC_BAND_FILL_COUNT
+} sc_band_fill;
+enum { SC_BAND_DRUM_PRE_SWUNG = 1 << 0 }; /* written on a triplet grid: never swing-warped */
+
+typedef struct sc_band_drum_lane {
+    uint16_t offset;   /* first step in sc_band_drum_steps */
+    uint8_t  voice;    /* sc_band_drum_voice */
+    uint8_t  div;      /* steps per beat */
+    uint8_t  steps;    /* div * 4 * bars of the groove (one bar for an overlay lane) */
+    uint8_t  vel_pct;  /* scale on the hit velocity, 1..100 */
+} sc_band_drum_lane;
+
+/* One-bar extra lanes; the drummer picks one overlay per bar (index 0 is empty). */
+typedef struct sc_band_drum_overlay { uint16_t lane_offset; uint8_t lane_count; } sc_band_drum_overlay;
+
+typedef struct sc_band_drum_groove {
+    const char *id;
+    uint16_t lane_offset;     /* into sc_band_drum_lanes */
+    uint8_t  lane_count;
+    uint8_t  div;             /* steps per beat of the groove's own grid */
+    uint8_t  bars;            /* 1 or 2 */
+    uint8_t  fill;            /* sc_band_fill */
+    uint8_t  fill_every_bars; /* 0 = the default spacing */
+    uint8_t  flags;           /* SC_BAND_DRUM_* */
+    uint16_t overlay_offset;  /* into sc_band_drum_overlays */
+    uint8_t  overlay_count;
+} sc_band_drum_groove;
 
 typedef struct sc_band_bass_limits { uint8_t floor, ceil, root_cap; } sc_band_bass_limits;
 typedef struct sc_band_voice_rank { const char *tone; uint8_t rank; } sc_band_voice_rank;
@@ -788,6 +919,11 @@ extern const sc_band_recipe sc_band_recipes[SC_BAND_RECIPE_COUNT];
 extern const uint16_t sc_band_cell_ticks[SC_BAND_CELL_POOL];
 extern const sc_band_cell sc_band_cells[SC_BAND_CELL_COUNT];
 extern const sc_band_lean sc_band_leans[SC_BAND_LEAN_COUNT];
+extern const uint8_t sc_band_drum_steps[SC_BAND_DRUM_POOL];
+extern const sc_band_drum_lane sc_band_drum_lanes[SC_BAND_DRUM_LANE_COUNT];
+extern const sc_band_drum_overlay sc_band_drum_overlays[SC_BAND_DRUM_OVERLAY_COUNT];
+extern const sc_band_drum_groove sc_band_drum_grooves[SC_BAND_DRUM_COUNT];
+extern const uint8_t sc_band_drum_hit_pct[5];      /* velocity per sc_band_drum_hit */
 extern const uint8_t sc_band_artic_len_pct[SC_BAND_ARTIC_COUNT]; /* % of a step */
 extern const uint8_t sc_band_vel_tier_pct[3];      /* ghost, normal, accent */
 extern const uint16_t sc_band_swing_permille[3];   /* sc_band_swing */

@@ -1,7 +1,7 @@
 # bandgen
 
 Generates `core/src/band_tables.c` and `core/src/band_tables.h` (const band data:
-comp patterns, bass figures, progressions, style presets, arrangement recipes,
+comp patterns, bass figures, drum grooves, progressions, style presets, arrangement recipes,
 rhythm cells, timing lean, small lookup tables) from the scrubbed band data in JSON.
 
 The generated files are committed. The JSON inputs are private and not tracked; the
