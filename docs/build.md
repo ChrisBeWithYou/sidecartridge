@@ -132,7 +132,7 @@ sidecartridge/
   port.json              metadata; min_glibc 2.17, arch aarch64, genre other
   README.md              shown on the PortMaster site; thanks the creators
   gameinfo.xml           entry for the firmware's game list
-  SCREENSHOT-NEEDED.txt  placeholder: screenshot.png must be a real device capture
+  screenshot.png         640x480 picture for the firmware's game list (a desktop capture for now)
   Sidecartridge.sh       launch script (PortMaster's standard template)
   sidecartridge/
     sidecartridge.aarch64        added by the build
@@ -217,9 +217,8 @@ small" message.
 
 Still to do, and required [2][3]:
 
-- A project licence at the repository root. The build copies it to
-  `licenses/LICENSE.sidecartridge.txt` and warns while it is missing.
-- A real 640x480 screenshot from a device, at most 100 KB.
+- A real 640x480 screenshot from a device, at most 100 KB. The packaged `screenshot.png` is a
+  capture from the desktop build at the same size; replace it before submitting.
 - Documented testing on PortMaster's firmware matrix, at 640x480 at least.
 - Asking the PortMaster maintainers whether a music tool fits their catalogue.
 

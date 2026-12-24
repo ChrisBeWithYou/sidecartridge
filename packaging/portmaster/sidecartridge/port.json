@@ -11,7 +11,7 @@
     "porter": [
       "sidecartridge contributors"
     ],
-    "desc": "A chords-first music instrument with chip-style sound engines, made to be recorded into a hardware sampler. This build is a hardware test: it plays a demo loop and shows a debug readout of audio timing, levels and button timing.",
+    "desc": "A chords-first music instrument: pick a style and a band plays the chords on 8-bit and 16-bit FM sound chips, made to be recorded into a hardware sampler. Early build. Select switches between the Stage and a test readout; hold Select for help.",
     "desc_md": null,
     "inst": "Ready to run. The log is written to log.txt in the port folder.",
     "inst_md": null,

@@ -1,20 +1,196 @@
 # sidecartridge
 
-Working title. A chords-first music instrument for H700-based Linux handhelds, installed
-through PortMaster, with desktop builds. Its output is made to be recorded by a hardware
-sampler.
+**The part of the band your sampler does not have.**
 
-Status: early. The current build is a hardware test. It plays a demo loop on a chip-style
-sound engine and shows a debug readout of audio timing, levels and button timing.
+<table>
+  <tr>
+    <td><img src="docs/images/stage-8bit.png" width="400" alt="The Stage screen with the 8-bit chip: a blue pixel-art flower for the chord F add9 on a black background, with four players drawn as flat shapes below it. Style: soul, 112 BPM."></td>
+    <td><img src="docs/images/stage-16bit.png" width="400" alt="The Stage screen with the 16-bit FM chip: the same flower with shaded petals in front of purple mountains and a checkered floor, with five players below it. Style: afrobeat, 112 BPM."></td>
+  </tr>
+  <tr>
+    <td align="center">8-bit chip</td>
+    <td align="center">16-bit FM chip</td>
+  </tr>
+</table>
 
-- `core/`: the sound engine, a C11 library with no SDL or OS calls.
-- `platform/`: the SDL2 application.
-- `tools/render/`: renders a loop to a WAV file.
-- `packaging/`: the handheld build and the PortMaster package.
-- `docs/build.md`: how to build on Windows, Linux and for the handheld.
-- `docs/device-testing.md`: how to install and test on a handheld.
-- `docs/design/constraints.md`: the input and screen limits every design works within.
+sidecartridge is an open-source music instrument for small Linux handhelds built on the
+H700 chip. It starts from chords: a band plays a progression in the style you pick, and when
+a chord changes, every player follows it. The loops are made to be recorded and chopped by a
+hardware sampler. It also works on its own, with headphones and a handheld you may already
+own. There are desktop builds for Windows and Linux too.
 
-Builds are tested on real hardware.
+**Status: early.** There is no release and nothing to download yet. You build it from source.
+You cannot enter your own chords in the app yet; it plays built-in progressions.
+"sidecartridge" is a working title.
 
-Licensed under the MIT License. See `LICENSE`.
+## What works today
+
+- **A band in 31 styles.** Each style has a chord part, a bass and a drummer, with its own
+  patterns and timing. Change the progression and every part is worked out again.
+- **Takes.** Ask for a new take and the band plays the same chords a little differently.
+  The same take always gives the same notes.
+- **Two sound chips.** An 8-bit one (2A03-style) and a 16-bit FM one (4-operator). Swap them
+  while the music plays.
+- **The Stage.** A chord flower and the players move with the music. Each chip has its own
+  look.
+- **The band page.** Chip, style, how busy the band is, and who plays, all on one page.
+- **Mutes and help.** Mute any player from the Stage. Hold Select for a page that lists every
+  button.
+- **Prints to WAV, from the command line.** Bar-exact loops, chop-ready files cut into equal
+  regions, one stem per player, several takes in one file, and one-shot kits of drums or
+  chords.
+- **Live print, in the engine only.** Silence first, then a downbeat on an exact sample, ready
+  for a sampler to record. The app has no button for it yet.
+
+| Pick a chip | Pick a style |
+|---|---|
+| ![The band page with the CHIP row open on 16-bit FM, and rows for style, busy and players below it](docs/images/picker-chip-16bit.png) | ![The band page with the STYLE row open on soul, showing its drum pattern as a ring of kick, snare and hats](docs/images/picker-style-8bit.png) |
+
+All screenshots are from the desktop build at 640x480, the size of the main target screen.
+
+## Not yet
+
+- **Chord entry:** one-button chords on the handheld. The
+  [button map](docs/design/chord-input.md) is designed, the screen is not built.
+- **A Print screen** in the app.
+- **A fill button and instant mutes.** The engine can do both. In the app, mutes wait for the
+  next bar and there is no fill button.
+- **Melody** played over the band.
+- **Arp and lead players** with parts of their own.
+- **Effects,** starting with an echo that suits each chip.
+- **More chips:** a 4-channel wavetable chip, a 16-bit sampler, a 6581-style chip and others.
+- **More scenes** for the Stage, by chip and genre.
+
+There are no dates for these.
+
+## What it will not do
+
+The limits are on purpose. Your sampler already does the rest.
+
+- One loop of up to 32 bars. No timeline and no song arranger.
+- No mixing or mastering tools, and no drum programming.
+- A print is the take you hear, not a new performance. The drummer is left out unless you ask
+  for it.
+
+## Who it is for
+
+- Sampler owners who want chords and basslines to chop but do not play keys.
+- People who make music away from a computer.
+- Handheld owners who are curious about music, and anyone who likes chip sound.
+
+## Try it
+
+### Windows
+
+You need Visual Studio 2022 with the C workload, and CMake 3.20 or newer. SDL2 is downloaded
+for you.
+
+```sh
+cmake -S . -B build/win -G "Visual Studio 17 2022" -A x64 -DSC_FETCH_SDL2=ON
+cmake --build build/win --config Release
+build/win/platform/Release/sidecartridge.exe --screen stage --style soul
+```
+
+Press Enter to start the band. A game controller works, and so does the keyboard:
+
+| Handheld | Keyboard |
+|---|---|
+| D-pad | Arrow keys |
+| North, West, South, East | I, J, K, L |
+| L1 / R1 | Q / P |
+| L2 / R2 | W / O |
+| Start / Select | Enter / Tab |
+| Quit | Escape |
+
+For Linux, see [docs/build.md](docs/build.md).
+
+### Make a WAV file
+
+`sc_render` runs the same engine without the app.
+
+```sh
+# List the chips, styles and progressions
+build/win/tools/render/Release/sc_render.exe --list
+
+# Two loops of soul on the FM chip, with the drummer
+build/win/tools/render/Release/sc_render.exe --style soul --engine fm --drums --loops 2 -o build/soul.wav
+
+# The loop in 16 equal regions, ready to chop
+build/win/tools/render/Release/sc_render.exe --style soul --print chop --regions 16 --out-dir build
+
+# One file per player
+build/win/tools/render/Release/sc_render.exe --style soul --print stems --out-dir build
+```
+
+The other kinds of print are `loop`, `live`, `session`, `drum-shots` and `chord-shots`.
+Prints are 44.1 kHz, 24-bit files unless you ask for something else. `--help` lists every
+option.
+
+### On a handheld
+
+`bash packaging/build-port.sh` builds the PortMaster package. It needs Docker.
+[docs/build.md](docs/build.md) explains the build, and
+[docs/device-testing.md](docs/device-testing.md) covers installing it.
+
+## Controls
+
+Face buttons are named by position, because the printed letters differ between devices.
+
+| On the Stage | What it does |
+|---|---|
+| Start | Play or stop |
+| L1 (tap) | Open the band page |
+| L1 (hold) + D-pad or a face button | Mute or unmute a player; the button shows under each one |
+| D-pad Up / Down | Tempo up / down, from the next bar |
+| D-pad Left / Right | How much the band plays |
+| South, West, North, East | Play one note of a chord while held |
+| Select + Start | New take |
+| Select + Left / Right | Plainer / richer chords |
+| Select + Up | Drummer in or out |
+| Select + Down | Other chords |
+| Select (tap) | Switch between the Stage and a debug readout |
+| Select (hold) | Help |
+| Menu + Start | Quit |
+
+On some firmwares the launcher uses Select + Start as its own exit shortcut. There it closes
+the app instead.
+
+| On the band page | What it does |
+|---|---|
+| Up / Down | Go to another row |
+| CHIP: Left / Right | Swap the chip for the whole band |
+| STYLE: Left / Right | Flip through the styles; hold to keep flipping |
+| BUSY: Left / Right | Sparse, groove or full |
+| PLAYERS: Left / Right | Pick a chair |
+| PLAYERS: South / North | Change who sits there, or leave it empty |
+| East, or L1 (tap) | Close the page |
+
+The music keeps playing while the band page is open. Changes are heard from the next bar.
+
+<img src="docs/images/help-stage.png" width="400" alt="The help page for the Stage: two columns that list each button and what it does">
+
+## How it is built
+
+There are three layers. `core/` is the engine, a C11 library with no SDL or operating system
+calls. `platform/` is the SDL2 app. `tools/render/` is the command-line renderer, which uses
+the same public API as the app. The engine is deterministic: every choice a player makes is
+computed from the take number and the position in the loop, so a repeat or a new render gives
+the same notes. The audio thread never allocates memory, takes a lock or touches a file.
+
+- [Design constraints](docs/design/constraints.md): the buttons and screens every design must
+  fit.
+- [Chord model](docs/design/chord-model.md): how chords are stored and how the players read
+  them.
+- [Chord input](docs/design/chord-input.md): the planned button map for chord entry.
+
+## Project rules
+
+Nothing in this repository names a brand or a commercial product, apart from the software
+needed to build and run it and required license notices.
+[tools/brandcheck](tools/brandcheck/README.md) explains the rule and checks for it.
+
+## Status and license
+
+Early development. Expect things to change. Builds are tested on real hardware.
+
+Licensed under the MIT License. See [LICENSE](LICENSE).
