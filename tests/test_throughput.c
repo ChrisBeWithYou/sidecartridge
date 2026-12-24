@@ -46,12 +46,12 @@ int main(void)
         test_engine v = te_make(rate, block);
         sc_song p;
         sc_song_demo(&p);
-        for (int k = 0; k < SC_MAX_PARTS; ++k) {
-            p.parts[k].patch.macros[SC_MACRO_SHAPE] = 0.0f;
-            p.parts[k].muted = 0;
-            p.parts[k].level = 0.03f;
+        for (int k = 0; k < SC_MAX_SEATS; ++k) {
+            p.seats[k].patch.macros[SC_MACRO_SHAPE] = 0.0f;
+            p.seats[k].muted = 0;
+            p.seats[k].level = 0.03f;
         }
-        p.parts[0].patch.macros[SC_MACRO_MOTION] = 1.0f;
+        p.seats[0].patch.macros[SC_MACRO_MOTION] = 1.0f;
         te_post_song(&v, &p);
         if (pass == 0)
             for (int k = 0; k < nv; ++k)

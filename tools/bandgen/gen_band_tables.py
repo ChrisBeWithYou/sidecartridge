@@ -1,0 +1,846 @@
+#!/usr/bin/env python3
+"""Generate the band tables (core/src/band_tables.c and band_tables.h) from the
+scrubbed band data (JSON).
+
+The generated C files are committed; the JSON inputs live in a gitignored private
+folder and are not needed to build. This tool never runs as part of the build. Run it
+by hand when the data changes:
+
+    python tools/bandgen/gen_band_tables.py --in <folder with the scrubbed JSON tables>
+
+It prints a summary of every table (counts and bytes) and exits non-zero if the input
+is missing a table, refers to an unknown id, or holds a value the encoding cannot
+represent. Standard library only. Output is deterministic (input order is kept).
+
+Encodings (see band_tables.h for the C side):
+  comp step   1 byte:  bits 0-3 target (0 = rest), bits 4-6 articulation, bit 7 accent
+  bass step   2 bytes: int8 semitones above the chord root, flags (present, accent,
+              ghost, hold); flags 0 = rest
+  progression 4 bytes per chord: the chord slot bytes, relative to the song key, read
+              in the progression's suggested mode
+  rhythm cell onset durations in ticks at 960 per quarter
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+OUT_C = ROOT / "core" / "src" / "band_tables.c"
+OUT_H = ROOT / "core" / "src" / "band_tables.h"
+
+PPQ = 960
+
+# ---- enums shared with the header -------------------------------------------------
+
+COMP_TARGETS = ["rest", "chord", "shell", "root5", "pedal", "top", "drone",
+                "deg_root", "deg_third", "deg_fifth"]
+ARTICS = ["stab", "chug", "sus", "ring", "chuck"]
+CATEGORIES = ["keys_or_synth", "placement_only", "drop"]
+BASS_KINDS = {"pattern": 0}
+BASS_GENERATORS = {"walking": 1, "soul_counterline": 2}
+DEPTHS = ["triad", "seventh", "ninth"]
+OVERRIDES = ["auto", "5", "5oct", "dom7"]
+SWINGS = ["straight", "swing", "shuffle"]
+BACKINGS = ["pad", "boogie"]
+PAD_ROLES = [None, "comp", "sustain"]
+TIERS = ["sparse", "groove", "full"]
+LANE_KINDS = ["lane2", "stab"]
+ENERGIES = ["chill", "groove", "drive"]
+NOTE_PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+# Modes, numbered as sc_mode in sc.h, with their scales (must match the chord model).
+MODES = {
+    "major": (0, [0, 2, 4, 5, 7, 9, 11]),
+    "minor": (1, [0, 2, 3, 5, 7, 8, 10]),
+    "dorian": (2, [0, 2, 3, 5, 7, 9, 10]),
+    "mixolydian": (3, [0, 2, 4, 5, 7, 9, 10]),
+    "phrygian": (4, [0, 1, 3, 5, 7, 8, 10]),
+    "lydian": (5, [0, 2, 4, 6, 7, 9, 11]),
+}
+
+# Slot fields (sc.h): h0 = degree | accidental << 3 | triad_explicit << 5 |
+# seventh_auto << 6; h1 = triad | seventh << 3; h2 = tensions; h3 = bass interval.
+ACC_NATURAL, ACC_FLAT, ACC_SHARP = 0, 1, 2
+TRIAD = {"maj": 0, "min": 1, "dim": 2, "aug": 3, "sus2": 4, "sus4": 5, "power": 6}
+SEV = {"none": 0, "b7": 1, "maj7": 2, "six": 3, "dim7": 4}
+TEN_9, TEN_11, TEN_13 = 1 << 0, 1 << 3, 1 << 5
+
+# Source quality name -> (triad, seventh, tensions).
+QUALITY = {
+    "maj": ("maj", "none", 0), "min": ("min", "none", 0), "dim": ("dim", "none", 0),
+    "aug": ("aug", "none", 0), "sus2": ("sus2", "none", 0), "sus4": ("sus4", "none", 0),
+    "5": ("power", "none", 0), "5oct": ("power", "none", 0),
+    "6": ("maj", "six", 0), "min6": ("min", "six", 0), "69": ("maj", "six", TEN_9),
+    "add9": ("maj", "none", TEN_9),
+    "maj7": ("maj", "maj7", 0), "min7": ("min", "b7", 0), "dom7": ("maj", "b7", 0),
+    "min7b5": ("dim", "b7", 0), "dim7": ("dim", "dim7", 0), "min_maj7": ("min", "maj7", 0),
+    "maj9": ("maj", "maj7", TEN_9), "min9": ("min", "b7", TEN_9), "dom9": ("maj", "b7", TEN_9),
+    "maj11": ("maj", "maj7", TEN_9 | TEN_11), "min11": ("min", "b7", TEN_9 | TEN_11),
+    "dom11": ("maj", "b7", TEN_9 | TEN_11),
+    "maj13": ("maj", "maj7", TEN_9 | TEN_13), "min13": ("min", "b7", TEN_9 | TEN_13),
+    "dom13": ("maj", "b7", TEN_9 | TEN_13),
+}
+
+# Labels replaced because the brand check flags a token in the data's label (a
+# plural written as a number plus letters splits into a letter run that collides
+# with a denylisted term). Keyed by table id; the value is the label to emit.
+LABEL_RENAMES = {
+    "gallop_32nd_chug": "gallop chug (16th, two 32nd notes, 16th)",
+}
+
+
+def label_of(v: dict, fallback: str) -> str:
+    return LABEL_RENAMES.get(fallback, v.get("label", fallback))
+
+
+ROMAN = {"i": 0, "ii": 1, "iii": 2, "iv": 3, "v": 4, "vi": 5, "vii": 6}
+
+
+class GenError(Exception):
+    pass
+
+
+def fail(msg: str) -> None:
+    raise GenError(msg)
+
+
+def load(folder: Path, name: str):
+    p = folder / name
+    if not p.is_file():
+        fail(f"missing input table {name}")
+    with p.open(encoding="utf-8") as f:
+        d = json.load(f)
+    return d["data"] if isinstance(d, dict) and "data" in d else d
+
+
+def c_ident(s: str) -> str:
+    """Enum suffix from an id: non-alphanumerics become '_', case is kept."""
+    t = re.sub(r"[^A-Za-z0-9]+", "_", s).strip("_")
+    if not t:
+        fail(f"id {s!r} gives an empty identifier")
+    return t
+
+
+def c_str(s: str) -> str:
+    """A C string literal; non-ASCII as UTF-8 hex escapes, split so a following hex
+    digit is never read as part of the escape."""
+    out = ['"']
+    pending_split = False
+    for ch in s:
+        b = ch.encode("utf-8")
+        if len(b) == 1 and 32 <= b[0] < 127:
+            if pending_split and ch in "0123456789abcdefABCDEF":
+                out.append('" "')
+            pending_split = False
+            if ch in '"\\':
+                out.append("\\" + ch)
+            elif ch == "?":
+                out.append("\\?")  # no trigraphs
+            else:
+                out.append(ch)
+        else:
+            out.extend(f"\\x{x:02X}" for x in b)
+            pending_split = True
+    out.append('"')
+    return "".join(out)
+
+
+def index_of(table: list, value, what: str) -> int:
+    if value not in table:
+        fail(f"unknown {what}: {value!r}")
+    return table.index(value)
+
+
+# ---- slot conversion ----------------------------------------------------------------
+
+def slot_bytes(degree: int, acc: int, quality: str | None, seventh_auto: bool) -> list[int]:
+    if not 0 <= degree <= 6:
+        fail(f"degree {degree} out of range")
+    if quality is None:
+        h0 = degree | (acc << 3) | ((1 if seventh_auto else 0) << 6)
+        return [h0, 0, 0, 0]
+    if quality not in QUALITY:
+        fail(f"unknown chord quality {quality!r}")
+    triad, sev, ten = QUALITY[quality]
+    h0 = degree | (acc << 3) | (1 << 5)
+    h1 = TRIAD[triad] | (SEV[sev] << 3)
+    return [h0, h1, ten, 0]
+
+
+def parse_roman(rn: str) -> tuple[int, int, str]:
+    """Roman numeral text -> (degree 0..6, accidental sign -1/0/+1, quality guess)."""
+    sign = 0
+    s = rn
+    if s.startswith("\u266d"):
+        sign, s = -1, s[1:]
+    elif s.startswith("\u266f"):
+        sign, s = 1, s[1:]
+    m = re.match(r"(VII|VI|V|IV|III|II|I|vii|vi|v|iv|iii|ii|i)(.*)$", s)
+    if not m:
+        fail(f"cannot parse roman numeral {rn!r}")
+    letters, rest = m.group(1), m.group(2)
+    deg = ROMAN[letters.lower()]
+    if "\u00b0" in rest:
+        q = "dim"
+    elif letters.isupper():
+        q = "maj"
+    else:
+        q = "min"
+    return deg, sign, q
+
+
+def chromatic_slot(tok: dict, mode_scale: list[int]) -> list[int]:
+    semis = tok["semis"] % 12
+    deg, _sign, q_guess = parse_roman(tok["rn"])
+    diff = (semis - mode_scale[deg]) % 12
+    if diff == 0:
+        acc = ACC_NATURAL
+    elif diff == 11:
+        acc = ACC_FLAT
+    elif diff == 1:
+        acc = ACC_SHARP
+    else:
+        fail(f"token {tok} is not within a semitone of degree {deg + 1}")
+    return slot_bytes(deg, acc, tok.get("q", q_guess), False)
+
+
+def suggested_mode(pid: str, minor_spelled: set[str]) -> str:
+    """The mode a progression is meant to be read in. Rule: an explicit mode word in
+    the id wins; then the minor-spelled list; then ids that start with a lowercase
+    tonic numeral (i-, i_) or the metal_ family read as natural minor; the Andalusian
+    cadence is a minor progression. Everything else is major."""
+    low = pid.lower()
+    for word in ("mixolydian", "dorian", "lydian", "phrygian"):  # "mixolydian" contains "lydian"
+        if word in low:
+            return word
+    if pid in minor_spelled:
+        return "minor"
+    if re.match(r"^i[-_]", pid) or low.startswith("metal_") or pid == "andalusian":
+        return "minor"
+    return "major"
+
+
+def progression_slots(pid: str, items: list, mode: str, overrides: dict) -> list[list[int]]:
+    scale = MODES[mode][1]
+    sevenths = pid == "diatonic_7ths"
+    out = []
+    for it in items:
+        if isinstance(it, int):
+            q = overrides.get(str(it))
+            out.append(slot_bytes(it - 1, ACC_NATURAL, q, sevenths and q is None))
+        elif isinstance(it, dict) and "semis" in it:
+            out.append(chromatic_slot(it, scale))
+        elif isinstance(it, dict) and "deg" in it:
+            out.append(slot_bytes(int(it["deg"]) - 1, ACC_NATURAL, it.get("q"), False))
+        else:
+            fail(f"progression {pid}: unknown token {it!r}")
+    return out
+
+
+# ---- encoders -----------------------------------------------------------------------
+
+def comp_step(x) -> int:
+    if x == ".":
+        return 0
+    t = x["t"]
+    if t == "deg":
+        d = str(x.get("d"))
+        t = {"R": "deg_root", "3": "deg_third", "5": "deg_fifth"}.get(d)
+        if t is None:
+            fail(f"unknown degree target {x!r}")
+    tgt = index_of(COMP_TARGETS, t, "comp target")
+    art = index_of(ARTICS, x["a"], "articulation")
+    acc = 1 if x.get("acc") else 0
+    return tgt | (art << 4) | (acc << 7)
+
+
+def bass_step(x) -> tuple[int, int]:
+    if x == ".":
+        return (0, 0)
+    iv = int(x["iv"])
+    if not -24 <= iv <= 24:
+        fail(f"bass interval {iv} out of range")
+    flags = 1
+    if x.get("acc"):
+        flags |= 2
+    if x.get("g"):
+        flags |= 4
+    if x.get("hold"):
+        flags |= 8
+    return (iv, flags)
+
+
+def beats_to_ticks(b) -> int:
+    t = b * PPQ
+    if abs(t - round(t)) > 1e-9:
+        fail(f"rhythm duration {b} beats is not a whole tick")
+    return int(round(t))
+
+
+# ---- generation ---------------------------------------------------------------------
+
+class Out:
+    def __init__(self) -> None:
+        self.c: list[str] = []
+        self.h: list[str] = []
+        self.summary: list[tuple[str, int, int]] = []  # name, count, bytes
+
+    def table(self, name: str, count: int, nbytes: int) -> None:
+        self.summary.append((name, count, nbytes))
+
+
+def wrap_numbers(values: list[str], indent: str = "    ", width: int = 88) -> list[str]:
+    lines, cur = [], indent
+    for v in values:
+        piece = v + ", "
+        if len(cur) + len(piece) > width and cur.strip():
+            lines.append(cur.rstrip())
+            cur = indent
+        cur += piece
+    if cur.strip():
+        lines.append(cur.rstrip())
+    return lines
+
+
+def generate(folder: Path) -> Out:
+    comp = load(folder, "comp_patterns.json")
+    bass = load(folder, "bass_figures.json")
+    arr = load(folder, "arrangements.json")
+    styles = load(folder, "styles.json")
+    progs = load(folder, "progressions.json")
+    p_over = load(folder, "progression_quality_overrides.json")
+    p_rules = load(folder, "progression_root_rules.json")
+    cells = load(folder, "rhythm_cells.json")
+    lean = load(folder, "feel_lean.json")
+    artic = load(folder, "comp_articulation.json")
+    density = load(folder, "density.json")
+    swing = load(folder, "swing_ratios.json")
+    brange = load(folder, "bass_range.json")
+    vorder = load(folder, "voice_order.json")
+    scales = load(folder, "scales.json")
+
+    o = Out()
+    comp_ids, bass_ids = list(comp), list(bass)
+    style_ids, prog_ids, scale_ids = list(styles), list(progs), list(scales)
+    minor_spelled = set(p_rules.get("minor_spelled_progressions", []))
+
+    seen: set[str] = set()
+
+    def enum_name(prefix: str, pid: str) -> str:
+        n = f"{prefix}{c_ident(pid)}"
+        if n in seen:
+            fail(f"identifier collision: {n}")
+        seen.add(n)
+        return n
+
+    C, H = o.c, o.h
+
+    # -- comp patterns
+    pool: list[int] = []
+    rows = []
+    H.append("/* Comp patterns (cells on a 4/4 grid). */")
+    H.append("typedef enum {")
+    for k in comp_ids:
+        v = comp[k]
+        steps = int(v["div"]) * 4 * int(v["bars"])
+        grids = [v["grid"]] + list(v.get("vary", []))
+        for g in grids:
+            if len(g) != steps:
+                fail(f"comp {k}: grid of {len(g)} steps, expected {steps}")
+        if steps > 255 or len(grids) > 255:
+            fail(f"comp {k}: too large")
+        cat = index_of(CATEGORIES, v["category"], "category")
+        flags = 0
+        if v.get("noSwing"):
+            flags |= 1
+        if cat != 0:
+            flags |= 2  # needs retargeting before it plays on keys or synth
+        if cat == 2:
+            flags |= 4
+        rows.append((k, label_of(v, k), len(pool), int(v["div"]), int(v["bars"]), steps,
+                     len(grids) - 1, cat, flags))
+        for g in grids:
+            pool.extend(comp_step(x) for x in g)
+        H.append(f"    {enum_name('SC_BAND_COMP_', k)},")
+    H.append("    SC_BAND_COMP_COUNT")
+    H.append("} sc_band_comp_id;")
+    H.append("")
+    C.append(f"const uint8_t sc_band_comp_steps[{len(pool)}] = {{")
+    C.extend(wrap_numbers([f"0x{b:02X}" for b in pool]))
+    C.append("};")
+    C.append("")
+    C.append("const sc_band_comp_pattern sc_band_comp_patterns[SC_BAND_COMP_COUNT] = {")
+    for (k, label, off, div, bars, steps, nvar, cat, flags) in rows:
+        C.append(f"    {{ {c_str(k)}, {c_str(label)}, {off}, {div}, {bars}, {steps}, {nvar}, "
+                 f"{cat}, 0x{flags:02X} }},")
+    C.append("};")
+    C.append("")
+    o.table("comp patterns", len(rows), 0)
+    o.table("comp steps (pool, all grids)", len(pool), len(pool))
+    comp_pool_len = len(pool)
+
+    # -- bass figures
+    bpool: list[tuple[int, int]] = []
+    brows = []
+    H.append("/* Bass figures. */")
+    H.append("typedef enum {")
+    for k in bass_ids:
+        v = bass[k]
+        if v["kind"] == "gen":
+            gen = BASS_GENERATORS.get(k)
+            if gen is None:
+                fail(f"bass {k}: unknown generator")
+            brows.append((k, label_of(v, k), len(bpool), 0, 0, 0, gen))
+        else:
+            steps = int(v["div"]) * 4 * int(v["bars"])
+            if len(v["grid"]) != steps:
+                fail(f"bass {k}: grid of {len(v['grid'])} steps, expected {steps}")
+            brows.append((k, label_of(v, k), len(bpool), int(v["div"]), int(v["bars"]),
+                          steps, 0))
+            bpool.extend(bass_step(x) for x in v["grid"])
+        H.append(f"    {enum_name('SC_BAND_BASS_', k)},")
+    H.append("    SC_BAND_BASS_COUNT")
+    H.append("} sc_band_bass_id;")
+    H.append("")
+    C.append(f"const sc_band_bass_step sc_band_bass_steps[{len(bpool)}] = {{")
+    C.extend(wrap_numbers([f"{{ {iv}, {fl} }}" for iv, fl in bpool]))
+    C.append("};")
+    C.append("")
+    C.append("const sc_band_bass_figure sc_band_bass_figures[SC_BAND_BASS_COUNT] = {")
+    for (k, label, off, div, bars, steps, gen) in brows:
+        C.append(f"    {{ {c_str(k)}, {c_str(label)}, {off}, {div}, {bars}, {steps}, {gen} }},")
+    C.append("};")
+    C.append("")
+    o.table("bass figures", len(brows), 0)
+    o.table("bass steps (pool)", len(bpool), 2 * len(bpool))
+
+    # -- scales (for style lead scales)
+    H.append("/* Scales offered to a lead seat (intervals above the tonic). */")
+    H.append("typedef enum {")
+    C.append("const sc_band_scale sc_band_scales[SC_BAND_SCALE_COUNT] = {")
+    for k in scale_ids:
+        iv = scales[k]
+        if len(iv) > 8 or any(not 0 <= x < 12 for x in iv):
+            fail(f"scale {k}: bad intervals")
+        H.append(f"    {enum_name('SC_BAND_SCALE_', k)},")
+        body = ", ".join(str(x) for x in iv)
+        C.append(f"    {{ {c_str(k)}, {len(iv)}, {{ {body} }} }},")
+    H.append("    SC_BAND_SCALE_COUNT")
+    H.append("} sc_band_scale_id;")
+    H.append("")
+    C.append("};")
+    C.append("")
+    o.table("scales", len(scale_ids), 0)
+
+    # -- progressions
+    H.append("/* Common progressions as chord slots relative to the key. */")
+    H.append("typedef enum {")
+    slots: list[list[int]] = []
+    prow = []
+    for k in prog_ids:
+        mode = suggested_mode(k, minor_spelled)
+        s = progression_slots(k, progs[k], mode, p_over.get(k, {}))
+        if not 1 <= len(s) <= 16:
+            fail(f"progression {k}: {len(s)} chords")
+        prow.append((k, MODES[mode][0], len(slots), len(s)))
+        slots.extend(s)
+        H.append(f"    {enum_name('SC_BAND_PROG_', k)},")
+    H.append("    SC_BAND_PROG_COUNT")
+    H.append("} sc_band_prog_id;")
+    H.append("")
+    C.append(f"const uint8_t sc_band_prog_slots[{len(slots)}][4] = {{")
+    C.extend(wrap_numbers(["{ " + ", ".join(f"0x{b:02X}" for b in s) + " }" for s in slots]))
+    C.append("};")
+    C.append("")
+    C.append("const sc_band_progression sc_band_progressions[SC_BAND_PROG_COUNT] = {")
+    for (k, mode, off, n) in prow:
+        C.append(f"    {{ {c_str(k)}, {off}, {n}, {mode} }},")
+    C.append("};")
+    C.append("")
+    o.table("progressions", len(prow), 0)
+    o.table("progression slots (pool)", len(slots), 4 * len(slots))
+
+    # -- styles
+    H.append("/* Style presets: harmony defaults and swing feel (sound and drum fields are")
+    H.append(" * not part of the data). */")
+    H.append("typedef enum {")
+    sprog: list[int] = []
+    sscale: list[int] = []
+    srows = []
+    for k in style_ids:
+        v = styles[k]
+        key = v["defaultKey"]
+        if key not in NOTE_PC:
+            fail(f"style {k}: key {key!r}")
+        pr = [index_of(prog_ids, p, "progression") for p in v["progressions"]]
+        sc = [index_of(scale_ids, p, "scale") for p in v["leadScales"]]
+        feel = v.get("feel", {})
+        srows.append((k, label_of(v, k), NOTE_PC[key],
+                      index_of(DEPTHS, v["chordDepth"], "chord depth"),
+                      index_of(OVERRIDES, v["chordOverride"], "chord override"),
+                      1 if v.get("guideTones") else 0,
+                      index_of(SWINGS, feel.get("swing", "straight"), "swing"),
+                      index_of(BACKINGS, feel.get("backingStyle", "pad"), "backing"),
+                      index_of(PAD_ROLES, v.get("padRole"), "pad role"),
+                      len(sprog), len(pr), len(sscale), len(sc)))
+        sprog.extend(pr)
+        sscale.extend(sc)
+        H.append(f"    {enum_name('SC_BAND_STYLE_', k)},")
+    H.append("    SC_BAND_STYLE_COUNT")
+    H.append("} sc_band_style_id;")
+    H.append("")
+    C.append(f"const uint8_t sc_band_style_progs[{len(sprog)}] = {{")
+    C.extend(wrap_numbers([str(x) for x in sprog]))
+    C.append("};")
+    C.append(f"const uint8_t sc_band_style_scales[{len(sscale)}] = {{")
+    C.extend(wrap_numbers([str(x) for x in sscale]))
+    C.append("};")
+    C.append("")
+    C.append("const sc_band_style sc_band_styles[SC_BAND_STYLE_COUNT] = {")
+    for r in srows:
+        C.append(f"    {{ {c_str(r[0])}, {c_str(r[1])}, " + ", ".join(str(x) for x in r[2:]) + " },")
+    C.append("};")
+    C.append("")
+    o.table("styles", len(srows), 0)
+
+    # -- arrangement recipes
+    feels: list[str] = []
+    for key in arr:
+        parts = key.split(":")
+        if len(parts) != 3:
+            fail(f"arrangement key {key!r}")
+        if parts[1] not in feels:
+            feels.append(parts[1])
+    if feels[0] != "default":
+        feels.remove("default")
+        feels.insert(0, "default")
+    H.append("/* Arrangement feel variants (index 0 is the style's default). */")
+    H.append("typedef enum {")
+    for f in feels:
+        H.append(f"    {enum_name('SC_BAND_FEEL_', f)},")
+    H.append("    SC_BAND_FEEL_COUNT")
+    H.append("} sc_band_feel_id;")
+    H.append("")
+    C.append("const char *const sc_band_feel_names[SC_BAND_FEEL_COUNT] = {")
+    C.append("    " + ", ".join(c_str(f) for f in feels))
+    C.append("};")
+    C.append("")
+    C.append("const sc_band_recipe sc_band_recipes[SC_BAND_RECIPE_COUNT] = {")
+    nrec = 0
+    for key, v in arr.items():
+        st, fe, ti = key.split(":")
+        picks = v["picks"]
+        ens = v.get("ensemble", {})
+        ef = 0
+        for bit, name in ((1, "bass"), (2, "comp"), (4, "pad")):
+            if ens.get(name, "off") == "on":
+                ef |= bit
+        lanes = v.get("extraCompLanes", [])
+        if len(lanes) > 1:
+            fail(f"recipe {key}: more than one extra lane")
+        lane_comp, lane_kind = 255, 255
+        if lanes:
+            lane_comp = index_of(comp_ids, lanes[0]["cell"], "lane comp pattern")
+            lane_kind = index_of(LANE_KINDS, lanes[0]["id"], "lane kind")
+        C.append(f"    {{ {index_of(style_ids, st, 'style')}, {feels.index(fe)}, "
+                 f"{index_of(TIERS, ti, 'tier')}, {index_of(comp_ids, picks['comp'], 'comp')}, "
+                 f"{index_of(bass_ids, picks['bass'], 'bass')}, {ef}, {lane_comp}, {lane_kind} }},")
+        nrec += 1
+    C.append("};")
+    C.append("")
+    o.table("arrangement recipes", nrec, 0)
+    o.table("arrangement feel variants", len(feels), 0)
+
+    # -- rhythm cells
+    cpool: list[int] = []
+    crows = []
+    for k, v in cells.items():
+        t = [beats_to_ticks(b) for b in v["beats"]]
+        if sum(t) % PPQ:
+            fail(f"rhythm cell {k}: does not sum to whole beats")
+        crows.append((k, label_of(v, k), len(cpool), len(t)))
+        cpool.extend(t)
+    H.append("/* Rhythm cells. */")
+    H.append("typedef enum {")
+    for k, *_ in crows:
+        H.append(f"    {enum_name('SC_BAND_CELL_', k)},")
+    H.append("    SC_BAND_CELL_COUNT")
+    H.append("} sc_band_cell_id;")
+    H.append("")
+    C.append(f"const uint16_t sc_band_cell_ticks[{len(cpool)}] = {{")
+    C.extend(wrap_numbers([str(x) for x in cpool]))
+    C.append("};")
+    C.append("const sc_band_cell sc_band_cells[SC_BAND_CELL_COUNT] = {")
+    for (k, label, off, n) in crows:
+        C.append(f"    {{ {c_str(k)}, {c_str(label)}, {off}, {n} }},")
+    C.append("};")
+    C.append("")
+    o.table("rhythm cells", len(crows), 0)
+    o.table("rhythm cell onsets (pool)", len(cpool), 2 * len(cpool))
+
+    # -- feel lean rows (pitched roles only)
+    C.append("const sc_band_lean sc_band_leans[SC_BAND_LEAN_COUNT] = {")
+    nlean = 0
+    for k, v in lean.items():
+        extra = set(v) - {"comp_sec", "bass_sec"}
+        if extra:
+            fail(f"lean {k}: unknown fields {sorted(extra)}")
+        cu = round(v.get("comp_sec", 0) * 1e6)
+        bu = round(v.get("bass_sec", 0) * 1e6)
+        C.append(f"    {{ {index_of(style_ids, k, 'style')}, {cu}, {bu} }},")
+        nlean += 1
+    C.append("};")
+    C.append("")
+    o.table("feel lean rows", nlean, 0)
+
+    # -- small tables
+    lf = artic["length_fraction_of_step"]
+    lens = []
+    for a in ARTICS:
+        if a == "sus":
+            lens.append("SC_BAND_LEN_TO_NEXT")
+        elif a == "ring":
+            lens.append("SC_BAND_LEN_TO_END")
+        else:
+            lens.append(str(round(lf[a] * 100)))
+    vt = artic["velocity_tiers"]
+    C.append("const uint8_t sc_band_artic_len_pct[SC_BAND_ARTIC_COUNT] = { " + ", ".join(lens) + " };")
+    C.append("const uint8_t sc_band_vel_tier_pct[3] = { "
+             + ", ".join(str(round(vt[t] * 100)) for t in ("ghost", "normal", "accent")) + " };")
+    C.append("const uint16_t sc_band_swing_permille[3] = { "
+             + ", ".join(str(round(swing[s] * 1000)) for s in SWINGS) + " };")
+    if density["tiers"] != TIERS:
+        fail("density tiers changed")
+    ep = density["energy_pin"]
+    C.append("const uint8_t sc_band_energy_tier[3] = { "
+             + ", ".join(str(int(ep[e]) - 1) for e in ENERGIES) + " };")
+    ev = density["energy_velocity_scale"]
+    C.append("const uint8_t sc_band_tier_vel_pct[3] = { "
+             + ", ".join(str(round(ev[str(i)] * 100)) for i in (1, 2, 3)) + " };")
+    C.append(f"const sc_band_bass_limits sc_band_bass_range = {{ {brange['BASS_FIG_FLOOR']}, "
+             f"{brange['BASS_FIG_CEIL']}, {brange['BASS_ROOT_CAP']} }};")
+    C.append("const sc_band_voice_rank sc_band_voice_order[SC_BAND_VOICE_ORDER_COUNT] = {")
+    for k, r in vorder.items():
+        C.append(f"    {{ {c_str(k)}, {int(r)} }},")
+    C.append("};")
+    C.append("")
+    o.table("articulations", len(ARTICS), len(ARTICS))
+    o.table("velocity tiers", 3, 3)
+    o.table("swing ratios", 3, 6)
+    o.table("density tiers / energy", 3, 6)
+    o.table("bass range", 1, 3)
+    o.table("voice order", len(vorder), 0)
+
+    o.counts = {
+        "SC_BAND_RECIPE_COUNT": nrec, "SC_BAND_LEAN_COUNT": nlean,
+        "SC_BAND_VOICE_ORDER_COUNT": len(vorder),
+        "SC_BAND_COMP_POOL": comp_pool_len, "SC_BAND_BASS_POOL": len(bpool),
+        "SC_BAND_PROG_POOL": len(slots), "SC_BAND_CELL_POOL": len(cpool),
+        "SC_BAND_STYLE_PROG_POOL": len(sprog), "SC_BAND_STYLE_SCALE_POOL": len(sscale),
+    }
+    return o
+
+
+HEADER_TOP = """\
+/* GENERATED by tools/bandgen/gen_band_tables.py from the scrubbed band data. Do not
+ * edit by hand: change the data and run the tool (see its docstring).
+ *
+ * Const band tables: comp patterns, bass figures, progressions, style presets,
+ * arrangement recipes, rhythm cells, timing lean and the small lookup tables. Nothing
+ * here is read by the engine yet; the band port consumes it. */
+#ifndef SC_BAND_TABLES_H
+#define SC_BAND_TABLES_H
+
+#include <stdint.h>
+
+/* Comp step byte: bits 0-3 target (0 = rest), bits 4-6 articulation, bit 7 accent. */
+typedef enum {
+    SC_BAND_T_REST = 0, SC_BAND_T_CHORD, SC_BAND_T_SHELL, SC_BAND_T_ROOT5, SC_BAND_T_PEDAL,
+    SC_BAND_T_TOP, SC_BAND_T_DRONE, SC_BAND_T_DEG_ROOT, SC_BAND_T_DEG_THIRD,
+    SC_BAND_T_DEG_FIFTH, SC_BAND_T_COUNT
+} sc_band_target;
+typedef enum {
+    SC_BAND_A_STAB = 0, SC_BAND_A_CHUG, SC_BAND_A_SUS, SC_BAND_A_RING, SC_BAND_A_CHUCK,
+    SC_BAND_ARTIC_COUNT
+} sc_band_artic;
+static inline uint8_t sc_band_step_target(uint8_t s) { return (uint8_t)(s & 15u); }
+static inline uint8_t sc_band_step_artic(uint8_t s)  { return (uint8_t)((s >> 4) & 7u); }
+static inline uint8_t sc_band_step_accent(uint8_t s) { return (uint8_t)(s >> 7); }
+
+/* sc_band_artic_len_pct values for the two lengths that are not a step fraction. */
+#define SC_BAND_LEN_TO_NEXT 254  /* held to the next hit or the window end */
+#define SC_BAND_LEN_TO_END  255  /* held to the window end */
+
+typedef enum { SC_BAND_CAT_KEYS = 0, SC_BAND_CAT_PLACEMENT, SC_BAND_CAT_DROP } sc_band_category;
+enum {
+    SC_BAND_PAT_NO_SWING = 1 << 0, /* played straight even in a swung song */
+    SC_BAND_PAT_RETARGET = 1 << 1, /* keep the rhythm, re-voice for keys or synth */
+    SC_BAND_PAT_DROP     = 1 << 2  /* not meant for keys or synth as written */
+};
+
+typedef struct sc_band_comp_pattern {
+    const char *id, *label;
+    uint16_t offset;   /* first step in sc_band_comp_steps */
+    uint8_t  div;      /* steps per beat */
+    uint8_t  bars;     /* 1 or 2; a two-bar pattern picks its bar from the loop bar */
+    uint8_t  steps;    /* div * 4 * bars */
+    uint8_t  variants; /* extra grids of `steps` after the main one */
+    uint8_t  category; /* sc_band_category */
+    uint8_t  flags;    /* SC_BAND_PAT_* */
+} sc_band_comp_pattern;
+
+/* Bass step: flags 0 = rest. */
+enum { SC_BAND_B_ON = 1, SC_BAND_B_ACCENT = 2, SC_BAND_B_GHOST = 4, SC_BAND_B_HOLD = 8 };
+typedef struct sc_band_bass_step { int8_t iv; uint8_t flags; } sc_band_bass_step;
+typedef enum { SC_BAND_GEN_PATTERN = 0, SC_BAND_GEN_WALKING, SC_BAND_GEN_COUNTERLINE } sc_band_bass_gen;
+typedef struct sc_band_bass_figure {
+    const char *id, *label;
+    uint16_t offset;   /* first step in sc_band_bass_steps */
+    uint8_t  div, bars, steps; /* 0 for a generated figure */
+    uint8_t  generator;        /* sc_band_bass_gen */
+} sc_band_bass_figure;
+
+typedef struct sc_band_scale {
+    const char *id;
+    uint8_t count;
+    uint8_t iv[8];
+} sc_band_scale;
+
+/* A progression: `count` chords of four slot bytes from sc_band_prog_slots[offset],
+ * one bar each, read in `mode` (sc_mode) relative to the song key. */
+typedef struct sc_band_progression {
+    const char *id;
+    uint16_t offset;
+    uint8_t  count;
+    uint8_t  mode;
+} sc_band_progression;
+
+typedef enum { SC_BAND_DEPTH_TRIAD = 0, SC_BAND_DEPTH_SEVENTH, SC_BAND_DEPTH_NINTH } sc_band_depth;
+typedef enum { SC_BAND_OVR_AUTO = 0, SC_BAND_OVR_POWER, SC_BAND_OVR_POWER_OCT, SC_BAND_OVR_DOM7 } sc_band_override;
+typedef enum { SC_BAND_SWING_STRAIGHT = 0, SC_BAND_SWING_SWING, SC_BAND_SWING_SHUFFLE } sc_band_swing;
+typedef enum { SC_BAND_BACK_PAD = 0, SC_BAND_BACK_BOOGIE } sc_band_backing;
+typedef enum { SC_BAND_PAD_NONE = 0, SC_BAND_PAD_COMP, SC_BAND_PAD_SUSTAIN } sc_band_pad_role;
+
+typedef struct sc_band_style {
+    const char *id, *label;
+    uint8_t  default_key;    /* pitch class */
+    uint8_t  chord_depth;    /* sc_band_depth */
+    uint8_t  chord_override; /* sc_band_override */
+    uint8_t  guide_tones;
+    uint8_t  swing;          /* sc_band_swing */
+    uint8_t  backing;        /* sc_band_backing */
+    uint8_t  pad_role;       /* sc_band_pad_role */
+    uint16_t prog_offset;    /* into sc_band_style_progs (sc_band_prog_id values) */
+    uint8_t  prog_count;
+    uint16_t scale_offset;   /* into sc_band_style_scales (sc_band_scale_id values) */
+    uint8_t  scale_count;
+} sc_band_style;
+
+typedef enum { SC_BAND_TIER_SPARSE = 0, SC_BAND_TIER_GROOVE, SC_BAND_TIER_FULL, SC_BAND_TIER_COUNT } sc_band_tier;
+enum { SC_BAND_ENS_BASS = 1, SC_BAND_ENS_COMP = 2, SC_BAND_ENS_PAD = 4 };
+typedef enum { SC_BAND_LANE_SECOND = 0, SC_BAND_LANE_STAB } sc_band_lane_kind;
+#define SC_BAND_NONE 255
+
+/* One arrangement recipe: style + feel variant + density tier -> comp and bass picks. */
+typedef struct sc_band_recipe {
+    uint8_t style;     /* sc_band_style_id */
+    uint8_t feel;      /* sc_band_feel_id */
+    uint8_t tier;      /* sc_band_tier */
+    uint8_t comp;      /* sc_band_comp_id */
+    uint8_t bass;      /* sc_band_bass_id */
+    uint8_t ensemble;  /* SC_BAND_ENS_* */
+    uint8_t lane_comp; /* extra comp lane pattern, SC_BAND_NONE if none */
+    uint8_t lane_kind; /* sc_band_lane_kind, SC_BAND_NONE if none */
+} sc_band_recipe;
+
+typedef struct sc_band_cell {
+    const char *id, *label;
+    uint16_t offset;   /* into sc_band_cell_ticks */
+    uint8_t  count;
+} sc_band_cell;
+
+/* Constant timing lean per style for the pitched roles, microseconds (+ late). */
+typedef struct sc_band_lean { uint8_t style; int16_t comp_us, bass_us; } sc_band_lean;
+
+typedef struct sc_band_bass_limits { uint8_t floor, ceil, root_cap; } sc_band_bass_limits;
+typedef struct sc_band_voice_rank { const char *tone; uint8_t rank; } sc_band_voice_rank;
+
+"""
+
+HEADER_BOTTOM = """\
+extern const uint8_t sc_band_comp_steps[SC_BAND_COMP_POOL];
+extern const sc_band_comp_pattern sc_band_comp_patterns[SC_BAND_COMP_COUNT];
+extern const sc_band_bass_step sc_band_bass_steps[SC_BAND_BASS_POOL];
+extern const sc_band_bass_figure sc_band_bass_figures[SC_BAND_BASS_COUNT];
+extern const sc_band_scale sc_band_scales[SC_BAND_SCALE_COUNT];
+extern const uint8_t sc_band_prog_slots[SC_BAND_PROG_POOL][4];
+extern const sc_band_progression sc_band_progressions[SC_BAND_PROG_COUNT];
+extern const uint8_t sc_band_style_progs[SC_BAND_STYLE_PROG_POOL];
+extern const uint8_t sc_band_style_scales[SC_BAND_STYLE_SCALE_POOL];
+extern const sc_band_style sc_band_styles[SC_BAND_STYLE_COUNT];
+extern const char *const sc_band_feel_names[SC_BAND_FEEL_COUNT];
+extern const sc_band_recipe sc_band_recipes[SC_BAND_RECIPE_COUNT];
+extern const uint16_t sc_band_cell_ticks[SC_BAND_CELL_POOL];
+extern const sc_band_cell sc_band_cells[SC_BAND_CELL_COUNT];
+extern const sc_band_lean sc_band_leans[SC_BAND_LEAN_COUNT];
+extern const uint8_t sc_band_artic_len_pct[SC_BAND_ARTIC_COUNT]; /* % of a step */
+extern const uint8_t sc_band_vel_tier_pct[3];      /* ghost, normal, accent */
+extern const uint16_t sc_band_swing_permille[3];   /* sc_band_swing */
+extern const uint8_t sc_band_energy_tier[3];       /* chill, groove, drive -> sc_band_tier */
+extern const uint8_t sc_band_tier_vel_pct[3];      /* velocity scale per sc_band_tier */
+extern const sc_band_bass_limits sc_band_bass_range; /* MIDI notes */
+extern const sc_band_voice_rank sc_band_voice_order[SC_BAND_VOICE_ORDER_COUNT];
+
+#endif
+"""
+
+
+def write_outputs(o: Out) -> None:
+    h = [HEADER_TOP]
+    h.extend(line + "\n" for line in o.h)
+    for k, v in o.counts.items():
+        h.append(f"#define {k} {v}\n")
+    h.append("\n")
+    h.append(HEADER_BOTTOM)
+    c = ["/* GENERATED by tools/bandgen/gen_band_tables.py from the scrubbed band data. "
+         "Do not\n * edit by hand. */\n#include \"band_tables.h\"\n\n"]
+    c.extend(line + "\n" for line in o.c)
+    for path, text in ((OUT_H, "".join(h)), (OUT_C, "".join(c))):
+        path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--in", dest="inp", required=True,
+                    help="folder holding the scrubbed JSON tables")
+    ap.add_argument("--check", action="store_true",
+                    help="generate in memory and report, write nothing")
+    args = ap.parse_args()
+    folder = Path(args.inp)
+    if not folder.is_dir():
+        print(f"error: {folder} is not a folder", file=sys.stderr)
+        return 2
+    try:
+        o = generate(folder)
+    except (GenError, KeyError, ValueError, TypeError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 1
+    if not args.check:
+        write_outputs(o)
+    print("band tables:")
+    for name, count, nbytes in o.summary:
+        extra = f", {nbytes} bytes" if nbytes else ""
+        print(f"  {name:32s} {count:5d}{extra}")
+    print(f"wrote {OUT_C.relative_to(ROOT)} and {OUT_H.relative_to(ROOT)}"
+          if not args.check else "check only: nothing written")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

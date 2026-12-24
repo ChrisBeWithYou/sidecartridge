@@ -1,0 +1,346 @@
+/* Invariants of the generated band tables (core/src/band_tables.c): counts match the
+ * generator's summary, every grid step is inside its pool and holds a known value,
+ * every reference points at an existing entry, every progression slot is valid and
+ * compiles in its mode, and the total const size is reported. */
+#include "test_util.h"
+#include "band_tables.h"
+
+#define N_OF(a) (sizeof(a) / sizeof((a)[0]))
+
+/* The generator's summary for the committed tables (gen_band_tables.py output). */
+#define EXPECT_COMP 35
+#define EXPECT_COMP_POOL 568
+#define EXPECT_BASS 17
+#define EXPECT_BASS_POOL 160
+#define EXPECT_SCALE 28
+#define EXPECT_PROG 48
+#define EXPECT_PROG_POOL 226
+#define EXPECT_STYLE 31
+#define EXPECT_RECIPE 53
+#define EXPECT_FEEL 5
+#define EXPECT_CELL 9
+#define EXPECT_CELL_POOL 43
+#define EXPECT_LEAN 7
+#define EXPECT_VOICE_ORDER 13
+
+static size_t g_string_bytes = 0;
+
+static void check_str(const char *s)
+{
+    CHECK(s != NULL && s[0] != '\0');
+    if (s)
+        g_string_bytes += strlen(s) + 1;
+}
+
+/* Counts: the header's counts, the arrays' real sizes and the generator's summary
+ * agree (compile-time, so a stale header or table fails the build of this test). */
+_Static_assert(SC_BAND_COMP_COUNT == EXPECT_COMP, "SC_BAND_COMP_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_comp_patterns) == EXPECT_COMP, "sc_band_comp_patterns size differs from the summary");
+_Static_assert(SC_BAND_COMP_POOL == EXPECT_COMP_POOL, "SC_BAND_COMP_POOL differs from the generator summary");
+_Static_assert(N_OF(sc_band_comp_steps) == EXPECT_COMP_POOL, "sc_band_comp_steps size differs from the summary");
+_Static_assert(SC_BAND_BASS_COUNT == EXPECT_BASS, "SC_BAND_BASS_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_bass_figures) == EXPECT_BASS, "sc_band_bass_figures size differs from the summary");
+_Static_assert(SC_BAND_BASS_POOL == EXPECT_BASS_POOL, "SC_BAND_BASS_POOL differs from the generator summary");
+_Static_assert(N_OF(sc_band_bass_steps) == EXPECT_BASS_POOL, "sc_band_bass_steps size differs from the summary");
+_Static_assert(SC_BAND_SCALE_COUNT == EXPECT_SCALE, "SC_BAND_SCALE_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_scales) == EXPECT_SCALE, "sc_band_scales size differs from the summary");
+_Static_assert(SC_BAND_PROG_COUNT == EXPECT_PROG, "SC_BAND_PROG_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_progressions) == EXPECT_PROG, "sc_band_progressions size differs from the summary");
+_Static_assert(SC_BAND_PROG_POOL == EXPECT_PROG_POOL, "SC_BAND_PROG_POOL differs from the generator summary");
+_Static_assert(N_OF(sc_band_prog_slots) == EXPECT_PROG_POOL, "sc_band_prog_slots size differs from the summary");
+_Static_assert(SC_BAND_STYLE_COUNT == EXPECT_STYLE, "SC_BAND_STYLE_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_styles) == EXPECT_STYLE, "sc_band_styles size differs from the summary");
+_Static_assert(SC_BAND_RECIPE_COUNT == EXPECT_RECIPE, "SC_BAND_RECIPE_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_recipes) == EXPECT_RECIPE, "sc_band_recipes size differs from the summary");
+_Static_assert(SC_BAND_FEEL_COUNT == EXPECT_FEEL, "SC_BAND_FEEL_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_feel_names) == EXPECT_FEEL, "sc_band_feel_names size differs from the summary");
+_Static_assert(SC_BAND_CELL_COUNT == EXPECT_CELL, "SC_BAND_CELL_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_cells) == EXPECT_CELL, "sc_band_cells size differs from the summary");
+_Static_assert(SC_BAND_CELL_POOL == EXPECT_CELL_POOL, "SC_BAND_CELL_POOL differs from the generator summary");
+_Static_assert(N_OF(sc_band_cell_ticks) == EXPECT_CELL_POOL, "sc_band_cell_ticks size differs from the summary");
+_Static_assert(SC_BAND_LEAN_COUNT == EXPECT_LEAN, "SC_BAND_LEAN_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_leans) == EXPECT_LEAN, "sc_band_leans size differs from the summary");
+_Static_assert(SC_BAND_VOICE_ORDER_COUNT == EXPECT_VOICE_ORDER, "SC_BAND_VOICE_ORDER_COUNT differs from the generator summary");
+_Static_assert(N_OF(sc_band_voice_order) == EXPECT_VOICE_ORDER, "sc_band_voice_order size differs from the summary");
+
+static void test_comp(void)
+{
+    size_t covered = 0;
+    int retarget = 0, drop = 0, variants = 0;
+    for (int i = 0; i < SC_BAND_COMP_COUNT; ++i) {
+        const sc_band_comp_pattern *p = &sc_band_comp_patterns[i];
+        check_str(p->id);
+        check_str(p->label);
+        CHECK(p->div >= 1 && p->div <= 4);
+        CHECK(p->bars == 1 || p->bars == 2);
+        CHECK(p->steps == p->div * 4 * p->bars);
+        size_t span = (size_t)p->steps * (1u + p->variants);
+        CHECK_MSG((size_t)p->offset == covered, "comp %s: offset %u, expected %zu", p->id,
+                  p->offset, covered);
+        CHECK(p->offset + span <= SC_BAND_COMP_POOL);
+        covered += span;
+        CHECK(p->category <= SC_BAND_CAT_DROP);
+        CHECK(((p->flags & SC_BAND_PAT_RETARGET) != 0) == (p->category != SC_BAND_CAT_KEYS));
+        CHECK(((p->flags & SC_BAND_PAT_DROP) != 0) == (p->category == SC_BAND_CAT_DROP));
+        CHECK((p->flags & ~7u) == 0);
+        retarget += (p->flags & SC_BAND_PAT_RETARGET) != 0;
+        drop += p->category == SC_BAND_CAT_DROP;
+        variants += p->variants;
+        int hits = 0;
+        for (size_t k = 0; k < span && p->offset + k < SC_BAND_COMP_POOL; ++k) {
+            uint8_t s = sc_band_comp_steps[p->offset + k];
+            uint8_t t = sc_band_step_target(s);
+            if (t == SC_BAND_T_REST) {
+                CHECK_MSG(s == 0, "comp %s step %zu: rest with bits 0x%02X", p->id, k, s);
+                continue;
+            }
+            ++hits;
+            CHECK(t < SC_BAND_T_COUNT);
+            CHECK(sc_band_step_artic(s) < SC_BAND_ARTIC_COUNT);
+            /* drone and scale-degree targets occur only in patterns marked drop */
+            if (t >= SC_BAND_T_DRONE)
+                CHECK_MSG(p->category == SC_BAND_CAT_DROP, "comp %s: target %u", p->id, t);
+        }
+        CHECK_MSG(hits > 0, "comp %s has no hits", p->id);
+    }
+    CHECK(covered == SC_BAND_COMP_POOL);
+    printf("comp patterns: %d, %d need retargeting (%d drop), %d variant grids\n",
+           SC_BAND_COMP_COUNT, retarget, drop, variants);
+}
+
+static void test_bass(void)
+{
+    size_t covered = 0;
+    int gens = 0;
+    for (int i = 0; i < SC_BAND_BASS_COUNT; ++i) {
+        const sc_band_bass_figure *f = &sc_band_bass_figures[i];
+        check_str(f->id);
+        check_str(f->label);
+        CHECK((size_t)f->offset == covered);
+        if (f->generator != SC_BAND_GEN_PATTERN) {
+            CHECK(f->generator <= SC_BAND_GEN_COUNTERLINE);
+            CHECK(f->steps == 0 && f->div == 0 && f->bars == 0);
+            ++gens;
+            continue;
+        }
+        CHECK(f->div >= 1 && f->div <= 4 && (f->bars == 1 || f->bars == 2));
+        CHECK(f->steps == f->div * 4 * f->bars);
+        CHECK(f->offset + f->steps <= SC_BAND_BASS_POOL);
+        covered += f->steps;
+        bool first_hit = false;
+        for (int k = 0; k < f->steps && f->offset + k < SC_BAND_BASS_POOL; ++k) {
+            const sc_band_bass_step *s = &sc_band_bass_steps[f->offset + k];
+            CHECK((s->flags & ~15u) == 0);
+            if (!(s->flags & SC_BAND_B_ON)) {
+                CHECK(s->flags == 0 && s->iv == 0);
+                continue;
+            }
+            CHECK(s->iv >= 0 && s->iv <= 12);
+            if (k == 0) first_hit = true;
+        }
+        CHECK_MSG(first_hit, "bass %s does not start on a hit", f->id);
+    }
+    CHECK(covered == SC_BAND_BASS_POOL);
+    CHECK(gens == 2);
+}
+
+static void test_scales_and_progressions(void)
+{
+    for (int i = 0; i < SC_BAND_SCALE_COUNT; ++i) {
+        const sc_band_scale *s = &sc_band_scales[i];
+        check_str(s->id);
+        CHECK(s->count >= 5 && s->count <= 8 && s->iv[0] == 0);
+        for (int k = 1; k < s->count; ++k)
+            CHECK(s->iv[k] > s->iv[k - 1] && s->iv[k] < 12);
+    }
+
+    int slots = 0, covered = 0;
+    for (int i = 0; i < SC_BAND_PROG_COUNT; ++i) {
+        const sc_band_progression *p = &sc_band_progressions[i];
+        check_str(p->id);
+        CHECK(p->offset == covered);
+        CHECK(p->count >= 1 && p->count <= SC_MAX_CHORDS);
+        CHECK(p->offset + p->count <= SC_BAND_PROG_POOL);
+        CHECK(p->mode < SC_MODE_COUNT);
+        covered += p->count;
+        for (int k = 0; k < p->count && p->offset + k < SC_BAND_PROG_POOL; ++k) {
+            const uint8_t *h = sc_band_prog_slots[p->offset + k];
+            CHECK_MSG(sc_slot_valid(h), "progression %s chord %d", p->id, k);
+            sc_chord c;
+            memset(&c, 0, sizeof c);
+            memcpy(c.h, h, 4);
+            c.top_tone = -1;
+            c.length_16ths = 16;
+            sc_harmony_frame f;
+            sc_harmony_compile_one(0, p->mode, &c, NULL, &f);
+            CHECK_MSG(!(f.flags & SC_HF_INVALID), "progression %s chord %d invalid", p->id, k);
+            ++slots;
+        }
+    }
+    CHECK(covered == SC_BAND_PROG_POOL && slots == SC_BAND_PROG_POOL);
+}
+
+/* Root pitch class and family of chord k of a progression, compiled in C. */
+static void prog_chord(int prog, int k, int *root, int *family)
+{
+    const sc_band_progression *p = &sc_band_progressions[prog];
+    sc_chord c;
+    memset(&c, 0, sizeof c);
+    memcpy(c.h, sc_band_prog_slots[p->offset + k], 4);
+    c.top_tone = -1;
+    c.length_16ths = 16;
+    sc_harmony_frame f;
+    sc_harmony_compile_one(0, p->mode, &c, NULL, &f);
+    *root = f.root_pc;
+    *family = f.family;
+}
+
+static void test_progression_spots(void)
+{
+    static const struct { int prog, k, root, family; } SPOT[] = {
+        { SC_BAND_PROG_diatonic_7ths, 4, 7, SC_FAM_DOM },       /* V7 */
+        { SC_BAND_PROG_diatonic_7ths, 6, 11, SC_FAM_HDIM },     /* viiø7 */
+        { SC_BAND_PROG_I_V_vi_IV, 2, 9, SC_FAM_MIN },           /* vi */
+        { SC_BAND_PROG_jazz_blues, 0, 0, SC_FAM_DOM },          /* I7 */
+        { SC_BAND_PROG_jazz_blues, 5, 6, SC_FAM_DIM7 },         /* #iv dim7 */
+        { SC_BAND_PROG_jazz_blues, 7, 9, SC_FAM_DOM },          /* VI7 */
+        { SC_BAND_PROG_minor_ii_V_i, 0, 2, SC_FAM_HDIM },       /* iiø7 in minor */
+        { SC_BAND_PROG_minor_ii_V_i, 1, 7, SC_FAM_DOM },        /* V7 in minor */
+        { SC_BAND_PROG_minor_ii_V_i, 2, 0, SC_FAM_MIN },        /* i7 */
+        { SC_BAND_PROG_andalusian, 3, 7, SC_FAM_DOM },          /* harmonic V7 */
+        { SC_BAND_PROG_andalusian, 1, 10, SC_FAM_MAJ },         /* VII */
+        { SC_BAND_PROG_phrygian_vamp, 1, 1, SC_FAM_MAJ },       /* bII */
+        { SC_BAND_PROG_mixolydian_rock, 1, 10, SC_FAM_MAJ },    /* bVII */
+        { SC_BAND_PROG_metal_death_tritone, 3, 6, SC_FAM_MIN }, /* bv */
+        { SC_BAND_PROG_tritone_sub_ii_V_I, 1, 1, SC_FAM_DOM },  /* bII7 */
+        { SC_BAND_PROG_backdoor_ii_V, 0, 5, SC_FAM_MIN },       /* iv7 */
+        { SC_BAND_PROG_backdoor_ii_V, 1, 10, SC_FAM_DOM },      /* bVII7 */
+        { SC_BAND_PROG_ws_sixth_turnaround, 0, 0, SC_FAM_MAJ }, /* I6 */
+        { SC_BAND_PROG_i_VI_III_VII, 1, 8, SC_FAM_MAJ },        /* VI in minor */
+        { SC_BAND_PROG_lydian_vamp, 1, 2, SC_FAM_MAJ },         /* II in lydian */
+        { SC_BAND_PROG_dorian_vamp, 1, 5, SC_FAM_MAJ },         /* IV in dorian */
+    };
+    for (size_t i = 0; i < N_OF(SPOT); ++i) {
+        int root, fam;
+        prog_chord(SPOT[i].prog, SPOT[i].k, &root, &fam);
+        CHECK_MSG(root == SPOT[i].root && fam == SPOT[i].family,
+                  "%s chord %d: root %d family %d, expected %d %d",
+                  sc_band_progressions[SPOT[i].prog].id, SPOT[i].k, root, fam, SPOT[i].root,
+                  SPOT[i].family);
+    }
+}
+
+static void test_styles_and_recipes(void)
+{
+    for (int i = 0; i < SC_BAND_STYLE_COUNT; ++i) {
+        const sc_band_style *s = &sc_band_styles[i];
+        check_str(s->id);
+        check_str(s->label);
+        CHECK(s->default_key < 12);
+        CHECK(s->chord_depth <= SC_BAND_DEPTH_NINTH && s->chord_override <= SC_BAND_OVR_DOM7);
+        CHECK(s->guide_tones <= 1 && s->swing <= SC_BAND_SWING_SHUFFLE);
+        CHECK(s->backing <= SC_BAND_BACK_BOOGIE && s->pad_role <= SC_BAND_PAD_SUSTAIN);
+        CHECK(s->prog_count >= 1 && s->prog_offset + s->prog_count <= SC_BAND_STYLE_PROG_POOL);
+        CHECK(s->scale_count >= 1 && s->scale_offset + s->scale_count <= SC_BAND_STYLE_SCALE_POOL);
+        for (int k = 0; k < s->prog_count; ++k)
+            CHECK(sc_band_style_progs[s->prog_offset + k] < SC_BAND_PROG_COUNT);
+        for (int k = 0; k < s->scale_count; ++k)
+            CHECK(sc_band_style_scales[s->scale_offset + k] < SC_BAND_SCALE_COUNT);
+    }
+    for (int f = 0; f < SC_BAND_FEEL_COUNT; ++f)
+        check_str(sc_band_feel_names[f]);
+    CHECK(strcmp(sc_band_feel_names[0], "default") == 0);
+
+    bool style_has[SC_BAND_STYLE_COUNT] = { false };
+    int unplayable = 0;
+    for (int i = 0; i < SC_BAND_RECIPE_COUNT; ++i) {
+        const sc_band_recipe *r = &sc_band_recipes[i];
+        CHECK(r->style < SC_BAND_STYLE_COUNT && r->feel < SC_BAND_FEEL_COUNT);
+        CHECK(r->tier < SC_BAND_TIER_COUNT);
+        CHECK(r->comp < SC_BAND_COMP_COUNT && r->bass < SC_BAND_BASS_COUNT);
+        CHECK((r->ensemble & ~7u) == 0);
+        CHECK((r->lane_comp == SC_BAND_NONE) == (r->lane_kind == SC_BAND_NONE));
+        if (r->lane_comp != SC_BAND_NONE)
+            CHECK(r->lane_comp < SC_BAND_COMP_COUNT && r->lane_kind <= SC_BAND_LANE_STAB);
+        if (r->style < SC_BAND_STYLE_COUNT)
+            style_has[r->style] = true;
+        if (r->comp < SC_BAND_COMP_COUNT &&
+            (sc_band_comp_patterns[r->comp].flags & SC_BAND_PAT_RETARGET))
+            ++unplayable;
+        for (int j = 0; j < i; ++j) {
+            const sc_band_recipe *q = &sc_band_recipes[j];
+            CHECK(!(q->style == r->style && q->feel == r->feel && q->tier == r->tier));
+        }
+    }
+    for (int s = 0; s < SC_BAND_STYLE_COUNT; ++s)
+        CHECK_MSG(style_has[s], "style %s has no recipe", sc_band_styles[s].id);
+    printf("recipes: %d, %d pick a comp that needs retargeting\n", SC_BAND_RECIPE_COUNT,
+           unplayable);
+}
+
+static void test_small_tables(void)
+{
+    for (int i = 0; i < SC_BAND_CELL_COUNT; ++i) {
+        const sc_band_cell *c = &sc_band_cells[i];
+        check_str(c->id);
+        check_str(c->label);
+        CHECK(c->count >= 1 && c->offset + c->count <= SC_BAND_CELL_POOL);
+        uint32_t sum = 0;
+        for (int k = 0; k < c->count; ++k) {
+            uint16_t t = sc_band_cell_ticks[c->offset + k];
+            CHECK(t > 0);
+            sum += t;
+        }
+        CHECK_MSG(sum % SC_PPQ == 0, "cell %s sums to %u ticks", c->id, sum);
+    }
+    for (int i = 0; i < SC_BAND_LEAN_COUNT; ++i) {
+        const sc_band_lean *l = &sc_band_leans[i];
+        CHECK(l->style < SC_BAND_STYLE_COUNT);
+        CHECK(l->comp_us >= -20000 && l->comp_us <= 20000);
+        CHECK(l->bass_us >= -20000 && l->bass_us <= 20000);
+        CHECK(l->comp_us != 0 || l->bass_us != 0);
+    }
+    CHECK(sc_band_artic_len_pct[SC_BAND_A_STAB] == 45);
+    CHECK(sc_band_artic_len_pct[SC_BAND_A_SUS] == SC_BAND_LEN_TO_NEXT);
+    CHECK(sc_band_artic_len_pct[SC_BAND_A_RING] == SC_BAND_LEN_TO_END);
+    CHECK(sc_band_vel_tier_pct[0] < sc_band_vel_tier_pct[1] &&
+          sc_band_vel_tier_pct[1] < sc_band_vel_tier_pct[2] && sc_band_vel_tier_pct[2] == 100);
+    CHECK(sc_band_swing_permille[0] == 500 && sc_band_swing_permille[2] <= 750);
+    for (int i = 0; i < 3; ++i)
+        CHECK(sc_band_energy_tier[i] < SC_BAND_TIER_COUNT);
+    CHECK(sc_band_bass_range.floor < sc_band_bass_range.root_cap &&
+          sc_band_bass_range.root_cap < sc_band_bass_range.ceil);
+    for (int i = 0; i < SC_BAND_VOICE_ORDER_COUNT; ++i) {
+        check_str(sc_band_voice_order[i].tone);
+        CHECK(sc_band_voice_order[i].rank <= 5);
+    }
+}
+
+static void report_size(void)
+{
+    size_t data = sizeof sc_band_comp_steps + sizeof sc_band_comp_patterns +
+                  sizeof sc_band_bass_steps + sizeof sc_band_bass_figures +
+                  sizeof sc_band_scales + sizeof sc_band_prog_slots +
+                  sizeof sc_band_progressions + sizeof sc_band_style_progs +
+                  sizeof sc_band_style_scales + sizeof sc_band_styles +
+                  sizeof sc_band_feel_names + sizeof sc_band_recipes +
+                  sizeof sc_band_cell_ticks + sizeof sc_band_cells + sizeof sc_band_leans +
+                  sizeof sc_band_artic_len_pct + sizeof sc_band_vel_tier_pct +
+                  sizeof sc_band_swing_permille + sizeof sc_band_energy_tier +
+                  sizeof sc_band_tier_vel_pct + sizeof sc_band_bass_range +
+                  sizeof sc_band_voice_order;
+    printf("band tables const size: %zu bytes of tables + %zu bytes of strings = %zu bytes\n",
+           data, g_string_bytes, data + g_string_bytes);
+}
+
+int main(void)
+{
+    test_comp();
+    test_bass();
+    test_scales_and_progressions();
+    test_progression_spots();
+    test_styles_and_recipes();
+    test_small_tables();
+    report_size();
+    return test_finish("test_band_tables");
+}

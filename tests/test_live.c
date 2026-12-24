@@ -8,7 +8,7 @@ int main(void)
     CHECK(buf_peak(pre, 512) == 0.0f);
     free(pre);
 
-    CHECK(te_post_note(&t, SC_CMD_NOTE_ON, SC_PART_CHORDS, 69, 60000));
+    CHECK(te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_CHORDS, 69, 60000));
     float *b = te_render(&t, 256, 256);
     size_t first = (size_t)-1;
     for (size_t i = 0; i < 256; ++i)
@@ -25,7 +25,7 @@ int main(void)
     CHECK(st.playing == 0);
 
     /* note off: the release ramp ends in exact silence within 50 ms */
-    CHECK(te_post_note(&t, SC_CMD_NOTE_OFF, SC_PART_CHORDS, 69, 0));
+    CHECK(te_post_note(&t, SC_CMD_NOTE_OFF, SC_SEAT_CHORDS, 69, 0));
     float *r = te_render(&t, 4800, 256);
     /* the DC blocker leaves a decaying tail; check it is small and decaying */
     float tail = buf_peak(r + 2 * 2400, 2 * 2400);
@@ -35,18 +35,18 @@ int main(void)
     CHECK(st.voices_active == 0);
 
     /* velocity zero behaves as note off; bass part sounds too */
-    CHECK(te_post_note(&t, SC_CMD_NOTE_ON, SC_PART_BASS, 36, 50000));
+    CHECK(te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_BASS, 36, 50000));
     float *c = te_render(&t, 256, 256);
     CHECK(buf_peak(c, 512) > 0.01f);
     free(c);
-    CHECK(te_post_note(&t, SC_CMD_NOTE_ON, SC_PART_BASS, 36, 0));
+    CHECK(te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_BASS, 36, 0));
     free(te_render(&t, 4800, 256));
     sc_engine_stats(t.e, &st);
     CHECK(st.voices_active == 0);
 
     /* voice stealing: more notes than voices */
     for (int i = 0; i < SC_MAX_VOICES + 8; ++i)
-        te_post_note(&t, SC_CMD_NOTE_ON, SC_PART_ARP, (uint8_t)(40 + i), 40000);
+        te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_ARP, (uint8_t)(40 + i), 40000);
     float *d = te_render(&t, 256, 256);
     CHECK(buf_finite(d, 512));
     CHECK(buf_peak(d, 512) < 1.0f);

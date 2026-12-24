@@ -9,6 +9,9 @@ set(SC_TESTS
   test_live
   test_ring
   test_chords
+  test_chord_model
+  test_seats
+  test_band_tables
   test_seam
   test_swap
   test_chip

@@ -1,4 +1,5 @@
-/* Engine-agnostic voice allocator: fixed pool, oldest-released-then-oldest stealing. */
+/* Engine-agnostic voice allocator: fixed pool, oldest-released-then-oldest stealing,
+ * per-seat voice cap and same-pitch re-strike. */
 #include "sc_internal.h"
 
 #include <string.h>
@@ -11,37 +12,70 @@ void sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate)
         p->voices[i].off_frame = INT64_MAX;
 }
 
-static sc_voice *pick(sc_voice_pool *p)
+/* Oldest released voice, else oldest started, among voices matching the filter
+ * (seat < 0: every voice). */
+static sc_voice *oldest(sc_voice_pool *p, int seat)
 {
     sc_voice *best = NULL;
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &p->voices[i];
+        if (!v->active || (seat >= 0 && v->seat != seat))
+            continue;
+        if (v->released && (!best || !best->released || v->release_order < best->release_order))
+            best = v;
+    }
+    if (best)
+        return best;
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &p->voices[i];
+        if (!v->active || (seat >= 0 && v->seat != seat))
+            continue;
+        if (!best || v->start_order < best->start_order)
+            best = v;
+    }
+    return best;
+}
+
+static sc_voice *pick(sc_voice_pool *p, uint8_t seat, uint8_t voice_cap)
+{
+    if (voice_cap > 0) {
+        int held = 0;
+        for (int i = 0; i < SC_MAX_VOICES; ++i)
+            held += p->voices[i].active && p->voices[i].seat == seat;
+        if (held >= voice_cap) {
+            sc_voice *v = oldest(p, seat);
+            if (v) {
+                p->stolen++;
+                return v;
+            }
+        }
+    }
     for (int i = 0; i < SC_MAX_VOICES; ++i)
         if (!p->voices[i].active)
             return &p->voices[i];
 
     /* Steal: the voice released longest ago, else the one started longest ago. */
-    for (int i = 0; i < SC_MAX_VOICES; ++i) {
-        sc_voice *v = &p->voices[i];
-        if (v->released && (!best || v->release_order < best->release_order))
-            best = v;
-    }
-    if (!best) {
-        for (int i = 0; i < SC_MAX_VOICES; ++i) {
-            sc_voice *v = &p->voices[i];
-            if (!best || v->start_order < best->start_order)
-                best = v;
-        }
-    }
     p->stolen++;
-    return best;
+    return oldest(p, -1);
 }
 
-sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t part,
-                         uint8_t pitch, uint16_t velocity, int64_t off_frame, bool live)
+sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, uint8_t role,
+                         uint8_t voice_cap, uint8_t pitch, uint16_t velocity,
+                         int64_t off_frame, bool live)
 {
     const sc_engine_api *api = sc_engine_api_get(patch->engine);
     if (!api)
         api = sc_engine_api_get(SC_ENGINE_CHIP);
-    sc_voice *v = pick(p);
+
+    /* Same-pitch re-strike: end the held note before the new one starts. */
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *h = &p->voices[i];
+        if (h->active && !h->released && h->seat == seat && h->pitch == pitch &&
+            h->live == (live ? 1u : 0u))
+            sc_voice_release(p, h);
+    }
+
+    sc_voice *v = pick(p, seat, voice_cap);
 
     /* A stolen voice of the same engine keeps its state so the engine can glide
      * its level instead of jumping; anything else starts from a clean state. */
@@ -51,7 +85,7 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t part,
     }
     v->api = api;
     v->engine = patch->engine < SC_ENGINE_COUNT ? patch->engine : (uint8_t)SC_ENGINE_CHIP;
-    v->part = part;
+    v->seat = seat;
     v->pitch = pitch;
     v->live = live ? 1u : 0u;
     v->active = 1;
@@ -59,7 +93,7 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t part,
     v->off_frame = off_frame;
     v->start_order = ++p->order;
     v->release_order = 0;
-    api->note_on(v->state.bytes, part, pitch, velocity, patch->macros);
+    api->note_on(v->state.bytes, role, pitch, velocity, patch->macros);
     return v;
 }
 

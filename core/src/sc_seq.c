@@ -43,7 +43,7 @@ void sc_queue_pop(sc_event_queue *q)
 }
 
 /* Rebuilds the generator's tables for the song in its slot. */
-static void gen_load(sc_engine *e, bool reseed)
+static void gen_load(sc_engine *e)
 {
     sc_gen *g = &e->gen;
     const sc_song *s = &e->songs[g->slot];
@@ -55,10 +55,13 @@ static void gen_load(sc_engine *e, bool reseed)
     }
     g->chord_start[g->chord_count] = t;
     g->total_ticks = sc__song_total_ticks(s);
+    /* Frames are compiled on the control thread. A snapshot posted without
+     * sc_song_compile() is compiled here on the engine's own copy: bounded work,
+     * no allocation, so stale frames never sound. */
+    if (s->frames_sig != sc__song_frames_sig(s))
+        sc_song_compile(&e->songs[g->slot]);
     sc_harmony_plan_build(&g->plan, s);
-    if (reseed)
-        for (int p = 0; p < SC_MAX_PARTS; ++p)
-            sc_pcg32_seed(&g->rng[p], s->seed, (uint64_t)p + 1u);
+    /* Randomness is stateless (sc_rng.h): there is no generator to seed here. */
 }
 
 void sc_gen_adopt_now(sc_engine *e, const sc_song *s)
@@ -68,7 +71,7 @@ void sc_gen_adopt_now(sc_engine *e, const sc_song *s)
     e->gen.slot = 0;
     e->has_song = 1;
     e->marker_pending = 0;
-    gen_load(e, true);
+    gen_load(e);
     e->song_serial++;
 }
 
@@ -76,7 +79,7 @@ void sc_gen_start(sc_engine *e, int64_t origin)
 {
     sc_gen *g = &e->gen;
     g->slot = e->play_slot;
-    gen_load(e, true);
+    gen_load(e);
     g->loop_origin = origin;
     g->tick = 0;
     g->running = 1;
@@ -94,7 +97,7 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
 
     int64_t old_tick = g->tick;
     g->slot = slot;
-    gen_load(e, true);
+    gen_load(e);
     const sc_song *s = &e->songs[slot];
     g->tick = old_tick < g->total_ticks ? old_tick : 0;
     g->loop_origin = bar_frame - sc__tick_frames(s, e->sample_rate, g->tick);
@@ -133,14 +136,19 @@ static void emit_step(sc_engine *e)
     int64_t cstart = g->chord_start[idx];
     int64_t clen = g->chord_start[idx + 1] - cstart;
 
-    for (uint8_t p = 0; p < SC_MAX_PARTS; ++p) {
+    for (uint8_t p = 0; p < SC_MAX_SEATS; ++p) {
+        const sc_seat *seat = &s->seats[p];
+        if (!seat->enabled)
+            continue;
         sc_note notes[SC_MAX_CHORD_NOTES * 4];
-        int n = sc_harmony_notes(&g->plan, s, idx, cstart, clen, p, g->tick,
+        int n = sc_harmony_notes(&g->plan, s, idx, cstart, clen, seat->role, g->tick,
                                  g->tick + SC_STEP_TICKS, notes,
                                  (int)(sizeof notes / sizeof notes[0]));
         if (n <= 0)
             continue;
-        sc_feel_apply(&s->parts[p].feel, notes, n, &g->rng[p], e->sample_rate);
+        for (int i = 0; i < n; ++i)
+            notes[i].seat = p;
+        sc_feel_apply(&seat->feel, notes, n, seat->take_seed, e->sample_rate);
 
         for (int i = 0; i < n; ++i) {
             const sc_note *nt = &notes[i];
@@ -156,7 +164,7 @@ static void emit_step(sc_engine *e)
                            sc__tick_frames(s, e->sample_rate, nt->tick + nt->length_ticks) + off;
             if (ev.off_frame <= ev.frame)
                 ev.off_frame = ev.frame + 1;
-            ev.part = nt->part;
+            ev.seat = nt->seat;
             ev.pitch = nt->pitch;
             ev.velocity = nt->velocity;
             (void)sc_queue_push(&e->queue, &ev);

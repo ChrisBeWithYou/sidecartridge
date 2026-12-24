@@ -78,18 +78,20 @@ int main(int argc, char **argv)
     if (bars == 0 && loops == 0)
         loops = 2;
 
-    sc_song song;
-    sc_song_demo(&song);
+    sc_song demo, song;
+    sc_song_demo(&demo);
+    sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
 
     uint64_t frames;
     if (loops > 0) {
         frames = sc_song_loop_frames(&song, rate) * (uint64_t)loops;
     } else {
-        /* A bar of 4/4 is 16 16ths; reuse the exact loop formula on a one-chord song. */
-        sc_song one = song;
-        one.chord_count = 1;
-        one.chords[0].length_16ths = (uint16_t)(16 * (bars > 4000 ? 4000 : bars));
-        frames = sc_song_loop_frames(&one, rate);
+        /* N bars of 4/4 by the engine's own formula: ticks to frames in double
+         * precision, rounded once (half away from zero). */
+        long b = bars > 4000 ? 4000 : bars;
+        double frames_per_tick = (60.0 * (double)rate) / ((double)song.tempo_bpm * 960.0);
+        double f = (double)(b * 4L * 960L) * frames_per_tick;
+        frames = (uint64_t)(f + 0.5);
     }
 
     sc_config cfg = { rate, BLOCK };

@@ -9,10 +9,9 @@ int main(void)
     sc_song_demo(&a);
     sc_song_demo(&b);
     b.tempo_bpm = 90.0f;
-    for (int i = 0; i < 4; ++i) {
-        b.chords[i].root = 4;
-        b.chords[i].quality = SC_Q_MINOR;
-    }
+    for (int i = 0; i < 4; ++i) /* E minor everywhere (iii in C) */
+        sc_slot_from_legacy(b.chords[i].h, b.key_root, 4, SC_Q_MINOR, SC_EXT_NONE);
+    sc_song_compile(&b);
 
     te_post_song(&t, &a);
     te_post(&t, SC_CMD_PLAY);

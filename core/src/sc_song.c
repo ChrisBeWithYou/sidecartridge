@@ -1,4 +1,4 @@
-/* Song helpers: demo song, exact loop timing, chord tones, version. */
+/* Song helpers: demo song, exact loop timing, version. */
 #include "sc_internal.h"
 
 #include <string.h>
@@ -25,7 +25,40 @@ int64_t sc__song_total_ticks(const sc_song *s)
     int n = sc__song_chord_count(s);
     for (int i = 0; i < n; ++i)
         total += (int64_t)s->chords[i].length_16ths * SC_TICKS_PER_16;
+    if (total > (int64_t)SC_MAX_LOOP_BARS * SC_TICKS_PER_BAR)
+        total = (int64_t)SC_MAX_LOOP_BARS * SC_TICKS_PER_BAR;
     return total > 0 ? total : (int64_t)SC_PPQ * 4;
+}
+
+int sc__chord_windows(const sc_song *s, int64_t start[SC_MAX_CHORDS],
+                      int64_t len[SC_MAX_CHORDS])
+{
+    int n = sc__song_chord_count(s);
+    if (n == 0)
+        return 0;
+    int64_t total = sc__song_total_ticks(s);
+    int64_t slot[SC_MAX_CHORDS], slot_len[SC_MAX_CHORDS], t = 0;
+    for (int i = 0; i < n; ++i) {
+        slot[i] = t;
+        slot_len[i] = (int64_t)s->chords[i].length_16ths * SC_TICKS_PER_16;
+        t += slot_len[i];
+    }
+    for (int i = 0; i < n; ++i) {
+        /* A push may not reach past the previous chord's own slot, so the windows
+         * keep their order; on chord 0 the previous chord is the last one. */
+        int64_t prev_len = slot_len[(i + n - 1) % n];
+        int64_t push = sc_push_ticks(s->chords[i].push);
+        int64_t limit = prev_len - SC_TICKS_PER_16;
+        if (push > limit) push = limit > 0 ? limit : 0;
+        int64_t st = (slot[i] - push) % total;
+        start[i] = st < 0 ? st + total : st;
+    }
+    for (int i = 0; i < n; ++i) {
+        int64_t l = (start[(i + 1) % n] - start[i]) % total;
+        if (l <= 0) l += total;
+        len[i] = l;
+    }
+    return n;
 }
 
 int64_t sc__tick_frames(const sc_song *s, uint32_t sr, int64_t tick)
@@ -43,54 +76,96 @@ uint64_t sc_song_loop_frames(const sc_song *song, uint32_t sample_rate)
     return (uint64_t)sc__tick_frames(song, sample_rate, sc__song_total_ticks(song));
 }
 
-int sc_chord_tones(const sc_chord *c, uint8_t out[SC_MAX_CHORD_NOTES])
-{
-    int n = 0;
-    out[n++] = 0;
-    switch (c->quality) {
-    case SC_Q_MINOR: out[n++] = 3; out[n++] = 7; break;
-    case SC_Q_SUS4:  out[n++] = 5; out[n++] = 7; break;
-    case SC_Q_DIM:   out[n++] = 3; out[n++] = 6; break;
-    case SC_Q_MAJOR:
-    default:         out[n++] = 4; out[n++] = 7; break;
-    }
-    switch (c->extension) {
-    case SC_EXT_7:
-        /* Chord-symbol convention: dominant 7 on major and sus4, minor 7 on minor,
-         * diminished 7 on diminished. */
-        out[n++] = c->quality == SC_Q_DIM ? 9 : 10;
-        break;
-    case SC_EXT_ADD9:
-        out[n++] = 2;
-        break;
-    default:
-        break;
-    }
-    return n;
-}
-
 const char *sc_version(void)
 {
     return SC_VERSION_STRING;
 }
 
-void sc__default_patch(sc_patch *p, uint8_t part)
+void sc__default_patch(sc_patch *p, uint8_t role)
 {
     memset(p, 0, sizeof *p);
     p->engine = SC_ENGINE_CHIP;
     p->character = SC_CHAR_NATIVE;
-    p->macros[SC_MACRO_TONE] = part == SC_PART_ARP ? 0.1f : 0.3f;
-    p->macros[SC_MACRO_SHAPE] = part == SC_PART_ARP ? 0.55f : 0.25f;
-    p->macros[SC_MACRO_MOTION] = part == SC_PART_CHORDS ? 0.3f : 0.0f;
+    p->macros[SC_MACRO_TONE] = role == SC_SEAT_ARP ? 0.1f : 0.3f;
+    p->macros[SC_MACRO_SHAPE] = role == SC_SEAT_ARP ? 0.55f : 0.25f;
+    p->macros[SC_MACRO_MOTION] = (role == SC_SEAT_CHORDS || role == SC_SEAT_SECTION) ? 0.3f
+                                                                                    : 0.0f;
     p->macros[SC_MACRO_SPACE] = 0.0f;
 }
 
-static void demo_chord(sc_chord *c, uint8_t root, uint8_t q, uint8_t ext)
+uint8_t sc__default_role(uint8_t seat)
+{
+    static const uint8_t ROLE[SC_MAX_SEATS] = {
+        SC_SEAT_CHORDS, SC_SEAT_BASS, SC_SEAT_ARP, SC_SEAT_LEAD,
+        SC_SEAT_SECTION, SC_SEAT_SECTION, SC_SEAT_LEAD, SC_SEAT_DRUMS
+    };
+    return seat < SC_MAX_SEATS ? ROLE[seat] : (uint8_t)SC_SEAT_CHORDS;
+}
+
+void sc_seat_default(sc_seat *seat, uint8_t role)
+{
+    memset(seat, 0, sizeof *seat);
+    if (role >= SC_SEAT_ROLE_COUNT)
+        role = SC_SEAT_CHORDS;
+    sc__default_patch(&seat->patch, role);
+    seat->role = role;
+    seat->enabled = 1;
+    seat->print = role != SC_SEAT_DRUMS;
+    seat->level = 0.0f;
+    seat->take_seed = 0x5eed0000u + role;
+    seat->player = 0xFFu;
+}
+
+int sc_song_find_seat(const sc_song *s, uint8_t role)
+{
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (s->seats[i].enabled && s->seats[i].role == role)
+            return i;
+    return -1;
+}
+
+bool sc_song_bass_playing(const sc_song *s)
+{
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        const sc_seat *st = &s->seats[i];
+        if (st->enabled && !st->muted && st->role == SC_SEAT_BASS && st->level > 0.0f)
+            return true;
+    }
+    return false;
+}
+
+int sc_seat_richness(const sc_song *s, int seat)
+{
+    if (seat < 0 || seat >= SC_MAX_SEATS)
+        return 0;
+    int r = s->seats[seat].richness;
+    if (r == SC_RICHNESS_FOLLOW) {
+        int c = sc_song_find_seat(s, SC_SEAT_CHORDS);
+        r = c >= 0 ? s->seats[c].richness : 0;
+    }
+    if (r >= SC_RICHNESS_LEVELS)
+        r = 0;
+    return r;
+}
+
+void sc_song_for_print(sc_song *dst, const sc_song *src)
+{
+    if (dst != src)
+        *dst = *src;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (!dst->seats[i].print)
+            dst->seats[i].enabled = 0;
+}
+
+/* The demo in the slot format: bytes from the migration of the old four-chord demo
+ * (spec 12), so it sounds exactly as before. */
+static void demo_chord(sc_chord *c, uint8_t b0, uint8_t b1, uint8_t b2, uint8_t b3)
 {
     memset(c, 0, sizeof *c);
-    c->root = root;
-    c->quality = q;
-    c->extension = ext;
+    c->h[0] = b0;
+    c->h[1] = b1;
+    c->h[2] = b2;
+    c->h[3] = b3;
     c->push = SC_PUSH_NONE;
     c->top_tone = -1;
     c->top_octave = 4;
@@ -113,32 +188,40 @@ void sc_song_demo(sc_song *song)
     song->swing_pct = 50;
     song->swing_grid = 16;
     song->key_root = 0;
+    song->key_mode = SC_MODE_MAJOR;
     song->seed = 0x5eedu;
     song->chord_count = 4;
-    demo_chord(&song->chords[0], 9, SC_Q_MINOR, SC_EXT_NONE); /* vi */
-    demo_chord(&song->chords[1], 5, SC_Q_MAJOR, SC_EXT_ADD9); /* IV add9 */
-    demo_chord(&song->chords[2], 0, SC_Q_MAJOR, SC_EXT_NONE); /* I */
-    demo_chord(&song->chords[3], 7, SC_Q_MAJOR, SC_EXT_7);    /* V7 */
+    demo_chord(&song->chords[0], 0x05, 0x00, 0x00, 0x00); /* vi */
+    demo_chord(&song->chords[1], 0x03, 0x00, 0x01, 0x00); /* IV add9 */
+    demo_chord(&song->chords[2], 0x00, 0x00, 0x00, 0x00); /* I */
+    demo_chord(&song->chords[3], 0x44, 0x00, 0x00, 0x00); /* V7 */
 
-    for (int p = 0; p < SC_MAX_PARTS; ++p) {
-        sc_part *part = &song->parts[p];
-        sc__default_patch(&part->patch, (uint8_t)p);
-        part->level = 0.0f;
-        part->muted = 1;
+    /* Seats 0..3 are the old fixed parts (chords, bass, arp, lead) with their old
+     * sounds; the platform layer and the tests index the demo's seats by these role
+     * values. Seats 4..7 are present but disabled. */
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        sc_seat *seat = &song->seats[p];
+        sc_seat_default(seat, sc__default_role((uint8_t)p));
+        seat->take_seed = 0x5eed0000u + (uint32_t)p;
+        seat->muted = 1;
+        seat->enabled = p < 4;
     }
-    song->parts[SC_PART_CHORDS].level = 0.16f;
-    song->parts[SC_PART_CHORDS].muted = 0;
-    demo_feel(&song->parts[SC_PART_CHORDS].feel, 95);
+    song->seats[SC_SEAT_CHORDS].level = 0.16f;
+    song->seats[SC_SEAT_CHORDS].muted = 0;
+    demo_feel(&song->seats[SC_SEAT_CHORDS].feel, 95);
 
-    song->parts[SC_PART_BASS].level = 0.55f;
-    song->parts[SC_PART_BASS].muted = 0;
-    song->parts[SC_PART_BASS].patch.macros[SC_MACRO_SHAPE] = 0.1f;
-    demo_feel(&song->parts[SC_PART_BASS].feel, 85);
+    song->seats[SC_SEAT_BASS].level = 0.55f;
+    song->seats[SC_SEAT_BASS].muted = 0;
+    song->seats[SC_SEAT_BASS].patch.macros[SC_MACRO_SHAPE] = 0.1f;
+    demo_feel(&song->seats[SC_SEAT_BASS].feel, 85);
 
-    song->parts[SC_PART_ARP].level = 0.14f;
-    song->parts[SC_PART_ARP].muted = 0;
-    song->parts[SC_PART_ARP].patch.macros[SC_MACRO_MOTION] = 0.2f;
-    demo_feel(&song->parts[SC_PART_ARP].feel, 60);
+    song->seats[SC_SEAT_ARP].level = 0.14f;
+    song->seats[SC_SEAT_ARP].muted = 0;
+    song->seats[SC_SEAT_ARP].patch.macros[SC_MACRO_MOTION] = 0.2f;
+    demo_feel(&song->seats[SC_SEAT_ARP].feel, 60);
 
-    demo_feel(&song->parts[SC_PART_LEAD].feel, 100);
+    demo_feel(&song->seats[SC_SEAT_LEAD].feel, 100);
+    /* Richness 0 on every seat for now: the demo keeps its sound (spec 9.4). */
+
+    sc_song_compile(song);
 }

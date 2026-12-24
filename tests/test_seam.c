@@ -7,16 +7,15 @@ static void make_song(sc_song *s)
     sc_song_demo(s);
     s->tempo_bpm = 120.0f; /* one bar = 2 s = 96000 frames at 48 kHz */
     s->chord_count = 1;
-    s->chords[0].root = 0;
-    s->chords[0].quality = SC_Q_MAJOR;
-    s->chords[0].extension = SC_EXT_NONE;
+    memset(s->chords[0].h, 0, sizeof s->chords[0].h); /* tonic triad: C major */
     s->chords[0].length_16ths = 16;
-    for (int p = 0; p < SC_MAX_PARTS; ++p)
-        s->parts[p].muted = 1;
-    s->parts[SC_PART_BASS].muted = 0;
-    s->parts[SC_PART_BASS].level = 0.8f;
-    s->parts[SC_PART_BASS].patch.character = SC_CHAR_CLEAN; /* exact zeros when idle */
-    s->parts[SC_PART_BASS].feel.length_pct = 25;
+    for (int p = 0; p < SC_MAX_SEATS; ++p)
+        s->seats[p].muted = 1;
+    s->seats[SC_SEAT_BASS].muted = 0;
+    s->seats[SC_SEAT_BASS].level = 0.8f;
+    s->seats[SC_SEAT_BASS].patch.character = SC_CHAR_CLEAN; /* exact zeros when idle */
+    s->seats[SC_SEAT_BASS].feel.length_pct = 25;
+    sc_song_compile(s);
 }
 
 static size_t first_nonzero(const float *b, size_t from, size_t to)
@@ -52,7 +51,7 @@ int main(void)
     /* Bass pushed early by `early` frames on every note, including bar one. */
     {
         test_engine t = te_make(rate, 256u);
-        sc__engine_debug_offset(t.e, SC_PART_BASS, -early);
+        sc__engine_debug_offset(t.e, SC_SEAT_BASS, -early);
         te_post_song(&t, &s);
         te_post(&t, SC_CMD_PLAY);
         float *b = te_render(&t, 3 * L, 256);

@@ -8,14 +8,14 @@
 static void patch_song(sc_song *s, uint8_t part, float tone, float shape, float motion)
 {
     sc_song_demo(s);
-    for (int p = 0; p < SC_MAX_PARTS; ++p) {
-        s->parts[p].muted = 0;
-        s->parts[p].level = 1.0f;
-        s->parts[p].patch.character = SC_CHAR_CLEAN;
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        s->seats[p].muted = 0;
+        s->seats[p].level = 1.0f;
+        s->seats[p].patch.character = SC_CHAR_CLEAN;
     }
-    s->parts[part].patch.macros[SC_MACRO_TONE] = tone;
-    s->parts[part].patch.macros[SC_MACRO_SHAPE] = shape;
-    s->parts[part].patch.macros[SC_MACRO_MOTION] = motion;
+    s->seats[part].patch.macros[SC_MACRO_TONE] = tone;
+    s->seats[part].patch.macros[SC_MACRO_SHAPE] = shape;
+    s->seats[part].patch.macros[SC_MACRO_MOTION] = motion;
 }
 
 static float *play_note(uint8_t part, uint8_t pitch, float tone, float shape, float motion,
@@ -73,7 +73,7 @@ int main(void)
     const float tones[4] = { 0.1f, 0.3f, 0.5f, 0.7f };
     const double duty[4] = { 0.125, 0.25, 0.5, 0.75 };
     for (int z = 0; z < 4; ++z) {
-        float *b = play_note(SC_PART_CHORDS, 57, tones[z], 0.0f, 0.0f, RATE / 2);
+        float *b = play_note(SC_SEAT_CHORDS, 57, tones[z], 0.0f, 0.0f, RATE / 2);
         double f = fraction_high(b, RATE / 10, RATE / 2);
         CHECK_MSG(fabs(f - duty[z]) < 0.03, "zone %d duty %.3f want %.3f", z, f, duty[z]);
         CHECK(buf_finite(b, RATE));
@@ -87,7 +87,7 @@ int main(void)
 
     /* Bass part uses the 16-level triangle: count distinct plateau levels. */
     {
-        float *b = play_note(SC_PART_BASS, 36, 0.3f, 0.0f, 0.0f, RATE / 2);
+        float *b = play_note(SC_SEAT_BASS, 36, 0.3f, 0.0f, 0.0f, RATE / 2);
         float levels[64];
         int nlev = 0;
         size_t run = 1;
@@ -110,7 +110,7 @@ int main(void)
 
     /* Noise through Tone: aperiodic, so crossing intervals vary widely. */
     {
-        float *b = play_note(SC_PART_LEAD, 60, 0.9f, 0.0f, 0.0f, RATE / 2);
+        float *b = play_note(SC_SEAT_LEAD, 60, 0.9f, 0.0f, 0.0f, RATE / 2);
         int mn, mx;
         crossings(b, RATE / 10, RATE / 2, &mn, &mx);
         CHECK(buf_peak(b, RATE) > 0.05f);
@@ -120,8 +120,8 @@ int main(void)
 
     /* Shape: no decay at 0, clear decay at 0.8. */
     {
-        float *hold = play_note(SC_PART_CHORDS, 69, 0.5f, 0.0f, 0.0f, RATE);
-        float *dec = play_note(SC_PART_CHORDS, 69, 0.5f, 0.8f, 0.0f, RATE);
+        float *hold = play_note(SC_SEAT_CHORDS, 69, 0.5f, 0.0f, 0.0f, RATE);
+        float *dec = play_note(SC_SEAT_CHORDS, 69, 0.5f, 0.8f, 0.0f, RATE);
         float h0 = buf_peak(hold + 2 * 2400, 4800), h1 = buf_peak(hold + 2 * 40000, 4800);
         float d0 = buf_peak(dec + 2 * 2400, 4800), d1 = buf_peak(dec + 2 * 40000, 4800);
         CHECK_MSG(fabsf(h0 - h1) < 1e-4f, "hold %f -> %f", (double)h0, (double)h1);
@@ -132,7 +132,7 @@ int main(void)
 
     /* Motion: steady pitch before the vibrato onset, wobble after it. */
     {
-        float *b = play_note(SC_PART_CHORDS, 69, 0.5f, 0.0f, 1.0f, RATE);
+        float *b = play_note(SC_SEAT_CHORDS, 69, 0.5f, 0.0f, 1.0f, RATE);
         int mn, mx;
         crossings(b, 2400, RATE / 5, &mn, &mx);
         CHECK_MSG(mx - mn <= 1, "before onset %d..%d", mn, mx);
@@ -145,10 +145,10 @@ int main(void)
     {
         test_engine t = te_make(RATE, 512u);
         sc_song s;
-        patch_song(&s, SC_PART_CHORDS, 0.1f, 0.0f, 0.0f);
-        s.parts[SC_PART_CHORDS].patch.character = SC_CHAR_NATIVE;
+        patch_song(&s, SC_SEAT_CHORDS, 0.1f, 0.0f, 0.0f);
+        s.seats[SC_SEAT_CHORDS].patch.character = SC_CHAR_NATIVE;
         te_post_song(&t, &s);
-        te_post_note(&t, SC_CMD_NOTE_ON, SC_PART_CHORDS, 57, 65535);
+        te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_CHORDS, 57, 65535);
         float *b = te_render(&t, 2 * RATE, 512);
         double sum = 0.0;
         for (size_t i = RATE; i < 2 * RATE; ++i)
@@ -163,13 +163,13 @@ int main(void)
     {
         test_engine t = te_make(RATE, 64u);
         sc_song s;
-        patch_song(&s, SC_PART_CHORDS, 0.5f, 0.0f, 0.0f);
+        patch_song(&s, SC_SEAT_CHORDS, 0.5f, 0.0f, 0.0f);
         te_post_song(&t, &s);
         free(te_render(&t, 960, 480));
-        te_post_note(&t, SC_CMD_NOTE_ON, SC_PART_CHORDS, 69, 65535);
+        te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_CHORDS, 69, 65535);
         float *on = te_render(&t, 4800, 64);
         float sustain = buf_peak(on + 2 * 2400, 4800);
-        te_post_note(&t, SC_CMD_NOTE_OFF, SC_PART_CHORDS, 69, 0);
+        te_post_note(&t, SC_CMD_NOTE_OFF, SC_SEAT_CHORDS, 69, 0);
         float *off = te_render(&t, 4800, 64);
         float first_ms = buf_peak(off, 2 * 48);
         float mid = buf_peak(off + 2 * 240, 2 * 48);
