@@ -10,6 +10,7 @@ add_library(sc_core STATIC
   src/sc_chip.c
   src/sc_registry.c
   src/sc_song.c
+  src/sc_events.c
 )
 
 target_include_directories(sc_core

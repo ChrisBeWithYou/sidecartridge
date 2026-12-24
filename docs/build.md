@@ -133,6 +133,7 @@ sidecartridge/
     sidecartridge.aarch64        added by the build
     sidecartridge.cfg.example    settings template
     licenses/LICENSE.font8x8.txt one file per bundled component, flat folder
+    licenses/LICENSE.font-sans.txt  interface font (baked by tools/fonts/bake_fonts.py)
 ```
 
 In the install zip, `port.json`, `gameinfo.xml` and the screenshot move into the port

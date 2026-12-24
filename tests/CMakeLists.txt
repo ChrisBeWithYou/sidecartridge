@@ -13,6 +13,7 @@ set(SC_TESTS
   test_swap
   test_chip
   test_throughput
+  test_events
 )
 
 foreach(t IN LISTS SC_TESTS)

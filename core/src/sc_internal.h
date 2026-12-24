@@ -6,6 +6,7 @@
 
 #include "sc/sc.h"
 #include "sc/sc_engine_api.h"
+#include "sc/sc_events.h"
 #include "sc_harmony.h"
 #include "sc_ring.h"
 #include "sc_rng.h"
@@ -157,6 +158,10 @@ struct sc_engine {
     /* Test hook: constant offset added to every generated note of a part. */
     int32_t  debug_offset[SC_MAX_PARTS];
 
+    /* Interface events (sc_events.c); NULL when no ring is attached. */
+    sc_ui_ring *ui_ring;
+    int64_t     ui_beat_key;
+
     float    part_buf[SC_MAX_PARTS][SC_CHUNK];
 };
 
@@ -169,6 +174,11 @@ void sc_gen_adopt_now(sc_engine *e, const sc_song *s); /* while stopped */
 
 /* Test hook (not in the public header). */
 void sc__engine_debug_offset(sc_engine *e, uint8_t part, int32_t offset_frames);
+
+/* Interface event emitters (sc_events.c), audio thread only. */
+void sc__ui_note(sc_engine *e, uint8_t type, uint8_t part, uint8_t pitch, uint16_t velocity,
+                 int64_t frame, uint8_t flags);
+void sc__ui_beat(sc_engine *e, uint32_t bar, uint32_t beat, int64_t frame);
 
 /* Default patch used by live notes when no song is loaded. */
 void sc__default_patch(sc_patch *p, uint8_t part);

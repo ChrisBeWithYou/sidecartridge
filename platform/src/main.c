@@ -16,6 +16,7 @@
 #include "audio.h"
 #include "hud.h"
 #include "input.h"
+#include "ui.h"
 #include "sc/sc.h"
 
 #include <SDL.h>
@@ -49,6 +50,7 @@ typedef struct app {
     SDL_Window   *win;
     SDL_Renderer *ren;
     hud           hud;
+    ui_state      ui;
     layout        lay;
     char          video_driver[32];
     char          renderer_name[32];
@@ -185,6 +187,8 @@ static int face_index(int b)
 
 static void on_button(app *a, const input_event *e)
 {
+    if (ui_button(&a->ui, e, a->input.mask))
+        return; /* the interface screens' own bindings */
     int fi = face_index(e->button);
     if (fi >= 0) {
         post_live(a, e->down ? SC_CMD_NOTE_ON : SC_CMD_NOTE_OFF, a->chord_notes[fi]);
@@ -353,6 +357,8 @@ static int video_open(app *a)
            a->video_driver, a->renderer_name, a->vsync ? "on" : "off (frame cap by timer)",
            a->refresh_hz, mode.w, mode.h);
     if (hud_init(&a->hud, a->ren) != 0)
+        return -1;
+    if (ui_init(&a->ui, a->ren, &a->opt, a->refresh_hz) != 0)
         return -1;
     layout_update(a);
     if (a->pm_w && (a->pm_w != a->lay.out_w || a->pm_h != a->lay.out_h))
@@ -640,6 +646,7 @@ int main(int argc, char **argv)
     if (a.audio_ok) {
         a.song_dirty = 1;
         song_service(&a); /* first song goes in before the device starts */
+        ui_attach(&a.ui, a.audio.engine, a.audio.have.freq, a.audio.have.samples);
         if (a.opt.quiet) {
             SDL_AtomicSet(&a.audio.mute, 1);
             printf("audio: quiet self-test, output muted (measurements unaffected)\n");
@@ -705,6 +712,7 @@ int main(int argc, char **argv)
                 hud_destroy(&a.hud);
                 hud_init(&a.hud, a.ren);
                 hud_set_layout(&a.hud, &a.lay);
+                ui_reset(&a.ui);
             } else {
                 input_event out[INPUT_MAX_EVENTS];
                 int n = input_handle(&a.input, &ev, clock_us(), out);
@@ -722,7 +730,8 @@ int main(int argc, char **argv)
         stats_update(&a, now);
         route_service(&a, now);
         song_service(&a);
-        draw_hud(&a);
+        if (!ui_frame(&a.ui, &a.lay, &a.edit, &a.stats, a.audio_ok))
+            draw_hud(&a);
         if (!a.running && a.opt.self_test && a.opt.screenshot[0])
             save_screenshot(&a, a.opt.screenshot);
         SDL_RenderPresent(a.ren);
@@ -752,6 +761,7 @@ int main(int argc, char **argv)
     }
     input_shutdown(&a.input);
     hud_destroy(&a.hud);
+    ui_destroy(&a.ui);
     SDL_DestroyRenderer(a.ren);
     SDL_DestroyWindow(a.win);
     SDL_Quit();

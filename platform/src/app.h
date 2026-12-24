@@ -32,6 +32,9 @@ typedef struct app_options {
     char   log_input[APP_PATH_MAX];
     char   screenshot[APP_PATH_MAX];   /* BMP written by --self-test */
     char   config_path[APP_PATH_MAX];
+    int    start_screen;               /* 0 debug HUD, 1 graphics demo, 2 BLOOM */
+    int    dark;                       /* 1 = dark theme on editing screens */
+    char   gfx_shots[APP_PATH_MAX];    /* folder for --gfx-shots screenshots */
 } app_options;
 
 /* Returns 0 to continue, 1 to exit with success (help shown), 2 on a usage error. */
