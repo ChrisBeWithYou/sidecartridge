@@ -47,8 +47,36 @@ static void check_loops(const sc_song *s, uint32_t rate, uint32_t block)
     te_free(&t);
 }
 
+/* A song loaded while stopped plays at full level from the first frame: starting at
+ * once gives the same audio as starting after an idle wait. */
+static void check_no_load_fade(void)
+{
+    sc_song s;
+    sc_song_demo(&s);
+    size_t L = (size_t)sc_song_loop_frames(&s, 48000u);
+    test_engine a = te_make(48000u, 256u), b = te_make(48000u, 256u);
+    te_post_song(&a, &s);
+    te_post(&a, SC_CMD_PLAY);
+    float *x = te_render(&a, L, 256);
+    te_post_song(&b, &s);
+    free(te_render(&b, 4096, 256));
+    te_post(&b, SC_CMD_PLAY);
+    float *y = te_render(&b, L, 256);
+    size_t first = (size_t)-1;
+    for (size_t i = 0; i < 2 * L; ++i)
+        if (x[i] != y[i]) { first = i; break; }
+    CHECK_MSG(first == (size_t)-1, "start at once differs from a late start at sample %zu", first);
+    float early = 0.0f;
+    for (size_t i = 0; i < 2 * 96; ++i) /* the first 2 ms already carry sound */
+        if (fabsf(x[i]) > early) early = fabsf(x[i]);
+    CHECK(early > 0.01f);
+    free(x); free(y);
+    te_free(&a); te_free(&b);
+}
+
 int main(void)
 {
+    check_no_load_fade();
     check_formula(112.0f, 48000u, 16, 4);
     check_formula(112.0f, 32000u, 16, 4);
     check_formula(97.3f, 48000u, 16, 4);

@@ -29,9 +29,6 @@ static float *render_loops(const sc_song *s, int loops, size_t *loop_frames)
 {
     test_engine t = te_make(48000u, 256u);
     te_post_song(&t, s);
-    /* Let the mixer's 10 ms gain glide from silence finish before playing, so the
-     * first loop is not shaped by the song-load fade-in. */
-    free(te_render(&t, 1024, 256));
     te_post(&t, SC_CMD_PLAY);
     size_t L = (size_t)sc_song_loop_frames(s, 48000u);
     float *b = te_render(&t, L * (size_t)loops, 256);

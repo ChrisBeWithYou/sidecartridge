@@ -24,6 +24,7 @@ set(SC_TESTS
   test_chip
   test_chip_drums
   test_throughput
+  test_events
 )
 
 foreach(t IN LISTS SC_TESTS)

@@ -57,6 +57,8 @@ but nobody has built it yet.
   720x720, 1024x768 or 1280x720 screens.
 - `--cell N`: forces the cell size.
 - `--face-swap`: swaps the face-button layout.
+- `--fast-input`: reads buttons every millisecond instead of once per frame. It turns
+  vsync off, so the picture may tear. Not yet tried on a handheld.
 - `--log-input FILE`: writes a button timing log.
 - `--self-test`, `--self-test-quiet`, `--self-test-seconds S`, `--screenshot FILE.bmp`:
   run the self-test.
@@ -133,6 +135,7 @@ sidecartridge/
     sidecartridge.aarch64        added by the build
     sidecartridge.cfg.example    settings template
     licenses/LICENSE.font8x8.txt one file per bundled component, flat folder
+    licenses/LICENSE.font-sans.txt  interface font (baked by tools/fonts/bake_fonts.py)
 ```
 
 In the install zip, `port.json`, `gameinfo.xml` and the screenshot move into the port

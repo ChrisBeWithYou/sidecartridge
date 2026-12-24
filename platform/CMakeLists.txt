@@ -60,7 +60,16 @@ add_executable(sidecartridge
   src/audio.c
   src/route.c
   src/input.c
-  src/hud.c)
+  src/hud.c
+  src/gfx.c
+  src/atlas.c
+  src/font.c
+  src/font_data.c
+  src/motion.c
+  src/theme.c
+  src/cart.c
+  src/bloom.c
+  src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(sidecartridge PRIVATE sc_core ${SC_SDL2_LIBS} sc_warnings)
@@ -77,4 +86,15 @@ if(SC_BUILD_TESTS)
   target_include_directories(test_layout PRIVATE src)
   target_link_libraries(test_layout PRIVATE sc_warnings)
   add_test(NAME test_layout COMMAND test_layout)
+
+  # Pure parts of the drawing layer: eases, swap timeline, atlas packing, text
+  # measurement. No SDL.
+  add_executable(test_gfx_pure tests/test_gfx_pure.c src/motion.c src/atlas.c src/font.c
+    src/font_data.c)
+  target_include_directories(test_gfx_pure PRIVATE src)
+  target_link_libraries(test_gfx_pure PRIVATE sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_gfx_pure PRIVATE m)
+  endif()
+  add_test(NAME test_gfx_pure COMMAND test_gfx_pure)
 endif()

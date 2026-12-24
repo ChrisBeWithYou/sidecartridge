@@ -26,6 +26,8 @@ static void usage(FILE *f)
         "Input\n"
         "  --face-swap              swap South/East and West/North face buttons\n"
         "  --no-face-swap\n"
+        "  --fast-input             read buttons every millisecond instead of once per\n"
+        "                           frame (turns vsync off; may tear on some screens)\n"
         "  --keyboard, --no-keyboard  accept keyboard input and Escape to quit (default on)\n"
         "  --log-input FILE         log every button event with a microsecond timestamp\n"
         "Testing\n"
@@ -35,13 +37,20 @@ static void usage(FILE *f)
         "                           rendered and measured, the device gets silence\n"
         "  --self-test-seconds S    length of the self test (default 2)\n"
         "  --screenshot FILE.bmp    with --self-test: save the last frame\n"
+        "  --gfx-shots DIR          quiet self-test that saves the graphics demo, the swap\n"
+        "                           and BLOOM screenshots into DIR\n"
+        "Screens (Select tap switches HUD and BLOOM)\n"
+        "  --screen hud|demo|bloom  start screen (default hud)\n"
+        "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
+        "  --theme light|dark       editing-screen theme (default light)\n"
         "Other\n"
         "  --config FILE            read settings from FILE (default: conf/" DEFAULT_CONFIG
         ", then ./" DEFAULT_CONFIG ")\n"
         "  --version, -h, --help\n"
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
-        "sample_rate, buffer, size, cell, fullscreen, face_swap, keyboard, log_input.\n");
+        "sample_rate, buffer, size, cell, fullscreen, face_swap, fast_input, keyboard, log_input, screen,\n"
+        "theme.\n");
 }
 
 static void copy_str(char *dst, size_t cap, const char *src)
@@ -111,7 +120,19 @@ static int apply(app_options *o, const char *key, const char *val)
     }
     if (!strcmp(key, "fullscreen")) return parse_bool(val, &o->fullscreen);
     if (!strcmp(key, "face_swap"))  return parse_bool(val, &o->face_swap);
+    if (!strcmp(key, "fast_input")) return parse_bool(val, &o->fast_input);
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
+    if (!strcmp(key, "screen")) {
+        static const char *const names[] = { "hud", "demo", "bloom" };
+        for (int i = 0; i < 3; ++i)
+            if (!strcmp(val, names[i])) { o->start_screen = i; return 0; }
+        return -1;
+    }
+    if (!strcmp(key, "theme")) {
+        if (!strcmp(val, "light")) { o->dark = 0; return 0; }
+        if (!strcmp(val, "dark"))  { o->dark = 1; return 0; }
+        return -1;
+    }
     return -2; /* unknown key */
 }
 
@@ -217,6 +238,8 @@ int options_parse(app_options *o, int argc, char **argv)
             o->face_swap = 1;
         } else if (!strcmp(a, "--no-face-swap")) {
             o->face_swap = 0;
+        } else if (!strcmp(a, "--fast-input")) {
+            o->fast_input = 1;
         } else if (!strcmp(a, "--keyboard")) {
             o->keyboard = 1;
         } else if (!strcmp(a, "--no-keyboard")) {
@@ -233,6 +256,19 @@ int options_parse(app_options *o, int argc, char **argv)
             if (s > 0.2 && s < 600.0) o->self_test_seconds = s; else bad = 1;
         } else if (!strcmp(a, "--screenshot") && next) {
             copy_str(o->screenshot, sizeof o->screenshot, argv[++i]);
+        } else if (!strcmp(a, "--gfx-shots") && next) {
+            copy_str(o->gfx_shots, sizeof o->gfx_shots, argv[++i]);
+            o->self_test = 1;
+            o->quiet = 1;
+            if (o->self_test_seconds < 9.5) o->self_test_seconds = 9.5;
+        } else if (!strcmp(a, "--screen") && next) {
+            bad = apply(o, "screen", argv[++i]);
+        } else if (!strcmp(a, "--gfx-demo")) {
+            o->start_screen = 1;
+        } else if (!strcmp(a, "--bloom")) {
+            o->start_screen = 2;
+        } else if (!strcmp(a, "--theme") && next) {
+            bad = apply(o, "theme", argv[++i]);
         } else {
             fprintf(stderr, "sidecartridge: unknown or incomplete option '%s'\n\n", a);
             usage(stderr);

@@ -145,6 +145,24 @@ static void release_voices(sc_engine *e, bool sequenced, bool live)
     }
 }
 
+static float seat_target_gain(const sc_engine *e, int p);
+
+/* A seat that holds no voice takes its new gain at once: nothing is sounding, so
+ * nothing can click. Called when a song is adopted while stopped, so the first loop
+ * after PLAY is not shaped by a glide from the previous gain. */
+static void snap_idle_gains(sc_engine *e)
+{
+    uint8_t busy[SC_MAX_SEATS] = { 0 };
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        const sc_voice *v = &e->pool.voices[i];
+        if (v->active && v->seat < SC_MAX_SEATS)
+            busy[v->seat] = 1;
+    }
+    for (int p = 0; p < SC_MAX_SEATS; ++p)
+        if (!busy[p])
+            e->mix[p].gain = seat_target_gain(e, p);
+}
+
 /* ---- Commands -------------------------------------------------------------- */
 
 static void handle_command(sc_engine *e, const sc_cmd *c)
@@ -156,11 +174,13 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         release_voices(e, true, false);
         sc_gen_start(e, e->cursor);
         e->playing = 1;
+        sc__ui_note(e, SC_UI_TRANSPORT, 0, 1, 0, e->cursor, 0);
         break;
 
     case SC_CMD_STOP:
         e->playing = 0;
         e->gen.running = 0;
+        sc__ui_note(e, SC_UI_TRANSPORT, 0, 0, 0, e->cursor, 0);
         sc_queue_clear(&e->queue);
         release_voices(e, true, false);
         if (e->marker_pending) { /* the adopted song never got its bar line */
@@ -173,6 +193,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
             sc_gen_adopt_now(e, e->pending);
             e->pending = NULL;
             push_macros(e);
+            snap_idle_gains(e);
         }
         break;
 
@@ -183,6 +204,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
             sc_gen_adopt_now(e, c->u.song);
             e->pending = NULL;
             push_macros(e);
+            snap_idle_gains(e);
         } else {
             e->pending = c->u.song; /* replaces any song still waiting */
         }
@@ -204,11 +226,13 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         const sc_patch *patch = seat_patch(e, seat, &tmp);
         (void)sc_voice_start(&e->pool, patch, seat, seat_role(e, seat), seat_cap(e, seat),
                              pitch, c->u.live.velocity, INT64_MAX, true);
+        sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, c->u.live.velocity, e->cursor, SC_UI_FLAG_LIVE);
         break;
     }
 
     case SC_CMD_NOTE_OFF: {
         uint8_t seat = c->u.live.seat < SC_MAX_SEATS ? c->u.live.seat : 0;
+        sc__ui_note(e, SC_UI_NOTE_OFF, seat, c->u.live.pitch, 0, e->cursor, SC_UI_FLAG_LIVE);
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
             if (v->active && v->live && !v->released && v->seat == seat &&
@@ -244,6 +268,7 @@ static void fire_event(sc_engine *e, const sc_event *ev)
     const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
     (void)sc_voice_start(&e->pool, patch, ev->seat, seat_role(e, ev->seat),
                          seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false);
+    sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
 }
 
 static float seat_target_gain(const sc_engine *e, int p)
@@ -358,8 +383,10 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float *peak)
         /* Note offs first, then note ons, both due at or before pos. */
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
-            if (v->active && v->off_frame <= pos)
+            if (v->active && v->off_frame <= pos) {
+                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame, 0);
                 sc_voice_release(&e->pool, v);
+            }
         }
         while (e->queue.count > 0 && e->queue.ev[0].frame <= pos) {
             sc_event ev = e->queue.ev[0];
@@ -405,6 +432,8 @@ static void publish_stats(sc_engine *e, float block_peak)
         s->bar = (uint32_t)(tick / SC_TICKS_PER_BAR);
         s->beat = (uint32_t)((tick % SC_TICKS_PER_BAR) / SC_PPQ);
         s->tick_in_beat = (uint32_t)(tick % SC_PPQ);
+        sc__ui_beat(e, s->bar, s->beat,
+                    e->cursor - rel + sc__tick_frames(song, e->sample_rate, tick - s->tick_in_beat));
     }
 
     s->voices_active = (uint16_t)sc_voice_count_active(&e->pool);

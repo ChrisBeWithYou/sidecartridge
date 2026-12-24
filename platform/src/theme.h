@@ -1,0 +1,40 @@
+/* Colour tokens for the light and dark themes, and the Stage ground tints.
+ * Colours are 0xAARRGGBB. Shell colours are never used for text or for a part. */
+#ifndef SC_THEME_H
+#define SC_THEME_H
+
+#include <stdint.h>
+
+#define SC_RGB(c)        (0xFF000000u | (uint32_t)(c))
+#define SC_ALPHA(c, a) (((uint32_t)(c) & 0x00FFFFFFu) | ((uint32_t)(a) << 24))
+
+typedef enum { FAMILY_CHIP = 0, FAMILY_FM, FAMILY_ANALOG, FAMILY_SAMPLE, FAMILY_COUNT } family_id;
+
+typedef enum {
+    BAND_CLEAN = 0, BAND_TAPE, BAND_8BIT, BAND_16FM, BAND_16SMP, BAND_DISC, BAND_CART,
+    BAND_COUNT
+} band_id;
+
+typedef struct theme {
+    const char *name;
+    uint32_t bg;         /* ground */
+    uint32_t ink;        /* text, chords part, focus plates */
+    uint32_t sec;        /* secondary text */
+    uint32_t rule;       /* 1-px rules */
+    uint32_t tint;       /* sockets, empty tracks */
+    uint32_t paper;      /* cartridge labels, the same in both themes */
+    uint32_t bass, arp, lead;
+    uint32_t shell[FAMILY_COUNT];
+    uint32_t shell_edge; /* 2-px outline on every shell */
+    uint32_t flash;      /* one-frame seat flash */
+    uint32_t label_ink;  /* ink on paper labels: always dark */
+} theme;
+
+extern const theme theme_light;
+extern const theme theme_dark;
+
+/* Stage ground per character band (all within a few luminance points of each other). */
+extern const uint32_t stage_ground[BAND_COUNT];
+extern const char *const band_names[BAND_COUNT];
+
+#endif /* SC_THEME_H */
