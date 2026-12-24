@@ -10,7 +10,7 @@
 #define LIMIT_CEILING  0.95f   /* the limiter never lets a sample past this */
 #define LIMIT_RELEASE_S 0.08f
 #define GAIN_GLIDE_S   0.01f
-#define LIVE_GAIN      0.25f   /* part gain for live notes before any song */
+#define LIVE_GAIN      0.25f   /* seat gain for live notes before any song */
 
 static bool config_ok(const sc_config *cfg)
 {
@@ -46,8 +46,8 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc_voice_pool_init(&e->pool, cfg->sample_rate);
     sc_queue_clear(&e->queue);
 
-    for (int i = 0; i < SC_MAX_PARTS; ++i) {
-        sc_part_mix *m = &e->mix[i];
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        sc_seat_mix *m = &e->mix[i];
         m->gain = 0.0f;
         m->character = 0xFFu; /* forces initialisation on first use */
         m->capi = NULL;
@@ -62,20 +62,34 @@ bool sc_engine_post(sc_engine *e, const sc_cmd *cmd)
     return sc_cmd_ring_push(&e->cmds, cmd);
 }
 
-void sc__engine_debug_offset(sc_engine *e, uint8_t part, int32_t offset_frames)
+void sc__engine_debug_offset(sc_engine *e, uint8_t seat, int32_t offset_frames)
 {
-    if (e && part < SC_MAX_PARTS)
-        e->debug_offset[part] = offset_frames;
+    if (e && seat < SC_MAX_SEATS)
+        e->debug_offset[seat] = offset_frames;
 }
 
-/* ---- Part state ------------------------------------------------------------ */
+/* ---- Seat state ------------------------------------------------------------ */
 
-static const sc_patch *part_patch(sc_engine *e, uint8_t part, sc_patch *fallback)
+static const sc_patch *seat_patch(sc_engine *e, uint8_t seat, sc_patch *fallback)
 {
     if (e->has_song)
-        return &e->songs[e->play_slot].parts[part].patch;
-    sc__default_patch(fallback, part);
+        return &e->songs[e->play_slot].seats[seat].patch;
+    sc__default_patch(fallback, sc__default_role(seat));
     return fallback;
+}
+
+static uint8_t seat_role(const sc_engine *e, uint8_t seat)
+{
+    if (e->has_song) {
+        uint8_t r = e->songs[e->play_slot].seats[seat].role;
+        return r < SC_SEAT_ROLE_COUNT ? r : (uint8_t)SC_SEAT_CHORDS;
+    }
+    return sc__default_role(seat);
+}
+
+static uint8_t seat_cap(const sc_engine *e, uint8_t seat)
+{
+    return e->has_song ? e->songs[e->play_slot].seats[seat].voice_cap : 0u;
 }
 
 static uint8_t resolve_character(const sc_patch *patch)
@@ -90,12 +104,12 @@ static uint8_t resolve_character(const sc_patch *patch)
     return c;
 }
 
-static void sync_parts(sc_engine *e)
+static void sync_seats(sc_engine *e)
 {
-    for (uint8_t p = 0; p < SC_MAX_PARTS; ++p) {
+    for (uint8_t p = 0; p < SC_MAX_SEATS; ++p) {
         sc_patch tmp;
-        uint8_t c = resolve_character(part_patch(e, p, &tmp));
-        sc_part_mix *m = &e->mix[p];
+        uint8_t c = resolve_character(seat_patch(e, p, &tmp));
+        sc_seat_mix *m = &e->mix[p];
         if (c != m->character) {
             m->character = c;
             m->capi = sc_character_api_get(c);
@@ -110,9 +124,9 @@ static void push_macros(sc_engine *e)
 {
     for (int i = 0; i < SC_MAX_VOICES; ++i) {
         sc_voice *v = &e->pool.voices[i];
-        if (!v->active || v->part >= SC_MAX_PARTS)
+        if (!v->active || v->seat >= SC_MAX_SEATS)
             continue;
-        const sc_patch *patch = &e->songs[e->play_slot].parts[v->part].patch;
+        const sc_patch *patch = &e->songs[e->play_slot].seats[v->seat].patch;
         if (patch->engine != v->engine)
             continue;
         for (uint8_t k = 0; k < SC_MACROS; ++k)
@@ -177,31 +191,31 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         break;
 
     case SC_CMD_NOTE_ON: {
-        uint8_t part = c->u.live.part < SC_MAX_PARTS ? c->u.live.part : 0;
+        uint8_t seat = c->u.live.seat < SC_MAX_SEATS ? c->u.live.seat : 0;
         uint8_t pitch = c->u.live.pitch > 127 ? 127 : c->u.live.pitch;
         if (c->u.live.velocity == 0) { /* velocity zero means note off */
             for (int i = 0; i < SC_MAX_VOICES; ++i) {
                 sc_voice *v = &e->pool.voices[i];
-                if (v->active && v->live && !v->released && v->part == part &&
+                if (v->active && v->live && !v->released && v->seat == seat &&
                     v->pitch == pitch)
                     sc_voice_release(&e->pool, v);
             }
             break;
         }
         sc_patch tmp;
-        const sc_patch *patch = part_patch(e, part, &tmp);
-        (void)sc_voice_start(&e->pool, patch, part, pitch, c->u.live.velocity,
-                             INT64_MAX, true);
-        sc__ui_note(e, SC_UI_NOTE_ON, part, pitch, c->u.live.velocity, e->cursor, SC_UI_FLAG_LIVE);
+        const sc_patch *patch = seat_patch(e, seat, &tmp);
+        (void)sc_voice_start(&e->pool, patch, seat, seat_role(e, seat), seat_cap(e, seat),
+                             pitch, c->u.live.velocity, INT64_MAX, true);
+        sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, c->u.live.velocity, e->cursor, SC_UI_FLAG_LIVE);
         break;
     }
 
     case SC_CMD_NOTE_OFF: {
-        uint8_t part = c->u.live.part < SC_MAX_PARTS ? c->u.live.part : 0;
-        sc__ui_note(e, SC_UI_NOTE_OFF, part, c->u.live.pitch, 0, e->cursor, SC_UI_FLAG_LIVE);
+        uint8_t seat = c->u.live.seat < SC_MAX_SEATS ? c->u.live.seat : 0;
+        sc__ui_note(e, SC_UI_NOTE_OFF, seat, c->u.live.pitch, 0, e->cursor, SC_UI_FLAG_LIVE);
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
-            if (v->active && v->live && !v->released && v->part == part &&
+            if (v->active && v->live && !v->released && v->seat == seat &&
                 v->pitch == c->u.live.pitch)
                 sc_voice_release(&e->pool, v);
         }
@@ -229,22 +243,22 @@ static void fire_event(sc_engine *e, const sc_event *ev)
         push_macros(e);
         return;
     }
-    if (ev->part >= SC_MAX_PARTS)
+    if (ev->seat >= SC_MAX_SEATS)
         return;
-    const sc_patch *patch = &e->songs[e->play_slot].parts[ev->part].patch;
-    (void)sc_voice_start(&e->pool, patch, ev->part, ev->pitch, ev->velocity,
-                         ev->off_frame, false);
-    sc__ui_note(e, SC_UI_NOTE_ON, ev->part, ev->pitch, ev->velocity, ev->frame, 0);
+    const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
+    (void)sc_voice_start(&e->pool, patch, ev->seat, seat_role(e, ev->seat),
+                         seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false);
+    sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
 }
 
-static float part_target_gain(const sc_engine *e, int p)
+static float seat_target_gain(const sc_engine *e, int p)
 {
     if (!e->has_song)
         return LIVE_GAIN;
-    const sc_part *part = &e->songs[e->play_slot].parts[p];
-    if (part->muted)
+    const sc_seat *seat = &e->songs[e->play_slot].seats[p];
+    if (seat->muted || !seat->enabled)
         return 0.0f;
-    float g = part->level;
+    float g = seat->level;
     if (!(g >= 0.0f)) g = 0.0f;
     if (g > 4.0f) g = 4.0f;
     return g;
@@ -252,24 +266,33 @@ static float part_target_gain(const sc_engine *e, int p)
 
 static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
 {
-    sync_parts(e);
-    for (int p = 0; p < SC_MAX_PARTS; ++p)
+    sync_seats(e);
+    uint8_t sounding[SC_MAX_SEATS];
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
         memset(e->part_buf[p], 0, len * sizeof(float));
+        sounding[p] = 0;
+    }
 
     for (int i = 0; i < SC_MAX_VOICES; ++i) {
         sc_voice *v = &e->pool.voices[i];
         if (!v->active)
             continue;
-        if (!v->api->render(v->state.bytes, e->part_buf[v->part], len)) {
+        sounding[v->seat] = 1;
+        if (!v->api->render(v->state.bytes, e->part_buf[v->seat], len)) {
             v->active = 0;
             v->off_frame = INT64_MAX;
         }
     }
 
-    float target[SC_MAX_PARTS];
-    for (int p = 0; p < SC_MAX_PARTS; ++p) {
-        e->mix[p].capi->process(e->mix[p].cstate.bytes, e->part_buf[p], len);
-        target[p] = part_target_gain(e, p);
+    /* A seat with no voice, no gain and no gain target contributes nothing; its
+     * character is not run, which keeps eight seats cheap when few are in use. */
+    float target[SC_MAX_SEATS];
+    uint8_t mixed[SC_MAX_SEATS];
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        target[p] = seat_target_gain(e, p);
+        mixed[p] = (uint8_t)(sounding[p] || target[p] != 0.0f || e->mix[p].gain != 0.0f);
+        if (mixed[p])
+            e->mix[p].capi->process(e->mix[p].cstate.bytes, e->part_buf[p], len);
     }
 
     const float step = e->gain_step;
@@ -280,7 +303,9 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
 
     for (uint32_t i = 0; i < len; ++i) {
         float m = 0.0f;
-        for (int p = 0; p < SC_MAX_PARTS; ++p) {
+        for (int p = 0; p < SC_MAX_SEATS; ++p) {
+            if (!mixed[p])
+                continue;
             float g = e->mix[p].gain;
             if (g != target[p]) {
                 if (g < target[p]) { g += step; if (g > target[p]) g = target[p]; }
@@ -327,7 +352,7 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float *peak)
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
             if (v->active && v->off_frame <= pos) {
-                sc__ui_note(e, SC_UI_NOTE_OFF, v->part, v->pitch, 0, v->off_frame, 0);
+                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame, 0);
                 sc_voice_release(&e->pool, v);
             }
         }

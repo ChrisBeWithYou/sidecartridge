@@ -37,7 +37,7 @@ static void usage(FILE *f)
         "  --screenshot FILE.bmp    with --self-test: save the last frame\n"
         "  --gfx-shots DIR          quiet self-test that saves the graphics demo, the swap\n"
         "                           and BLOOM screenshots into DIR\n"
-        "Screens (Select tap cycles HUD, demo, BLOOM)\n"
+        "Screens (Select tap switches HUD and BLOOM)\n"
         "  --screen hud|demo|bloom  start screen (default hud)\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
         "  --theme light|dark       editing-screen theme (default light)\n"

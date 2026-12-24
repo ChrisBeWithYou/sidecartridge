@@ -6,3 +6,4 @@ out/
 !tests/golden/*.wav
 .vs/
 CMakeUserPresets.json
+__pycache__/

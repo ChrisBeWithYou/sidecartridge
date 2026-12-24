@@ -1,6 +1,6 @@
 /* sidecartridge core: the plug points for sound engines and characters.
  *
- * An engine turns a note into sound, one voice at a time. A character is a per-part
+ * An engine turns a note into sound, one voice at a time. A character is a per-seat
  * stage the summed voices pass through (bit depth, bandwidth, colour). Any engine can
  * run through any character. Both use fixed-size state the core allocates up front.
  */
@@ -14,7 +14,7 @@ extern "C" {
 #endif
 
 #define SC_VOICE_STATE_MAX 256 /* bytes; every engine's voice state must fit */
-#define SC_CHAR_STATE_MAX  512 /* bytes; every character's part state must fit */
+#define SC_CHAR_STATE_MAX  512 /* bytes; every character's seat state must fit */
 
 typedef struct sc_engine_api {
     const char *name;
@@ -23,8 +23,8 @@ typedef struct sc_engine_api {
     uint8_t     native_character; /* sc_character_id used by SC_CHAR_NATIVE */
 
     void (*voice_init)(void *vs, uint32_t sample_rate);
-    /* part tells the engine its role (a bass voice may pick a different waveform). */
-    void (*note_on)(void *vs, uint8_t part, uint8_t pitch, uint16_t velocity,
+    /* role is the seat's sc_seat_role (a bass voice may pick a different waveform). */
+    void (*note_on)(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
                     const float macros[SC_MACROS]);
     void (*note_off)(void *vs);
     void (*set_macro)(void *vs, uint8_t macro, float value);
@@ -37,7 +37,7 @@ typedef struct sc_character_api {
     const char *name;
     size_t      state_size;       /* <= SC_CHAR_STATE_MAX */
     void (*init)(void *cs, uint32_t sample_rate);
-    /* Processes one part's mono mix in place. */
+    /* Processes one seat's mono mix in place. */
     void (*process)(void *cs, float *buf, uint32_t frames);
 } sc_character_api;
 

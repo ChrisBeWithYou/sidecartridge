@@ -18,8 +18,8 @@ extern "C" {
 #endif
 
 typedef enum {
-    SC_UI_NOTE_ON = 1, /* part, pitch, velocity */
-    SC_UI_NOTE_OFF,    /* part, pitch */
+    SC_UI_NOTE_ON = 1, /* seat, pitch, velocity */
+    SC_UI_NOTE_OFF,    /* seat, pitch */
     SC_UI_BEAT,        /* bar, beat; beat 0 is the bar line */
     SC_UI_TRANSPORT    /* pitch = 1 play, 0 stop */
 } sc_ui_event_type;
@@ -31,7 +31,7 @@ typedef struct sc_ui_event {
     uint16_t velocity; /* 0..65535 */
     uint16_t bar;      /* SC_UI_BEAT: bar within the loop */
     uint8_t  type;     /* sc_ui_event_type */
-    uint8_t  part;     /* sc_part_id */
+    uint8_t  seat;     /* index into sc_song.seats */
     uint8_t  pitch;    /* MIDI note number */
     uint8_t  beat;     /* SC_UI_BEAT: beat within the bar */
     uint8_t  flags;

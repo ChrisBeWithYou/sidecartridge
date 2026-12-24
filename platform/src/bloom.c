@@ -74,7 +74,7 @@ void bloom_event(bloom *b, const sc_ui_event *ev, double now)
     switch (ev->type) {
     case SC_UI_NOTE_ON: {
         int pc = ev->pitch % 12;
-        if (ev->part == 0) { /* chords */
+        if (ev->seat == 0) { /* chords */
             if (now - b->t_group > GROUP_MS) {
                 b->t_group = now;
                 b->group_new = 0;
@@ -95,7 +95,7 @@ void bloom_event(bloom *b, const sc_ui_event *ev, double now)
                 p->t_on = now + STAGGER_MS * b->group_new++;
                 p->t_pulse = -1e9;
             }
-        } else if (ev->part == 1) { /* bass */
+        } else if (ev->seat == 1) { /* bass */
             b->t_disc = now;
         } else { /* arp and lead: flares */
             bloom_flare *f = &b->flare[b->flare_next];
@@ -103,7 +103,7 @@ void bloom_event(bloom *b, const sc_ui_event *ev, double now)
             f->t = now;
             f->size = 8.0f + 8.0f * (float)ev->velocity / 65535.0f;
             f->pc = (uint8_t)pc;
-            f->part = ev->part;
+            f->part = ev->seat;
             f->on_petal = b->petal[pc].state == 1;
             f->used = 1;
         }

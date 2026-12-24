@@ -83,13 +83,13 @@ static inline bool te_post(test_engine *t, uint8_t type)
     return sc_engine_post(t->e, &c);
 }
 
-static inline bool te_post_note(test_engine *t, uint8_t type, uint8_t part, uint8_t pitch,
+static inline bool te_post_note(test_engine *t, uint8_t type, uint8_t seat, uint8_t pitch,
                          uint16_t vel)
 {
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = type;
-    c.u.live.part = part;
+    c.u.live.seat = seat;
     c.u.live.pitch = pitch;
     c.u.live.velocity = vel;
     return sc_engine_post(t->e, &c);

@@ -1,7 +1,7 @@
 /* Chip engine: a 2A03-style tone generator.
  *
  *  - Band-limited pulse (polyBLEP) at 12.5, 25, 50 and 75 percent duty.
- *  - 16-level stepped triangle for the bass part, each step band-limited.
+ *  - 16-level stepped triangle for the bass role, each step band-limited.
  *  - 15-bit LFSR noise, selected through the Tone macro.
  *  - 4-bit volume envelope: start level from velocity, decay steps from Shape.
  *  - Vibrato from Motion with a delayed onset. Space is reserved.
@@ -53,7 +53,7 @@ typedef struct chip_voice {
     uint8_t  wave;
     uint8_t  vol4;         /* 0..15 */
     uint8_t  released;
-    uint8_t  part;
+    uint8_t  role;          /* sc_seat_role from note_on */
     uint8_t  pitch;
 } chip_voice;
 
@@ -85,7 +85,7 @@ static void apply_tone(chip_voice *v)
     float tone = clamp01(v->macros[SC_MACRO_TONE]);
     if (tone >= 0.8f) {
         v->wave = WAVE_NOISE;
-    } else if (v->part == SC_PART_BASS) {
+    } else if (v->role == SC_SEAT_BASS) {
         v->wave = WAVE_TRIANGLE;
     } else {
         int zone = (int)(tone * 5.0f);
@@ -129,12 +129,12 @@ static void chip_voice_init(void *vs, uint32_t sample_rate)
     v->duty = 0.5f;
 }
 
-static void chip_note_on(void *vs, uint8_t part, uint8_t pitch, uint16_t velocity,
+static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
                          const float macros[SC_MACROS])
 {
     chip_voice *v = (chip_voice *)vs;
     float hz = pitch_hz(pitch);
-    v->part = part;
+    v->role = role;
     v->pitch = pitch;
     v->dt_base = hz / v->sr;
     v->noise_dt = clamp01(hz * NOISE_CLOCK_MUL / v->sr);

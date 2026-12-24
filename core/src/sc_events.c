@@ -75,7 +75,7 @@ void sc_engine_set_ui_ring(sc_engine *e, sc_ui_ring *r)
 
 /* ---- Emit helpers called from sc_engine.c (audio thread) ------------------ */
 
-void sc__ui_note(sc_engine *e, uint8_t type, uint8_t part, uint8_t pitch, uint16_t velocity,
+void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16_t velocity,
                  int64_t frame, uint8_t flags)
 {
     if (!e->ui_ring)
@@ -84,7 +84,7 @@ void sc__ui_note(sc_engine *e, uint8_t type, uint8_t part, uint8_t pitch, uint16
     memset(&ev, 0, sizeof ev);
     ev.frame = frame;
     ev.type = type;
-    ev.part = part;
+    ev.seat = seat;
     ev.pitch = pitch;
     ev.velocity = velocity;
     ev.flags = flags;

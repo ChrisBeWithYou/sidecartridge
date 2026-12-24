@@ -1,5 +1,6 @@
 /* Harmony bus, milestone 1 placeholder: close voicings with nearest movement,
- * root and fifth bass, straight-8th arp one octave above the chord voicing. */
+ * root and fifth bass, straight-8th arp one octave above the chord voicing.
+ * Chord tones come from the compiled harmony frames (stated tones only). */
 #include "sc_harmony.h"
 
 #include <string.h>
@@ -24,15 +25,14 @@ static int iabs(int v) { return v < 0 ? -v : v; }
 
 /* All close-position voicings of the chord inside the range widened by
  * VOICE_SLACK; voicings leaving [VOICE_LO, VOICE_HI] are penalised when chosen. */
-static int build_candidates(const sc_chord *c, cand *out, int *count_out)
+static int build_candidates(const sc_harmony_frame *f, cand *out, int *count_out)
 {
-    uint8_t tones[SC_MAX_CHORD_NOTES];
-    int n = sc_chord_tones(c, tones);
-    int root = c->root % 12;
+    int n = f->tone_count > SC_MAX_CHORD_NOTES ? SC_MAX_CHORD_NOTES : f->tone_count;
+    int root = f->root_pc % 12;
 
     /* Sort the intervals ascending so a rotation gives a close stack. */
     uint8_t s[SC_MAX_CHORD_NOTES];
-    memcpy(s, tones, sizeof s);
+    memcpy(s, f->tone_iv, sizeof s);
     for (int i = 1; i < n; ++i)
         for (int j = i; j > 0 && s[j - 1] > s[j]; --j) {
             uint8_t t = s[j]; s[j] = s[j - 1]; s[j - 1] = t;
@@ -88,21 +88,19 @@ static int move_cost(const uint8_t *a, int na, const uint8_t *b, int nb)
     return cost;
 }
 
-static void voice_chord(const sc_chord *c, const uint8_t *prev, int prev_n,
-                        uint8_t *out, uint8_t *out_n)
+static void voice_chord(const sc_chord *c, const sc_harmony_frame *f, const uint8_t *prev,
+                        int prev_n, uint8_t *out, uint8_t *out_n)
 {
     cand cands[MAX_CAND];
     int n = 0;
-    int count = build_candidates(c, cands, &n);
+    int count = build_candidates(f, cands, &n);
 
     /* Pinned top note: keep only candidates with that pitch class on top, and
      * prefer the requested octave when one of them reaches it. */
     bool pin_pc = false, pin_oct = false;
     int top_pc = 0, top_note = -1;
     if (c->top_tone >= 0 && c->top_tone < n) {
-        uint8_t tones[SC_MAX_CHORD_NOTES];
-        sc_chord_tones(c, tones);
-        top_pc = (c->root + tones[(int)c->top_tone]) % 12;
+        top_pc = (f->root_pc + f->tone_iv[(int)c->top_tone]) % 12;
         for (int i = 0; i < count; ++i)
             if (cands[i].n[n - 1] % 12 == top_pc)
                 pin_pc = true;
@@ -137,7 +135,7 @@ static void voice_chord(const sc_chord *c, const uint8_t *prev, int prev_n,
     }
 
     if (best < 0) { /* cannot happen for the defined qualities; stay safe */
-        out[0] = (uint8_t)(60 + c->root % 12);
+        out[0] = (uint8_t)(60 + f->root_pc % 12);
         *out_n = 1;
         return;
     }
@@ -153,14 +151,18 @@ void sc_harmony_plan_build(sc_harmony_plan *plan, const sc_song *song)
     int prev_n = 0;
     for (int i = 0; i < count; ++i) {
         const sc_chord *c = &song->chords[i];
-        voice_chord(c, prev, prev_n, plan->voicing[i], &plan->voice_count[i]);
+        const sc_harmony_frame *f = &song->frames[i];
+        voice_chord(c, f, prev, prev_n, plan->voicing[i], &plan->voice_count[i]);
         prev = plan->voicing[i];
         prev_n = plan->voice_count[i];
 
-        uint8_t tones[SC_MAX_CHORD_NOTES];
-        int n = sc_chord_tones(c, tones);
-        int root = BASS_LO + ((c->root % 12) - (BASS_LO % 12) + 12) % 12;
-        int fifth_iv = n >= 3 ? tones[2] : 7;
+        /* Bass rules come later; for now root and the chord's fifth (perfect or
+         * altered), or a perfect fifth when the chord has none. */
+        int root = BASS_LO + ((f->root_pc % 12) - (BASS_LO % 12) + 12) % 12;
+        int fifth_iv = 7;
+        for (int k = 0; k < f->tone_count && k < SC_MAX_CHORD_NOTES; ++k)
+            if (f->tone_role[k] == SC_ROLE_FIFTH || f->tone_role[k] == SC_ROLE_ALT_FIFTH)
+                fifth_iv = f->tone_iv[k];
         int fifth = root + fifth_iv;
         if (fifth > BASS_HI)
             fifth -= 12;
@@ -181,7 +183,7 @@ static int64_t ceil_div(int64_t a, int64_t b) /* b > 0 */
     return a >= 0 ? (a + b - 1) / b : -((-a) / b);
 }
 
-static void fill(sc_note *nt, int64_t tick, int64_t len, uint8_t pitch, uint8_t part,
+static void fill(sc_note *nt, int64_t tick, int64_t len, uint8_t pitch, uint8_t role,
                  uint8_t vi, uint8_t vc)
 {
     memset(nt, 0, sizeof *nt);
@@ -190,7 +192,8 @@ static void fill(sc_note *nt, int64_t tick, int64_t len, uint8_t pitch, uint8_t 
     nt->length_ticks = (int32_t)len;
     nt->velocity = 0;
     nt->pitch = pitch;
-    nt->part = part;
+    (void)role;
+    nt->seat = 0; /* the sequencer sets the seat */
     nt->voice_index = vi;
     nt->voice_count = vc;
     nt->accent = accent_at(tick);
@@ -198,7 +201,7 @@ static void fill(sc_note *nt, int64_t tick, int64_t len, uint8_t pitch, uint8_t 
 }
 
 int sc_harmony_notes(const sc_harmony_plan *plan, const sc_song *song, int idx,
-                     int64_t chord_start, int64_t chord_len, uint8_t part,
+                     int64_t chord_start, int64_t chord_len, uint8_t role,
                      int64_t from, int64_t to, sc_note *out, int max)
 {
     (void)song;
@@ -213,29 +216,29 @@ int sc_harmony_notes(const sc_harmony_plan *plan, const sc_song *song, int idx,
     int count = 0;
     int vn = plan->voice_count[idx];
 
-    switch (part) {
-    case SC_PART_CHORDS: {
+    switch (role) {
+    case SC_SEAT_CHORDS: {
         int64_t k = ceil_div(from - chord_start, BAR_TICKS);
         for (int64_t t = chord_start + k * BAR_TICKS; t < to; t += BAR_TICKS) {
             int64_t len = end - t < BAR_TICKS ? end - t : BAR_TICKS;
             for (int v = 0; v < vn && count < max; ++v)
-                fill(&out[count++], t, len, plan->voicing[idx][v], part,
+                fill(&out[count++], t, len, plan->voicing[idx][v], role,
                      (uint8_t)v, (uint8_t)vn);
         }
         break;
     }
-    case SC_PART_BASS: {
+    case SC_SEAT_BASS: {
         int64_t k = ceil_div(from - chord_start, HALF_TICKS);
         for (int64_t t = chord_start + k * HALF_TICKS; t < to && count < max;
              t += HALF_TICKS) {
             int64_t len = end - t < HALF_TICKS ? end - t : HALF_TICKS;
             bool on_one = ((t - chord_start) % BAR_TICKS) == 0;
             fill(&out[count++], t, len,
-                 on_one ? plan->bass_root[idx] : plan->bass_fifth[idx], part, 0, 1);
+                 on_one ? plan->bass_root[idx] : plan->bass_fifth[idx], role, 0, 1);
         }
         break;
     }
-    case SC_PART_ARP: {
+    case SC_SEAT_ARP: {
         if (vn <= 0)
             break;
         int64_t k = ceil_div(from - chord_start, ARP_TICKS);
@@ -243,13 +246,13 @@ int sc_harmony_notes(const sc_harmony_plan *plan, const sc_song *song, int idx,
              t += ARP_TICKS, ++k) {
             int64_t len = end - t < ARP_TICKS ? end - t : ARP_TICKS;
             int v = (int)(k % vn);
-            fill(&out[count++], t, len, (uint8_t)(plan->voicing[idx][v] + 12), part,
+            fill(&out[count++], t, len, (uint8_t)(plan->voicing[idx][v] + 12), role,
                  (uint8_t)v, (uint8_t)vn);
         }
         break;
     }
     default:
-        break; /* the lead part has no generated notes in this milestone */
+        break; /* lead, section and drums have no generated notes yet */
     }
     return count;
 }

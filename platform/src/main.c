@@ -41,7 +41,7 @@
 #define TEMPO_MAX    240.0f
 #define TONE_STEP    0.05f
 #define LIVE_VEL     52000u
-#define LIVE_PART    SC_PART_LEAD
+#define LIVE_PART    SC_SEAT_LEAD
 #define LIVE_LEVEL   0.30f
 #define LIVE_TONE    0.50f /* square wave, against the narrower pulse of the chords */
 
@@ -127,7 +127,7 @@ static void post_live(app *a, uint8_t type, uint8_t pitch)
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = type;
-    c.u.live.part = LIVE_PART;
+    c.u.live.seat = LIVE_PART;
     c.u.live.pitch = pitch;
     c.u.live.velocity = type == SC_CMD_NOTE_ON ? (uint16_t)LIVE_VEL : 0;
     post(a, &c);
@@ -144,6 +144,7 @@ static void song_service(app *a)
     if (!a->song_dirty || a->song_pending) return;
     sc_song *slot = &a->slots[a->next_slot];
     *slot = a->edit;
+    sc_song_compile(slot); /* frames are built here, never on the audio thread */
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = SC_CMD_SONG;
@@ -160,11 +161,11 @@ static void song_service(app *a)
 
 static void chord_notes_from_demo(app *a)
 {
-    const sc_chord *ch = &a->edit.chords[0];
-    uint8_t tones[SC_MAX_CHORD_NOTES];
-    int n = sc_chord_tones(ch, tones);
+    const sc_harmony_frame *f = &a->edit.frames[0];
+    const uint8_t *tones = f->tone_iv;
+    int n = f->tone_count > 0 ? f->tone_count : 1;
     /* An octave above the chord part, so played notes stand clear of the demo. */
-    int base = 72 + ch->root;
+    int base = 72 + f->root_pc;
     if (base > 78) base -= 12;
     for (int i = 0; i < 4; ++i) {
         int t = i < n ? tones[i] : tones[i - n] + 12;
@@ -215,7 +216,7 @@ static void on_button(app *a, const input_event *e)
     }
     case BTN_LEFT:
     case BTN_RIGHT: {
-        float *tone = &a->edit.parts[SC_PART_CHORDS].patch.macros[SC_MACRO_TONE];
+        float *tone = &a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE];
         float v = *tone + (e->button == BTN_RIGHT ? TONE_STEP : -TONE_STEP);
         if (v < 0.0f) v = 0.0f;
         if (v > 1.0f) v = 1.0f;
@@ -445,7 +446,7 @@ static void draw_hud(app *a)
     else
         hud_text(h, 0, r++, C_VALUE, "STOPPED  %.0f bpm", (double)a->edit.tempo_bpm);
     hud_text(h, 0, r++, a->test_mode ? C_HOT : C_VALUE, "tone %.2f  test %s",
-             (double)a->edit.parts[SC_PART_CHORDS].patch.macros[SC_MACRO_TONE], modes[a->test_mode]);
+             (double)a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE], modes[a->test_mode]);
     hud_text(h, 0, r++, st->commands_dropped || a->post_failures ? C_WARN : C_VALUE,
              "voices %u stolen %u drop %u fail %u", st->voices_active, st->voices_stolen,
              st->commands_dropped, a->post_failures);
@@ -556,7 +557,7 @@ static int self_test_report(app *a)
                a->stats.commands_dropped);
         printf("songs          posted %u, serial %u, tempo %.0f, tone %.2f\n", a->songs_posted,
                a->stats.song_serial, (double)a->edit.tempo_bpm,
-               (double)a->edit.parts[SC_PART_CHORDS].patch.macros[SC_MACRO_TONE]);
+               (double)a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE]);
         printf("peak           L %.1f dBFS, R %.1f dBFS (last window)\n", to_db(a->peak_shown[0]),
                to_db(a->peak_shown[1]));
     } else {
@@ -628,11 +629,11 @@ int main(int argc, char **argv)
 
     sc_song_demo(&a.edit);
     /* Played notes get their own part and sound so they can be told from the demo. */
-    a.edit.parts[SC_PART_LEAD].level = LIVE_LEVEL;
-    a.edit.parts[SC_PART_LEAD].muted = 0;
-    a.edit.parts[SC_PART_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
+    a.edit.seats[SC_SEAT_LEAD].level = LIVE_LEVEL;
+    a.edit.seats[SC_SEAT_LEAD].muted = 0;
+    a.edit.seats[SC_SEAT_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
     chord_notes_from_demo(&a);
-    printf("live notes: South %u, West %u, North %u, East %u (part %d)\n", a.chord_notes[0],
+    printf("live notes: South %u, West %u, North %u, East %u (seat %d)\n", a.chord_notes[0],
            a.chord_notes[1], a.chord_notes[2], a.chord_notes[3], LIVE_PART);
 
     input_init(&a.input, a.opt.face_swap, a.opt.keyboard, a.opt.log_input);

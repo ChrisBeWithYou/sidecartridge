@@ -46,14 +46,14 @@ static void limiter(void)
     test_engine t = te_make(48000u, 256u);
     sc_song s;
     sc_song_demo(&s);
-    for (int p = 0; p < SC_MAX_PARTS; ++p) {
-        s.parts[p].level = 4.0f;
-        s.parts[p].muted = 0;
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        s.seats[p].level = 4.0f;
+        s.seats[p].muted = 0;
     }
     te_post_song(&t, &s);
     te_post(&t, SC_CMD_PLAY);
     for (int k = 0; k < 12; ++k) /* extra live voices on top */
-        te_post_note(&t, SC_CMD_NOTE_ON, SC_PART_LEAD, (uint8_t)(60 + k), 65535);
+        te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_LEAD, (uint8_t)(60 + k), 65535);
     size_t frames = (size_t)sc_song_loop_frames(&s, 48000u);
     float *b = te_render(&t, frames, 256);
     float peak = buf_peak(b, frames * 2);

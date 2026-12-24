@@ -63,11 +63,11 @@ static void engine_events(void)
 
     const double beat_frames = 60.0 * rate / (double)s.tempo_bpm;
     const size_t total = (size_t)(beat_frames * 8.0) - 512; /* just under two bars */
-    int transport_on = 0, beats = 0, ons[SC_MAX_PARTS] = { 0 }, offs = 0;
+    int transport_on = 0, beats = 0, ons[SC_MAX_SEATS] = { 0 }, offs = 0;
     int64_t play_frame = -1, last_beat_frame = -1, last_on_frame = -1;
     int beat_order_ok = 1, beat_spacing_ok = 1, on_order_ok = 1, off_after_on = 1;
-    int64_t on_frame_by_pitch[SC_MAX_PARTS][128];
-    for (int p = 0; p < SC_MAX_PARTS; ++p)
+    int64_t on_frame_by_pitch[SC_MAX_SEATS][128];
+    for (int p = 0; p < SC_MAX_SEATS; ++p)
         for (int k = 0; k < 128; ++k)
             on_frame_by_pitch[p][k] = -1;
 
@@ -93,18 +93,18 @@ static void engine_events(void)
                 break;
             }
             case SC_UI_NOTE_ON:
-                if (ev.part < SC_MAX_PARTS) ons[ev.part]++;
+                if (ev.seat < SC_MAX_SEATS) ons[ev.seat]++;
                 if (ev.frame < last_on_frame) on_order_ok = 0;
                 last_on_frame = ev.frame;
-                if (ev.part < SC_MAX_PARTS && ev.pitch < 128)
-                    on_frame_by_pitch[ev.part][ev.pitch] = ev.frame;
+                if (ev.seat < SC_MAX_SEATS && ev.pitch < 128)
+                    on_frame_by_pitch[ev.seat][ev.pitch] = ev.frame;
                 if (ev.flags & SC_UI_FLAG_LIVE) on_order_ok = 0; /* none posted yet */
                 break;
             case SC_UI_NOTE_OFF:
                 offs++;
-                if (ev.part >= SC_MAX_PARTS || ev.pitch >= 128 ||
-                    on_frame_by_pitch[ev.part][ev.pitch] < 0 ||
-                    ev.frame < on_frame_by_pitch[ev.part][ev.pitch])
+                if (ev.seat >= SC_MAX_SEATS || ev.pitch >= 128 ||
+                    on_frame_by_pitch[ev.seat][ev.pitch] < 0 ||
+                    ev.frame < on_frame_by_pitch[ev.seat][ev.pitch])
                     off_after_on = 0;
                 break;
             default:
@@ -116,25 +116,25 @@ static void engine_events(void)
     CHECK_MSG(beats == 8, "beats %d", beats);
     CHECK(beat_order_ok);
     CHECK(beat_spacing_ok);
-    CHECK_MSG(ons[SC_PART_CHORDS] > 0 && ons[SC_PART_BASS] > 0 && ons[SC_PART_ARP] > 0,
+    CHECK_MSG(ons[SC_SEAT_CHORDS] > 0 && ons[SC_SEAT_BASS] > 0 && ons[SC_SEAT_ARP] > 0,
               "ons %d %d %d", ons[0], ons[1], ons[2]);
-    CHECK(ons[SC_PART_LEAD] == 0);
+    CHECK(ons[SC_SEAT_LEAD] == 0);
     CHECK(on_order_ok);
     CHECK(offs > 0);
     CHECK(off_after_on);
     CHECK(sc_ui_ring_dropped(r) == 0u);
 
     /* live notes are flagged and stamped with the current frame */
-    CHECK(te_post_note(&t, SC_CMD_NOTE_ON, SC_PART_LEAD, 76, 40000));
+    CHECK(te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_LEAD, 76, 40000));
     sc_engine_render(t.e, buf, 256);
     sc_ui_event ev;
     int live_seen = 0;
     while (sc_ui_ring_pop(r, &ev))
-        if (ev.type == SC_UI_NOTE_ON && (ev.flags & SC_UI_FLAG_LIVE) && ev.part == SC_PART_LEAD &&
+        if (ev.type == SC_UI_NOTE_ON && (ev.flags & SC_UI_FLAG_LIVE) && ev.seat == SC_SEAT_LEAD &&
             ev.pitch == 76 && ev.velocity == 40000)
             live_seen = 1;
     CHECK(live_seen);
-    CHECK(te_post_note(&t, SC_CMD_NOTE_OFF, SC_PART_LEAD, 76, 0));
+    CHECK(te_post_note(&t, SC_CMD_NOTE_OFF, SC_SEAT_LEAD, 76, 0));
     CHECK(te_post(&t, SC_CMD_STOP));
     sc_engine_render(t.e, buf, 256);
     int live_off = 0, stop_seen = 0;

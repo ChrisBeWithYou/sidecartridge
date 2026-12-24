@@ -84,34 +84,11 @@ static int chord_index_at(const sc_song *s, int bar, int beat)
     return n - 1;
 }
 
-static void chord_label(const sc_chord *c, char *out, size_t cap)
+static void chord_label(const sc_song *s, const sc_chord *c, char *out, size_t cap)
 {
-    static const char *const roots[12] = { "C", "C#", "D", "Eb", "E", "F",
-                                           "F#", "G", "Ab", "A", "Bb", "B" };
-    uint8_t t[SC_MAX_CHORD_NOTES];
-    int n = sc_chord_tones(c, t);
-    unsigned m = 0;
-    for (int i = 0; i < n; ++i)
-        m |= 1u << (t[i] % 12u);
-#define HAS(k) ((m >> (k)) & 1u)
-    const char *q = "", *ext = "";
-    if (HAS(3) && HAS(6)) {
-        q = HAS(10) ? "m7b5" : HAS(9) ? "dim7" : "dim";
-    } else {
-        if (HAS(4) && HAS(8)) q = "aug";
-        else if (HAS(3)) q = "m";
-        else if (!HAS(4) && HAS(5)) q = "sus4";
-        else if (!HAS(4) && HAS(2)) q = "sus2";
-        if (HAS(11)) ext = "maj7";
-        else if (HAS(10)) ext = "7";
-        else if (HAS(9)) ext = "6";
-        if (HAS(2) && (HAS(3) || HAS(4))) ext = *ext ? ext : "add9";
-    }
-#undef HAS
-    if (!strcmp(q, "sus4") && *ext)
-        snprintf(out, cap, "%s%ssus4", roots[c->root % 12u], ext);
-    else
-        snprintf(out, cap, "%s%s%s", roots[c->root % 12u], q, ext);
+    char sym[SC_SYMBOL_MAX];
+    sc_chord_symbol(c, s->key_root, s->key_mode, SC_SYMBOL_GRID, sym, NULL);
+    snprintf(out, cap, "%s", sym);
 }
 
 /* ---- Init ---------------------------------------------------------------------- */
@@ -134,7 +111,7 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
         return -1;
     bloom_init(&u->bl, u->family);
     u->ok = 1;
-    printf("ui: start screen %s, theme %s; Select tap cycles HUD, DEMO, BLOOM\n",
+    printf("ui: start screen %s, theme %s; Select tap switches HUD and BLOOM\n",
            screen_names[u->screen], u->dark ? "dark" : "light");
     return 0;
 }
@@ -207,7 +184,8 @@ static void do_action(ui_state *u, int action)
 {
     switch (action) {
     case ACT_SCREEN:
-        u->screen = (u->screen + 1) % SCREEN_COUNT;
+        /* The cartridge demo is on hold: Select skips it. --screen demo still opens it. */
+        u->screen = u->screen == SCREEN_HUD ? SCREEN_BLOOM : SCREEN_HUD;
         printf("ui: screen %s\n", screen_names[u->screen]);
         break;
     case ACT_SWAP_PREV: start_swap(u, -1); break;
@@ -341,7 +319,7 @@ static void macros_for(const ui_state *u, const sc_song *song, int family, float
     for (int i = 0; i < 4; ++i) {
         out[i] = badge_macros[family][i];
         if (family == u->family && song)
-            out[i] = song->parts[SC_PART_CHORDS].patch.macros[i];
+            out[i] = song->seats[SC_SEAT_CHORDS].patch.macros[i];
     }
 }
 
@@ -524,13 +502,13 @@ static void draw_bloom(ui_state *u, const layout *l, const sc_song *song)
         v.beat_ms = motion_beat_ms(song->tempo_bpm);
         v.tempo = (int)(song->tempo_bpm + 0.5f);
         for (int p = 0; p < 4; ++p)
-            v.muted[p] = song->parts[p].muted;
+            v.muted[p] = song->seats[p].muted || !song->seats[p].enabled;
         u->bl.key_root = song->key_root % 12;
         int i = chord_index_at(song, u->heard_playing ? u->heard_bar : 0,
                                u->heard_playing ? u->heard_beat : 0);
         if (i >= 0) {
-            chord_label(&song->chords[i], cur, sizeof cur);
-            chord_label(&song->chords[(i + 1) % chord_count(song)], nxt, sizeof nxt);
+            chord_label(song, &song->chords[i], cur, sizeof cur);
+            chord_label(song, &song->chords[(i + 1) % chord_count(song)], nxt, sizeof nxt);
         }
     }
     v.chord = cur;

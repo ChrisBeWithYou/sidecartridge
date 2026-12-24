@@ -15,7 +15,7 @@
 
 #define SC_CHUNK        256  /* internal processing span, frames */
 #define SC_EVENT_CAP    512  /* pending note events */
-#define SC_TICKS_PER_BAR (SC_PPQ * 4)
+#define SC_TICKS_PER_BAR SC_TICKS_PER_BAR_44
 #define SC_STEP_TICKS   SC_TICKS_PER_16
 #define SC_MIX_CENTRE   0.70710678f  /* equal-power centre: cos(pi/4) */
 
@@ -24,17 +24,25 @@
 /* Tempo clamped to a safe range. */
 double  sc__song_bpm(const sc_song *s);
 int     sc__song_chord_count(const sc_song *s);
-/* Total ticks of the loop; an empty song counts as one silent bar. */
+/* Total ticks of the loop, clamped to SC_MAX_LOOP_BARS; an empty song counts as one
+ * silent bar. */
 int64_t sc__song_total_ticks(const sc_song *s);
 /* Frame of `tick` measured from the loop start: double precision, rounded once.
  * sc_song_loop_frames() is exactly sc__tick_frames(s, sr, total_ticks). */
 int64_t sc__tick_frames(const sc_song *s, uint32_t sr, int64_t tick);
 
+/* ---- Chord model (sc_chord.c) -------------------------------------------- */
+
+/* Signature of everything the harmony frames depend on; sc_song_compile() stores
+ * it in frames_sig. */
+uint32_t sc__song_frames_sig(const sc_song *s);
+
 /* ---- Feel (sc_feel.c) ---------------------------------------------------- */
 
-/* Applies a part's feel to notes generated for one step. Only the grid-tight feel
- * exists in this milestone: offsets zero, velocity from accent, length_pct honoured. */
-void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, sc_pcg32 *rng,
+/* Applies a seat's feel to notes generated for one step: velocity from accent,
+ * length_pct, and loose_ms as a bounded offset from the stateless note hash (never
+ * early on an anchor note). Pure: the same notes always get the same result. */
+void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, uint32_t take_seed,
                    uint32_t sample_rate);
 
 /* ---- Voices (sc_voice.c) ------------------------------------------------- */
@@ -52,7 +60,7 @@ typedef struct sc_voice {
     uint8_t  active;
     uint8_t  released;
     uint8_t  live;          /* started by SC_CMD_NOTE_ON */
-    uint8_t  part;
+    uint8_t  seat;          /* index into sc_song.seats: which buffer it mixes into */
     uint8_t  pitch;
     uint8_t  engine;
 } sc_voice;
@@ -65,9 +73,14 @@ typedef struct sc_voice_pool {
 } sc_voice_pool;
 
 void      sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate);
-/* Returns a voice already started, stealing if needed. Never NULL. */
-sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t part,
-                         uint8_t pitch, uint16_t velocity, int64_t off_frame, bool live);
+/* Returns a voice already started, stealing if needed. Never NULL.
+ * Same-pitch re-strike: a voice of this seat still holding `pitch` (same live/sequenced
+ * kind) is released first. With voice_cap > 0 and the seat already holding that many
+ * voices, the seat's own oldest voice (released first) is taken. `role` goes to the
+ * engine's note_on. */
+sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, uint8_t role,
+                         uint8_t voice_cap, uint8_t pitch, uint16_t velocity,
+                         int64_t off_frame, bool live);
 void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
 int       sc_voice_count_active(const sc_voice_pool *p);
 
@@ -81,7 +94,7 @@ typedef struct sc_event {
     int64_t  origin;        /* SC_EV_MARKER: loop origin of the adopted song */
     uint16_t velocity;
     uint8_t  type;
-    uint8_t  part;
+    uint8_t  seat;
     uint8_t  pitch;
     uint8_t  slot;          /* SC_EV_MARKER: song slot becoming audible */
 } sc_event;
@@ -106,13 +119,12 @@ typedef struct sc_gen {
     int      chord_count;
     uint8_t  slot;          /* song slot being generated */
     uint8_t  running;
-    sc_pcg32 rng[SC_MAX_PARTS];
     sc_harmony_plan plan;
 } sc_gen;
 
 /* ---- Engine -------------------------------------------------------------- */
 
-typedef struct sc_part_mix {
+typedef struct sc_seat_mix {
     float   gain;           /* smoothed */
     uint8_t character;      /* resolved character currently initialised */
     union {
@@ -120,7 +132,7 @@ typedef struct sc_part_mix {
         double  align_d;
     } cstate;
     const sc_character_api *capi;
-} sc_part_mix;
+} sc_seat_mix;
 
 struct sc_engine {
     uint32_t magic;
@@ -147,7 +159,7 @@ struct sc_engine {
     sc_gen         gen;
     sc_event_queue queue;
     sc_voice_pool  pool;
-    sc_part_mix    mix[SC_MAX_PARTS];
+    sc_seat_mix    mix[SC_MAX_SEATS];
 
     float    lim_env;
     float    lim_release;
@@ -155,14 +167,14 @@ struct sc_engine {
     float    peak_acc[SC_CHANNELS];
     uint32_t stats_reader_seen;
 
-    /* Test hook: constant offset added to every generated note of a part. */
-    int32_t  debug_offset[SC_MAX_PARTS];
+    /* Test hook: constant offset added to every generated note of a seat. */
+    int32_t  debug_offset[SC_MAX_SEATS];
 
     /* Interface events (sc_events.c); NULL when no ring is attached. */
     sc_ui_ring *ui_ring;
     int64_t     ui_beat_key;
 
-    float    part_buf[SC_MAX_PARTS][SC_CHUNK];
+    float    part_buf[SC_MAX_SEATS][SC_CHUNK];
 };
 
 #define SC_ENGINE_MAGIC 0x53434531u
@@ -173,14 +185,36 @@ void sc_gen_run(sc_engine *e, int64_t horizon);
 void sc_gen_adopt_now(sc_engine *e, const sc_song *s); /* while stopped */
 
 /* Test hook (not in the public header). */
-void sc__engine_debug_offset(sc_engine *e, uint8_t part, int32_t offset_frames);
+void sc__engine_debug_offset(sc_engine *e, uint8_t seat, int32_t offset_frames);
 
 /* Interface event emitters (sc_events.c), audio thread only. */
-void sc__ui_note(sc_engine *e, uint8_t type, uint8_t part, uint8_t pitch, uint16_t velocity,
+void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16_t velocity,
                  int64_t frame, uint8_t flags);
 void sc__ui_beat(sc_engine *e, uint32_t bar, uint32_t beat, int64_t frame);
 
-/* Default patch used by live notes when no song is loaded. */
-void sc__default_patch(sc_patch *p, uint8_t part);
+/* Default patch for a role, also used by live notes when no song is loaded. */
+void sc__default_patch(sc_patch *p, uint8_t role);
+
+/* Role a seat index has before any song is loaded (the demo lineup). */
+uint8_t sc__default_role(uint8_t seat);
+
+/* ---- Timeline helpers (sc_song.c) ----------------------------------------- */
+
+/* Sounding window of every chord after pushes, in loop ticks: [start, start + len)
+ * modulo the loop length (a pushed chord starts early and the previous chord ends
+ * there; a push on chord 0 takes the tail of the last chord). A push is limited to
+ * the previous slot's length minus a 16th. Returns the chord count. Not yet applied
+ * by the placeholder generator: the band port reads it. */
+int sc__chord_windows(const sc_song *s, int64_t start[SC_MAX_CHORDS],
+                      int64_t len[SC_MAX_CHORDS]);
+
+/* Bar of a multi-bar pattern to play at this loop tick: the loop bar modulo the
+ * pattern's bar count (two-bar patterns follow the loop, not the chord window). */
+static inline int sc__pattern_bar(int64_t loop_tick, int pattern_bars)
+{
+    if (pattern_bars <= 1 || loop_tick < 0)
+        return 0;
+    return (int)((loop_tick / SC_TICKS_PER_BAR) % pattern_bars);
+}
 
 #endif /* SC_INTERNAL_H */
