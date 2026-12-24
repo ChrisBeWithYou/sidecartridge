@@ -268,10 +268,22 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
         sounding[p] = 0;
     }
 
+    /* Voices are summed in the order they started, not by slot. Which slot a note gets
+     * depends on what is still fading, so in slot order the rounding of the sum could
+     * differ between two passes of the same loop. */
+    uint8_t order[SC_MAX_VOICES];
+    int active = 0;
     for (int i = 0; i < SC_MAX_VOICES; ++i) {
-        sc_voice *v = &e->pool.voices[i];
-        if (!v->active)
+        if (!e->pool.voices[i].active)
             continue;
+        const uint64_t at = e->pool.voices[i].start_order;
+        int k = active++;
+        for (; k > 0 && e->pool.voices[order[k - 1]].start_order > at; --k)
+            order[k] = order[k - 1];
+        order[k] = (uint8_t)i;
+    }
+    for (int k = 0; k < active; ++k) {
+        sc_voice *v = &e->pool.voices[order[k]];
         sounding[v->seat] = 1;
         if (!v->api->render(v->state.bytes, e->part_buf[v->seat], len)) {
             v->active = 0;

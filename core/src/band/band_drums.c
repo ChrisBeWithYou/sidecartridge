@@ -2,6 +2,7 @@
  * variation. See band_drums.h for the contract. */
 #include "band_drums.h"
 
+#include "band_pick.h"
 #include "sc_rng.h"
 
 #define BAR ((int64_t)SC_TICKS_PER_BAR_44)
@@ -96,36 +97,6 @@ static bool crash_at_bar(const sc_band_drummer *d, int bar)
 
 /* ---- Overlays ------------------------------------------------------------- */
 
-static uint32_t overlay_hash(const sc_band_drummer *d, int bar)
-{
-    return sc_note_hash(d->seed, d->seat, bar, 0, STREAM_OVERLAY);
-}
-
-/* Uniform pick from 0..n-1 without the values a and b (-1: nothing to leave out).
- * n is larger than the number of values left out. */
-static int pick_except(uint32_t h, int n, int a, int b)
-{
-    int lo = a < b ? a : b, hi = a < b ? b : a;
-    if (lo == hi)
-        lo = -1;
-    int left = n - (lo >= 0) - (hi >= 0);
-    int k = (int)(((uint64_t)h * (uint32_t)left) >> 32);
-    if (lo >= 0 && k >= lo) ++k;
-    if (hi >= 0 && k >= hi) ++k;
-    return k;
-}
-
-/* Even bars pick freely; an odd bar avoids both neighbours, so no pick depends on a chain
- * of earlier bars. In a loop with an odd bar count the last bar is even and meets bar 0
- * at the wrap: it avoids bar 0. */
-static int even_overlay(const sc_band_drummer *d, int bar, int bars, int n)
-{
-    int first = -1;
-    if (bar > 0 && bar == bars - 1)
-        first = pick_except(overlay_hash(d, 0), n, -1, -1);
-    return pick_except(overlay_hash(d, bar), n, first, -1);
-}
-
 int sc_band_drums_overlay(const sc_band_drummer *d, int bar)
 {
     const sc_band_drum_groove *g = groove_of(d);
@@ -135,13 +106,7 @@ int sc_band_drums_overlay(const sc_band_drummer *d, int bar)
     int n = g->overlay_count;
     if (d->overlay_pin)
         return d->overlay_pin <= n ? d->overlay_pin - 1 : 0;
-    if (n < 3) /* too few to avoid two neighbours: alternate */
-        return (int)((d->seed + (uint32_t)bar) % (uint32_t)n);
-    if (bar % 2 == 0)
-        return even_overlay(d, bar, bars, n);
-    int next = bar + 1 < bars ? bar + 1 : 0;
-    return pick_except(overlay_hash(d, bar), n, even_overlay(d, bar - 1, bars, n),
-                       even_overlay(d, next, bars, n));
+    return sc_band_pick_bar(d->seed, d->seat, STREAM_OVERLAY, bar, bars, n);
 }
 
 /* ---- Notes ---------------------------------------------------------------- */
@@ -164,14 +129,13 @@ static uint16_t hit_velocity(const sc_band_drummer *d, int64_t tick, uint8_t voi
     return (uint16_t)((uint32_t)v * 65535u / LEVEL_FULL);
 }
 
-/* Ticks from an open hat to the next open or closed hat of the groove, which wraps on its
- * own length; at most one bar. */
-static int32_t open_hat_length(const sc_band_drum_groove *g, int64_t pattern_tick)
+int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int64_t pattern_tick)
 {
     int32_t best = (int32_t)BAR;
     for (int i = 0; i < g->lane_count; ++i) {
         const sc_band_drum_lane *l = &sc_band_drum_lanes[g->lane_offset + i];
-        if (l->voice != SC_BAND_DV_HH_CLOSED && l->voice != SC_BAND_DV_HH_OPEN)
+        if (l->voice != SC_BAND_DV_HH_CLOSED && l->voice != SC_BAND_DV_HH_OPEN &&
+            l->voice != SC_BAND_DV_HH_PEDAL)
             continue;
         int32_t step = SC_PPQ / l->div;
         int32_t at = (int32_t)(pattern_tick / step);
@@ -233,7 +197,7 @@ static void put_lanes(writer *w, int64_t tick, int64_t at, int first, int count,
         if (hit == SC_BAND_HIT_REST || (crashed && l->voice == SC_BAND_DV_CRASH))
             continue;
         put(w, tick, l->voice, hit, l->vel_pct,
-            l->voice == SC_BAND_DV_HH_OPEN ? open_hat_length(choke, at)
+            l->voice == SC_BAND_DV_HH_OPEN ? sc_band_drums_open_hat_ticks(choke, at)
                                            : nominal_length(l->voice));
     }
 }

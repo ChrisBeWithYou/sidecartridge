@@ -250,6 +250,26 @@ static void test_overlays(void)
     CHECK(sc_band_drums_overlay(&d, 2) == 0);
 }
 
+/* A pedal hat ends an open hat too. No groove in the tables has both, so the groove here is
+ * hand-made: one lane, the table's pedal lane (beats 2 and 4). */
+static void test_pedal_chokes_open_hat(void)
+{
+    int lane = 0;
+    while (lane < SC_BAND_DRUM_LANE_COUNT &&
+           sc_band_drum_lanes[lane].voice != SC_BAND_DV_HH_PEDAL)
+        ++lane;
+    CHECK(lane < SC_BAND_DRUM_LANE_COUNT);
+    sc_band_drum_groove g;
+    memset(&g, 0, sizeof g);
+    g.lane_offset = (uint16_t)lane;
+    g.lane_count = 1;
+    CHECK(sc_band_drums_open_hat_ticks(&g, 0) == SC_PPQ);             /* to beat 2 */
+    CHECK(sc_band_drums_open_hat_ticks(&g, 3 * 320) == 2 * SC_PPQ);   /* beat 2 to beat 4 */
+    CHECK(sc_band_drums_open_hat_ticks(&g, 10 * 320) == 5 * 320);     /* over the bar line */
+    g.lane_count = 0; /* no hats at all: one bar */
+    CHECK(sc_band_drums_open_hat_ticks(&g, 0) == BAR);
+}
+
 /* Open hats last until the next hat; variation stays in its bounds; timing. */
 static void test_length_and_feel(void)
 {
@@ -330,6 +350,7 @@ int main(void)
     test_fills();
     test_overlays();
     test_length_and_feel();
+    test_pedal_chokes_open_hat();
     test_bad_input();
     return test_finish("test_band_drums");
 }

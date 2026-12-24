@@ -13,8 +13,11 @@ add_library(sc_core STATIC
   src/sc_chord.c
   src/sc_chord_name.c
   src/band/band_bass.c
+  src/band/band_comp.c
   src/band/band_drums.c
   src/band/band_feel.c
+  src/band/band_plan.c
+  src/band/band_players.c
   src/band/band_theory.c
   src/band/band_timeline.c
   src/band/band_voicing.c

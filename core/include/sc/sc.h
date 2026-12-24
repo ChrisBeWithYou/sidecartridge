@@ -262,17 +262,30 @@ typedef enum { SC_STRUM_UP = 0, SC_STRUM_DOWN, SC_STRUM_ALTERNATE } sc_strum_dir
  * the fields are final so later feels need no format change. */
 typedef struct sc_feel {
     uint8_t  pattern;        /* pattern index for the seat's role: 0 = built-in
-                                placeholder, k >= 1 = band table entry k - 1 */
-    int8_t   timing_ms;      /* constant push (negative) or drag */
-    uint8_t  loose_ms;       /* bounded per-note variation, from the stateless hash */
+                                placeholder, k >= 1 = band table entry k - 1 (comp
+                                pattern, bass figure or drum groove; any k >= 1 on a
+                                section seat holds a pad). Out of range = placeholder.
+                                Arp and lead have placeholders only. Placeholders ignore
+                                pushes, swing, timing_ms, voicing and richness. */
+    int8_t   timing_ms;      /* constant push (negative) or drag. On a drums seat only the
+                                backbeat (snare, cross stick) moves, by at most 32 ms */
+    uint8_t  loose_ms;       /* bounded per-note variation, from the stateless hash. On a
+                                drums seat 8 or more is a live player (timing and
+                                velocity), about 2 a drum machine */
     uint8_t  strum_ms;       /* total spread across a chord */
     uint8_t  strum_dir;      /* sc_strum_dir */
     uint8_t  accent_shape;
     uint8_t  accent_depth;   /* 0..100 */
     uint8_t  balance;        /* top-voice emphasis, 0..100 */
     uint8_t  length_pct;     /* 10..120 */
-    uint8_t  voicing;        /* voicing template index */
-    uint8_t  busy;           /* 0 sparse .. 100 busy */
+    uint8_t  voicing;        /* chords seat, voicing template:
+                                0 default: spread, lifted clear of a playing bass seat
+                                  and then without its root while three notes remain
+                                1 spread  2 spread, lifted  3 triad  4 triad, lifted
+                                5 low  6 rootless two-hand keys; others = default.
+                                1..6 are played as they are, bass seat or not */
+    uint8_t  busy;           /* 0 sparse .. 100 busy: 0..33, 34..66 and 67..100 are the
+                                density tiers and scale velocity by 85, 100, 112 % */
     uint8_t  anticipate;     /* 0 or 1 */
 } sc_feel;
 
@@ -298,7 +311,8 @@ typedef struct sc_seat {
     uint8_t  muted;          /* mixer mute: an enabled, muted seat stays silent */
     uint8_t  richness;       /* 0..4, or SC_RICHNESS_FOLLOW (first enabled chords seat) */
     uint8_t  player;         /* player preset the feel came from, 0xFF = edited */
-    uint8_t  voice_cap;      /* most voices this seat may hold at once, 0 = no cap */
+    uint8_t  voice_cap;      /* most voices this seat may hold at once, 0 = no cap;
+                                released voices still fading out do not count */
     uint8_t  reserved;       /* 0 */
 } sc_seat;
 
@@ -414,6 +428,28 @@ bool sc_song_bass_playing(const sc_song *song);
 
 /* Copies `src` to `dst` with every seat whose print flag is 0 disabled. */
 void sc_song_for_print(sc_song *dst, const sc_song *src);
+
+/* ---- Styles and progressions --------------------------------------------- */
+
+/* Sets up the band for a style: comp pattern, bass figure and drum groove on the first
+ * chords, bass and drums seats, section on or off, swing (on 8ths), timing lean, voice
+ * caps and `busy`. A seat that was off comes back unmuted; the drums stay out of prints.
+ * Seats of other roles (arp, lead), tempo, chords and mode are left alone.
+ * `feel`: 0 = the style's own; one the style does not have falls back to it. `tier`:
+ * 0 sparse, 1 groove, 2 full; clamped, and the nearest one the style has is used.
+ * `use_default_key` also moves the song to the style's usual key (and recompiles).
+ * False (song untouched) for an unknown style. Control thread. */
+bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_default_key);
+
+/* Replaces the chords with a table progression, one bar per chord, sets its mode and
+ * compiles the song. The key root stays. False for an unknown progression. */
+bool sc_song_apply_progression(sc_song *song, int prog);
+
+int         sc_style_count(void);
+const char *sc_style_id(int style);     /* NULL out of range */
+const char *sc_style_label(int style);  /* display text, UTF-8 */
+int         sc_progression_count(void);
+const char *sc_progression_id(int prog);
 
 /* Chord symbol built from the stated tones only (spec 6). `limit` is
  * SC_SYMBOL_FULL or SC_SYMBOL_GRID. When shortening moves the slash bass to the

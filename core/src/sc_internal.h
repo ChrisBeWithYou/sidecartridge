@@ -6,6 +6,7 @@
 
 #include "sc/sc.h"
 #include "sc/sc_engine_api.h"
+#include "band/band_plan.h"
 #include "sc_harmony.h"
 #include "sc_ring.h"
 #include "sc_rng.h"
@@ -38,7 +39,8 @@ uint32_t sc__song_frames_sig(const sc_song *s);
 
 /* ---- Feel (sc_feel.c) ---------------------------------------------------- */
 
-/* Applies a seat's feel to notes generated for one step: velocity from accent,
+/* Applies a seat's feel to notes generated for one step: velocity (from the accent if the
+ * note has none, else the note's own, scaled so that full scale is a strong accent),
  * length_pct, and loose_ms as a bounded offset from the stateless note hash (never
  * early on an anchor note). Pure: the same notes always get the same result. */
 void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, uint32_t take_seed,
@@ -75,7 +77,8 @@ void      sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate);
 /* Returns a voice already started, stealing if needed. Never NULL.
  * Same-pitch re-strike: a voice of this seat still holding `pitch` (same live/sequenced
  * kind) is released first. With voice_cap > 0 and the seat already holding that many
- * voices, the seat's own oldest voice (released first) is taken. `role` goes to the
+ * voices (released ones, already fading, do not count), the seat's own oldest held voice is
+ * taken. `role` goes to the
  * engine's note_on. */
 sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, uint8_t role,
                          uint8_t voice_cap, uint8_t pitch, uint16_t velocity,
@@ -118,7 +121,7 @@ typedef struct sc_gen {
     int      chord_count;
     uint8_t  slot;          /* song slot being generated */
     uint8_t  running;
-    sc_harmony_plan plan;
+    sc_band_plan plan;
 } sc_gen;
 
 /* ---- Engine -------------------------------------------------------------- */
@@ -196,8 +199,8 @@ uint8_t sc__default_role(uint8_t seat);
  * and slots starting at or past the loop end get len 0 and are skipped by the rules; the
  * last sounding slot is cut at the loop end. The push applied is the longest note value
  * no longer than the stated push that leaves the previous sounding slot at least a 16th
- * (spec 3.4). Returns the chord count. Not yet applied by the placeholder generator:
- * the band port reads it. */
+ * (spec 3.4). Returns the chord count. The band reads it through
+ * sc_band_timeline_build(); the placeholder patterns ignore pushes. */
 int sc__chord_windows(const sc_song *s, int64_t start[SC_MAX_CHORDS],
                       int64_t len[SC_MAX_CHORDS]);
 

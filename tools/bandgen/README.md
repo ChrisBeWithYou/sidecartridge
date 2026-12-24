@@ -37,3 +37,9 @@ python tools/bandgen/gen_timing_vectors.py --in <folder with vectors/>
 ```
 python tools/bandgen/gen_drum_vectors.py --in <folder with vectors/ and scrubbed/>
 ```
+
+`gen_comp_vectors.py` does the same for `test_band_comp` (`comp_vectors.inc`):
+
+```
+python tools/bandgen/gen_comp_vectors.py --in <folder with vectors/>
+```

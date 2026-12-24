@@ -73,4 +73,8 @@ bool sc_band_drums_is_fill(const sc_band_drummer *d, int bar);
  * Neighbouring bars differ, the last and first bar of the loop included. */
 int sc_band_drums_overlay(const sc_band_drummer *d, int bar);
 
+/* Ticks an open hat at `pattern_tick` rings: to the next open, closed or pedal hat of the
+ * groove, which wraps on its own length; at most one bar. */
+int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int64_t pattern_tick);
+
 #endif /* SC_BAND_DRUMS_H */

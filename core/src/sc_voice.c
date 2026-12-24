@@ -12,38 +12,50 @@ void sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate)
         p->voices[i].off_frame = INT64_MAX;
 }
 
-/* Oldest released voice, else oldest started, among voices matching the filter
- * (seat < 0: every voice). */
-static sc_voice *oldest(sc_voice_pool *p, int seat)
+/* Voice to steal when the pool is full: the one released longest ago, else the one
+ * started longest ago. */
+static sc_voice *oldest(sc_voice_pool *p)
 {
     sc_voice *best = NULL;
     for (int i = 0; i < SC_MAX_VOICES; ++i) {
         sc_voice *v = &p->voices[i];
-        if (!v->active || (seat >= 0 && v->seat != seat))
-            continue;
-        if (v->released && (!best || !best->released || v->release_order < best->release_order))
+        if (v->active && v->released && (!best || v->release_order < best->release_order))
             best = v;
     }
     if (best)
         return best;
     for (int i = 0; i < SC_MAX_VOICES; ++i) {
         sc_voice *v = &p->voices[i];
-        if (!v->active || (seat >= 0 && v->seat != seat))
-            continue;
-        if (!best || v->start_order < best->start_order)
+        if (v->active && (!best || v->start_order < best->start_order))
             best = v;
     }
     return best;
 }
 
+/* The seat's own voice held longest. */
+static sc_voice *oldest_held(sc_voice_pool *p, int seat)
+{
+    sc_voice *best = NULL;
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &p->voices[i];
+        if (v->active && !v->released && v->seat == seat &&
+            (!best || v->start_order < best->start_order))
+            best = v;
+    }
+    return best;
+}
+
+/* The cap counts voices still held. A released voice is only fading out: taking it would
+ * hand its oscillator phase to the new note, and a chain of such takeovers from chord to
+ * chord would make every loop pass differ a little from the last. */
 static sc_voice *pick(sc_voice_pool *p, uint8_t seat, uint8_t voice_cap)
 {
     if (voice_cap > 0) {
         int held = 0;
         for (int i = 0; i < SC_MAX_VOICES; ++i)
-            held += p->voices[i].active && p->voices[i].seat == seat;
+            held += p->voices[i].active && !p->voices[i].released && p->voices[i].seat == seat;
         if (held >= voice_cap) {
-            sc_voice *v = oldest(p, seat);
+            sc_voice *v = oldest_held(p, seat);
             if (v) {
                 p->stolen++;
                 return v;
@@ -56,7 +68,7 @@ static sc_voice *pick(sc_voice_pool *p, uint8_t seat, uint8_t voice_cap)
 
     /* Steal: the voice released longest ago, else the one started longest ago. */
     p->stolen++;
-    return oldest(p, -1);
+    return oldest(p);
 }
 
 sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, uint8_t role,

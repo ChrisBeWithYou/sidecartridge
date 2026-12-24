@@ -60,7 +60,7 @@ static void gen_load(sc_engine *e)
      * no allocation, so stale frames never sound. */
     if (s->frames_sig != sc__song_frames_sig(s))
         sc_song_compile(&e->songs[g->slot]);
-    sc_harmony_plan_build(&g->plan, s);
+    sc_band_plan_build(&g->plan, s);
     /* Randomness is stateless (sc_rng.h): there is no generator to seed here. */
 }
 
@@ -141,14 +141,18 @@ static void emit_step(sc_engine *e)
         if (!seat->enabled)
             continue;
         sc_note notes[SC_MAX_CHORD_NOTES * 4];
-        int n = sc_harmony_notes(&g->plan, s, idx, cstart, clen, seat->role, g->tick,
-                                 g->tick + SC_STEP_TICKS, notes,
-                                 (int)(sizeof notes / sizeof notes[0]));
-        if (n <= 0)
-            continue;
-        for (int i = 0; i < n; ++i)
-            notes[i].seat = p;
-        sc_feel_apply(&seat->feel, notes, n, seat->take_seed, e->sample_rate);
+        const int max = (int)(sizeof notes / sizeof notes[0]);
+        int n;
+        if (g->plan.seat[p].play == SC_BAND_PLAY_PLACEHOLDER) {
+            n = sc_harmony_notes(&g->plan.placeholder, s, idx, cstart, clen, seat->role,
+                                 g->tick, g->tick + SC_STEP_TICKS, notes, max);
+            for (int i = 0; i < n; ++i)
+                notes[i].seat = p;
+            sc_feel_apply(&seat->feel, notes, n, seat->take_seed, e->sample_rate);
+        } else {
+            n = sc_band_seat_notes(&g->plan, s, p, g->tick, g->tick + SC_STEP_TICKS,
+                                   e->sample_rate, notes, max);
+        }
 
         for (int i = 0; i < n; ++i) {
             const sc_note *nt = &notes[i];

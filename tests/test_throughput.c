@@ -1,5 +1,7 @@
-/* Informational: how fast the demo renders, and the cost of one chip voice. */
+/* Informational: how fast the demo renders, the cost of one chip voice, and the cost of
+ * the band on the audio thread. */
 #include "test_util.h"
+#include "sc_internal.h"
 
 #include <time.h>
 #if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
@@ -14,6 +16,64 @@ static unsigned long long tsc(void) { return __rdtsc(); }
 #define HAVE_TSC 0
 static unsigned long long tsc(void) { return 0; }
 #endif
+
+/* Cost of the band on the audio thread: the plan, built when a song is adopted, and the
+ * notes of one 16th step. Every seat plays: two chords seats, two bass lines, two pads, a
+ * drummer; 16 chords in 32 bars. The demo with a style is the usual case. */
+static void band_cost(void)
+{
+    static sc_band_plan plan;
+    for (int full = 0; full < 2; ++full) {
+        sc_song s;
+        sc_song_demo(&s);
+        sc_song_apply_style(&s, 4, 0, 1, false);
+        if (full) {
+            s.chord_count = SC_MAX_CHORDS;
+            for (int i = 0; i < SC_MAX_CHORDS; ++i) {
+                s.chords[i] = s.chords[i % 4];
+                s.chords[i].length_16ths = 32;
+                s.chords[i].push = SC_PUSH_8TH;
+            }
+            s.seats[2] = s.seats[SC_SEAT_CHORDS];
+            s.seats[3] = s.seats[SC_SEAT_BASS];
+            s.seats[3].take_seed ^= 1u;
+            for (int p = 4; p < 6; ++p) {
+                s.seats[p].enabled = 1;
+                s.seats[p].feel.pattern = 1;
+            }
+            for (int p = 0; p < SC_MAX_SEATS; ++p)
+                s.seats[p].richness = 4;
+            sc_song_compile(&s);
+        }
+        const int builds = 5000;
+        clock_t a = clock();
+        for (int i = 0; i < builds; ++i)
+            sc_band_plan_build(&plan, &s);
+        double build_us = (double)(clock() - a) / CLOCKS_PER_SEC * 1e6 / builds;
+
+        sc_note notes[24];
+        long steps = 0, count = 0;
+        int most = 0;
+        a = clock();
+        for (int rep = 0; rep < (full ? 200 : 1600); ++rep)
+            for (int64_t t = 0; t < plan.tl.total_ticks; t += SC_TICKS_PER_16, ++steps) {
+                int n = 0;
+                for (int p = 0; p < SC_MAX_SEATS; ++p)
+                    if (s.seats[p].enabled && plan.seat[p].play != SC_BAND_PLAY_PLACEHOLDER)
+                        n += sc_band_seat_notes(&plan, &s, p, t, t + SC_TICKS_PER_16, 48000u,
+                                                notes, 24);
+                count += n;
+                if (n > most) most = n;
+            }
+        double step_us = (double)(clock() - a) / CLOCKS_PER_SEC * 1e6 / (double)steps;
+        printf("band, %s: plan build %.1f us, one step %.3f us (%.1f notes, at most %d)\n",
+               full ? "every seat, 32 bars" : "one style, 4 bars", build_us, step_us,
+               (double)count / (double)steps, most);
+        CHECK(count > 0);
+    }
+    printf("band plan: %u bytes of %u in the engine\n", (unsigned)sizeof(sc_band_plan),
+           (unsigned)sizeof(sc_engine));
+}
 
 int main(void)
 {
@@ -73,5 +133,6 @@ int main(void)
                "fixed mix overhead\n", cpsv, base);
     }
     free(buf);
+    band_cost();
     return test_finish("test_throughput");
 }

@@ -1,5 +1,6 @@
-/* Feel: how a seat is played. Implemented: the grid-tight feel (velocity from accent,
- * length_pct) and loose_ms. Randomness is stateless: each note's value is a hash of
+/* Feel: how a seat is played. Implemented: the grid-tight feel (velocity from the
+ * accent or the note's own, length_pct) and loose_ms. Randomness is stateless: each note's
+ * value is a hash of
  * the seat's take seed, the seat, the note's tick and its voice index, so every loop
  * repeat is identical and a render is reproducible from any starting point. */
 #include "sc_internal.h"
@@ -31,7 +32,9 @@ void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, uint32_t take
                 off = 0; /* anchors are never moved early */
             n->offset_frames = off;
         }
-        n->velocity = k_accent_velocity[a];
+        n->velocity = n->velocity == 0
+                          ? k_accent_velocity[a]
+                          : (uint16_t)((uint32_t)n->velocity * k_accent_velocity[2] / 65535u);
         int64_t len = ((int64_t)n->length_ticks * pct) / 100;
         n->length_ticks = (int32_t)(len < 1 ? 1 : len);
     }

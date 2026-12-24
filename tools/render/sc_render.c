@@ -1,6 +1,9 @@
-/* sc_render: renders the demo song offline to a 16-bit stereo WAV file.
+/* sc_render: renders the demo song, or a band playing in a style, offline to a 16-bit
+ * stereo WAV file.
  *
- *   sc_render [--bars N | --loops N | --drums] [--rate 48000|44100|32000] [-o out.wav]
+ *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
+ *             [--comp N] [--richness N] [--drums] [--rate 48000|44100|32000] [-o out.wav]
+ *   sc_render --list
  *
  * Uses only the public engine API, exactly as the application does, so a print
  * made here matches live playback sample for sample.
@@ -17,10 +20,20 @@
 static void usage(void)
 {
     fprintf(stderr,
-            "usage: sc_render [--bars N | --loops N | --drums] [--rate 48000|44100|32000] [-o out.wav]\n"
+            "usage: sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID]\n"
+            "                 [--bpm N] [--comp N] [--richness N] [--drums] [--rate R] [-o out.wav]\n"
+            "       sc_render --list\n"
             "  --bars N    render N bars of 4/4 (default: 2 loops of the demo)\n"
             "  --loops N   render N complete loops\n"
-            "  --drums     render the drum kit instead: every hit, then a short pattern\n"
+            "  --kit       render the drum kit instead: every hit, then a short pattern\n"
+            "  --style ID  let a band play in this style (the demo's arp sits out)\n"
+            "  --tier T    sparse, groove (default) or full; needs --style\n"
+            "  --prog ID   use this progression instead of the demo's chords\n"
+            "  --bpm N     tempo, 20 to 400\n"
+            "  --comp N    chords pattern number (sc_feel.pattern) in place of the style's\n"
+            "  --richness N  0 plain .. 4 lush, for the whole band\n"
+            "  --drums     include the drummer (left out by default, as in a print)\n"
+            "  --list      print the style and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
             "  -o PATH     output file (default: sc_demo.wav)\n");
 }
@@ -115,10 +128,32 @@ static void kit_song(sc_song *song)
     song->seats[KIT_SEAT].level = 1.0f;
 }
 
+/* ---- Styles and progressions --------------------------------------------------- */
+
+static int find_id(const char *id, int count, const char *(*id_of)(int))
+{
+    for (int i = 0; i < count; ++i)
+        if (!strcmp(id, id_of(i)))
+            return i;
+    fprintf(stderr, "sc_render: unknown id '%s' (see --list)\n", id);
+    return -1;
+}
+
+static void list_ids(void)
+{
+    printf("styles:\n");
+    for (int i = 0; i < sc_style_count(); ++i)
+        printf("  %-16s %s\n", sc_style_id(i), sc_style_label(i));
+    printf("progressions:\n");
+    for (int i = 0; i < sc_progression_count(); ++i)
+        printf("  %s\n", sc_progression_id(i));
+}
+
 int main(int argc, char **argv)
 {
-    long bars = 0, loops = 0;
-    int drums = 0;
+    long bars = 0, loops = 0, richness = 0, comp = -1;
+    int kit_only = 0, drums = 0, style = -1, prog = -1, tier = -1;
+    double bpm = 0.0;
     unsigned rate = 48000u;
     const char *path = "sc_demo.wav";
 
@@ -127,8 +162,44 @@ int main(int argc, char **argv)
             bars = strtol(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--loops") && i + 1 < argc) {
             loops = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--kit")) {
+            kit_only = 1;
         } else if (!strcmp(argv[i], "--drums")) {
             drums = 1;
+        } else if (!strcmp(argv[i], "--list")) {
+            list_ids();
+            return 0;
+        } else if (!strcmp(argv[i], "--style") && i + 1 < argc) {
+            style = find_id(argv[++i], sc_style_count(), sc_style_id);
+            if (style < 0) return 2;
+        } else if (!strcmp(argv[i], "--prog") && i + 1 < argc) {
+            prog = find_id(argv[++i], sc_progression_count(), sc_progression_id);
+            if (prog < 0) return 2;
+        } else if (!strcmp(argv[i], "--tier") && i + 1 < argc) {
+            const char *t = argv[++i];
+            tier = !strcmp(t, "sparse") ? 0 : !strcmp(t, "groove") ? 1 : !strcmp(t, "full") ? 2 : -1;
+            if (tier < 0) {
+                fprintf(stderr, "sc_render: tier must be sparse, groove or full\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--bpm") && i + 1 < argc) {
+            bpm = strtod(argv[++i], NULL);
+            if (!(bpm >= 20.0 && bpm <= 400.0)) {
+                fprintf(stderr, "sc_render: tempo must be 20 to 400\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--comp") && i + 1 < argc) {
+            comp = strtol(argv[++i], NULL, 10);
+            if (comp < 0 || comp > 255) {
+                fprintf(stderr, "sc_render: pattern must be 0 to 255\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--richness") && i + 1 < argc) {
+            richness = strtol(argv[++i], NULL, 10);
+            if (richness < 0 || richness >= SC_RICHNESS_LEVELS) {
+                fprintf(stderr, "sc_render: richness must be 0 to 4\n");
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--rate") && i + 1 < argc) {
             rate = (unsigned)strtoul(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "-o") && i + 1 < argc) {
@@ -146,8 +217,12 @@ int main(int argc, char **argv)
         return 2;
     }
     if (bars < 0 || loops < 0 || (bars > 0 && loops > 0) ||
-        (drums && (bars > 0 || loops > 0))) {
-        fprintf(stderr, "sc_render: give only one of --bars, --loops and --drums\n");
+        (kit_only && (bars > 0 || loops > 0))) {
+        fprintf(stderr, "sc_render: give only one of --bars, --loops and --kit\n");
+        return 2;
+    }
+    if (style < 0 && (tier >= 0 || drums)) {
+        fprintf(stderr, "sc_render: --tier and --drums need --style\n");
         return 2;
     }
     if (bars == 0 && loops == 0)
@@ -155,12 +230,28 @@ int main(int argc, char **argv)
 
     sc_song demo, song;
     sc_song_demo(&demo);
+    if (prog >= 0)
+        sc_song_apply_progression(&demo, prog);
+    if (style >= 0) {
+        sc_song_apply_style(&demo, style, 0, tier < 0 ? 1 : tier, false);
+        /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
+        demo.seats[SC_SEAT_ARP].enabled = 0;
+    }
+    if (comp >= 0)
+        demo.seats[SC_SEAT_CHORDS].feel.pattern = (uint8_t)comp;
+    if (bpm > 0.0)
+        demo.tempo_bpm = (float)bpm;
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        demo.seats[i].richness = (uint8_t)richness;
+        if (drums && demo.seats[i].role == SC_SEAT_DRUMS)
+            demo.seats[i].print = 1;
+    }
     sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
 
     uint64_t frames;
     static kit_event kit[KIT_MAX];
     int kit_count = 0, kit_next = 0;
-    if (drums) {
+    if (kit_only) {
         kit_song(&song);
         kit_count = kit_script(kit, rate, &frames);
     } else if (loops > 0) {
@@ -194,7 +285,7 @@ int main(int argc, char **argv)
     c.type = SC_CMD_SONG;
     c.u.song = &song;
     sc_engine_post(e, &c);
-    if (!drums) {
+    if (!kit_only) {
         memset(&c, 0, sizeof c);
         c.type = SC_CMD_PLAY;
         sc_engine_post(e, &c);
