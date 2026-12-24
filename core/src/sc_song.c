@@ -30,6 +30,17 @@ int64_t sc__song_total_ticks(const sc_song *s)
     return total > 0 ? total : (int64_t)SC_PPQ * 4;
 }
 
+int64_t sc__tick_at(const sc_song *s, uint32_t sr, int64_t rel)
+{
+    int64_t tick = (int64_t)(((double)rel * (sc__song_bpm(s) * (double)SC_PPQ)) /
+                             (60.0 * (double)sr));
+    while (tick > 0 && sc__tick_frames(s, sr, tick) > rel)
+        --tick;
+    while (sc__tick_frames(s, sr, tick + 1) <= rel)
+        ++tick;
+    return tick;
+}
+
 int sc__chord_windows(const sc_song *s, int64_t start[SC_MAX_CHORDS],
                       int64_t len[SC_MAX_CHORDS])
 {

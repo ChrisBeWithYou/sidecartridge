@@ -127,6 +127,31 @@ static void voice_cost(void)
     free(buf);
 }
 
+/* What one press costs the block it lands in: a fill is worked out on the spot. */
+static void fill_cost(void)
+{
+    test_engine t = te_make(48000u, 256u);
+    sc_song s;
+    sc_song_demo(&s);
+    sc_song_apply_style(&s, 5, 0, 2, false);
+    te_post_song(&t, &s);
+    te_post(&t, SC_CMD_PLAY);
+    free(te_render(&t, 4800, 256)); /* 100 ms into a bar */
+    sc_cmd c;
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_FILL;
+    c.u.fill.energy = 2;
+    const int presses = 20000;
+    clock_t a = clock();
+    for (int i = 0; i < presses; ++i)
+        sc__live_command(t.e, &c);
+    printf("fill press: %.2f us, %d hits; performance state %u bytes\n",
+           (double)(clock() - a) / CLOCKS_PER_SEC * 1e6 / presses, t.e->live.count,
+           (unsigned)sizeof(sc_live));
+    CHECK(t.e->live.count > 0);
+    te_free(&t);
+}
+
 int main(void)
 {
     const uint32_t rate = 48000u, block = 256u;
@@ -187,5 +212,6 @@ int main(void)
     free(buf);
     voice_cost();
     band_cost();
+    fill_cost();
     return test_finish("test_throughput");
 }

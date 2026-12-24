@@ -22,12 +22,19 @@ typedef enum {
     SC_UI_NOTE_OFF,    /* seat, pitch */
     SC_UI_BEAT,        /* bar, beat; beat 0 is the bar line */
     SC_UI_TRANSPORT,   /* pitch = 1 play, 0 stop */
-    SC_UI_SONG         /* a posted song becomes audible: serial = the new
+    SC_UI_SONG,        /* a posted song becomes audible: serial = the new
                           sc_stats.song_serial. Comes before the song's own notes, so the
                           interface can change its picture on the bar line that is heard */
+    SC_UI_MUTE,        /* seat, pitch = 1 muted, 0 back in: a performance mute takes effect. Not
+                          sent for a command that changes nothing */
+    SC_UI_FILL         /* seat, pitch = 1 at the first hit, 0 when it lands or is cut off. With
+                          SC_UI_FLAG_REFUSED: nobody there to play it, nothing changes */
 } sc_ui_event_type;
 
-enum { SC_UI_FLAG_LIVE = 1 }; /* note came from SC_CMD_NOTE_ON, not the sequencer */
+enum {
+    SC_UI_FLAG_LIVE = 1,   /* note came from SC_CMD_NOTE_ON, not the sequencer */
+    SC_UI_FLAG_REFUSED = 2 /* SC_UI_FILL */
+};
 
 typedef struct sc_ui_event {
     int64_t  frame;    /* engine frame at which the event sounds */

@@ -65,6 +65,19 @@ int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_n
 int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edits *edits,
                                int64_t from, int64_t to, sc_note *out, int max);
 
+/* A fill on demand, to `end` (a beat, a bar line or the loop end), its first 16th at `first`.
+ * Writes the hits whose tick lies in [from, end), unswung. The drummer picks among fills of
+ * his kind that are one beat, half a bar or a bar long, the shortest that reaches back to
+ * `first`, and plays the end of it: the pick is a hash of the seed, the bar and `first`.
+ * `energy` 0..2: without ghost notes and softer, as written, louder with kicks on the beats.
+ * Works for any groove, also one that takes no fills. */
+int sc_band_drums_live_fill(const sc_band_drummer *d, int64_t from, int64_t first, int64_t end,
+                            int energy, sc_note *out, int max);
+/* The hits a fill lands on at `tick`: kick for energy 0 and inside a bar, crash for 1, both for
+ * 2. Not to be moved by any feel. At most 2. */
+int sc_band_drums_landing(const sc_band_drummer *d, int64_t tick, bool bar_line, int energy,
+                          sc_note *out);
+
 /* True if the groove's ticks may be swing-warped. False for grooves already written on a
  * triplet grid, fills included. */
 bool sc_band_drums_swings(int groove);

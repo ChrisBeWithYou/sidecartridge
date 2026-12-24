@@ -47,6 +47,7 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc_queue_clear(&e->queue);
     e->print.mix_mask = 0xFFu;
     e->print.base_slot = 0xFFu;
+    sc__live_clear(e);
 
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         sc_seat_mix *m = &e->mix[i];
@@ -217,6 +218,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
     case SC_CMD_PLAY:
         if (!e->has_song)
             break;
+        sc__live_settle(e);
         sc__print_leave(e, SC_PRINT_OFF);
         release_voices(e, true, false);
         sc_gen_start(e, e->cursor);
@@ -225,6 +227,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         break;
 
     case SC_CMD_STOP:
+        sc__live_settle(e);
         e->playing = 0;
         e->gen.running = 0;
         sc__ui_note(e, SC_UI_TRANSPORT, 0, 0, 0, e->cursor, 0);
@@ -235,8 +238,16 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         break;
 
     case SC_CMD_PRINT:
-        if (e->has_song)
+        if (e->has_song) {
+            sc__live_settle(e);
             sc__print_request(e, &c->u.print, -1);
+        }
+        break;
+
+    case SC_CMD_SEAT_MUTE:
+    case SC_CMD_FILL:
+    case SC_CMD_LIVE_RESET:
+        sc__live_command(e, c);
         break;
 
     case SC_CMD_SONG:
@@ -295,6 +306,14 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
 
 /* ---- Rendering ------------------------------------------------------------- */
 
+void sc__engine_play_note(sc_engine *e, const sc_event *ev)
+{
+    const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
+    (void)sc_voice_start(&e->pool, patch, ev->seat, seat_role(e, ev->seat),
+                         seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false);
+    sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
+}
+
 static void fire_event(sc_engine *e, const sc_event *ev)
 {
     if (ev->type == SC_EV_MARKER) {
@@ -306,12 +325,22 @@ static void fire_event(sc_engine *e, const sc_event *ev)
         push_macros(e);
         return;
     }
-    if (ev->seat >= SC_MAX_SEATS)
-        return;
-    const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
-    (void)sc_voice_start(&e->pool, patch, ev->seat, seat_role(e, ev->seat),
-                         seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false);
-    sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
+    if (ev->seat < SC_MAX_SEATS && !sc__live_drops(e, ev))
+        sc__engine_play_note(e, ev);
+}
+
+/* Adds a voice that is being faded out. False once it has reached silence. */
+static bool render_fading(sc_engine *e, sc_voice *v, float *buf, uint32_t len)
+{
+    float *x = e->fade_buf;
+    memset(x, 0, len * sizeof(float));
+    const bool more = v->api->render(v->state.bytes, x, len);
+    const uint32_t n = len < v->fade_left ? len : v->fade_left;
+    const float step = 1.0f / (float)v->fade_len;
+    for (uint32_t i = 0; i < n; ++i)
+        buf[i] += x[i] * ((float)(v->fade_left - i) * step);
+    v->fade_left -= n;
+    return more && v->fade_left > 0;
 }
 
 static float seat_target_gain(const sc_engine *e, int p)
@@ -353,7 +382,8 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
     for (int k = 0; k < active; ++k) {
         sc_voice *v = &e->pool.voices[order[k]];
         sounding[v->seat] = 1;
-        if (!v->api->render(v->state.bytes, e->part_buf[v->seat], len)) {
+        if (!(v->fade_len ? render_fading(e, v, e->part_buf[v->seat], len)
+                          : v->api->render(v->state.bytes, e->part_buf[v->seat], len))) {
             v->active = 0;
             v->off_frame = INT64_MAX;
         }
@@ -440,13 +470,17 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float *peak)
                 sc_voice_release(&e->pool, v);
             }
         }
+        sc__live_due(e, pos);
         while (e->queue.count > 0 && e->queue.ev[0].frame <= pos) {
             sc_event ev = e->queue.ev[0];
             sc_queue_pop(&e->queue);
             fire_event(e, &ev);
         }
+        sc__live_play(e, pos);
 
-        int64_t next = end;
+        int64_t next = sc__live_next(e);
+        if (end < next)
+            next = end;
         if (e->queue.count > 0 && e->queue.ev[0].frame < next)
             next = e->queue.ev[0].frame;
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
@@ -468,6 +502,7 @@ static void publish_stats(sc_engine *e, float block_peak)
     s->song_serial = e->song_serial;
     s->playing = e->playing;
     sc__print_stats(e, s);
+    sc__live_stats(e, s);
 
     if (e->playing && e->has_song) {
         const sc_song *song = &e->songs[e->play_slot];
@@ -475,13 +510,7 @@ static void publish_stats(sc_engine *e, float block_peak)
         int64_t rel = e->cursor - e->play_origin;
         if (loop > 0)
             rel = ((rel % loop) + loop) % loop;
-        /* the last tick whose rounded grid frame is at or before the cursor */
-        int64_t tick = (int64_t)(((double)rel * (sc__song_bpm(song) * (double)SC_PPQ)) /
-                                 (60.0 * (double)e->sample_rate));
-        while (tick > 0 && sc__tick_frames(song, e->sample_rate, tick) > rel)
-            --tick;
-        while (sc__tick_frames(song, e->sample_rate, tick + 1) <= rel)
-            ++tick;
+        const int64_t tick = sc__tick_at(song, e->sample_rate, rel);
         s->bar = (uint32_t)(tick / SC_TICKS_PER_BAR);
         s->beat = (uint32_t)((tick % SC_TICKS_PER_BAR) / SC_PPQ);
         s->tick_in_beat = (uint32_t)(tick % SC_PPQ);

@@ -90,8 +90,9 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
     sc_voice *v = pick(p, seat, voice_cap);
 
     /* A stolen voice of the same engine keeps its state so the engine can glide
-     * its level instead of jumping; anything else starts from a clean state. */
-    if (!v->active || v->api != api) {
+     * its level instead of jumping; anything else starts from a clean state. A fading
+     * voice is not at the level its state says, so it does too. */
+    if (!v->active || v->api != api || v->fade_len) {
         memset(&v->state, 0, sizeof v->state);
         api->voice_init(v->state.bytes, p->sample_rate);
     }
@@ -105,6 +106,7 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
     v->off_frame = off_frame;
     v->start_order = ++p->order;
     v->release_order = 0;
+    v->fade_len = v->fade_left = 0;
     api->note_on(v->state.bytes, role, pitch, velocity, patch->macros);
     return v;
 }
@@ -117,6 +119,15 @@ void sc_voice_release(sc_voice_pool *p, sc_voice *v)
     v->off_frame = INT64_MAX;
     v->release_order = ++p->order;
     v->api->note_off(v->state.bytes);
+}
+
+void sc_voice_fade(sc_voice_pool *p, sc_voice *v, uint32_t frames)
+{
+    if (!v->active)
+        return;
+    sc_voice_release(p, v);
+    if (v->fade_len == 0)
+        v->fade_len = v->fade_left = frames > 0 ? frames : 1u;
 }
 
 int sc_voice_count_active(const sc_voice_pool *p)

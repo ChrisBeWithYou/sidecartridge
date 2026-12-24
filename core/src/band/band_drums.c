@@ -9,7 +9,8 @@
 #define SLOT 80 /* common grid of all lanes: 48 slots per bar holds 2, 3 and 4 steps a beat */
 
 /* Hash streams, apart from the general ones in sc_rng.h. */
-enum { STREAM_VEL = 0x40, STREAM_TIME_RANGE, STREAM_TIME, STREAM_OVERLAY };
+enum { STREAM_VEL = 0x40, STREAM_TIME_RANGE, STREAM_TIME, STREAM_OVERLAY,
+       STREAM_FILL_KIND, STREAM_FILL };
 
 /* Velocities in 1/10000 of full scale: hit percent times lane percent. */
 #define LEVEL_FULL      10000
@@ -43,6 +44,76 @@ static const fill_lane k_fills[SC_BAND_FILL_COUNT][FILL_LANES] = {
         { SC_BAND_DV_SNARE,     3, "......g.n.an" },
         { SC_BAND_DV_TOM_MID,   3, ".........n.." },
         { SC_BAND_DV_TOM_LOW,   3, "...........n" } },
+};
+
+/* Fills on demand (sc_band_drums_live_fill). All are read from their end, so each has a hit
+ * on its last step or triplet: a press on the last 16th of a bar still gets one. */
+static const fill_lane k_rock_bar[FILL_LANES] = { /* threes on the snare, then a run down */
+    { SC_BAND_DV_KICK,      4, "n...n...n...n..." },
+    { SC_BAND_DV_SNARE,     4, "a..a..a.nnnn...." },
+    { SC_BAND_DV_TOM_HI,    4, "............aa.." },
+    { SC_BAND_DV_TOM_FLOOR, 4, "..............aa" } };
+static const fill_lane k_funk_bar[FILL_LANES] = { /* syncopated, with the kick in the gaps */
+    { SC_BAND_DV_KICK,      4, "n..n......n....." },
+    { SC_BAND_DV_SNARE,     4, "g..ag.a.gga.anna" } };
+static const fill_lane k_jazz_bar[FILL_LANES] = {
+    { SC_BAND_DV_RIDE,      3, "n..n..n..n.." },
+    { SC_BAND_DV_SNARE,     3, "..g.nn..n..." },
+    { SC_BAND_DV_TOM_HI,    3, "......nn...." },
+    { SC_BAND_DV_TOM_LOW,   3, ".........nna" } };
+
+static const fill_lane k_rock_half[2][FILL_LANES] = {
+    { { SC_BAND_DV_SNARE,     4, "a.nn...." },
+      { SC_BAND_DV_TOM_HI,    4, "....a..." },
+      { SC_BAND_DV_TOM_MID,   4, ".....n.." },
+      { SC_BAND_DV_TOM_FLOOR, 4, "......aa" } },
+    { { SC_BAND_DV_KICK,      4, ".nn.nn.." }, /* two hands, then two kicks */
+      { SC_BAND_DV_SNARE,     4, "a..a..aa" },
+      { SC_BAND_DV_TOM_FLOOR, 4, "a..a..a." } } };
+static const fill_lane k_funk_half[2][FILL_LANES] = {
+    { { SC_BAND_DV_KICK,      4, "n...n..." },
+      { SC_BAND_DV_SNARE,     4, "g.gngnaa" } },
+    { { SC_BAND_DV_KICK,      4, "..n..n.." },
+      { SC_BAND_DV_SNARE,     4, "a..na.na" } } };
+static const fill_lane k_jazz_half[2][FILL_LANES] = {
+    { { SC_BAND_DV_RIDE,      3, "n..n.." },
+      { SC_BAND_DV_SNARE,     3, "..nn.a" },
+      { SC_BAND_DV_TOM_LOW,   3, "....n." } },
+    { { SC_BAND_DV_RIDE,      3, "n..n.." },
+      { SC_BAND_DV_SNARE,     3, "nnn..." },
+      { SC_BAND_DV_TOM_MID,   3, "...nn." },
+      { SC_BAND_DV_KICK,      3, ".....a" } } };
+
+static const fill_lane k_rock_beat[2][FILL_LANES] = {
+    { { SC_BAND_DV_SNARE,     4, "an.." },
+      { SC_BAND_DV_TOM_HI,    4, "..a." },
+      { SC_BAND_DV_TOM_FLOOR, 4, "...a" } },
+    { { SC_BAND_DV_KICK,      4, ".n.." },
+      { SC_BAND_DV_SNARE,     4, "a.aa" },
+      { SC_BAND_DV_TOM_FLOOR, 4, "a..." } } };
+static const fill_lane k_funk_beat[2][FILL_LANES] = {
+    { { SC_BAND_DV_KICK,      4, "n..." },
+      { SC_BAND_DV_SNARE,     4, "gnaa" } },
+    { { SC_BAND_DV_KICK,      4, ".n.." },
+      { SC_BAND_DV_SNARE,     4, "a.na" } } };
+static const fill_lane k_jazz_beat[2][FILL_LANES] = {
+    { { SC_BAND_DV_RIDE,      3, "n.." },
+      { SC_BAND_DV_SNARE,     3, "n.a" },
+      { SC_BAND_DV_TOM_MID,   3, ".n." } },
+    { { SC_BAND_DV_RIDE,      3, "n.." },
+      { SC_BAND_DV_SNARE,     3, "nn." },
+      { SC_BAND_DV_TOM_LOW,   3, "..a" } } };
+
+/* By kind (sc_band_fill - 1), length (one, two and four beats) and choice. */
+#define FILL_SIZES   3
+#define FILL_CHOICES 2
+static const fill_lane *const k_live_fills[SC_BAND_FILL_COUNT - 1][FILL_SIZES][FILL_CHOICES] = {
+    { { k_rock_beat[0], k_rock_beat[1] }, { k_rock_half[0], k_rock_half[1] },
+      { k_fills[SC_BAND_FILL_ROCK_TOM], k_rock_bar } },
+    { { k_funk_beat[0], k_funk_beat[1] }, { k_funk_half[0], k_funk_half[1] },
+      { k_fills[SC_BAND_FILL_FUNK_SNARE], k_funk_bar } },
+    { { k_jazz_beat[0], k_jazz_beat[1] }, { k_jazz_half[0], k_jazz_half[1] },
+      { k_fills[SC_BAND_FILL_JAZZ_TOM], k_jazz_bar } }
 };
 
 static uint8_t fill_hit(char c)
@@ -289,6 +360,76 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
             put_edits(&w, tick, cell_start + in_bar, g);
         }
     }
+    return w.count;
+}
+
+/* ---- Fills on demand -------------------------------------------------------- */
+
+static const uint8_t k_energy_pct[SC_FILL_ENERGIES] = { 78, 100, 112 };
+
+static int clamp_energy(int energy)
+{
+    return energy < 0 ? 0 : energy >= SC_FILL_ENERGIES ? SC_FILL_ENERGIES - 1 : energy;
+}
+
+/* The groove's own kind of fill. One that takes none in the loop gets triplets if it is
+ * written in them, else the snare or the toms. */
+static int fill_kind(const sc_band_drummer *d, int bar)
+{
+    const sc_band_drum_groove *g = groove_of(d);
+    if (g && g->fill != SC_BAND_FILL_NONE)
+        return g->fill;
+    if (g && (g->flags & SC_BAND_DRUM_PRE_SWUNG))
+        return SC_BAND_FILL_JAZZ_TOM;
+    return sc_note_hash(d->seed, d->seat, bar, 0, STREAM_FILL_KIND) & 1u ? SC_BAND_FILL_ROCK_TOM
+                                                                         : SC_BAND_FILL_FUNK_SNARE;
+}
+
+int sc_band_drums_live_fill(const sc_band_drummer *d, int64_t from, int64_t first, int64_t end,
+                            int energy, sc_note *out, int max)
+{
+    if (from < 0 || end <= from || end > loop_ticks(d))
+        return 0;
+    energy = clamp_energy(energy);
+    const int bar = (int)((end - 1) / BAR);
+    const int size = end - first <= SC_PPQ ? 0 : end - first <= 2 * SC_PPQ ? 1 : 2;
+    const uint32_t h = sc_note_hash(d->seed, d->seat, first, (uint8_t)bar, STREAM_FILL);
+    const fill_lane *lanes = k_live_fills[fill_kind(d, bar) - 1][size][h % FILL_CHOICES];
+    const int64_t origin = end - ((int64_t)SC_PPQ << size); /* where the whole fill starts */
+
+    writer w = { d, NULL, out, 0, max };
+    int64_t tick = (from + SLOT - 1) / SLOT * SLOT;
+    if (tick < origin)
+        tick = origin;
+    for (; tick < end; tick += SLOT) {
+        const int64_t at = tick - origin;
+        bool kick = false;
+        for (int i = 0; i < FILL_LANES && lanes[i].div; ++i) {
+            const int step = SC_PPQ / lanes[i].div;
+            if (at % step != 0)
+                continue;
+            const uint8_t hit = fill_hit(lanes[i].pat[at / step]);
+            if (hit == SC_BAND_HIT_REST || (energy == 0 && hit == SC_BAND_HIT_GHOST))
+                continue;
+            kick = kick || lanes[i].voice == SC_BAND_DV_KICK;
+            put(&w, tick, lanes[i].voice, hit, k_energy_pct[energy], nominal_length(lanes[i].voice));
+        }
+        if (energy == 2 && !kick && at % SC_PPQ == 0)
+            put(&w, tick, SC_BAND_DV_KICK, SC_BAND_HIT_NORMAL, 100, nominal_length(SC_BAND_DV_KICK));
+    }
+    return w.count;
+}
+
+int sc_band_drums_landing(const sc_band_drummer *d, int64_t tick, bool bar_line, int energy,
+                          sc_note *out)
+{
+    energy = clamp_energy(energy);
+    writer w = { d, NULL, out, 0, 2 };
+    if (energy == 2 || (energy == 1 && bar_line))
+        put(&w, tick, SC_BAND_DV_CRASH, SC_BAND_HIT_ACCENT, 100, nominal_length(SC_BAND_DV_CRASH));
+    if (energy != 1 || !bar_line)
+        put(&w, tick, SC_BAND_DV_KICK, energy == 0 ? SC_BAND_HIT_NORMAL : SC_BAND_HIT_ACCENT, 100,
+            nominal_length(SC_BAND_DV_KICK));
     return w.count;
 }
 

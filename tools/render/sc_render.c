@@ -3,6 +3,7 @@
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
  *             [--engine chip|fm] [--comp N] [--richness N] [--drums] [--rate 48000|44100|32000] [-o out.wav]
+ *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
  *   sc_render --list
  *
@@ -26,6 +27,11 @@ static void usage(void)
             "                 [-o out.wav]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --list\n"
+            "  --live LIST performance moves, comma separated, each MOVE@bar.beat.16th counted from\n"
+            "              1.1.1 through all loops. MOVE is mute:SEAT, unmute:SEAT, fill or reset.\n"
+            "              SEAT: chords bass arp lead section drums, or a seat index 0 to 7.\n"
+            "              Options: mute:SEAT:16th, :beat or :bar wait for the next such line;\n"
+            "              fill:bar (default), fill:beat or fill:onebar, then :0 to :2 for energy\n"
             "  --bars N    render N bars of 4/4 (default: 2 loops of the demo)\n"
             "  --loops N   render N complete loops\n"
             "  --session N render N passes of the loop, each a different take (1 to 16)\n"
@@ -251,6 +257,125 @@ static void list_ids(void)
         printf("  %s\n", sc_progression_id(i));
 }
 
+/* ---- Performance moves ------------------------------------------------------------ */
+
+#define LIVE_MAX 64
+
+typedef struct live_move { uint64_t frame; sc_cmd cmd; } live_move;
+
+/* The next field of `*s` up to one of `stop`, copied to `out`; returns the character after it. */
+static char field(const char **s, const char *stop, char out[16])
+{
+    size_t n = strcspn(*s, stop), k = n < 15 ? n : 15;
+    memcpy(out, *s, k);
+    out[k] = 0;
+    *s += n;
+    const char c = **s;
+    if (c)
+        ++*s;
+    return c;
+}
+
+static int pick(const char *id, const char *const *ids, int count)
+{
+    for (int i = 0; i < count; ++i)
+        if (!strcmp(id, ids[i]))
+            return i;
+    return -1;
+}
+
+/* One move of the list. Frames follow the engine's own formula: loops of whole frames, ticks
+ * within a loop rounded once. */
+static bool parse_move(const char **s, const sc_song *song, unsigned rate, live_move *m)
+{
+    static const char *const kinds[] = { "mute", "unmute", "fill", "reset" };
+    static const char *const seats[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp", "lead",
+                                                           "section", "drums" };
+    static const char *const quants[] = { "now", "16th", "beat", "bar" };
+    static const char *const lengths[] = { "bar", "beat", "onebar" };
+    char f[16];
+    char c = field(s, ":@,", f);
+    const int kind = pick(f, kinds, 4);
+    memset(m, 0, sizeof *m);
+    if (kind < 0)
+        return false;
+    if (kind < 2) {
+        if (c != ':')
+            return false;
+        c = field(s, ":@,", f);
+        const int role = pick(f, seats, SC_SEAT_ROLE_COUNT);
+        const int seat = role >= 0 ? sc_song_find_seat(song, (uint8_t)role)
+                         : f[0] >= '0' && f[0] < '0' + SC_MAX_SEATS && !f[1] ? f[0] - '0' : -1;
+        int q = 0;
+        if (c == ':') {
+            c = field(s, ":@,", f);
+            q = pick(f, quants, 4);
+        }
+        if (seat < 0 || q < 0)
+            return false;
+        m->cmd.type = SC_CMD_SEAT_MUTE;
+        m->cmd.u.mute.seat = (uint8_t)seat;
+        m->cmd.u.mute.on = kind == 0;
+        m->cmd.u.mute.quantize = (uint8_t)q;
+    } else if (kind == 2) {
+        int length = 0, energy = 1;
+        if (c == ':') {
+            c = field(s, ":@,", f);
+            length = pick(f, lengths, 3);
+        }
+        if (c == ':') {
+            c = field(s, ":@,", f);
+            energy = f[0] >= '0' && f[0] < '0' + SC_FILL_ENERGIES && !f[1] ? f[0] - '0' : -1;
+        }
+        if (length < 0 || energy < 0)
+            return false;
+        m->cmd.type = SC_CMD_FILL;
+        m->cmd.u.fill.length = (uint8_t)length;
+        m->cmd.u.fill.energy = (uint8_t)energy;
+    } else {
+        m->cmd.type = SC_CMD_LIVE_RESET;
+    }
+    if (c != '@')
+        return false;
+
+    c = field(s, ",", f);
+    unsigned bar = 0, beat = 0, step = 0;
+    char extra;
+    if (sscanf(f, "%u.%u.%u%c", &bar, &beat, &step, &extra) != 3 || bar < 1 || bar > 9999 ||
+        beat < 1 || beat > 4 || step < 1 || step > 4)
+        return false;
+    sc_print p;
+    sc_print_plan plan;
+    sc_print_default(&p);
+    p.keep_tempo = 1;
+    if (!sc_print_plan_make(song, &p, rate, &plan))
+        return false;
+    const uint64_t at = (bar - 1u) * 16u + (beat - 1u) * 4u + step - 1u;
+    const double ticks = (double)(at % plan.loop_16ths) * SC_TICKS_PER_16;
+    m->frame = at / plan.loop_16ths * plan.loop_frames +
+               (uint64_t)(ticks * (60.0 * (double)rate) / ((double)plan.tempo_bpm * SC_PPQ) + 0.5);
+    return c == 0 || **s != 0;
+}
+
+/* Fills `out` in time order. Returns the count, or -1 for a list that cannot be read. */
+static int parse_live(const char *list, const sc_song *song, unsigned rate, live_move out[LIVE_MAX])
+{
+    int n = 0;
+    while (*list) {
+        live_move m;
+        const char *start = list;
+        if (n == LIVE_MAX || !parse_move(&list, song, rate, &m)) {
+            fprintf(stderr, "sc_render: cannot use this move (see --help): %s\n", start);
+            return -1;
+        }
+        int i = n++;
+        for (; i > 0 && out[i - 1].frame > m.frame; --i)
+            out[i] = out[i - 1];
+        out[i] = m;
+    }
+    return n;
+}
+
 /* ---- Prints --------------------------------------------------------------------- */
 
 typedef enum {
@@ -403,7 +528,7 @@ int main(int argc, char **argv)
     int kit_only = 0, drums = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
     double bpm = 0.0;
     unsigned rate = 0;
-    const char *path = NULL;
+    const char *path = NULL, *live_list = NULL;
     print_job job = { PRINT_NONE, { 0 }, 8, 0, 0, 0, NULL, NULL, "." };
     long regions = 16;
     sc_print_default(&job.p);
@@ -444,6 +569,8 @@ int main(int argc, char **argv)
             job.p.preroll_ms = (uint16_t)strtoul(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--preroll-bars") && i + 1 < argc) {
             job.p.preroll_bars = (uint8_t)strtoul(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--live") && i + 1 < argc) {
+            live_list = argv[++i];
         } else if (!strcmp(argv[i], "--kit")) {
             kit_only = 1;
         } else if (!strcmp(argv[i], "--drums")) {
@@ -529,6 +656,10 @@ int main(int argc, char **argv)
                 SC_PRINT_MAX_LOOPS, SESSION_MAX, SC_PRINT_MAX_REGIONS);
         return 2;
     }
+    if (live_list && (job.kind != PRINT_NONE || session > 0 || kit_only)) {
+        fprintf(stderr, "sc_render: a print never has performance moves in it: no --live there\n");
+        return 2;
+    }
     if (bars == 0 && loops == 0 && session == 0 && job.kind == PRINT_NONE)
         loops = 2;
 
@@ -575,6 +706,12 @@ int main(int argc, char **argv)
         path = "sc_demo.wav";
     sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
     sc_song_set_take(&song, (uint32_t)take);
+
+    static live_move live[LIVE_MAX];
+    int live_next = 0;
+    const int live_count = live_list ? parse_live(live_list, &song, rate, live) : 0;
+    if (live_count < 0)
+        return 2;
 
     uint64_t frames;
     static kit_event kit[KIT_MAX];
@@ -636,6 +773,10 @@ int main(int argc, char **argv)
         }
         if (kit_next < kit_count && kit[kit_next].frame - pos < n)
             n = (uint32_t)(kit[kit_next].frame - pos); /* notes start at a block edge */
+        for (; live_next < live_count && live[live_next].frame <= pos; ++live_next)
+            sc_engine_post(e, &live[live_next].cmd);
+        if (live_next < live_count && live[live_next].frame - pos < n)
+            n = (uint32_t)(live[live_next].frame - pos); /* and so do moves */
         sc_engine_render(e, buf, n);
         if (!wav_put(&w, buf, n))
             break;

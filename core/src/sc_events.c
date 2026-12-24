@@ -97,6 +97,20 @@ void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16
     (void)sc_ui_ring_push(e->ui_ring, &ev);
 }
 
+void sc__ui_live(sc_engine *e, uint8_t type, uint8_t seat, bool on, int64_t frame, uint8_t flags)
+{
+    if (!e->ui_ring)
+        return;
+    sc_ui_event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.frame = frame;
+    ev.type = type;
+    ev.seat = seat;
+    ev.pitch = on ? 1u : 0u;
+    ev.flags = flags;
+    (void)sc_ui_ring_push(e->ui_ring, &ev);
+}
+
 void sc__ui_beat(sc_engine *e, uint32_t bar, uint32_t beat, int64_t frame)
 {
     if (!e->ui_ring)

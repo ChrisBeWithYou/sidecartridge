@@ -469,14 +469,62 @@ typedef enum {
     SC_CMD_NOTE_ON,       /* u.live: play now, for auditioning and latency tests */
     SC_CMD_NOTE_OFF,      /* u.live */
     SC_CMD_ALL_NOTES_OFF,
-    SC_CMD_PRINT          /* u.print: print the song that is playing or loaded. What is
+    SC_CMD_PRINT,         /* u.print: print the song that is playing or loaded. What is
                              sounding fades out in 5 ms, then the pre-roll begins. A song
                              posted before this command is used even if its bar line has not
                              come yet; one posted during the print waits until it is over (keep
                              it valid). SC_CMD_STOP cancels, SC_CMD_PLAY cancels and plays,
                              another SC_CMD_PRINT starts over; notes are ignored. The engine
                              is stopped afterwards. Nothing happens if no song is loaded. */
+    SC_CMD_SEAT_MUTE,     /* u.mute: a performance move, like the two below */
+    SC_CMD_FILL,          /* u.fill: the drummer plays a fill */
+    SC_CMD_LIVE_RESET     /* every seat back in at once, nothing waiting, no fill */
 } sc_cmd_type;
+
+/* Performance moves. They act on what is heard, not on the song: nothing here waits for a new
+ * snapshot or for the look-ahead. A command is taken up at the first frame of the next
+ * sc_engine_render() call, so from post to sound it takes at most one render block plus
+ * whatever the audio device buffers. One that names a musical point then waits for that point
+ * and lands on its exact frame. The same commands at the same frames give the same samples.
+ *
+ * Mutes are a layer of their own on top of sc_seat.enabled and sc_seat.muted: a seat is heard
+ * if the song plays it and it is not muted here. A new snapshot, SC_CMD_STOP and SC_CMD_PLAY
+ * leave them alone; only SC_CMD_LIVE_RESET clears them all.
+ *  - Muting ends the seat's sequenced notes: drums are choked in 5 ms, bass, arp and lead fade
+ *    in 10 ms, chords and sections are released and gone after 60 ms.
+ *  - Notes played with SC_CMD_NOTE_ON are not muted: the player rests, the instrument does not.
+ *  - An unmuted seat comes back with the next note its part has; a chord that began while it
+ *    was out is not taken up halfway.
+ *  - At a musical point a note counts by where it is written, not by its feel: one that belongs
+ *    to the beat but is played a little early is muted, or comes back, with the beat.
+ *  - While stopped there is no beat to wait for, so everything takes effect at once.
+ *
+ * A fill replaces the drummer's part from now on and ends on the next line with a hit there;
+ * the first hit comes on the next 16th (swung as the groove is). Which fill it is depends only
+ * on the take, the bar and the 16th it starts on. Another SC_CMD_FILL replaces the one playing.
+ * Nothing happens but a refusal (sc_stats.fills_refused, SC_UI_FILL) if no drummer is heard,
+ * or while stopped or printing. Muting the drums ends the fill.
+ *
+ * Prints ignore all of this: a print is the take. Its first act is to end a fill and to let
+ * waiting mutes take effect; mutes and SC_CMD_LIVE_RESET during it only set the state. The
+ * state is heard again at the next SC_CMD_PLAY after it. */
+typedef enum {
+    SC_QUANT_NOW = 0,
+    SC_QUANT_16TH,        /* the next straight 16th */
+    SC_QUANT_BEAT,
+    SC_QUANT_BAR          /* bar line, or the end of a loop that stops short of one */
+} sc_quantize;            /* on the line itself, the next one is that one */
+
+typedef enum {
+    SC_FILL_TO_BAR = 0,   /* to the next bar line */
+    SC_FILL_TO_BEAT,      /* to the next beat */
+    SC_FILL_ONE_BAR       /* a whole bar: this one if it is still on its first 16th, else the
+                             next one. A fill that is playing is played to its end first */
+} sc_fill_length;
+
+#define SC_FILL_ENERGIES 3 /* 0: light, lands on the kick. 1: as the drummer plays them, lands on
+                              the crash. 2: louder with kicks on the beats, crash and kick.
+                              A fill that lands inside a bar lands on the kick, 2 on both */
 
 typedef struct sc_cmd {
     uint8_t type;
@@ -485,6 +533,9 @@ typedef struct sc_cmd {
                                 and sc_stats.song_serial has advanced */
         struct { uint8_t seat, pitch; uint16_t velocity; } live;
         sc_print print;
+        struct { uint8_t seat, on, quantize; } mute; /* on: 1 = mute; quantize: sc_quantize.
+                                The newest command for a seat replaces one still waiting */
+        struct { uint8_t length, energy; } fill; /* sc_fill_length, 0..SC_FILL_ENERGIES - 1 */
     } u;
 } sc_cmd;
 
@@ -492,6 +543,8 @@ typedef struct sc_cmd {
 bool sc_engine_post(sc_engine *e, const sc_cmd *cmd);
 
 /* ---- Stats: audio thread to control thread, lock-free ------------------ */
+
+typedef enum { SC_FILL_NONE = 0, SC_FILL_WAITING, SC_FILL_PLAYING } sc_fill_state;
 
 typedef struct sc_stats {
     uint64_t frames_rendered;
@@ -516,6 +569,13 @@ typedef struct sc_stats {
     uint64_t print_downbeat;     /* frame of the downbeat, on the frames_rendered clock */
     uint64_t print_end;          /* first frame after the last loop, same clock */
     uint64_t print_frames_to_go; /* to print_end, pre-roll included; 0 in the tail and after */
+
+    /* Performance moves, as of the end of the block. SC_UI_MUTE and SC_UI_FILL (sc_events.h)
+     * tell the exact frames. */
+    uint8_t  live_mutes;         /* mask of seats muted by SC_CMD_SEAT_MUTE */
+    uint8_t  live_waiting;       /* mask of seats whose change waits for its musical point */
+    uint8_t  live_fill;          /* sc_fill_state; waiting = SC_FILL_ONE_BAR before its bar */
+    uint16_t fills_refused;      /* running total */
 } sc_stats;
 
 void sc_engine_stats(sc_engine *e, sc_stats *out);

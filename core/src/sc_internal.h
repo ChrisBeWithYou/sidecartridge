@@ -31,6 +31,8 @@ int64_t sc__song_total_ticks(const sc_song *s);
 /* Frame of `tick` measured from the loop start: double precision, rounded once.
  * sc_song_loop_frames() is exactly sc__tick_frames(s, sr, total_ticks). */
 int64_t sc__tick_frames(const sc_song *s, uint32_t sr, int64_t tick);
+/* Its inverse: the last tick whose frame is at or before `rel` (0 or more). */
+int64_t sc__tick_at(const sc_song *s, uint32_t sr, int64_t rel);
 
 /* ---- Chord model (sc_chord.c) -------------------------------------------- */
 
@@ -65,6 +67,9 @@ typedef struct sc_voice {
     uint8_t  seat;          /* index into sc_song.seats: which buffer it mixes into */
     uint8_t  pitch;
     uint8_t  engine;
+    uint32_t fade_len;      /* 0, or fading to silence over this many frames on top of the
+                               engine's own release */
+    uint32_t fade_left;
 } sc_voice;
 
 typedef struct sc_voice_pool {
@@ -85,6 +90,8 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
                          uint8_t voice_cap, uint8_t pitch, uint16_t velocity,
                          int64_t off_frame, bool live);
 void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
+/* Releases the voice and ends it `frames` later. A fade already running goes on. */
+void      sc_voice_fade(sc_voice_pool *p, sc_voice *v, uint32_t frames);
 int       sc_voice_count_active(const sc_voice_pool *p);
 
 /* ---- Event queue and sequencer (sc_seq.c) -------------------------------- */
@@ -95,6 +102,7 @@ typedef struct sc_event {
     int64_t  frame;
     int64_t  off_frame;     /* SC_EV_NOTE: absolute note-off frame */
     int64_t  origin;        /* SC_EV_MARKER: loop origin of the adopted song */
+    int64_t  grid;          /* SC_EV_NOTE: frame it is written at, without its feel offset */
     uint16_t velocity;
     uint8_t  type;
     uint8_t  seat;
@@ -124,6 +132,32 @@ typedef struct sc_gen {
     uint8_t  running;
     sc_band_plan plan;
 } sc_gen;
+
+/* ---- Performance moves (sc_live.c) ---------------------------------------- */
+
+#define SC_LIVE_FILL_CAP 64 /* hits in a fill; a bar of the busiest has fewer */
+#define SC_NEVER INT64_MAX
+
+/* All frames are absolute. */
+typedef struct sc_live {
+    int64_t  at[SC_MAX_SEATS];   /* when the waiting change lands; SC_NEVER = none */
+    int64_t  from[SC_MAX_SEATS]; /* unmuted: notes written before this stay out */
+    uint8_t  muted;              /* seat masks */
+    uint8_t  want;               /* what the waiting changes change to */
+
+    /* The fill playing: its own notes beside the queue, while the groove's are dropped. */
+    sc_event ev[SC_LIVE_FILL_CAP];
+    int      count, next;        /* count 0: no fill */
+    int64_t  start, end;
+    uint8_t  seat;
+    uint8_t  shown;              /* its start has been reported */
+    uint16_t land_mask;          /* pitches of the hits at `end` */
+    int64_t  armed;              /* start of a fill waiting for its bar; SC_NEVER = none */
+    uint8_t  armed_energy;
+    int64_t  landed;             /* where the last fill landed, and on what: the groove's */
+    uint16_t landed_mask;        /* own hits there on the same drums are left out */
+    uint16_t refused;
+} sc_live;
 
 /* ---- Engine -------------------------------------------------------------- */
 
@@ -195,12 +229,14 @@ struct sc_engine {
     int32_t  debug_offset[SC_MAX_SEATS];
 
     sc_print_state print;
+    sc_live        live;
 
     /* Interface events (sc_events.c); NULL when no ring is attached. */
     sc_ui_ring *ui_ring;
     int64_t     ui_beat_key;
 
     float    part_buf[SC_MAX_SEATS][SC_CHUNK];
+    float    fade_buf[SC_CHUNK];
 };
 
 #define SC_ENGINE_MAGIC 0x53434531u
@@ -209,6 +245,18 @@ struct sc_engine {
 void sc_gen_start(sc_engine *e, int64_t origin);
 void sc_gen_run(sc_engine *e, int64_t horizon);
 void sc_gen_adopt_now(sc_engine *e, const sc_song *s); /* while stopped */
+
+/* Performance moves (sc_live.c), audio thread. */
+void    sc__live_clear(sc_engine *e);     /* to the state of a new engine, no events */
+void    sc__live_command(sc_engine *e, const sc_cmd *c);
+/* The beat is about to stop or start over: waiting mutes take effect, fills end. */
+void    sc__live_settle(sc_engine *e);
+int64_t sc__live_next(const sc_engine *e);    /* frame of the next change or fill hit */
+void    sc__live_due(sc_engine *e, int64_t pos);  /* changes due; before the queue's notes */
+void    sc__live_play(sc_engine *e, int64_t pos); /* fill hits due; after them */
+/* True if this note of the queue is not to be played. */
+bool    sc__live_drops(const sc_engine *e, const sc_event *ev);
+void    sc__live_stats(const sc_engine *e, sc_stats *s);
 
 /* Prints (sc_print.c), audio thread. */
 static inline bool sc__printing(const sc_engine *e)
@@ -229,6 +277,8 @@ void sc__engine_cut(sc_engine *e);        /* every voice, filter and the limiter
 void sc__engine_settle_songs(sc_engine *e); /* while stopped: adopts what still waits */
 void sc__engine_snap_gains(sc_engine *e);
 void sc__engine_release(sc_engine *e);    /* releases the sequenced voices */
+/* Starts the voice of a note with the audible song's sound and reports it. */
+void sc__engine_play_note(sc_engine *e, const sc_event *ev);
 
 /* Test hook (not in the public header). */
 void sc__engine_debug_offset(sc_engine *e, uint8_t seat, int32_t offset_frames);
@@ -236,6 +286,7 @@ void sc__engine_debug_offset(sc_engine *e, uint8_t seat, int32_t offset_frames);
 /* Interface event emitters (sc_events.c), audio thread only. */
 void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16_t velocity,
                  int64_t frame, uint8_t flags);
+void sc__ui_live(sc_engine *e, uint8_t type, uint8_t seat, bool on, int64_t frame, uint8_t flags);
 void sc__ui_beat(sc_engine *e, uint32_t bar, uint32_t beat, int64_t frame);
 void sc__ui_song(sc_engine *e, int64_t frame); /* after song_serial has advanced */
 

@@ -20,6 +20,7 @@ static void load(sc_engine *e, const sc_song *song)
     e->pending = NULL;
     e->marker_pending = 0;
     sc__print_leave(e, SC_PRINT_OFF);
+    sc__live_clear(e);
     e->playing = 0;
     e->gen.running = 0;
     sc__engine_cut(e);

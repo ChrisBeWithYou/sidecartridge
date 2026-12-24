@@ -540,6 +540,12 @@ static void build_drummer(sc_band_drummer *d, const sc_seat *st, int seat, int32
     d->flags = SC_BAND_DRUMS_CRASH_WRAP; /* the loop is circular */
 }
 
+static uint8_t tier_vel_pct(const sc_seat *st)
+{
+    return sc_band_tier_vel_pct[st->feel.busy < 34 ? SC_BAND_TIER_SPARSE
+                                : st->feel.busy < 67 ? SC_BAND_TIER_GROOVE : SC_BAND_TIER_FULL];
+}
+
 void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
 {
     memset(plan, 0, sizeof *plan);
@@ -556,9 +562,7 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
         if (!st->enabled || entry < 0)
             continue;
         sp->varied = !sc_band_is_home_take(st->take_seed);
-        sp->vel_pct = sc_band_tier_vel_pct[st->feel.busy < 34 ? SC_BAND_TIER_SPARSE
-                                           : st->feel.busy < 67 ? SC_BAND_TIER_GROOVE
-                                                                : SC_BAND_TIER_FULL];
+        sp->vel_pct = tier_vel_pct(st);
         if (st->role == SC_SEAT_CHORDS && entry < SC_BAND_COMP_COUNT) {
             sp->play = SC_BAND_PLAY_COMP;
             sp->index = (uint8_t)entry;
@@ -712,6 +716,14 @@ static void swing_notes(const sc_band_plan *plan, const sc_song *song, sc_note *
     }
 }
 
+static void scale_velocity(sc_note *notes, int n, uint8_t pct)
+{
+    for (int i = 0; i < n; ++i) {
+        uint32_t v = (uint32_t)notes[i].velocity * pct / 100u;
+        notes[i].velocity = (uint16_t)(v > 65535u ? 65535u : v);
+    }
+}
+
 int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from,
                        int64_t to, uint32_t sample_rate, sc_note *out, int max)
 {
@@ -726,10 +738,7 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         n = sc_band_drums_notes_edited(&sp->drummer, sp->varied ? &sp->take.drums : NULL, from, to,
                                        out, max);
         sc_band_drums_apply_timing(&sp->drummer, out, n, sample_rate);
-        for (int i = 0; i < n; ++i) {
-            uint32_t v = (uint32_t)out[i].velocity * sp->vel_pct / 100u;
-            out[i].velocity = (uint16_t)(v > 65535u ? 65535u : v);
-        }
+        scale_velocity(out, n, sp->vel_pct);
         if (sc_band_drums_swings(sp->drummer.groove))
             swing_notes(plan, song, out, n);
         return n;
@@ -760,5 +769,31 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         if (out[i].offset_frames < 0 && (out[i].flags & SC_NOTE_ANCHOR))
             out[i].offset_frames = 0; /* anchors are never moved early */
     }
+    return n;
+}
+
+/* ---- Fills on demand ------------------------------------------------------------------- */
+
+int sc_band_live_swing(const sc_song *song, int seat)
+{
+    const int groove = song->seats[seat].feel.pattern - 1;
+    return sc_band_drums_swings(groove) ? sc_band_swing_from_pct(song->swing_pct) : 500;
+}
+
+int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first, int64_t end,
+                      bool bar_line, int energy, uint32_t sample_rate, sc_note *out, int max)
+{
+    sc_band_drummer d;
+    memset(&d, 0, sizeof d);
+    if (max < 2)
+        return 0;
+    build_drummer(&d, &song->seats[seat], seat, (int32_t)sc__song_total_ticks(song));
+    int n = sc_band_drums_live_fill(&d, from, first, end, energy, out, max - 2);
+    sc_band_drums_apply_timing(&d, out, n, sample_rate);
+    const int swing = sc_band_live_swing(song, seat);
+    for (int i = 0; i < n; ++i)
+        out[i].tick = sc_band_swing_tick(out[i].tick, swing, song->swing_grid);
+    n += sc_band_drums_landing(&d, end, bar_line, energy, out + n);
+    scale_velocity(out, n, tier_vel_pct(&song->seats[seat]));
     return n;
 }

@@ -1,0 +1,378 @@
+/* Performance moves: seat mutes and drum fills that act on what is heard.
+ *
+ * The generator runs ahead of the sound and knows nothing of them. Its notes stay in the queue
+ * and are judged when they fall due, so a mute needs no queue surgery and the notes of a seat
+ * that comes back are still there. A fill is a second, small list of notes that plays beside
+ * the queue while the groove's own are dropped. Without a live command nothing is dropped and
+ * nothing is added.
+ *
+ * A note is judged by the frame it is written at (sc_event.grid), so one played early belongs
+ * to the beat it anticipates.
+ */
+#include "sc_internal.h"
+#include "band_feel.h"
+
+#include <string.h>
+
+#define CHOKE_MS       5  /* drums: a hand on the cymbal */
+#define FADE_MS        10 /* bass, arp, lead: short enough to be on time, no click */
+#define LET_GO_MS      60 /* chords, sections: the engine's own release, cut short */
+
+static bool bit(unsigned mask, int seat) { return ((mask >> seat) & 1u) != 0; }
+
+static uint8_t with_bit(unsigned mask, int seat, bool on)
+{
+    return (uint8_t)(on ? mask | (1u << seat) : mask & ~(1u << seat));
+}
+
+static bool running(const sc_engine *e)
+{
+    return e->playing && e->has_song && !sc__printing(e);
+}
+
+/* ---- Position ---------------------------------------------------------------- */
+
+typedef struct place {
+    const sc_song *song;
+    int64_t base;  /* frame the loop pass being heard began at */
+    int64_t rel;   /* pos from there */
+    int64_t tick;  /* last tick at or before pos */
+    int64_t total;
+} place;
+
+/* The song heard from frame `pos` on. One whose bar line is this very frame counts already. */
+static place locate(const sc_engine *e, int64_t pos)
+{
+    place p;
+    uint8_t slot = e->play_slot;
+    int64_t origin = e->play_origin;
+    for (uint32_t i = 0; i < e->queue.count && e->queue.ev[i].frame <= pos; ++i)
+        if (e->queue.ev[i].type == SC_EV_MARKER) {
+            slot = e->queue.ev[i].slot;
+            origin = e->queue.ev[i].origin;
+        }
+    p.song = &e->songs[slot];
+    p.total = sc__song_total_ticks(p.song);
+    const int64_t loop = sc__tick_frames(p.song, e->sample_rate, p.total);
+    p.rel = ((pos - origin) % loop + loop) % loop;
+    p.base = pos - p.rel;
+    p.tick = sc__tick_at(p.song, e->sample_rate, p.rel);
+    return p;
+}
+
+static int64_t tick_frame(const sc_engine *e, const place *p, int64_t tick)
+{
+    return p->base + sc__tick_frames(p->song, e->sample_rate, tick);
+}
+
+/* First multiple of `every` ticks at or after the place, at most the loop end. */
+static int64_t line_after(const sc_engine *e, const place *p, int64_t every)
+{
+    int64_t t = p->tick / every * every;
+    if (sc__tick_frames(p->song, e->sample_rate, t) < p->rel)
+        t += every;
+    return t < p->total ? t : p->total;
+}
+
+/* ---- Fills --------------------------------------------------------------------- */
+
+static bool fill_playing(const sc_live *l) { return l->count > 0; }
+
+static void end_fill(sc_engine *e, int64_t pos)
+{
+    sc_live *l = &e->live;
+    if (fill_playing(l) && l->shown)
+        sc__ui_live(e, SC_UI_FILL, l->seat, false, pos, 0);
+    l->count = l->next = 0;
+    l->shown = 0;
+}
+
+static void cancel_fills(sc_engine *e, int64_t pos)
+{
+    end_fill(e, pos);
+    e->live.armed = SC_NEVER;
+}
+
+static void refuse_fill(sc_engine *e, int64_t pos)
+{
+    e->live.refused++;
+    sc__ui_live(e, SC_UI_FILL, 0, false, pos, SC_UI_FLAG_REFUSED);
+}
+
+/* The drummer heard in this song, or -1. */
+static int drummer_seat(const sc_live *l, const sc_song *s)
+{
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (s->seats[i].role == SC_SEAT_DRUMS && s->seats[i].enabled && !s->seats[i].muted &&
+            !bit(l->muted, i))
+            return i;
+    return -1;
+}
+
+static void add_hit(sc_live *l, const sc_event *ev)
+{
+    if (l->count >= SC_LIVE_FILL_CAP)
+        return;
+    int i = l->count++;
+    for (; i > 0 && l->ev[i - 1].frame > ev->frame; --i)
+        l->ev[i] = l->ev[i - 1];
+    l->ev[i] = *ev;
+}
+
+/* Works out the fill heard from `pos` on. */
+static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy)
+{
+    sc_live *l = &e->live;
+    const place p = locate(e, pos);
+    const int seat = drummer_seat(l, p.song);
+    if (seat < 0) {
+        refuse_fill(e, pos);
+        return;
+    }
+    const int64_t bar = p.tick / SC_TICKS_PER_BAR * SC_TICKS_PER_BAR;
+    int64_t line = bar + SC_TICKS_PER_BAR;
+    if (line > p.total)
+        line = p.total;
+    if (length == SC_FILL_ONE_BAR && (fill_playing(l) || p.tick - bar >= SC_STEP_TICKS)) {
+        l->seat = (uint8_t)seat;
+        l->armed = tick_frame(e, &p, line);
+        l->armed_energy = energy;
+        return;
+    }
+
+    int64_t end = line;
+    if (length == SC_FILL_TO_BEAT) {
+        end = (p.tick / SC_PPQ + 1) * SC_PPQ;
+        if (end > line)
+            end = line;
+    }
+    const int swing = sc_band_live_swing(p.song, seat);
+    int64_t first = bar;
+    while (first < end &&
+           sc__tick_frames(p.song, e->sample_rate,
+                           sc_band_swing_tick(first, swing, p.song->swing_grid)) < p.rel)
+        first += SC_STEP_TICKS;
+    /* Swing delays a tick by at most a 16th; what is still too early is left out below. */
+    int64_t from = p.tick - SC_STEP_TICKS;
+    if (from < bar)
+        from = bar;
+
+    sc_note note[SC_LIVE_FILL_CAP];
+    const int n = sc_band_live_fill(p.song, seat, from, first, end, end == line, energy,
+                                    e->sample_rate, note, SC_LIVE_FILL_CAP);
+    cancel_fills(e, pos);
+    l->seat = (uint8_t)seat;
+    l->start = pos;
+    l->end = tick_frame(e, &p, end);
+    l->land_mask = 0;
+    for (int i = 0; i < n; ++i) {
+        const sc_note *nt = &note[i];
+        sc_event ev;
+        memset(&ev, 0, sizeof ev);
+        ev.type = SC_EV_NOTE;
+        ev.grid = tick_frame(e, &p, nt->tick);
+        if (ev.grid < pos || (pos == l->landed && ev.grid == pos && (l->landed_mask >> nt->pitch & 1u)))
+            continue; /* gone by, or the fill before this one has just played it */
+        ev.frame = ev.grid + nt->offset_frames;
+        if (nt->tick == end) {
+            ev.frame = ev.grid;
+            l->land_mask = (uint16_t)(l->land_mask | 1u << nt->pitch);
+        } else if (ev.frame >= l->end) {
+            ev.frame = l->end - 1;
+        }
+        if (ev.frame < pos)
+            ev.frame = pos;
+        ev.off_frame = tick_frame(e, &p, nt->tick + nt->length_ticks);
+        if (ev.off_frame <= ev.frame)
+            ev.off_frame = ev.frame + 1;
+        ev.seat = nt->seat;
+        ev.pitch = nt->pitch;
+        ev.velocity = nt->velocity;
+        add_hit(l, &ev);
+    }
+}
+
+/* ---- Mutes ---------------------------------------------------------------------- */
+
+static uint32_t mute_ms(uint8_t role)
+{
+    switch (role) {
+    case SC_SEAT_DRUMS:   return CHOKE_MS;
+    case SC_SEAT_CHORDS:
+    case SC_SEAT_SECTION: return LET_GO_MS;
+    default:              return FADE_MS;
+    }
+}
+
+static void silence_seat(sc_engine *e, int seat, int64_t pos)
+{
+    const uint8_t role = e->has_song ? e->songs[e->play_slot].seats[seat].role
+                                     : sc__default_role((uint8_t)seat);
+    const uint32_t frames = mute_ms(role) * e->sample_rate / 1000u;
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &e->pool.voices[i];
+        if (!v->active || v->live || v->seat != seat)
+            continue;
+        if (!v->released)
+            sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, pos, 0);
+        sc_voice_fade(&e->pool, v, frames);
+    }
+}
+
+/* A change takes effect. Notes written before `from` stay out of a seat that comes back. */
+static void set_mute(sc_engine *e, int seat, bool on, int64_t pos, int64_t from)
+{
+    sc_live *l = &e->live;
+    l->at[seat] = SC_NEVER;
+    if (bit(l->muted, seat) == on)
+        return;
+    l->muted = with_bit(l->muted, seat, on);
+    l->from[seat] = from;
+    if (on && !sc__printing(e)) {
+        silence_seat(e, seat, pos);
+        if (e->has_song && e->songs[e->play_slot].seats[seat].role == SC_SEAT_DRUMS &&
+            drummer_seat(l, &e->songs[e->play_slot]) < 0)
+            cancel_fills(e, pos);
+        else if (fill_playing(l) && l->seat == seat)
+            end_fill(e, pos);
+    }
+    sc__ui_live(e, SC_UI_MUTE, (uint8_t)seat, on, pos, 0);
+}
+
+static bool seat_out(const sc_engine *e, int seat, int64_t grid)
+{
+    const sc_live *l = &e->live;
+    if (grid >= l->at[seat])
+        return bit(l->want, seat);
+    return bit(l->muted, seat) || grid < l->from[seat];
+}
+
+/* ---- Engine side ------------------------------------------------------------------ */
+
+void sc__live_clear(sc_engine *e)
+{
+    sc_live *l = &e->live;
+    memset(l, 0, sizeof *l);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        l->at[i] = SC_NEVER;
+        l->from[i] = INT64_MIN;
+    }
+    l->armed = SC_NEVER;
+    l->landed = INT64_MIN;
+}
+
+void sc__live_command(sc_engine *e, const sc_cmd *c)
+{
+    sc_live *l = &e->live;
+    const int64_t pos = e->cursor;
+    if (c->type == SC_CMD_SEAT_MUTE) {
+        const int seat = c->u.mute.seat;
+        const uint8_t q = c->u.mute.quantize;
+        if (seat >= SC_MAX_SEATS)
+            return;
+        if (q == SC_QUANT_NOW || q > SC_QUANT_BAR || !running(e)) {
+            set_mute(e, seat, c->u.mute.on != 0, pos, INT64_MIN);
+            return;
+        }
+        const place p = locate(e, pos);
+        l->want = with_bit(l->want, seat, c->u.mute.on != 0);
+        l->at[seat] = bit(l->want, seat) == bit(l->muted, seat)
+                          ? SC_NEVER /* takes back a change that was waiting */
+                          : tick_frame(e, &p, line_after(e, &p, q == SC_QUANT_16TH ? SC_STEP_TICKS
+                                                              : q == SC_QUANT_BEAT ? SC_PPQ
+                                                                                   : SC_TICKS_PER_BAR));
+    } else if (c->type == SC_CMD_FILL) {
+        l->armed = SC_NEVER;
+        if (running(e))
+            start_fill(e, pos, c->u.fill.length, c->u.fill.energy);
+        else
+            refuse_fill(e, pos);
+    } else {
+        for (int i = 0; i < SC_MAX_SEATS; ++i)
+            set_mute(e, i, false, pos, INT64_MIN);
+        cancel_fills(e, pos);
+    }
+}
+
+void sc__live_settle(sc_engine *e)
+{
+    sc_live *l = &e->live;
+    cancel_fills(e, e->cursor);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (l->at[i] != SC_NEVER)
+            set_mute(e, i, bit(l->want, i), e->cursor, INT64_MIN);
+}
+
+int64_t sc__live_next(const sc_engine *e)
+{
+    const sc_live *l = &e->live;
+    int64_t next = l->armed;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (l->at[i] < next)
+            next = l->at[i];
+    if (l->next < l->count && l->ev[l->next].frame < next)
+        next = l->ev[l->next].frame;
+    return next;
+}
+
+void sc__live_due(sc_engine *e, int64_t pos)
+{
+    sc_live *l = &e->live;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (l->at[i] <= pos)
+            set_mute(e, i, bit(l->want, i), pos, l->at[i]);
+    if (l->armed <= pos) {
+        sc__live_play(e, pos); /* the landing of the fill before it */
+        l->armed = SC_NEVER;
+        start_fill(e, pos, SC_FILL_ONE_BAR, l->armed_energy);
+    }
+}
+
+void sc__live_play(sc_engine *e, int64_t pos)
+{
+    sc_live *l = &e->live;
+    while (l->next < l->count && l->ev[l->next].frame <= pos) {
+        const sc_event *ev = &l->ev[l->next++];
+        if (!l->shown) {
+            l->shown = 1;
+            sc__ui_live(e, SC_UI_FILL, l->seat, true, ev->frame, 0);
+        }
+        const sc_seat *st = &e->songs[e->play_slot].seats[ev->seat]; /* may be new at the end */
+        if (st->enabled && st->role == SC_SEAT_DRUMS && !seat_out(e, ev->seat, ev->grid))
+            sc__engine_play_note(e, ev);
+    }
+    if (l->count > 0 && l->next == l->count) { /* the last hit is the landing */
+        l->landed = l->end;
+        l->landed_mask = l->land_mask;
+        end_fill(e, pos);
+    }
+}
+
+bool sc__live_drops(const sc_engine *e, const sc_event *ev)
+{
+    const sc_live *l = &e->live;
+    if (sc__printing(e) && !e->print.fading)
+        return false;
+    if (seat_out(e, ev->seat, ev->grid))
+        return true;
+    if (ev->seat != l->seat)
+        return false;
+    if (fill_playing(l) && ev->grid >= l->start &&
+        (ev->grid < l->end || (ev->grid == l->end && (l->land_mask >> ev->pitch & 1u))))
+        return true;
+    if (ev->grid >= l->armed)
+        return true;
+    return ev->grid == l->landed && (l->landed_mask >> ev->pitch & 1u);
+}
+
+void sc__live_stats(const sc_engine *e, sc_stats *s)
+{
+    const sc_live *l = &e->live;
+    s->live_mutes = l->muted;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (l->at[i] != SC_NEVER)
+            s->live_waiting = with_bit(s->live_waiting, i, true);
+    s->live_fill = (uint8_t)(fill_playing(l)        ? SC_FILL_PLAYING
+                             : l->armed != SC_NEVER ? SC_FILL_WAITING : SC_FILL_NONE);
+    s->fills_refused = l->refused;
+}

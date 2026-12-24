@@ -71,4 +71,13 @@ int sc_band_fit_interval(const sc_harmony_frame *f, int iv, bool strong);
 int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from,
                        int64_t to, uint32_t sample_rate, sc_note *out, int max);
 
+/* A fill on demand by the drummer on seat `seat`, read from the song alone (no plan). Loop
+ * ticks: the hits written from `from` on, the fill's first 16th at `first`, landing at `end`.
+ * The hits come back swung and with their offsets, in any order of time; the landing comes
+ * last, its tick exactly `end`. Returns the count. */
+int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first, int64_t end,
+                      bool bar_line, int energy, uint32_t sample_rate, sc_note *out, int max);
+/* Swing of that drummer's groove, per-mille (500 = straight). */
+int sc_band_live_swing(const sc_song *song, int seat);
+
 #endif /* SC_BAND_PLAN_H */

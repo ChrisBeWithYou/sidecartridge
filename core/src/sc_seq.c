@@ -167,7 +167,8 @@ static void emit_step(sc_engine *e)
             sc_event ev;
             memset(&ev, 0, sizeof ev);
             ev.type = SC_EV_NOTE;
-            ev.frame = g->loop_origin + sc__tick_frames(s, e->sample_rate, nt->tick) + off;
+            ev.grid = g->loop_origin + sc__tick_frames(s, e->sample_rate, nt->tick);
+            ev.frame = ev.grid + off;
             ev.off_frame = g->loop_origin +
                            sc__tick_frames(s, e->sample_rate, nt->tick + nt->length_ticks) + off;
             if (ev.off_frame <= ev.frame)
