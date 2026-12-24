@@ -1,9 +1,8 @@
-/* The pages over the Stage: the cartridge, the chair row and the crate of sleeves.
- *
- * All three are cut around the living picture: the cartridge has a window and a sleeve has a
- * hole, and the flower goes on dancing inside. The cartridge and the sleeve are drawn from
- * the same label pieces (a card, a name, a line of facts, a sideways slide), so the two
- * could become one page with two axes by drawing one label for both. */
+/* The picker over the Stage: four rows on one page, all of them readable at once. The
+ * highlighted row is tall and shows its thing in full: the chip a label with a window, the
+ * style a sleeve with its rhythm pressed into it, the busyness its three patterns, the
+ * players their chairs. Window and sleeve are cut around the living picture: the flower goes
+ * on dancing inside. Every other row is a strip with its name and value. */
 #ifndef SC_OVERLAY_H
 #define SC_OVERLAY_H
 
@@ -17,26 +16,28 @@ typedef struct overlay_view {
     int    motion;          /* motion_level */
     int    playing;
     double step;            /* position in the bar in 16ths, 0..16 */
+    double beat_ms;
+    const stage_model *model;
     /* what was picked, and what is heard until the next bar line */
     const sc_song *want, *heard;
     int    style, style_heard;    /* -1 = none */
     int    density, density_heard;
 } overlay_view;
 
-/* The parts of the Stage a page leaves visible under itself (STAGE_SHOW_*), and how the
- * flower sits in the page's opening. */
-typedef struct overlay_frame {
-    int   show;
-    float flower_dx, flower_scale;
-} overlay_frame;
-void overlay_under(const picker *p, const overlay_view *v, overlay_frame *out);
+/* 1 while the picker is open or still closing. */
+int  overlay_visible(const picker *p, const overlay_view *v);
 
-/* The page itself, and the one just left while it closes. The crate draws its card first,
- * before the flower: call overlay_draw_back, then the flower, then overlay_draw. */
+/* Where the flower dances: its centre and scale, and the opening it must not leave. Returns
+ * 0 when the highlighted row has none. */
+typedef struct overlay_window {
+    float    cx, cy, scale;
+    SDL_Rect clip;
+    int      clipped; /* the opening is moving or cut off, so clip */
+} overlay_window;
+int  overlay_flower(const picker *p, const overlay_view *v, overlay_window *out);
+
+/* First the rows, then the flower, then what lies over it. */
 void overlay_draw_back(gfx *g, const picker *p, const overlay_view *v);
 void overlay_draw(gfx *g, const picker *p, const overlay_view *v);
-
-/* Rectangle of the big label on this screen, for the layout tests and the pages. */
-SDL_Rect overlay_label_rect(int w, int h, int width);
 
 #endif /* SC_OVERLAY_H */

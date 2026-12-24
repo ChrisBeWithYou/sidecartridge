@@ -1,5 +1,6 @@
-/* The pages over the Stage. See overlay.h. */
+/* The picker over the Stage. See overlay.h. */
 #include "overlay.h"
+#include "keys.h"
 #include "material.h"
 #include "motion.h"
 #include "stage.h"
@@ -11,35 +12,20 @@
 
 #define PI_F 3.14159265f
 
-/* Pixels at every size; larger screens show more of the Stage around them. */
-#define LABEL_H      448  /* 28 cells, from the second row */
-#define LABEL_UP     192  /* of it above the flower's centre */
-#define CART_W       608
-#define CART_NOTCH   64
-#define WINDOW_W     320
-#define WINDOW_H     304
-#define SLEEVE_W     480
-#define SLEEVE_SPAN  496  /* from one sleeve to the next */
-#define NAME_MAX     456  /* a name wider than this takes two lines */
-#define HOLE_R       104.0f
-#define FLOWER_FIT   0.60f /* the flower, swell included, inside the hole */
-#define DIAL_W       576
-#define DIAL_H       96
-#define WHEEL_PITCH  72
-#define OPEN_RISE    24.0
-#define CRATE_RISE   160.0
+#define OPEN_RISE   24.0
+#define TAB_W       36     /* the arrow plates at both ends of the highlighted row */
+#define PAD         14     /* from a tab to what is in the row */
+#define LABEL_X     14     /* in a strip: name, picture, value */
+#define ART_X       122
+#define VALUE_X     160
+#define NOTCH       40     /* the cut corner of the chip's label */
+#define FLOWER_R    164.0f /* all of the flower at scale 1, swell and hits included */
+#define CONTACTS_H  16
 
 static const char *const density_name[3] = { "SPARSE", "GROOVE", "FULL" };
+static const char *const row_name[ROW_COUNT] = { "CHIP", "STYLE", "BUSY", "PLAYERS" };
 
-/* ---- Label pieces, shared by the cartridge and the sleeve -------------------------- */
-
-static int flower_y(int h) { return h / 2 - 32; }
-
-SDL_Rect overlay_label_rect(int w, int h, int width)
-{
-    SDL_Rect r = { (w - width) / 2, flower_y(h) - LABEL_UP, width, LABEL_H };
-    return r;
-}
+/* ---- Words ------------------------------------------------------------------------- */
 
 /* Capitals in ASCII, up to the first slash: what fits on a label. */
 static void label_text(const char *utf8, char *out, size_t cap)
@@ -59,42 +45,31 @@ static void label_text(const char *utf8, char *out, size_t cap)
     out[n] = '\0';
 }
 
-/* A name in the largest face, or in two lines of the next one when it is too wide. */
-static void label_name(gfx *g, int cx, int y, uint32_t c, const char *name)
+static void style_name(int style, char *out, size_t cap)
 {
-    if (font_measure(FONT_XL, name) <= NAME_MAX) {
-        gfx_text_center(g, FONT_XL, cx, y, c, name);
-        return;
-    }
+    if (style < 0)
+        snprintf(out, cap, "NO STYLE");
+    else
+        label_text(sc_style_label(style), out, cap);
+}
+
+/* A name as large as fits in max_w: the largest face, or the next one, there in two lines
+ * when it must be. */
+static void big_name(gfx *g, int x, int y, int max_w, uint32_t c, const char *name)
+{
     char a[32];
     const char *gap = strrchr(name, ' ');
     size_t n = gap ? (size_t)(gap - name) : 0;
-    if (!gap || n >= sizeof a) {
-        gfx_text_center(g, FONT_UI_L, cx, y + 16, c, name);
-        return;
+    if (font_measure(FONT_XL, name) <= max_w) {
+        gfx_text(g, FONT_XL, x, y, c, name);
+    } else if (font_measure(FONT_UI_L, name) <= max_w || !gap || n >= sizeof a) {
+        gfx_text(g, FONT_UI_L, x, y + 20, c, name);
+    } else {
+        memcpy(a, name, n);
+        a[n] = '\0';
+        gfx_text(g, FONT_UI_L, x, y + 2, c, a);
+        gfx_text(g, FONT_UI_L, x, y + 37, c, gap + 1);
     }
-    memcpy(a, name, n);
-    a[n] = '\0';
-    gfx_text_center(g, FONT_UI_L, cx, y, c, a);
-    gfx_text_center(g, FONT_UI_L, cx, y + 31, c, gap + 1);
-}
-
-/* Name, density pips and their word, centred on cx. */
-static void label_facts(gfx *g, int cx, int y, uint32_t c, const char *left, int density)
-{
-    const char *word = density_name[density < 0 ? 0 : density > 2 ? 2 : density];
-    int lw = left && *left ? font_measure(FONT_UI_M, left) + 20 : 0;
-    int x = cx - (lw + 44 + font_measure(FONT_UI_M, word)) / 2;
-    if (lw)
-        gfx_text(g, FONT_UI_M, x, y, c, left);
-    x += lw;
-    for (int i = 0; i < 3; ++i, x += 12) {
-        if (i <= density)
-            gfx_rect(g, x, y + 4, 8, 8, c);
-        else
-            gfx_rect_outline(g, x, y + 4, 8, 8, 2, c);
-    }
-    gfx_text(g, FONT_UI_M, x + 8, y, c, word);
 }
 
 /* A picked thing is dim until it is the thing you hear. */
@@ -102,141 +77,6 @@ static uint32_t landed(uint32_t c, int same, int playing)
 {
     return same || !playing ? c : SC_ALPHA(c, 153);
 }
-
-/* How far a page is in its place: rises when it opens, drops when it is left. */
-static int page_offset(const picker *p, const overlay_view *v, int page, double rise, int *dy)
-{
-    double t = v->now - p->t_page;
-    if (v->motion == MOTION_CALM && rise > OPEN_RISE)
-        rise = OPEN_RISE;
-    *dy = 0;
-    if (p->page == page) {
-        if (v->motion != MOTION_OFF)
-            *dy = (int)(rise * (1.0 - ease_out(motion_progress(t, 0.0, T_M))));
-        return 1;
-    }
-    /* Another page takes over in one frame: two at once would only be a muddle. */
-    if (p->from != page || p->page != PAGE_NONE || v->motion == MOTION_OFF || t >= T_S)
-        return 0;
-    if (v->motion != MOTION_CALM && page != PAGE_CHAIRS)
-        rise = v->h; /* back down where it came from */
-    *dy = (int)(rise * ease_in(motion_progress(t, 0.0, T_S)));
-    return 1;
-}
-
-static int slide(const label_slide *s, const overlay_view *v, double span, int *old_dx, int *new_dx)
-{
-    double a = 0.0, b = 0.0;
-    int moving = v->motion != MOTION_OFF && label_slide_at(s, v->now, span, &a, &b);
-    *old_dx = (int)a;
-    *new_dx = (int)b;
-    return moving;
-}
-
-/* ---- Cartridge ------------------------------------------------------------------- */
-
-/* A see-through card with a window, one corner cut off: in stairs or in one stroke. */
-static void cart_card(gfx *g, const SDL_Rect *r, const SDL_Rect *hole, int stairs, uint32_t veil)
-{
-    int nx = r->x + r->w - CART_NOTCH, right = r->x + r->w, below = hole->y + hole->h;
-    gfx_rect(g, r->x, r->y, r->w - CART_NOTCH, hole->y - r->y, veil);
-    gfx_rect(g, r->x, hole->y, hole->x - r->x, hole->h, veil);
-    gfx_rect(g, hole->x + hole->w, hole->y, nx - hole->x - hole->w, hole->h, veil);
-    gfx_rect(g, nx, r->y + CART_NOTCH, CART_NOTCH, below - r->y - CART_NOTCH, veil);
-    gfx_rect(g, r->x, below, r->w, r->y + r->h - below, veil);
-    if (stairs) {
-        for (int i = 1; i < 8; ++i)
-            gfx_rect(g, nx, r->y + 8 * i, 8 * i, 8, veil);
-    } else {
-        gfx_tri(g, (float)nx, (float)r->y, (float)right, (float)(r->y + CART_NOTCH), (float)nx,
-                (float)(r->y + CART_NOTCH), veil);
-    }
-}
-
-/* The line around the window and along the cut corner, in the cartridge's own manner. */
-static void cart_trim(gfx *g, const SDL_Rect *r, const SDL_Rect *hole, int stairs, uint32_t c)
-{
-    int nx = r->x + r->w - CART_NOTCH;
-    if (stairs) {
-        gfx_rect(g, hole->x, hole->y - 4, hole->w, 4, c);
-        gfx_rect(g, hole->x, hole->y + hole->h, hole->w, 4, c);
-        gfx_rect(g, hole->x - 4, hole->y, 4, hole->h, c);
-        gfx_rect(g, hole->x + hole->w, hole->y, 4, hole->h, c);
-        for (int k = 0; k < 4; ++k) /* corners set in by one step */
-            gfx_rect(g, k & 1 ? hole->x + hole->w - 4 : hole->x,
-                     k & 2 ? hole->y + hole->h - 4 : hole->y, 4, 4, c);
-        for (int i = 0; i < 8; ++i) {
-            gfx_rect(g, nx + 8 * i, r->y + 8 * i, 12, 4, c);
-            gfx_rect(g, nx + 8 * i + 8, r->y + 8 * i + 4, 4, 4, c);
-        }
-        return;
-    }
-    for (int k = 0; k < 2; ++k) {
-        int d = 3 + 6 * k;
-        gfx_rect_outline(g, hole->x - d, hole->y - d, hole->w + 2 * d, hole->h + 2 * d, 2,
-                         k ? SC_ALPHA(c, 130) : c);
-        gfx_line(g, (float)(nx - 7 * k), (float)(r->y + 7 * k),
-                 (float)(r->x + r->w - 7 * k), (float)(r->y + CART_NOTCH + 7 * k), 3.0f,
-                 k ? SC_ALPHA(c, 130) : c);
-    }
-}
-
-static int engine_near(int engine, int d)
-{
-    return (engine + d + SC_ENGINE_COUNT) % SC_ENGINE_COUNT;
-}
-
-static void cart_neighbour(gfx *g, const theme *th, int engine, int cx, int cy, int dir)
-{
-    char era[24];
-    label_text(sc_engine_label((uint8_t)engine), era, sizeof era);
-    stage_draw_emblem(g, engine, (float)cx, (float)cy, 40.0f, 0.39f);
-    gfx_text_center(g, FONT_UI_M, cx, cy + 52, th->ink, era);
-    stage_draw_button(g, dir < 0 ? BTN_LEFT : BTN_RIGHT, cx + dir * 58, cy, th->ink, th->sec);
-}
-
-static void draw_cart(gfx *g, const picker *p, const overlay_view *v, int engine, int dx, int dy)
-{
-    const theme *th = &theme_dark;
-    SDL_Rect r = overlay_label_rect(v->w, v->h, CART_W);
-    char buf[40], style[32];
-    const int engines = SC_ENGINE_COUNT;
-    r.x += dx;
-    r.y += dy;
-    if (r.x >= v->w || r.x + r.w <= 0)
-        return;
-    SDL_Rect hole = { r.x + (r.w - WINDOW_W) / 2, r.y + 32, WINDOW_W, WINDOW_H };
-    int cx = r.x + r.w / 2, stairs = stage_family(engine) == FAMILY_CHIP;
-    int same = engine == stage_song_engine(v->heard);
-    uint32_t shell = th->shell[stage_family(engine)];
-
-    cart_card(g, &r, &hole, stairs, th->veil);
-    cart_trim(g, &r, &hole, stairs, shell);
-
-    snprintf(buf, sizeof buf, "CARTRIDGE %d OF %d", engine + 1, engines);
-    gfx_text(g, FONT_UI_M, r.x + 16, r.y + 8, th->ink, buf);
-    if (engines > 1) {
-        int y = hole.y + hole.h / 2 - 12;
-        cart_neighbour(g, th, engine_near(engine, -1), (r.x + hole.x) / 2 + 4, y, -1);
-        cart_neighbour(g, th, engine_near(engine, 1), (hole.x + hole.w + r.x + r.w) / 2 - 4, y, 1);
-    }
-
-    const char *era = sc_engine_label((uint8_t)engine);
-    gfx_pix(g, 8, cx - pix_measure(era, 8) / 2, r.y + 349,
-            landed(th->ink, same, v->playing), era);
-    label_text(v->style >= 0 ? sc_style_label(v->style) : "", style, sizeof style);
-    label_facts(g, cx, r.y + 411, landed(th->ink, v->density == v->density_heard, v->playing),
-                style, v->density);
-
-    /* the contacts: sixteen to the bar, the current one lit */
-    int now = v->playing && v->motion != MOTION_OFF && same ? (int)v->step & 15 : -1;
-    for (int i = 0; i < 16; ++i)
-        gfx_rect(g, r.x + 36 + i * 34, r.y + r.h - (i == now ? 18 : 14), 26, i == now ? 18 : 14,
-                 i == now ? th->flash : SC_ALPHA(shell, i % 4 ? 130 : 220));
-    (void)p;
-}
-
-/* ---- Chair row --------------------------------------------------------------------- */
 
 static const char *role_name(int role)
 {
@@ -250,61 +90,120 @@ static int sits(const sc_song *s, int seat)
     return s->seats[seat].enabled ? s->seats[seat].role : -1;
 }
 
-static void draw_dial(gfx *g, const picker *p, const overlay_view *v, int dy)
+/* ---- Geometry ---------------------------------------------------------------------- */
+
+static int still(const overlay_view *v) { return v->motion == MOTION_OFF; }
+
+/* The rows where they are now. Returns 0 when there is nothing to draw. */
+static int rows_now(const picker *p, const overlay_view *v, SDL_Rect r[ROW_COUNT])
 {
-    const theme *th = &theme_dark;
-    stage_layout l;
-    stage_layout_compute(&l, v->w, v->h, STAGE_MAX_CHAIRS);
-    int seat = stage_chair_seat(p->chair), role = sits(v->want, seat);
-    int x = (v->w - DIAL_W) / 2, y = l.feet_y - l.hit - 32 - DIAL_H + dy, px = l.chair_x[p->chair];
-    int engine = v->want->seats[seat].patch.engine;
-    char buf[32];
-
-    gfx_rect(g, x, y, DIAL_W, DIAL_H, th->veil);
-    gfx_rect(g, x, y, DIAL_W, 2, th->focus);
-    for (int i = 0; i < 5; ++i) /* the pointer steps down to the chair */
-        gfx_rect(g, px - 10 + 2 * i, y + DIAL_H + 2 * i, 20 - 4 * i, 2, th->focus);
-    gfx_rect(g, x, y + DIAL_H - 2, DIAL_W, 2, th->focus);
-
-    snprintf(buf, sizeof buf, "CHAIR %d", p->chair + 1);
-    gfx_text(g, FONT_UI_M, x + 16, y + 10, th->focus, buf);
-    gfx_text(g, FONT_UI_L, x + 16, y + 28, th->ink, role_name(role));
-    int waiting = v->playing && (role != sits(v->heard, seat) ||
-                                 (role >= 0 && engine != v->heard->seats[seat].patch.engine));
-    if (waiting)
-        snprintf(buf, sizeof buf, "NEXT BAR");
-    else if (role < 0)
-        snprintf(buf, sizeof buf, "UP FOR %s", role_name(picker_home_role(seat)));
-    else
-        label_text(sc_engine_label((uint8_t)engine), buf, sizeof buf);
-    gfx_text(g, FONT_UI_M, x + 16, y + 68, th->ink, buf);
-
-    /* the wheel: who would sit down next, up to the right and down to the left */
-    int home = picker_home_role(seat), old_dx, new_dx, list[7];
-    int moving = slide(&p->who, v, WHEEL_PITCH, &old_dx, &new_dx);
-    list[3] = role;
-    for (int i = 1; i <= 3; ++i) {
-        list[3 + i] = picker_next_role(list[2 + i], home, 1);
-        list[3 - i] = picker_next_role(list[4 - i], home, -1);
+    picker_box box[ROW_COUNT];
+    double t = v->now - p->t_open;
+    int dy = 0;
+    if (!p->open) {
+        if (still(v) || t >= T_S)
+            return 0;
+        dy = (int)((v->motion == MOTION_CALM ? OPEN_RISE : (double)v->h) * ease_in(t / T_S));
+    } else if (!still(v)) {
+        dy = (int)(OPEN_RISE * (1.0 - ease_out(motion_progress(t, 0.0, T_M))));
     }
-    int wx = x + 392, mid = y + DIAL_H / 2;
-    SDL_Rect clip = { wx - 176, y + 2, 352, DIAL_H - 4 };
-    gfx_clip(g, &clip);
-    for (int i = 0; i < 7; ++i) {
-        float cx = (float)(wx + (i - 3) * WHEEL_PITCH + (moving ? new_dx : 0));
-        float off = (cx - (float)wx) / (float)WHEEL_PITCH;
-        float near = 1.0f - (off < 0.0f ? -off : off);
-        float size = 38.0f + 26.0f * (near > 0.0f ? near : 0.0f);
-        int kind = list[i] < 0 ? -1 : (int)stage_player_for_role((uint8_t)list[i]);
-        stage_draw_figure(g, kind, engine, cx, (float)mid + 0.5f * size, size, 0,
-                          near > 0.9f && moving ? 1.0 : 0.0);
+    picker_layout(p, v->w, v->h, v->now, still(v), box);
+    for (int i = 0; i < ROW_COUNT; ++i) {
+        r[i].x = box[i].x;
+        r[i].y = box[i].y + dy;
+        r[i].w = box[i].w;
+        r[i].h = box[i].h;
     }
-    gfx_clip(g, NULL);
-    stage_draw_button(g, BTN_DOWN, wx - 44, mid, th->ink, th->sec);
-    stage_draw_button(g, BTN_UP, wx + 44, mid, th->ink, th->sec);
+    return 1;
 }
 
-/* ---- Crate of sleeves ---------------------------------------------------------------- */
+int overlay_visible(const picker *p, const overlay_view *v)
+{
+    SDL_Rect r[ROW_COUNT];
+    return rows_now(p, v, r);
+}
+
+/* The highlighted row's own area, between the arrows. */
+static SDL_Rect inside(const SDL_Rect *r)
+{
+    SDL_Rect q = { r->x + TAB_W + PAD, r->y + 3, r->w - 2 * (TAB_W + PAD), r->h - 6 };
+    return q;
+}
+
+/* The chip's window: square, to the left. */
+static SDL_Rect chip_window(const SDL_Rect *in)
+{
+    SDL_Rect q = { in->x + 4, in->y + 13, in->h - 26 - CONTACTS_H, in->h - 26 - CONTACTS_H };
+    if (q.w > in->w * 9 / 20)
+        q.w = in->w * 9 / 20;
+    return q;
+}
+
+/* The sleeve's record: radius of the longest spoke. */
+static int disc_r(const SDL_Rect *in)
+{
+    int r = in->h / 2 - 8;
+    return r > in->w * 9 / 40 ? in->w * 9 / 40 : r;
+}
+
+/* One of the three ways to be busy, and how large its flower is. */
+static SDL_Rect busy_panel(const SDL_Rect *in, int d)
+{
+    const int gap = 12, w = (in->w - 2 * gap) / 3;
+    SDL_Rect q = { in->x + d * (w + gap), in->y + 34, w, in->h - 34 - 8 };
+    return q;
+}
+
+static float busy_scale(const SDL_Rect *q)
+{
+    int room = q->h - 70 - 26;
+    return 0.46f * (float)(room < q->w - 8 ? room : q->w - 8) / FLOWER_R;
+}
+
+static int slide(const label_slide *s, const overlay_view *v, double span, int *old_dx, int *new_dx)
+{
+    double a = 0.0, b = 0.0;
+    int moving = v->motion != MOTION_OFF && label_slide_at(s, v->now, span, &a, &b);
+    *old_dx = (int)a;
+    *new_dx = (int)b;
+    return moving;
+}
+
+int overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
+{
+    SDL_Rect r[ROW_COUNT];
+    int a, b;
+    if (!p->open || p->row == ROW_PLAYERS || !rows_now(p, v, r))
+        return 0;
+    SDL_Rect in = inside(&r[p->row]);
+    if (in.h < 60)
+        return 0;
+    if (p->row == ROW_CHIP) {
+        SDL_Rect q = chip_window(&in);
+        out->clipped = slide(&p->cart, v, in.w, &a, &b);
+        out->cx = (float)(q.x + q.w / 2 + b);
+        out->cy = (float)(q.y + q.h / 2);
+        out->scale = 0.5f * (float)(q.h < q.w ? q.h : q.w) / FLOWER_R;
+    } else if (p->row == ROW_BUSY) {
+        SDL_Rect q = busy_panel(&in, v->density < 0 ? 0 : v->density > 2 ? 2 : v->density);
+        out->clipped = 0;
+        out->cx = (float)(q.x + q.w / 2);
+        out->cy = (float)(q.y + 70 + (q.h - 96) / 2);
+        out->scale = busy_scale(&q);
+    } else {
+        int R = disc_r(&in);
+        out->clipped = slide(&p->crate, v, in.w, &a, &b);
+        out->cx = (float)(in.x + 4 + R + b);
+        out->cy = (float)(in.y + in.h / 2);
+        out->scale = 0.50f * (float)R / FLOWER_R;
+    }
+    if (r[p->row].h < 240) /* the row is still growing */
+        out->clipped = 1;
+    out->clip = in;
+    return 1;
+}
+
+/* ---- Rhythm ------------------------------------------------------------------------- */
 
 static void spoke(gfx *g, float cx, float cy, int step, float r0, float r1, uint32_t c)
 {
@@ -320,131 +219,430 @@ static void spoke(gfx *g, float cx, float cy, int step, float r0, float r1, uint
     gfx_fan(g, cx + sinf(a) * 0.5f * (r0 + r1), cy - cosf(a) * 0.5f * (r0 + r1), pts, 6, c);
 }
 
-static void draw_sleeve(gfx *g, const overlay_view *v, int style, int dx, int dy)
+static const sleeve_colours *sleeve_of(int style)
 {
-    static const float row_r[SC_RHYTHM_ROWS] = { 112.0f, 139.0f, 166.0f };
-    static const float reach[4] = { 0.0f, 9.0f, 17.0f, 24.0f };
-    const theme *th = &theme_dark;
-    const sleeve_colours *pal = &sleeve_colour[(style < 0 ? 0 : style) % THEME_SLEEVES];
-    SDL_Rect r = overlay_label_rect(v->w, v->h, SLEEVE_W);
-    int front = dx > -SLEEVE_SPAN / 2 && dx < SLEEVE_SPAN / 2;
-    char name[32], buf[32];
-    r.x += dx;
-    r.y += dy;
-    if (r.x >= v->w || r.x + r.w <= 0)
-        return;
-    int cx = r.x + r.w / 2, same = style == v->style_heard;
-    float fx = (float)cx, fy = (float)(flower_y(v->h) + dy);
-    const uint32_t row_c[SC_RHYTHM_ROWS] = { th->ink, pal->mid, pal->high };
+    return &sleeve_colour[(style < 0 ? THEME_SLEEVES - 1 : style) % THEME_SLEEVES];
+}
 
-    gfx_rect(g, r.x - 4, r.y - 4, r.w + 8, r.h + 8, SC_ALPHA(0x000000, 120));
-    gfx_rect(g, r.x, r.y, r.w, r.h, pal->card);
-    gfx_rect(g, r.x, r.y, r.w, 2, SC_ALPHA(th->ink, 90)); /* light on the top edge */
-    gfx_rect(g, r.x, r.y, 6, r.h, SC_ALPHA(0x000000, 70)); /* the fold */
-
-    /* the record shows through: dark, with the rhythm pressed into it */
-    gfx_disc(g, fx, fy, 191.0f, 64, material_mix(pal->card, SC_RGB(0x08090C), 0.62));
+/* The record: dark, with the rhythm pressed into it and a hole in the middle. */
+static void record(gfx *g, const overlay_view *v, int style, float cx, float cy, float R, int small)
+{
+    static const float row_r[SC_RHYTHM_ROWS] = { 0.60f, 0.735f, 0.87f };
+    static const float reach[4] = { 0.02f, 0.05f, 0.09f, 0.125f };
+    const sleeve_colours *pal = sleeve_of(style);
+    const uint32_t row_c[SC_RHYTHM_ROWS] = { theme_dark.ink, pal->mid, pal->high };
     sc_rhythm beat;
+    gfx_disc(g, cx, cy, R, small ? 24 : 64, material_mix(pal->card, SC_RGB(0x08090C), 0.62));
+    if (small) { /* in a strip: the low row alone */
+        if (sc_style_rhythm(style, v->density, &beat))
+            for (int i = 0; i < SC_RHYTHM_STEPS; i += 2)
+                if (beat.hit[SC_RHYTHM_LOW][i] || beat.hit[SC_RHYTHM_MID][i])
+                    spoke(g, cx, cy, i, 0.45f * R, 0.9f * R,
+                          beat.hit[SC_RHYTHM_MID][i] ? pal->mid : theme_dark.ink);
+        gfx_disc(g, cx, cy, 0.25f * R, 12, pal->mid);
+        return;
+    }
     sc_style_rhythm(style, v->density, &beat);
-    int now = same && v->playing ? (int)v->step & 15 : -1;
+    int now = style == v->style_heard && v->playing ? (int)v->step & 15 : -1;
     for (int row = 0; row < SC_RHYTHM_ROWS; ++row)
         for (int i = 0; i < SC_RHYTHM_STEPS; ++i) {
             int hit = beat.hit[row][i] & 3;
-            if (hit)
-                spoke(g, fx, fy, i, row_r[row],
-                      row_r[row] + reach[hit] + (i == now ? 2.0f : 0.0f),
-                      i == now ? th->flash : row_c[row]);
-            else
-                spoke(g, fx, fy, i, row_r[row] + 1.0f, row_r[row] + 4.0f,
-                      SC_ALPHA(i == now ? th->flash : row_c[row], i == now ? 200 : 60));
+            uint32_t c = i == now ? theme_dark.flash : row_c[row];
+            spoke(g, cx, cy, i, row_r[row] * R, (row_r[row] + reach[hit]) * R + (i == now ? 2.0f : 0.0f),
+                  hit ? c : SC_ALPHA(c, i == now ? 200 : 60));
         }
-    gfx_disc(g, fx, fy, HOLE_R, 64, stage_ground[stage_band(stage_song_engine(v->heard))]);
+    gfx_disc(g, cx, cy, 0.55f * R, 48, stage_ground[stage_band(stage_song_engine(v->heard))]);
+}
 
-    label_text(sc_style_label(style), name, sizeof name);
-    if (front)
-        label_name(g, cx, r.y + 383, landed(th->ink, same, v->playing), name);
-    snprintf(buf, sizeof buf, "%d", style + 1);
-    gfx_text(g, FONT_UI_L, r.x + 18, r.y + 12, th->ink, buf);
-    snprintf(buf, sizeof buf, "OF %d", sc_style_count());
-    gfx_text(g, FONT_UI_M, r.x + 18, r.y + 44, th->ink, buf);
-    for (int i = 0; i < 3; ++i) {
-        int bx = r.x + r.w - 18 - 12 * (3 - i) + 4;
-        if (i <= v->density)
-            gfx_rect(g, bx, r.y + 22, 8, 8, th->ink);
+static void pips(gfx *g, int x, int y, int size, int density, uint32_t on, uint32_t off)
+{
+    for (int i = 0; i < 3; ++i, x += size + size / 2) {
+        if (i <= density)
+            gfx_rect(g, x, y, size, size, on);
         else
-            gfx_rect_outline(g, bx, r.y + 22, 8, 8, 2, th->ink);
+            gfx_rect_outline(g, x, y, size, size, 2, off);
+    }
+}
+
+/* ---- Row plates, arrows ------------------------------------------------------------- */
+
+/* The highlighted row's arrows: plates with an arrow that leans outward on every beat and
+ * jumps when it is used. */
+static void arrows(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *r)
+{
+    const theme *th = &theme_dark;
+    int th_h = r->h - 2 * NOTCH < 96 ? r->h - 2 * NOTCH : 96;
+    if (th_h < 28) th_h = r->h < 28 ? r->h : 28;
+    double beat = v->playing ? ease_decay(v->beat_ms * (0.25 * v->step - floor(0.25 * v->step)), v->beat_ms)
+                             : 0.5 + 0.5 * sinf((float)(v->now - 1200.0 * floor(v->now / 1200.0)) * 2.0f * PI_F / 1200.0f);
+    for (int k = 0; k < 2; ++k) {
+        int dir = k ? 1 : -1, x = k ? r->x + r->w - TAB_W : r->x, y = r->y + (r->h - th_h) / 2;
+        double push = v->motion == MOTION_OFF ? 0.0 : 3.0 * beat;
+        int hot = p->nudge == dir && v->now - p->t_nudge < T_M;
+        if (hot && v->motion != MOTION_OFF)
+            push = 7.0 * (1.0 - motion_progress(v->now, p->t_nudge, T_M));
+        gfx_rect(g, x, y, TAB_W, th_h, hot ? th->flash : th->focus);
+        int cx = x + TAB_W / 2 + dir * (int)push, cy = y + th_h / 2;
+        for (int i = 0; i < 6; ++i) /* a stepped arrow, 36 tall */
+            gfx_rect(g, dir < 0 ? cx - 9 + 3 * i : cx + 6 - 3 * i, cy - 3 - 3 * i, 3, 6 + 6 * i, th->label_ink);
+    }
+    for (int k = 0; k < 2; ++k) /* and small ones to the rows above and below */
+        for (int i = 0; i < 3; ++i) {
+            int half = 14 - 4 * (2 - i), y = k ? r->y + r->h + 2 * (2 - i) : r->y - 2 - 2 * (2 - i);
+            gfx_rect(g, r->x + r->w / 2 - half, y, 2 * half, 2, th->focus);
+        }
+}
+
+static void frame_rect(gfx *g, const SDL_Rect *r, uint32_t c)
+{
+    gfx_rect_outline(g, r->x, r->y, r->w, r->h, 3, c);
+}
+
+/* The chip's plate: one corner cut off, in stairs or in one stroke, the frame along it. */
+static void notched_plate(gfx *g, const SDL_Rect *r, int stairs, uint32_t veil, uint32_t line)
+{
+    int nx = r->x + r->w - NOTCH, right = r->x + r->w;
+    gfx_rect(g, r->x, r->y, r->w - NOTCH, r->h, veil);
+    gfx_rect(g, nx, r->y + NOTCH, NOTCH, r->h - NOTCH, veil);
+    gfx_rect(g, r->x, r->y, r->w - NOTCH, 3, line);
+    gfx_rect(g, r->x, r->y + r->h - 3, r->w, 3, line);
+    gfx_rect(g, r->x, r->y + 3, 3, r->h - 6, line);
+    gfx_rect(g, right - 3, r->y + NOTCH, 3, r->h - NOTCH - 3, line);
+    if (stairs) {
+        for (int i = 0; i < NOTCH / 8; ++i) {
+            gfx_rect(g, nx, r->y + 8 * i + 8, 8 * i + 8, 8, veil);
+            gfx_rect(g, nx + 8 * i - 3, r->y + 8 * i, 3, 11, line);
+            gfx_rect(g, nx + 8 * i, r->y + 8 * i + 8, 8, 3, line);
+        }
+    } else {
+        gfx_tri(g, (float)nx, (float)r->y, (float)right, (float)(r->y + NOTCH), (float)nx,
+                (float)(r->y + NOTCH), veil);
+        gfx_line(g, (float)nx - 1.0f, (float)r->y + 1.0f, (float)right - 1.0f,
+                 (float)(r->y + NOTCH) + 1.0f, 3.5f, line);
+    }
+}
+
+/* Row name and, to the right, which of how many. */
+static void heading(gfx *g, int row, int x, int y, int right, const char *count)
+{
+    gfx_text(g, FONT_UI_M, x, y, theme_dark.focus, row_name[row]);
+    gfx_text_right(g, FONT_UI_M, right, y, theme_dark.ink, count);
+}
+
+/* ---- The rows, tall ------------------------------------------------------------------ */
+
+static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int engine, int dx)
+{
+    const theme *th = &theme_dark;
+    int stairs = stage_family(engine) == FAMILY_CHIP;
+    int same = engine == stage_song_engine(v->heard);
+    uint32_t shell = th->shell[stage_family(engine)];
+    SDL_Rect q = chip_window(in);
+    q.x += dx;
+    /* the frame of the window, in the cartridge's own manner */
+    if (stairs) {
+        gfx_rect(g, q.x, q.y - 4, q.w, 4, shell);
+        gfx_rect(g, q.x, q.y + q.h, q.w, 4, shell);
+        gfx_rect(g, q.x - 4, q.y, 4, q.h, shell);
+        gfx_rect(g, q.x + q.w, q.y, 4, q.h, shell);
+        for (int k = 0; k < 4; ++k) /* corners set in by one step */
+            gfx_rect(g, k & 1 ? q.x + q.w - 4 : q.x, k & 2 ? q.y + q.h - 4 : q.y, 4, 4, shell);
+    } else {
+        const uint32_t ramp[3] = { material_mix(shell, SC_RGB(0xFFFFFF), 0.45), shell,
+                                   material_mix(shell, SC_RGB(0x120A30), 0.55) };
+        for (int k = 0; k < 3; ++k) /* a bevel: light from the top left */
+            for (int s = 0; s < 4; ++s) {
+                int d = 2 * k + 2;
+                uint32_t c = s < 2 ? ramp[k == 1 ? 0 : 1] : ramp[k == 1 ? 1 : 2];
+                if (s == 0) gfx_rect(g, q.x - d, q.y - d, q.w + 2 * d, 2, c);
+                if (s == 1) gfx_rect(g, q.x - d, q.y - d, 2, q.h + 2 * d, c);
+                if (s == 2) gfx_rect(g, q.x - d, q.y + q.h + d - 2, q.w + 2 * d, 2, c);
+                if (s == 3) gfx_rect(g, q.x + q.w + d - 2, q.y - d, 2, q.h + 2 * d, c);
+            }
     }
 
-    if (!front) { /* in the crate: only an edge shows, so the name runs down it */
-        gfx_rect(g, r.x, r.y, r.w, r.h, SC_ALPHA(0x08090C, 90));
-        int n = (int)strlen(name), x = dx < 0 ? r.x + r.w - 30 : r.x + 30;
-        for (int i = 0; i < n; ++i) {
-            char one[2] = { name[i], '\0' };
-            gfx_text_center(g, FONT_UI_M, x, (int)fy - 9 * n + 18 * i, th->ink, one);
+    /* the era, in pixels as large as they fit, one word below the other */
+    char era[32], *second;
+    int x = q.x + q.w + 24, max_w = in->x + in->w + dx - x, y = q.y + q.h / 2 - 48;
+    uint32_t ink = landed(th->ink, same, v->playing);
+    snprintf(era, sizeof era, "%s", sc_engine_label((uint8_t)engine));
+    second = strchr(era, ' ');
+    if (second)
+        *second++ = '\0';
+    int s = 8;
+    while (s > 2 && pix_measure(era, s) > max_w)
+        --s;
+    if (!second)
+        y += 4 * s;
+    gfx_pix(g, s, x, y, ink, era);
+    if (second)
+        gfx_pix(g, s, x, y + 9 * s, landed(material_mix(shell, SC_RGB(0xFFFFFF), 0.35), same, v->playing), second);
+    if (!same && v->playing)
+        gfx_text(g, FONT_UI_M, x, q.y + q.h - 14, th->focus, "FROM THE NEXT BAR");
+
+    /* the contacts: sixteen to the bar, the current one lit */
+    int now = v->playing && v->motion != MOTION_OFF && same ? (int)v->step & 15 : -1;
+    int pitch = in->w / 16;
+    for (int i = 0; i < 16; ++i)
+        gfx_rect(g, in->x + dx + i * pitch + 4, in->y + in->h - CONTACTS_H + (i == now ? 0 : 5), pitch - 8,
+                 i == now ? CONTACTS_H : CONTACTS_H - 5, i == now ? th->flash : SC_ALPHA(shell, i % 4 ? 130 : 220));
+}
+
+static void tall_chip(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in, int front)
+{
+    int a, b, moving = slide(&p->cart, v, in->w, &a, &b);
+    char buf[24];
+    if (!front)
+        return;
+    if (moving)
+        chip_label(g, v, in, p->cart.from, a);
+    chip_label(g, v, in, p->cart.to, b);
+    SDL_Rect q = chip_window(in);
+    const int engines = SC_ENGINE_COUNT;
+    snprintf(buf, sizeof buf, "%d OF %d", p->cart.to + 1, engines);
+    heading(g, ROW_CHIP, q.x + q.w + 24, in->y + 9, in->x + in->w - 14, buf);
+}
+
+static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in, int front)
+{
+    const theme *th = &theme_dark;
+    int a, b, moving = slide(&p->crate, v, in->w, &a, &b), R = disc_r(in);
+    int cy = in->y + in->h / 2, x = in->x + 2 * R + 28, right = in->x + in->w;
+    char name[32], buf[24];
+    if (!front) {
+        for (int k = moving ? 0 : 1; k < 2; ++k)
+            record(g, v, k ? p->crate.to : p->crate.from, (float)(in->x + 4 + R + (k ? b : a)),
+                   (float)cy, (float)R, 0);
+        return;
+    }
+    for (int k = moving ? 0 : 1; k < 2; ++k) {
+        int style = k ? p->crate.to : p->crate.from;
+        style_name(style, name, sizeof name);
+        big_name(g, x + (k ? b : a), cy - 44, right - x, landed(th->ink, style == v->style_heard, v->playing), name);
+    }
+    if (p->crate.to >= 0)
+        snprintf(buf, sizeof buf, "%d OF %d", p->crate.to + 1, sc_style_count());
+    else
+        snprintf(buf, sizeof buf, "OF %d", sc_style_count());
+    heading(g, ROW_STYLE, x, in->y + 9, right, buf);
+    if (v->playing && p->crate.to != v->style_heard) {
+        gfx_text(g, FONT_UI_M, x, cy + 44, th->focus, "FROM THE NEXT BAR");
+    } else { /* what the three rings are */
+        const sleeve_colours *pal = sleeve_of(p->crate.to);
+        static const char *const part[3] = { "kick", "snare", "hats" };
+        const uint32_t c[3] = { th->ink, pal->mid, pal->high };
+        for (int i = 0, pen = x; i < 3; ++i) {
+            gfx_rect(g, pen, cy + 48, 8, 8, c[i]);
+            pen += 13;
+            pen += gfx_text(g, FONT_UI_M, pen, cy + 44, th->ink, part[i]) + 14;
         }
     }
 }
 
-static int style_near(int style, int d)
+static void tall_busy(gfx *g, const overlay_view *v, const SDL_Rect *in, int front)
 {
-    int n = sc_style_count();
-    return (style + d + 2 * n) % n;
+    static const char *const say[3] = { "fewer notes", "the usual", "more notes" };
+    const theme *th = &theme_dark;
+    if (front)
+        heading(g, ROW_BUSY, in->x, in->y + 9, in->x + in->w,
+                v->playing && v->density != v->density_heard ? "FROM THE NEXT BAR" : "HOW MUCH THE BAND PLAYS");
+    for (int d = 0; d < 3; ++d) {
+        int sel = d == v->density;
+        SDL_Rect q = busy_panel(in, d);
+        int cx = q.x + q.w / 2;
+        if (!front) {
+            uint32_t c = th->shell[stage_family(stage_song_engine(v->want))];
+            gfx_rect(g, q.x, q.y, q.w, q.h, sel ? material_mix(c, SC_RGB(0x08090C), 0.78) : SC_ALPHA(0x000000, 120));
+            if (sel)
+                gfx_rect_outline(g, q.x, q.y, q.w, q.h, 3, th->ink);
+            else /* the chosen one's flower is the living one */
+                stage_draw_density(g, stage_song_engine(v->want), (float)cx, (float)(q.y + 70 + (q.h - 96) / 2),
+                                   0.9f * busy_scale(&q), d, v->model->cur.hue);
+            continue;
+        }
+        if (!sel)
+            gfx_rect(g, q.x, q.y, q.w, q.h, SC_ALPHA(0x08090C, 110));
+        gfx_text_center(g, FONT_UI_L, cx, q.y + 5, sel ? th->ink : th->sec, density_name[d]);
+        pips(g, cx - 28, q.y + 46, 14, d, sel ? th->focus : th->sec, th->sec);
+        gfx_text_center(g, FONT_UI_M, cx, q.y + q.h - 25, sel ? th->ink : th->sec, say[d]);
+    }
 }
 
-/* ---- Pages ------------------------------------------------------------------------- */
-
-void overlay_under(const picker *p, const overlay_view *v, overlay_frame *out)
+/* One of the eight, hopping on its own notes. */
+static void chair(gfx *g, const overlay_view *v, int i, int cx, int feet, int size)
 {
-    int a, b;
-    out->show = STAGE_SHOW_ALL;
-    out->flower_dx = 0.0f;
-    out->flower_scale = 0.0f;
-    if (p->page == PAGE_CART) {
-        out->show = STAGE_SHOW_FLOWER | STAGE_SHOW_WAVES;
-        out->flower_scale = 1.0f;
-        /* on a tall screen the players stand below the card */
-        if (v->h - 40 - 72 - 20 > overlay_label_rect(v->w, v->h, CART_W).y + LABEL_H)
-            out->show |= STAGE_SHOW_PLAYERS;
-    } else if (p->page == PAGE_CRATE) {
-        out->show = STAGE_SHOW_FLOWER | STAGE_KEEP;
-        out->flower_scale = FLOWER_FIT;
-        if (slide(&p->crate, v, SLEEVE_SPAN, &a, &b))
-            out->flower_dx = (float)b;
+    int seat = stage_chair_seat(i), role = sits(v->want, seat);
+    const sc_seat *s = &v->want->seats[seat];
+    double hit = 0.0;
+    if (role < 0) {
+        int q = size > 32 ? 24 : 16;
+        for (int k = 0; k < 4; ++k) /* the corners of an empty place */
+            gfx_rect(g, k & 1 ? cx + q / 2 - 5 : cx - q / 2, k & 2 ? feet - 4 : feet - q, 5, 3, theme_dark.sec);
+        return;
     }
+    if (v->playing && !s->muted && v->heard->seats[seat].enabled && v->motion != MOTION_OFF)
+        hit = stage_hit(v->now, v->model->t_seat[seat], v->beat_ms) * (v->motion == MOTION_CALM ? 0.5 : 1.0);
+    stage_draw_figure(g, (int)stage_player_for_role((uint8_t)role), s->patch.engine, (float)cx,
+                      (float)feet - (float)size * 0.12f * (float)hit, (float)size * (1.0f + 0.12f * (float)hit),
+                      s->muted, hit);
+}
+
+static void tall_players(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in)
+{
+    const theme *th = &theme_dark;
+    const int pitch = in->w / SC_MAX_SEATS, x0 = in->x + pitch / 2, mid = in->y + in->h / 2 + 4;
+    int seat = stage_chair_seat(p->chair), role = sits(v->want, seat), home = picker_home_role(seat);
+    int engine = v->want->seats[seat].patch.engine, x = x0 + p->chair * pitch, old_dx, new_dx;
+    int moving = slide(&p->who, v, 62.0, &old_dx, &new_dx), right = p->chair < SC_MAX_SEATS / 2;
+    char buf[32];
+
+    int waiting = v->playing && role != sits(v->heard, seat);
+    snprintf(buf, sizeof buf, waiting ? "FROM THE NEXT BAR" : "CHAIR %d OF %d", p->chair + 1, SC_MAX_SEATS);
+    heading(g, ROW_PLAYERS, in->x, in->y + 9, in->x + in->w, buf);
+    int nx = in->x + font_measure(FONT_UI_M, row_name[ROW_PLAYERS]) + 16;
+    gfx_text(g, FONT_UI_L, nx, in->y, landed(th->ink, !waiting, 1), role_name(role));
+
+    /* the wheel: a lit column through the chosen chair, the next one below, the last above */
+    gfx_rect(g, x - pitch / 2, mid - 84, pitch, 168, SC_ALPHA(th->focus, 40));
+    gfx_rect_outline(g, x - pitch / 2, mid - 32, pitch, 64, 3, th->focus);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        char num[2] = { (char)('1' + i), '\0' };
+        int cx = x0 + i * pitch;
+        if (i != p->chair) {
+            chair(g, v, i, cx, mid + 20, 40);
+            gfx_text_center(g, FONT_UI_M, cx, mid + 28, th->sec, num);
+        } else if (!moving) {
+            chair(g, v, i, cx, mid + 22, 46);
+        }
+    }
+    for (int k = moving ? -2 : -1; k <= (moving ? 2 : 1); ++k) {
+        int r = role;
+        if (!k && !moving)
+            continue;
+        for (int j = 0; j < (k < 0 ? -k : k); ++j)
+            r = picker_next_role(r, home, k);
+        int cy = mid + k * 62 + (moving ? new_dx : 0), size = k ? 32 : 46;
+        if (cy < mid - 70 || cy > mid + 70)
+            continue;
+        stage_draw_figure(g, r < 0 ? -1 : (int)stage_player_for_role((uint8_t)r), engine, (float)x,
+                          (float)(cy + size / 2), (float)size, 0, 0.0);
+    }
+    { /* in words, under it all */
+        static const char text[] = "changes who sits in this chair";
+        int w = KEYS_L + 8 + font_measure(FONT_UI_M, text), tx = in->x + (in->w - w) / 2, ty = in->y + in->h - 28;
+        keys_draw(g, (1u << BTN_NORTH) | (1u << BTN_SOUTH), tx, ty, KEYS_L, th->focus, th->sec);
+        gfx_text(g, FONT_UI_M, tx + KEYS_L + 8, ty + 3, th->ink, text);
+    }
+    for (int k = -1; k <= 1; k += 2) { /* which button brings whom */
+        uint32_t button = 1u << (k < 0 ? BTN_NORTH : BTN_SOUTH);
+        const char *who = role_name(picker_next_role(role, home, k));
+        int cy = mid + k * 62, bx = right ? x + pitch / 2 + 8 : x - pitch / 2 - 8 - KEYS_L;
+        gfx_rect(g, right ? bx - 4 : bx - 8 - font_measure(FONT_UI_M, who), cy - 14,
+                 KEYS_L + font_measure(FONT_UI_M, who) + 14, 28, SC_ALPHA(0x08090C, 200));
+        keys_draw(g, button, bx, cy - KEYS_L / 2, KEYS_L, th->focus, th->sec);
+        if (right)
+            gfx_text(g, FONT_UI_M, bx + KEYS_L + 6, cy - 9, th->ink, who);
+        else
+            gfx_text_right(g, FONT_UI_M, bx - 6, cy - 9, th->ink, who);
+    }
+}
+
+/* ---- The rows, as strips -------------------------------------------------------------- */
+
+static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const SDL_Rect *r)
+{
+    const theme *th = &theme_dark;
+    int cy = r->y + r->h / 2, right = r->x + r->w - LABEL_X, ax = r->x + ART_X, vx = r->x + VALUE_X;
+    char buf[32];
+    gfx_text(g, FONT_UI_M, r->x + LABEL_X, cy - 10, th->ink, row_name[row]);
+    switch (row) {
+    case ROW_CHIP: {
+        const int engines = SC_ENGINE_COUNT;
+        stage_draw_emblem(g, p->cart.to, (float)ax, (float)cy, 19.0f, 0.39f);
+        gfx_pix(g, 4, vx, cy - 14, th->ink, sc_engine_label((uint8_t)p->cart.to));
+        snprintf(buf, sizeof buf, "%d OF %d", p->cart.to + 1, engines);
+        gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
+        break;
+    }
+    case ROW_STYLE:
+        record(g, v, p->crate.to, (float)ax, (float)cy, 19.0f, 1);
+        style_name(p->crate.to, buf, sizeof buf);
+        gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
+        snprintf(buf, sizeof buf, "%d OF %d", p->crate.to + 1, sc_style_count());
+        if (p->crate.to >= 0)
+            gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
+        break;
+    case ROW_BUSY:
+        pips(g, ax - 17, cy - 5, 10, v->density, th->ink, th->sec);
+        gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, density_name[v->density < 0 ? 0 : v->density > 2 ? 2 : v->density]);
+        break;
+    default: {
+        int pitch = (right - ax + 16) / SC_MAX_SEATS;
+        for (int i = 0; i < SC_MAX_SEATS; ++i)
+            chair(g, v, i, ax + i * pitch, cy + 14, 28);
+        break;
+    }
+    }
+}
+
+/* ---- The page ------------------------------------------------------------------------- */
+
+static int is_tall(const SDL_Rect *r) { return r->h > 150; }
+
+/* What the highlighted row holds, clipped while it grows, shrinks or slides. */
+static void tall(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *r, int front)
+{
+    SDL_Rect in = inside(r);
+    int a, b;
+    int clip = r->h < 240 || (p->row == ROW_CHIP && slide(&p->cart, v, 1.0, &a, &b)) ||
+               (p->row == ROW_STYLE && slide(&p->crate, v, 1.0, &a, &b));
+    if (!is_tall(r))
+        return;
+    if (clip)
+        gfx_clip(g, &in);
+    if (p->row == ROW_CHIP)
+        tall_chip(g, p, v, &in, front);
+    else if (p->row == ROW_STYLE)
+        tall_style(g, p, v, &in, front);
+    else if (p->row == ROW_BUSY)
+        tall_busy(g, v, &in, front);
+    else if (front)
+        tall_players(g, p, v, &in);
+    if (clip)
+        gfx_clip(g, NULL);
 }
 
 void overlay_draw_back(gfx *g, const picker *p, const overlay_view *v)
 {
-    int dy, a, b;
-    if (p->page != PAGE_CRATE || !page_offset(p, v, PAGE_CRATE, CRATE_RISE, &dy))
+    const theme *th = &theme_dark;
+    SDL_Rect r[ROW_COUNT];
+    if (!rows_now(p, v, r))
         return;
-    gfx_rect(g, 0, 0, v->w, v->h, theme_dark.veil);
-    int s = p->crate.to, d = p->crate.dir;
-    if (slide(&p->crate, v, SLEEVE_SPAN, &a, &b)) {
-        /* the whole crate moves by one: the sleeves around the old one and the new */
-        draw_sleeve(g, v, style_near(s, d), b + d * SLEEVE_SPAN, dy);
-        draw_sleeve(g, v, style_near(p->crate.from, -d), a - d * SLEEVE_SPAN, dy);
-        draw_sleeve(g, v, p->crate.from, a, dy);
-    } else {
-        draw_sleeve(g, v, style_near(s, -1), -SLEEVE_SPAN, dy);
-        draw_sleeve(g, v, style_near(s, 1), SLEEVE_SPAN, dy);
-        b = 0;
+    for (int i = 0; i < ROW_COUNT; ++i) {
+        if (i != p->row) {
+            gfx_rect(g, r[i].x, r[i].y, r[i].w, r[i].h, SC_ALPHA(0x08090C, 226));
+        } else if (i == ROW_CHIP) {
+            notched_plate(g, &r[i], stage_family(p->cart.to) == FAMILY_CHIP, th->veil, th->focus);
+        } else if (i == ROW_STYLE) { /* the sleeve itself */
+            const sleeve_colours *pal = sleeve_of(p->crate.to);
+            gfx_rect(g, r[i].x, r[i].y, r[i].w, r[i].h, pal->card);
+            frame_rect(g, &r[i], th->focus);
+        } else {
+            gfx_rect(g, r[i].x, r[i].y, r[i].w, r[i].h, SC_ALPHA(0x08090C, 236));
+            frame_rect(g, &r[i], th->focus);
+        }
     }
-    draw_sleeve(g, v, s, b, dy);
+    tall(g, p, v, &r[p->row], 0);
 }
 
 void overlay_draw(gfx *g, const picker *p, const overlay_view *v)
 {
-    int dy, a, b;
-    if (page_offset(p, v, PAGE_CART, OPEN_RISE, &dy)) {
-        if (slide(&p->cart, v, (double)v->w, &a, &b))
-            draw_cart(g, p, v, p->cart.from, a, dy);
-        else
-            b = 0;
-        draw_cart(g, p, v, p->cart.to, b, dy);
-    }
-    if (p->page != PAGE_CRATE && page_offset(p, v, PAGE_CRATE, CRATE_RISE, &dy))
-        draw_sleeve(g, v, p->crate.to, 0, dy); /* dropped back in the crate */
-    if (page_offset(p, v, PAGE_CHAIRS, OPEN_RISE, &dy))
-        draw_dial(g, p, v, dy);
+    SDL_Rect r[ROW_COUNT];
+    if (!rows_now(p, v, r))
+        return;
+    for (int i = 0; i < ROW_COUNT; ++i)
+        if (i != p->row && r[i].h < 100)
+            strip(g, p, v, i, &r[i]);
+    tall(g, p, v, &r[p->row], 1);
+    arrows(g, p, v, &r[p->row]);
 }

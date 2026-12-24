@@ -71,10 +71,12 @@ add_executable(sidecartridge
   src/bloom.c
   src/block_shape.c
   src/material.c
-  src/material_shell.c
+  src/material_ramp.c
   src/stage_model.c
   src/stage.c
   src/press.c
+  src/bindings.c
+  src/keys.c
   src/picker.c
   src/overlay.c
   src/ui.c)
@@ -116,8 +118,10 @@ if(SC_BUILD_TESTS)
   endif()
   add_test(NAME test_stage COMMAND test_stage)
 
-  # The press grammar (tap or hold) and the band picker's state. No SDL.
-  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/motion.c)
+  # The press grammar (tap or hold), the band picker's state, the binding table behind the
+  # hints and the help page, and which sound output is put back at exit. No SDL.
+  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/bindings.c
+    src/route.c src/stage_model.c src/motion.c)
   target_include_directories(test_picker PRIVATE src)
   target_link_libraries(test_picker PRIVATE sc_core sc_warnings)
   if(NOT WIN32)

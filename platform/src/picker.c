@@ -1,6 +1,7 @@
 /* The band picker's state. See picker.h. No SDL. */
 #include "picker.h"
 #include "motion.h"
+#include "stage_model.h"
 
 #include <string.h>
 
@@ -38,30 +39,94 @@ int label_slide_at(const label_slide *s, double now, double span, double *old_dx
 void picker_init(picker *p)
 {
     memset(p, 0, sizeof *p);
-    p->t_page = -1e9;
+    p->t_open = p->t_row = p->t_nudge = -1e9;
     label_slide_reset(&p->cart, 0);
     label_slide_reset(&p->crate, 0);
     label_slide_reset(&p->who, 0);
 }
 
-void picker_goto(picker *p, int page, double now)
+void picker_toggle(picker *p, double now)
 {
-    if (page == p->page)
-        return;
-    p->from = p->page;
-    p->page = page;
-    p->t_page = now;
+    p->open = !p->open;
+    p->t_open = now;
+    p->from = p->row;
+    p->t_row = p->t_nudge = -1e9;
 }
 
-void picker_back(picker *p, double now)
+void picker_move_row(picker *p, int dir, double now)
 {
-    picker_goto(p, p->page > PAGE_NONE ? p->page - 1 : PAGE_NONE, now);
+    p->from = p->row;
+    p->row = (p->row + (dir < 0 ? ROW_COUNT - 1 : 1)) % ROW_COUNT;
+    p->t_row = now;
+    p->t_nudge = -1e9;
 }
 
-void picker_move_chair(picker *p, int dir)
+static void ask(picker_request *out, int type, int dir, int seat)
 {
-    p->chair = (p->chair + (dir < 0 ? SC_MAX_SEATS - 1 : 1)) % SC_MAX_SEATS;
+    memset(out, 0, sizeof *out);
+    out->type = (uint8_t)type;
+    out->dir = (int8_t)(dir < 0 ? -1 : 1);
+    out->seat = (uint8_t)seat;
 }
+
+int picker_change(picker *p, int dir, double now, picker_request *out)
+{
+    static const uint8_t type[ROW_COUNT] = { REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE };
+    dir = dir < 0 ? -1 : 1;
+    p->nudge = dir;
+    p->t_nudge = now;
+    if (p->row == ROW_PLAYERS) {
+        p->chair = (p->chair + SC_MAX_SEATS + dir) % SC_MAX_SEATS;
+        label_slide_reset(&p->who, 0);
+        return 0;
+    }
+    ask(out, type[p->row], dir, 0);
+    return 1;
+}
+
+int picker_sit(picker *p, int dir, double now, picker_request *out)
+{
+    if (p->row != ROW_PLAYERS)
+        return 0;
+    ask(out, REQ_PLAYER, dir, stage_chair_seat(p->chair));
+    label_slide_go(&p->who, 0, dir, now);
+    p->who.len = T_S; /* every move of the wheel is short */
+    return 1;
+}
+
+/* ---- Layout --------------------------------------------------------------------- */
+
+#define EDGE    16  /* to the sides of the screen */
+#define TOP     8
+#define GAP     6
+#define BAR     24  /* the hint bar and a gap */
+#define TALL    720 /* from here on the players stand below the rows */
+#define ROOM    140 /* for them, numbers and hint bar included */
+#define STRIP   50
+
+int picker_shows_players(int h)
+{
+    return h >= TALL;
+}
+
+void picker_layout(const picker *p, int w, int h, double now, int still, picker_box out[ROW_COUNT])
+{
+    int bottom = h - (picker_shows_players(h) ? ROOM : BAR);
+    int strip = picker_shows_players(h) ? STRIP + 6 : STRIP;
+    int spare = bottom - TOP - (ROW_COUNT - 1) * GAP - ROW_COUNT * strip; /* the tall row's */
+    double u = still ? 1.0 : ease_out(motion_progress(now, p->t_row, T_M));
+    int grown = p->row == p->from ? spare : (int)((double)spare * u);
+    int y = TOP;
+    for (int i = 0; i < ROW_COUNT; ++i) {
+        out[i].x = EDGE;
+        out[i].w = w - 2 * EDGE;
+        out[i].y = y;
+        out[i].h = strip + (i == p->row ? grown : i == p->from ? spare - grown : 0);
+        y += out[i].h + GAP;
+    }
+}
+
+/* ---- Seats, roles and mutes ------------------------------------------------------ */
 
 /* By seat: chords, bass, arp, lead, section, spare, spare, drums (sc_song_demo). */
 static const uint8_t mute_button[SC_MAX_SEATS] = {

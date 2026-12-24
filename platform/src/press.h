@@ -27,6 +27,9 @@
 #define PRESS_REPEAT_FIRST_US 420000u
 #define PRESS_REPEAT_NEXT_US  150000u
 
+/* A button held this long with nothing else pressed is a long press (Select: help). */
+#define PRESS_LONG_US         500000u
+
 typedef enum { PRESS_DOWN = 0, PRESS_UP, PRESS_TAP } press_kind;
 
 typedef struct press {
@@ -44,6 +47,7 @@ typedef struct press_state {
     uint8_t  first;             /* the shoulder that owns the layer, PRESS_NO_LAYER if none */
     uint64_t t_repeat;
     uint8_t  repeat_button;
+    uint8_t  alone;             /* held button that went down alone and still is */
 } press_state;
 
 void press_init(press_state *s, int tap_ms);
@@ -56,5 +60,8 @@ int  press_layer_open(const press_state *s, int shoulder, uint64_t now_us);
 /* The held button out of `mask` that is due to repeat now, or -1. Buttons inside a layer do
  * not repeat. Call once per frame. */
 int  press_repeat(press_state *s, uint32_t mask, uint64_t now_us);
+/* True once per press, when `button` has been held alone for PRESS_LONG_US. Call once per
+ * frame. */
+int  press_long(press_state *s, int button, uint64_t now_us);
 
 #endif /* SC_PRESS_H */

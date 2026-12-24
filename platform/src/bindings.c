@@ -1,0 +1,213 @@
+/* The binding table and its lookups. See bindings.h. No SDL. */
+#include "bindings.h"
+
+#include <string.h>
+
+#define B(b)    (1u << (b))
+#define UPDOWN  (B(BTN_UP) | B(BTN_DOWN))
+#define SIDES   (B(BTN_LEFT) | B(BTN_RIGHT))
+#define DPAD    (UPDOWN | SIDES)
+#define FACES   (B(BTN_NORTH) | B(BTN_EAST) | B(BTN_SOUTH) | B(BTN_WEST))
+
+#define HUD     B(CTX_HUD)
+#define DEMO    B(CTX_DEMO)
+#define BLOOM   B(CTX_BLOOM)
+#define STAGE   B(CTX_STAGE)
+#define CHIP    B(CTX_CHIP)
+#define STYLE   B(CTX_STYLE)
+#define BUSY    B(CTX_BUSY)
+#define PLAYERS B(CTX_PLAYERS)
+#define PICKER  (CHIP | STYLE | BUSY | PLAYERS)
+#define LIVE    (STAGE | PICKER)
+#define ART     (DEMO | BLOOM)
+#define ALL     (HUD | ART | LIVE)
+
+#define TAP(b)  (KEY_TAP | (b))
+#define LONG(b) (KEY_LONG | (b))
+#define SAME    0, 0, NULL, NULL, 0, NULL /* told by the entry before */
+
+const ui_binding ui_bindings[] = {
+    /* the band and the picker */
+    { STAGE,  -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 1, "band",
+      "The band: chip, style, how busy, players", 0, NULL },
+    { PICKER, -1, BTN_UP,   ACT_ROW_PREV, UPDOWN, 1, "row", "Go to another row", 0, NULL },
+    { PICKER, -1, BTN_DOWN, ACT_ROW_NEXT, SAME },
+    { CHIP,   -1, BTN_LEFT,  ACT_PREV, SIDES, 2, "swap chip",
+      "Swap the chip: a new sound for the whole band", 0, NULL },
+    { STYLE,  -1, BTN_LEFT,  ACT_PREV, SIDES, 2, "style",
+      "Flip through the styles; hold to keep going", 0, NULL },
+    { BUSY,   -1, BTN_LEFT,  ACT_PREV, SIDES, 2, "how busy",
+      "How much the band plays", 0, NULL },
+    { PLAYERS, -1, BTN_LEFT, ACT_PREV, SIDES, 2, "chair", "Pick a chair", 0, NULL },
+    { PICKER, -1, BTN_RIGHT, ACT_NEXT, SAME },
+    { PLAYERS, -1, BTN_SOUTH, ACT_SIT_NEXT, B(BTN_SOUTH) | B(BTN_NORTH), 3, "who",
+      "Change who sits there, or leave it empty", 0, NULL },
+    { PLAYERS, -1, BTN_NORTH, ACT_SIT_PREV, SAME },
+    { PICKER, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 4, "close", "Back to the Stage", 0, NULL },
+    { PICKER, -1, BTN_EAST, ACT_PICKER, B(BTN_EAST), 0, "close", "Back to the Stage", 0, NULL },
+
+    /* the same on the Stage and in the picker: who is heard */
+    { STAGE, BTN_L1, BTN_UP,   ACT_MUTE, DPAD | FACES, 2, "mute",
+      "Mute a player: each shows its button", 0, NULL },
+    { PICKER, BTN_L1, BTN_UP,  ACT_MUTE, DPAD | FACES, 7, "mute",
+      "Mute a player: each shows its button", 0, NULL },
+    { LIVE, BTN_L1, BTN_DOWN,  ACT_MUTE, SAME },
+    { LIVE, BTN_L1, BTN_LEFT,  ACT_MUTE, SAME },
+    { LIVE, BTN_L1, BTN_RIGHT, ACT_MUTE, SAME },
+    { LIVE, BTN_L1, BTN_NORTH, ACT_MUTE, SAME },
+    { LIVE, BTN_L1, BTN_EAST,  ACT_MUTE, SAME },
+    { LIVE, BTN_L1, BTN_SOUTH, ACT_MUTE, SAME },
+    { LIVE, BTN_L1, BTN_WEST,  ACT_MUTE, SAME },
+    { LIVE, BTN_L1, BTN_START, ACT_PLAY, SAME },
+
+    { ALL, -1, BTN_START, ACT_PLAY, B(BTN_START), 6, "play", "Play or stop", ALT_PLAYING, "stop" },
+    { PICKER, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 5, "help", "This page", 0, NULL },
+    { HUD | ART | STAGE, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 7, "help", "This page", 0, NULL },
+
+    /* bare buttons outside the picker */
+    { HUD | ART | STAGE, -1, BTN_SOUTH, ACT_NOTE, FACES, 0, "notes",
+      "Play the notes of a chord over the band", 0, NULL },
+    { HUD | ART | STAGE, -1, BTN_WEST,  ACT_NOTE, SAME },
+    { HUD | ART | STAGE, -1, BTN_NORTH, ACT_NOTE, SAME },
+    { HUD | ART | STAGE, -1, BTN_EAST,  ACT_NOTE, SAME },
+    { HUD | BLOOM | STAGE, -1, BTN_UP,   ACT_TEMPO_UP, UPDOWN, 0, "tempo", "Faster or slower", 0, NULL },
+    { HUD | BLOOM | STAGE, -1, BTN_DOWN, ACT_TEMPO_DOWN, SAME },
+    { HUD | BLOOM | STAGE, -1, BTN_LEFT,  ACT_LESS, SIDES, 0, "tone",
+      "How busy the band is; with no style, the tone", ALT_BAND, "how busy" },
+    { HUD | BLOOM | STAGE, -1, BTN_RIGHT, ACT_MORE, SAME },
+
+    { DEMO, BTN_SELECT, BTN_UP,   ACT_THEME, UPDOWN, 0, "theme", "Light or dark", 0, NULL },
+    { DEMO, BTN_SELECT, BTN_DOWN, ACT_THEME, SAME },
+    { ART, -1, BTN_L1, ACT_SWAP_PREV, B(BTN_L1) | B(BTN_R1), 1, "swap", "Swap the cartridge", 0, NULL },
+    { ART, -1, BTN_R1, ACT_SWAP_NEXT, SAME },
+    { HUD, BTN_SELECT, BTN_L1, ACT_TEST_PREV, B(BTN_L1) | B(BTN_R1), 0, "test tone",
+      "Test tone, silence or the band", 0, NULL },
+    { HUD, BTN_SELECT, BTN_R1, ACT_TEST_NEXT, SAME },
+    { HUD, -1, BTN_L1, ACT_STYLE_PREV, B(BTN_L1) | B(BTN_R1), 1, "style",
+      "The band's style", 0, NULL },
+    { HUD, -1, BTN_R1, ACT_STYLE_NEXT, SAME },
+    { HUD, -1, BTN_L2, ACT_OUT_PREV, B(BTN_L2) | B(BTN_R2), 2, "output",
+      "The sound output to play on", 0, NULL },
+    { HUD, -1, BTN_R2, ACT_OUT_NEXT, SAME },
+
+    { ALL, BTN_SELECT, BTN_START, ACT_TAKE, B(BTN_START), 0, "new take",
+      "New take: same chords, played differently", 0, NULL },
+    { HUD | STAGE, BTN_SELECT, BTN_LEFT,  ACT_RICH_LESS, SIDES, 0, "richness",
+      "Plainer or richer chords", 0, NULL },
+    { HUD | STAGE, BTN_SELECT, BTN_RIGHT, ACT_RICH_MORE, SAME },
+    { HUD | STAGE, BTN_SELECT, BTN_UP,   ACT_DRUMS, B(BTN_UP), 0, "drums", "Drummer in or out", 0, NULL },
+    { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_CHORDS, B(BTN_DOWN), 0, "chords", "Other chords", 0, NULL },
+
+    { ALL, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 8, "screens",
+      "Between the Stage and the test readout", 0, NULL },
+    { ALL, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
+};
+
+int binding_count(void)
+{
+    return (int)(sizeof ui_bindings / sizeof ui_bindings[0]);
+}
+
+static int in(const ui_binding *b, int ctx)
+{
+    return ctx >= 0 && ctx < CTX_COUNT && ((b->where >> ctx) & 1u);
+}
+
+const ui_binding *binding_find(int ctx, int key, int with)
+{
+    for (int i = 0; i < binding_count(); ++i) {
+        const ui_binding *b = &ui_bindings[i];
+        if (in(b, ctx) && b->key == key && b->hold == with)
+            return b;
+    }
+    return NULL;
+}
+
+const ui_binding *binding_hint(int ctx, int n)
+{
+    /* places are shared out over all contexts, so the n-th one here is the n-th lowest */
+    int last = 0;
+    const ui_binding *best = NULL;
+    for (; n > 0; --n) {
+        best = NULL;
+        for (int i = 0; i < binding_count(); ++i) {
+            const ui_binding *b = &ui_bindings[i];
+            if (in(b, ctx) && b->hint > last && (!best || b->hint < best->hint))
+                best = b;
+        }
+        if (!best)
+            return NULL;
+        last = best->hint;
+    }
+    return best;
+}
+
+const ui_binding *binding_shown(int ctx, int n)
+{
+    for (int i = 0; i < binding_count(); ++i)
+        if (in(&ui_bindings[i], ctx) && ui_bindings[i].show && n-- == 0)
+            return &ui_bindings[i];
+    return NULL;
+}
+
+const char *binding_label(const ui_binding *b, int playing, int band)
+{
+    if ((b->alt == ALT_PLAYING && playing) || (b->alt == ALT_BAND && band))
+        return b->alt_label;
+    return b->label;
+}
+
+static void add(char *out, size_t cap, const char *s)
+{
+    size_t n = strlen(out), k = strlen(s);
+    if (n + k + 1 > cap)
+        k = cap - n - 1;
+    memcpy(out + n, s, k);
+    out[n + k] = '\0';
+}
+
+static const char *const key_name[BTN_COUNT + 1] = {
+    "Up", "Down", "Left", "Right", "North", "East", "South", "West", "L1", "L2", "R1", "R2",
+    "Start", "Select", "Menu"
+};
+
+void binding_keys(const ui_binding *b, char *out, size_t cap)
+{
+    if (!cap)
+        return;
+    out[0] = '\0';
+    if (b->key & KEY_LONG)
+        add(out, cap, "hold ");
+    if (b->hold >= 0) {
+        add(out, cap, key_name[b->hold]);
+        add(out, cap, "+");
+    }
+    unsigned left = b->show ? b->show : B(KEY_BUTTON(b->key));
+    int first = 1;
+    if ((left & DPAD) == DPAD) {
+        add(out, cap, "D-pad");
+        left &= ~DPAD;
+        first = 0;
+    }
+    if ((left & FACES) == FACES) {
+        add(out, cap, first ? "faces" : " or faces");
+        left &= ~FACES;
+        first = 0;
+    }
+    for (int i = 0; i <= BTN_COUNT; ++i)
+        if (left & B(i)) {
+            if (!first)
+                add(out, cap, "/");
+            add(out, cap, key_name[i]);
+            first = 0;
+        }
+}
+
+const char *binding_place(int ctx)
+{
+    static const char *const place[CTX_COUNT] = {
+        "TEST READOUT", "GRAPHICS DEMO", "BLOOM", "STAGE",
+        "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, BUSY ROW", "BAND, PLAYERS ROW"
+    };
+    return ctx >= 0 && ctx < CTX_COUNT ? place[ctx] : "";
+}

@@ -43,7 +43,9 @@ pm_platform_helper "$GAMEDIR/$BINARY"
 ./$BINARY --fullscreen --no-keyboard --size "${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}" \
   --log-input "$GAMEDIR/conf/input-log.csv"
 
-if [ -n "$HOME_SINK" ] && [ "$(sc_pactl get-default-sink 2>/dev/null)" != "$HOME_SINK" ]; then
+# Only if that output still exists: one that was unplugged is left to the sound server.
+if [ -n "$HOME_SINK" ] && [ "$(sc_pactl get-default-sink 2>/dev/null)" != "$HOME_SINK" ] &&
+   sc_pactl list short sinks 2>/dev/null | cut -f2 | grep -qxF "$HOME_SINK"; then
   sc_pactl set-default-sink "$HOME_SINK" && echo "route: default output restored to $HOME_SINK"
 fi
 

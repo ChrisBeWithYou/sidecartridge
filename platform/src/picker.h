@@ -1,11 +1,13 @@
-/* The band picker's state: which page lies over the Stage, what it points at and where its
- * sliding label is. No drawing, no SDL, unit tested.
+/* The band picker's state: one page over the Stage with four rows, which row is highlighted,
+ * and where its sliding labels are. No drawing, no SDL, unit tested.
  *
- * Three pages, each one step further in: the cartridge (the sound of the whole band), the
- * chair row (who sits where) and the crate (styles). The cartridge and the crate are two
- * separate pages that slide a label the same way, through label_slide.
+ * Up and Down move between the rows, Left and Right change the highlighted one:
+ *   CHIP     the sound of the whole band
+ *   STYLE    what kind of band it is
+ *   BUSY     how much it plays
+ *   PLAYERS  who sits where: Left and Right pick a chair, South and North change who is in it
  *
- * Nothing here changes the song. Pages ask for changes with a picker_request; main.c
+ * Nothing here changes the song. The page asks for changes with a picker_request; main.c
  * applies it to its working copy and posts a new snapshot. */
 #ifndef SC_PICKER_H
 #define SC_PICKER_H
@@ -13,7 +15,7 @@
 #include "app.h"
 #include "sc/sc.h"
 
-typedef enum { PAGE_NONE = 0, PAGE_CART, PAGE_CHAIRS, PAGE_CRATE, PAGE_COUNT } picker_page;
+typedef enum { ROW_CHIP = 0, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_COUNT } picker_row;
 
 /* ---- Requests to the band ------------------------------------------------------ */
 
@@ -49,22 +51,39 @@ void label_slide_go(label_slide *s, int to, int dir, double now_ms);
 int  label_slide_at(const label_slide *s, double now_ms, double span, double *old_dx,
                     double *new_dx);
 
-/* ---- Pages --------------------------------------------------------------------- */
+/* ---- The page ------------------------------------------------------------------ */
 
 typedef struct picker {
-    int         page, from;   /* picker_page now, and the one it replaced */
-    double      t_page;       /* when it changed */
-    int         chair;        /* chair the row points at, 0..7 */
+    int         open;
+    double      t_open;       /* when it opened or closed */
+    int         row, from;    /* picker_row highlighted, and the one before; kept while closed */
+    double      t_row;        /* when the highlight moved */
+    int         chair;        /* chair the PLAYERS row points at, 0..7 */
+    int         nudge;        /* the last Left (-1) or Right (1), for its arrow */
+    double      t_nudge;
     label_slide cart, crate;  /* of engine numbers and of style numbers */
-    label_slide who;          /* the wheel of players on the chair row */
+    label_slide who;          /* the wheel of players in the chosen chair */
     uint32_t    mutes;        /* seats toggled during this hold, a bit each */
 } picker;
 
 void picker_init(picker *p);
-void picker_goto(picker *p, int page, double now_ms);
-/* One page back: crate, chairs, cartridge, stage. */
-void picker_back(picker *p, double now_ms);
-void picker_move_chair(picker *p, int dir);
+/* Opens on the row that was last highlighted, or closes. */
+void picker_toggle(picker *p, double now_ms);
+/* dir < 0: the row above. Goes round. */
+void picker_move_row(picker *p, int dir, double now_ms);
+/* Left (dir < 0) or Right on the highlighted row. Returns 1 and what to ask of the band, or
+ * 0 when only the picker itself moved. */
+int  picker_change(picker *p, int dir, double now_ms, picker_request *out);
+/* Somebody else in the chosen chair. Returns 0 on the other rows. */
+int  picker_sit(picker *p, int dir, double now_ms, picker_request *out);
+
+/* Where the rows are: the highlighted one is tall, the others are strips; between two rows
+ * the heights glide. still: no gliding. */
+typedef struct picker_box { int x, y, w, h; } picker_box;
+void picker_layout(const picker *p, int w, int h, double now_ms, int still,
+                   picker_box out[ROW_COUNT]);
+/* 1 when there is room for the players below the rows. */
+int  picker_shows_players(int h);
 
 /* Seat a button mutes while L1 is held, -1 for a button that mutes nothing. D-pad: chords
  * up, drums left, bass down, section right. Faces: arp west, lead south, the two spare

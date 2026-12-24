@@ -1,29 +1,64 @@
 100 Start
-2400 shot stage-chip.bmp
-2500 L1
-3000 shot cartridge-chip.bmp
-3100 Right
-3190 shot cartridge-swap.bmp
-6600 shot cartridge-fm.bmp
-6700 Down
-7000 Right
-7100 Right
-7500 shot chairs-selected.bmp
-7600 Down
-11000 shot chairs-emptied.bmp
-11100 South
-11700 shot sleeve-1.bmp
-11800 Right
-15300 shot sleeve-2.bmp
-15400 Right
-15500 Right
-19000 shot sleeve-3.bmp
-19100 South
-19240 shot walk-on.bmp
-20500 shot stage-fm.bmp
-20600 L1+
-21000 shot mute-hint.bmp
-21050 Up
-21150 Left
-21250 L1-
-24500 shot muted.bmp
+2600 shot stage-8bit.bmp
+2700 L1
+3300 shot picker-chip-8bit.bmp
+3400 Down
+3480 shot picker-row-moving.bmp
+4000 shot picker-style-8bit.bmp
+4100 Right
+4190 shot picker-style-flip.bmp
+7000 Down
+7600 shot picker-busy-8bit.bmp
+7700 Down
+7900 Right
+8400 shot picker-players-8bit.bmp
+8500 Up
+8550 Up
+8600 Up
+8800 Right
+8890 shot picker-chip-swap.bmp
+12200 shot picker-chip-16bit.bmp
+12300 Down
+12900 shot picker-style-16bit.bmp
+13000 Down
+13600 shot picker-busy-16bit.bmp
+13700 Down
+13800 Right
+13900 Right
+14000 Right
+14600 shot picker-players-16bit.bmp
+14700 South
+14760 shot chair-turning.bmp
+15000 shot chair-changed.bmp
+18500 Select+
+19300 Select-
+19500 shot help-players.bmp
+19600 East
+19700 East
+19860 shot stage-closing.bmp
+21400 shot stage-16bit.bmp
+21500 Select+
+22300 Select-
+22500 shot help-stage.bmp
+22600 East
+22700 L1+
+23200 shot mutes-stage.bmp
+23250 Up
+23350 Left
+23450 L1-
+26500 shot muted-16bit.bmp
+26600 L1
+26900 L1+
+27400 shot mutes-picker.bmp
+27500 L1-
+27600 L1
+28000 Start
+28600 shot stopped-16bit.bmp
+28700 Select
+28900 Select+
+29700 Select-
+29900 shot help-readout.bmp
+30000 East
+30200 shot readout.bmp
+30300 Start
+30900 Select

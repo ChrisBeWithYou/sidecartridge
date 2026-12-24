@@ -13,11 +13,12 @@
  */
 #define SDL_MAIN_HANDLED
 #include "app.h"
-#include "route.h"
 #include "audio.h"
+#include "bindings.h"
 #include "hud.h"
 #include "input.h"
 #include "motion.h"
+#include "route.h"
 #include "ui.h"
 #include "sc/sc.h"
 
@@ -79,6 +80,7 @@ typedef struct app {
     int           test_mode;
     uint8_t       chord_notes[4]; /* South, West, North, East */
     uint8_t       chord_seat[4];  /* seat each held note was sent to */
+    uint8_t       chord_on[4];    /* a note was started by this face button */
     uint32_t      post_failures;
 
     sc_stats      stats;
@@ -361,52 +363,53 @@ static int face_index(int b)
 
 /* ---- Behaviour -------------------------------------------------------------- */
 
-static void on_button(app *a, const input_event *e)
+/* Steps through the output devices by hand: default, then each listed one. */
+static void output_step(app *a, int dir)
 {
-    int used = ui_button(&a->ui, e, a->input.mask);
-    band_requests(a);
-    if (used)
-        return; /* the interface screens' own bindings */
-    int fi = face_index(e->button);
-    if (fi >= 0) {
-        if (e->down) a->chord_seat[fi] = live_seat(a);
-        post_live(a, e->down ? SC_CMD_NOTE_ON : SC_CMD_NOTE_OFF, a->chord_seat[fi],
-                  a->chord_notes[fi]);
+    if (!a->audio_ok) return;
+    if (a->route_ok) {
+        char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX];
+        int cnt = route_list(names), cur = -1;
+        for (int k = 0; k < cnt; ++k)
+            if (!strcmp(names[k], a->route_name)) cur = k;
+        if (cnt > 0) {
+            int nx = ((cur < 0 ? 0 : cur) + (dir > 0 ? 1 : cnt - 1)) % cnt;
+            printf("route: manual step to %s (%s)\n", names[nx],
+                   route_set_default(names[nx]) == 0 ? "ok" : "failed");
+            a->route_tries = 0;
+            a->route_next_us = 0;
+        }
         return;
     }
-    if (!e->down) return;
-    if (input_held(&a->input, BTN_SELECT)) {
-        /* Select held: band audition settings. */
-        switch (e->button) {
-        case BTN_LEFT:
-        case BTN_RIGHT:
-            a->band_rich = step_wrap(a->band_rich, e->button == BTN_RIGHT ? 1 : -1, -1,
-                                     SC_RICHNESS_LEVELS - 1);
-            band_apply(a);
-            return;
-        case BTN_UP:
-            a->band_drums = !a->band_drums;
-            band_apply(a);
-            return;
-        case BTN_DOWN:
-            a->band_prog = step_wrap(a->band_prog, 1, -1, sc_progression_count() - 1);
-            band_apply(a);
-            return;
-        case BTN_START: /* new take: lands at the next bar */
-            a->band_take = (a->band_take + 1) % 100;
-            band_apply(a);
-            return;
-        case BTN_L1:
-        case BTN_R1:
-            a->test_mode = (a->test_mode + (e->button == BTN_R1 ? 1 : TEST_MODE_COUNT - 1)) % TEST_MODE_COUNT;
-            if (a->audio_ok) SDL_AtomicSet(&a->audio.test_mode, a->test_mode);
-            return;
-        default:
-            break;
+    int n = SDL_GetNumAudioDevices(0);
+    int i = a->out_index + dir;
+    if (i >= n) i = -1;
+    if (i < -1) i = n - 1;
+    a->out_index = i;
+    printf("audio: manual output step to %d\n", i);
+    audio_switch(&a->audio, i < 0 ? NULL : SDL_GetAudioDeviceName(i, 0));
+}
+
+static void on_button(app *a, const input_event *e)
+{
+    int act = ui_button(&a->ui, e, a->input.mask), fi = face_index(e->button);
+    band_requests(a);
+    if (!e->down) {
+        if (fi >= 0 && a->chord_on[fi]) {
+            a->chord_on[fi] = 0;
+            post_live(a, SC_CMD_NOTE_OFF, a->chord_seat[fi], a->chord_notes[fi]);
         }
+        return;
     }
-    switch (e->button) {
-    case BTN_START:
+    /* What the button does here comes from the binding table (bindings.c). */
+    switch (act) {
+    case ACT_NOTE:
+        if (fi < 0) break;
+        a->chord_on[fi] = 1;
+        a->chord_seat[fi] = live_seat(a);
+        post_live(a, SC_CMD_NOTE_ON, a->chord_seat[fi], a->chord_notes[fi]);
+        break;
+    case ACT_PLAY:
         if (a->guide_held) {
             a->running = 0; /* exit chord */
             break;
@@ -414,64 +417,63 @@ static void on_button(app *a, const input_event *e)
         a->transport_playing = !a->transport_playing;
         post_simple(a, a->transport_playing ? SC_CMD_PLAY : SC_CMD_STOP);
         break;
-    case BTN_UP:
-    case BTN_DOWN: {
-        float t = a->edit.tempo_bpm + (e->button == BTN_UP ? TEMPO_STEP : -TEMPO_STEP);
+    case ACT_TEMPO_UP:
+    case ACT_TEMPO_DOWN: {
+        float t = a->edit.tempo_bpm + (act == ACT_TEMPO_UP ? TEMPO_STEP : -TEMPO_STEP);
         if (t < TEMPO_MIN) t = TEMPO_MIN;
         if (t > TEMPO_MAX) t = TEMPO_MAX;
         a->edit.tempo_bpm = t;
         a->song_dirty = 1;
         break;
     }
-    case BTN_LEFT:
-    case BTN_RIGHT: {
+    case ACT_LESS:
+    case ACT_MORE: {
         if (a->band_style >= 0) { /* with a band: density tier */
-            a->band_tier = step_wrap(a->band_tier, e->button == BTN_RIGHT ? 1 : -1, 0, 2);
+            a->band_tier = step_wrap(a->band_tier, act == ACT_MORE ? 1 : -1, 0, 2);
             band_apply(a);
             break;
         }
         float *tone = &a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE];
-        float v = *tone + (e->button == BTN_RIGHT ? TONE_STEP : -TONE_STEP);
+        float v = *tone + (act == ACT_MORE ? TONE_STEP : -TONE_STEP);
         if (v < 0.0f) v = 0.0f;
         if (v > 1.0f) v = 1.0f;
         *tone = a->band_tone = floorf(v * 100.0f + 0.5f) / 100.0f;
         a->song_dirty = 1;
         break;
     }
-    case BTN_L2:
-    case BTN_R2: {
-        /* Step through the output devices by hand: default, then each listed one. */
-        if (!a->audio_ok) break;
-        if (a->route_ok) {
-            char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX];
-            int cnt = route_list(names), cur = -1;
-            for (int k = 0; k < cnt; ++k)
-                if (!strcmp(names[k], a->route_name)) cur = k;
-            if (cnt > 0) {
-                int nx = ((cur < 0 ? 0 : cur) + (e->button == BTN_R2 ? 1 : cnt - 1)) % cnt;
-                printf("route: manual step to %s (%s)\n", names[nx],
-                       route_set_default(names[nx]) == 0 ? "ok" : "failed");
-                a->route_tries = 0;
-                a->route_next_us = 0;
-            }
-            break;
-        }
-        int n = SDL_GetNumAudioDevices(0);
-        int i = a->out_index + (e->button == BTN_R2 ? 1 : -1);
-        if (i >= n) i = -1;
-        if (i < -1) i = n - 1;
-        a->out_index = i;
-        printf("audio: manual output step to %d\n", i);
-        audio_switch(&a->audio, i < 0 ? NULL : SDL_GetAudioDeviceName(i, 0));
-        break;
-    }
-    case BTN_L1:
-    case BTN_R1:
-        band_set_style(a, step_wrap(a->band_style, e->button == BTN_R1 ? 1 : -1, -1,
+    case ACT_STYLE_PREV:
+    case ACT_STYLE_NEXT:
+        band_set_style(a, step_wrap(a->band_style, act == ACT_STYLE_NEXT ? 1 : -1, -1,
                                     sc_style_count() - 1));
         break;
-    default:
+    case ACT_OUT_PREV: output_step(a, -1); break;
+    case ACT_OUT_NEXT: output_step(a, 1); break;
+    case ACT_TAKE: /* lands at the next bar */
+        a->band_take = (a->band_take + 1) % 100;
+        band_apply(a);
         break;
+    case ACT_RICH_LESS:
+    case ACT_RICH_MORE:
+        a->band_rich = step_wrap(a->band_rich, act == ACT_RICH_MORE ? 1 : -1, -1,
+                                 SC_RICHNESS_LEVELS - 1);
+        band_apply(a);
+        break;
+    case ACT_DRUMS:
+        a->band_drums = !a->band_drums;
+        band_apply(a);
+        break;
+    case ACT_CHORDS:
+        a->band_prog = step_wrap(a->band_prog, 1, -1, sc_progression_count() - 1);
+        band_apply(a);
+        break;
+    case ACT_TEST_PREV:
+    case ACT_TEST_NEXT:
+        a->test_mode = (a->test_mode + (act == ACT_TEST_NEXT ? 1 : TEST_MODE_COUNT - 1)) %
+                       TEST_MODE_COUNT;
+        if (a->audio_ok) SDL_AtomicSet(&a->audio.test_mode, a->test_mode);
+        break;
+    default:
+        break; /* the interface's own, or nothing */
     }
 }
 
@@ -609,6 +611,30 @@ static void route_service(app *a, uint64_t now)
     a->route_volume = route_default_volume();
 }
 
+/* The buttons of this screen, as many as fit in the rows from r down. */
+static void hud_hints(app *a, int r)
+{
+    const layout *l = &a->lay;
+    char line[96] = "";
+    for (int i = 0;; ++i) {
+        const ui_binding *b = binding_shown(CTX_HUD, i);
+        char keys[40], one[80];
+        if (b) {
+            binding_keys(b, keys, sizeof keys);
+            snprintf(one, sizeof one, "%s %s", keys,
+                     binding_label(b, a->transport_playing, a->band_style >= 0));
+        }
+        size_t have = strlen(line);
+        if (!b || have + strlen(one) + 2 > (size_t)l->cols) { /* this row is full */
+            if (r >= l->rows) return;
+            hud_text(&a->hud, 0, r++, C_LABEL, "%s", line);
+            have = 0;
+            if (!b) return;
+        }
+        snprintf(line + have, sizeof line - have, "%s%s", have ? "  " : "", one);
+    }
+}
+
 static void draw_hud(app *a)
 {
     hud *h = &a->hud;
@@ -697,7 +723,7 @@ static void draw_hud(app *a)
     else
         hud_text(h, 0, r++, C_LABEL, "pads 0 (keyboard %s)", a->input.keyboard ? "on" : "off");
     hud_text(h, 0, r++, C_LABEL, "last events (ms):");
-    for (int i = 0; i < INPUT_HISTORY && r < l->rows - 5; ++i) {
+    for (int i = 0; i < INPUT_HISTORY && r < l->rows - 9; ++i) {
         if (i < a->input.history_count) {
             int idx = (a->input.history_head - 1 - i + INPUT_HISTORY) % INPUT_HISTORY;
             const input_event *e = &a->input.history[idx];
@@ -707,13 +733,7 @@ static void draw_hud(app *a)
         }
         ++r;
     }
-    int help = l->rows - 3;
-    if (help - 1 > r) {
-        hud_text(h, 0, help - 1, C_LABEL, a->opt.keyboard ? "START play  SEL+START take  ESC quit" : "START play SEL+ST take MENU+START quit");
-        hud_text(h, 0, help, C_LABEL, "faces notes  UP/DN tempo  L2/R2 output");
-        hud_text(h, 0, help + 1, C_LABEL, "L1/R1 style  LT/RT tier (demo: tone)");
-        hud_text(h, 0, help + 2, C_LABEL, "SEL+ LT/RT rich UP drums DN chords");
-    }
+    hud_hints(a, r);
 }
 
 static int save_screenshot(app *a, const char *path)
@@ -855,6 +875,30 @@ static int self_test_report(app *a)
              (a->peak_shown[0] > 0.0f || a->meter[0] > 0.0f);
     printf("result         %s\n", ok ? "PASS" : "FAIL");
     return ok ? 0 : 1;
+}
+
+/* Puts the default output back to what it was at the start, if that output still exists. */
+static void route_go_home(const char *home)
+{
+    char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
+    int cnt = route_list(names);
+    if (route_get_default(cur, sizeof cur) != 0) cur[0] = '\0';
+    const char *now = *cur ? cur : "unknown";
+    switch (route_plan_home(home, cur, names, cnt)) {
+    case ROUTE_HOME_SET:
+        printf("route: at exit: default output %s restored to %s\n",
+               route_set_default(home) == 0 ? "was" : "could NOT be", home);
+        break;
+    case ROUTE_HOME_ALREADY:
+        printf("route: at exit: default output is still %s, nothing to restore\n", home);
+        break;
+    case ROUTE_HOME_GONE:
+        printf("route: at exit: %s is not there any more, the sound server keeps %s\n", home, now);
+        break;
+    default:
+        printf("route: at exit: the output at the start was not known, left at %s\n", now);
+        break;
+    }
 }
 
 /* ---- Main ---------------------------------------------------------------------- */
@@ -1090,12 +1134,8 @@ int main(int argc, char **argv)
     printf("shutting down\n");
     /* The app moves the system's default output (USB audio, the manual step). Put it
      * back, or the firmware stays on that output after the app has gone. */
-    if (a.route_ok && a.route_home[0]) {
-        char cur[ROUTE_NAME_MAX];
-        if (route_get_default(cur, sizeof cur) != 0 || strcmp(cur, a.route_home) != 0)
-            printf("route: restore %s (%s)\n", a.route_home,
-                   route_set_default(a.route_home) == 0 ? "ok" : "failed");
-    }
+    if (a.route_ok)
+        route_go_home(a.route_home);
     if (a.audio_ok) {
         SDL_PauseAudioDevice(a.audio.dev, 1);
         audio_close(&a.audio);

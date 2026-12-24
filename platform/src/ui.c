@@ -1,6 +1,8 @@
 /* Interface screens: Stage, graphics demo, BLOOM, bindings, audio clock, timing log and
  * screenshots. See ui.h. */
 #include "ui.h"
+#include "keys.h"
+#include "material.h"
 #include "motion.h"
 #include "overlay.h"
 #include "stage.h"
@@ -15,104 +17,13 @@
 #define LOG_EVERY_US 5000000u
 #define BUDGET_MS 14.0   /* a frame over this for 30 frames in a row degrades effects */
 
-/* ---- Bindings: the single source of behaviour and footer hints ----------------- */
+typedef char screens_are_contexts[SCREEN_STAGE + 0 == CTX_STAGE + 0 ? 1 : -1];
+typedef char rows_are_contexts[CTX_PLAYERS - CTX_CHIP == ROW_PLAYERS + 0 ? 1 : -1];
 
-enum {
-    ACT_PASS = 0, ACT_NONE, ACT_SCREEN, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
-    ACT_CART,                         /* the cartridge comes up, or whatever is up goes away */
-    ACT_BACK, ACT_CHAIRS, ACT_CRATE, ACT_TAKE_SLEEVE,
-    ACT_ENGINE_PREV, ACT_ENGINE_NEXT, ACT_DENSITY,
-    ACT_CHAIR_PREV, ACT_CHAIR_NEXT, ACT_WHO_PREV, ACT_WHO_NEXT,
-    ACT_STYLE_PREV, ACT_STYLE_NEXT,
-    ACT_MUTE
-};
-
-/* Where a binding holds: the screens, then the pages over the Stage. */
-enum { CTX_CART = SCREEN_COUNT, CTX_CHAIRS, CTX_CRATE };
-#define SCR_HUD   (1u << SCREEN_HUD)
-#define SCR_DEMO  (1u << SCREEN_DEMO)
-#define SCR_BLOOM (1u << SCREEN_BLOOM)
-#define SCR_UI    (SCR_DEMO | SCR_BLOOM)
-#define SCR_STAGE (1u << SCREEN_STAGE)
-#define SCR_CART   (1u << CTX_CART)
-#define SCR_CHAIRS (1u << CTX_CHAIRS)
-#define SCR_CRATE  (1u << CTX_CRATE)
-#define SCR_PAGES (SCR_CART | SCR_CHAIRS | SCR_CRATE)
-#define SCR_LIVE  (SCR_STAGE | SCR_PAGES)
-#define SCR_ALL   (SCR_HUD | SCR_UI | SCR_LIVE)
-
-#define TAP(b) (0x40 | (b)) /* the button's tap, see press.h */
-
-typedef struct ui_binding {
-    uint8_t     where;
-    int8_t      hold;    /* Select or a shoulder it is pressed with, -1 = none */
-    uint8_t     button;
-    uint8_t     action;  /* ACT_PASS leaves the event to main.c */
-    const char *keys;    /* footer hint; NULL = covered by the entry before */
-    const char *label;
-    const char *band_label; /* label while a band style plays; NULL = the same */
-} ui_binding;
-
-/* First match wins. Select is a tap of its own: it acts on release, and only when nothing
- * else was pressed while it was held, so Select + Start (new take) never changes the
- * screen. */
-static const ui_binding bindings[] = {
-    { SCR_DEMO, BTN_SELECT, BTN_UP,     ACT_THEME,     "Select+Up", "theme", NULL },
-    { SCR_DEMO, BTN_SELECT, BTN_DOWN,   ACT_THEME,     NULL, NULL, NULL },
-    { SCR_UI,   -1,         BTN_L1,     ACT_SWAP_PREV, "L1 R1", "swap", NULL },
-    { SCR_UI,   -1,         BTN_R1,     ACT_SWAP_NEXT, NULL, NULL, NULL },
-
-    /* the same on the Stage and on every page over it */
-    { SCR_LIVE, BTN_L1, BTN_UP,    ACT_MUTE, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_L1, BTN_DOWN,  ACT_MUTE, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_L1, BTN_LEFT,  ACT_MUTE, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_L1, BTN_RIGHT, ACT_MUTE, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_L1, BTN_NORTH, ACT_MUTE, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_L1, BTN_EAST,  ACT_MUTE, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_L1, BTN_SOUTH, ACT_MUTE, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_L1, BTN_WEST,  ACT_MUTE, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_L1, BTN_START, ACT_PASS, NULL, NULL, NULL },
-    { SCR_LIVE, BTN_SELECT, BTN_START, ACT_PASS, NULL, NULL, NULL }, /* new take */
-
-    { SCR_CART, -1, BTN_LEFT,  ACT_ENGINE_PREV, "Left Right", "swap", NULL },
-    { SCR_CART, -1, BTN_RIGHT, ACT_ENGINE_NEXT, NULL, NULL, NULL },
-    { SCR_CART, -1, BTN_UP,    ACT_DENSITY,     "Up", "density", NULL },
-    { SCR_CART, -1, BTN_DOWN,  ACT_CHAIRS,      "Down", "players", NULL },
-    { SCR_CART, -1, BTN_SOUTH, ACT_CHAIRS,      NULL, NULL, NULL },
-
-    { SCR_CHAIRS, -1, BTN_LEFT,  ACT_CHAIR_PREV, "Left Right", "chair", NULL },
-    { SCR_CHAIRS, -1, BTN_RIGHT, ACT_CHAIR_NEXT, NULL, NULL, NULL },
-    { SCR_CHAIRS, -1, BTN_UP,    ACT_WHO_NEXT,   "Up Down", "who", NULL },
-    { SCR_CHAIRS, -1, BTN_DOWN,  ACT_WHO_PREV,   NULL, NULL, NULL },
-    { SCR_CHAIRS, -1, BTN_SOUTH, ACT_CRATE,      "South", "styles", NULL },
-
-    { SCR_CRATE, -1, BTN_LEFT,  ACT_STYLE_PREV,  "Left Right", "flip", NULL },
-    { SCR_CRATE, -1, BTN_RIGHT, ACT_STYLE_NEXT,  NULL, NULL, NULL },
-    { SCR_CRATE, -1, BTN_SOUTH, ACT_TAKE_SLEEVE, "South", "on stage", NULL },
-
-    { SCR_PAGES, -1, BTN_EAST,    ACT_BACK, "East", "back", NULL },
-    { SCR_STAGE, -1, TAP(BTN_L1), ACT_CART, "L1", "band", NULL },
-    { SCR_PAGES, -1, TAP(BTN_L1), ACT_CART, "L1", "close", NULL },
-
-    { SCR_ALL,  -1,         BTN_SELECT, ACT_SCREEN,    NULL, NULL, NULL },
-    { SCR_UI,   -1,         BTN_START, ACT_PASS,       "Start", "play", NULL },
-    { SCR_LIVE, -1,         BTN_START, ACT_PASS,       "Start", "play", NULL },
-    { SCR_UI | SCR_STAGE, -1, BTN_UP,   ACT_PASS,      "Up Down", "tempo", NULL },
-    { SCR_UI | SCR_STAGE, -1, BTN_DOWN, ACT_PASS,      NULL, NULL, NULL },
-    { SCR_UI | SCR_STAGE, -1, BTN_LEFT, ACT_PASS,      "Left Right", "tone", "density" },
-    { SCR_UI | SCR_STAGE, -1, BTN_RIGHT, ACT_PASS,     NULL, NULL, NULL },
-    { SCR_UI | SCR_STAGE, -1, BTN_SOUTH, ACT_PASS,     "Faces", "notes", NULL },
-    { SCR_STAGE, -1,        BTN_NORTH, ACT_PASS,       NULL, NULL, NULL },
-    { SCR_STAGE, -1,        BTN_EAST,  ACT_PASS,       NULL, NULL, NULL },
-    { SCR_STAGE, -1,        BTN_WEST,  ACT_PASS,       NULL, NULL, NULL },
-};
-#define NBIND ((int)(sizeof bindings / sizeof bindings[0]))
-
+/* Which part of the binding table holds now. */
 static int context(const ui_state *u)
 {
-    if (u->screen != SCREEN_STAGE || u->pick.page == PAGE_NONE)
-        return u->screen;
-    return CTX_CART + u->pick.page - PAGE_CART;
+    return u->screen == SCREEN_STAGE && u->pick.open ? CTX_CHIP + u->pick.row : u->screen;
 }
 
 static const char *const screen_names[SCREEN_COUNT] = { "HUD", "DEMO", "BLOOM", "STAGE" };
@@ -172,6 +83,8 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
         return -1;
     if (cart_build(&u->art, &u->g) != 0)
         return -1;
+    if (material_build(&u->g) != 0)
+        return -1;
     if (gfx_upload(&u->g) != 0)
         return -1;
     bloom_init(&u->bl, u->family);
@@ -214,11 +127,11 @@ static void timing_print(const char *what, int screen, const ui_timing *t)
         return;
     printf("gfx: %s %s: %u frames, draw avg %.2f ms worst %.2f ms, frame gap avg %.2f ms "
            "worst %.2f ms, draw calls avg %.1f max %u, quads avg %.0f max %u, tris avg %.0f "
-           "max %u\n",
+           "max %u, all triangles max %u\n",
            what, screen_names[screen], t->frames, t->draw_sum / t->frames, t->draw_max,
            t->gap_sum / t->frames, t->gap_max, (double)t->calls_sum / t->frames, t->calls_max,
            (double)t->quads_sum / t->frames, t->quads_max, (double)t->tris_sum / t->frames,
-           t->tris_max);
+           t->tris_max, t->all_max);
 }
 
 void ui_destroy(ui_state *u)
@@ -251,15 +164,10 @@ static void start_swap(ui_state *u, int dir)
     bloom_set_family(&u->bl, u->family, t);
 }
 
-static void request(ui_state *u, int type, int dir, int seat, uint32_t seats)
+static void request(ui_state *u, const picker_request *r)
 {
-    if (u->req_count == UI_REQUESTS)
-        return;
-    picker_request *r = &u->req[(u->req_head + u->req_count++) % UI_REQUESTS];
-    r->type = (uint8_t)type;
-    r->dir = (int8_t)dir;
-    r->seat = (uint8_t)seat;
-    r->seats = seats;
+    if (u->req_count < UI_REQUESTS)
+        u->req[(u->req_head + u->req_count++) % UI_REQUESTS] = *r;
 }
 
 int ui_take_request(ui_state *u, picker_request *out)
@@ -280,144 +188,119 @@ static uint32_t seats_on(const sc_song *s)
     return on;
 }
 
-static void show_page(ui_state *u, int page)
+static void toggle_picker(ui_state *u)
 {
     double t = now_ms(u);
-    int left = u->pick.page;
-    picker_goto(&u->pick, page, t);
-    if (left != PAGE_CRATE || page == PAGE_CRATE || !u->heard.serial)
-        return;
-    /* The players left while the crate was open. They walk on one by one: now, or, when a
-     * sleeve was just picked, on the bar line that brings the new band. */
-    int waiting = u->heard_playing && u->heard.style_i != u->pick.crate.to;
-    stage_walk_on(&u->stage, waiting ? 0xFFu : seats_on(&u->heard.song), waiting ? 1e12 : t + T_S);
+    picker_toggle(&u->pick, t);
+    if (!u->pick.open && u->walk_later && u->heard.serial) /* they walk on one by one */
+        stage_walk_on(&u->stage, seats_on(&u->heard.song), t + T_S);
+    u->walk_later = 0;
 }
 
-static void do_action(ui_state *u, int action, int button)
+/* Carries out the interface's own actions; the others are handed back for main.c. */
+static int do_action(ui_state *u, int action, int button)
 {
     double t = now_ms(u);
-    int seat = stage_chair_seat(u->pick.chair);
+    picker_request r;
     switch (action) {
     case ACT_SCREEN:
         /* The cartridge demo is on hold and BLOOM has made way for the Stage: Select skips
          * both, --screen still opens them. */
-        if (u->pick.page != PAGE_NONE)
-            show_page(u, PAGE_NONE);
+        if (u->pick.open)
+            toggle_picker(u);
         u->screen = u->screen == SCREEN_HUD ? SCREEN_STAGE : SCREEN_HUD;
         printf("ui: screen %s\n", screen_names[u->screen]);
         break;
+    case ACT_HELP:      u->help = 1; break;
     case ACT_SWAP_PREV: start_swap(u, -1); break;
     case ACT_SWAP_NEXT: start_swap(u, +1); break;
-    case ACT_THEME:
-        u->dark = !u->dark;
+    case ACT_THEME:     u->dark = !u->dark; break;
+    case ACT_PICKER:    toggle_picker(u); break;
+    case ACT_ROW_PREV:  picker_move_row(&u->pick, -1, t); break;
+    case ACT_ROW_NEXT:  picker_move_row(&u->pick, 1, t); break;
+    case ACT_PREV:
+    case ACT_NEXT:
+        if (picker_change(&u->pick, action == ACT_NEXT ? 1 : -1, t, &r)) {
+            if (r.type == REQ_ENGINE) u->engine_dir = r.dir;
+            if (r.type == REQ_STYLE) u->style_dir = r.dir;
+            request(u, &r);
+        }
         break;
-    case ACT_CART:   show_page(u, u->pick.page == PAGE_NONE ? PAGE_CART : PAGE_NONE); break;
-    case ACT_CHAIRS: show_page(u, PAGE_CHAIRS); break;
-    case ACT_CRATE:
-        show_page(u, PAGE_CRATE);
-        if (u->heard.style_i < 0 && u->pick.crate.to < 0) /* no style yet: the first sleeve */
-            request(u, REQ_STYLE, 1, 0, 0);
-        break;
-    case ACT_TAKE_SLEEVE: show_page(u, PAGE_NONE); break;
-    case ACT_BACK:        show_page(u, u->pick.page - 1); break;
-    case ACT_ENGINE_PREV:
-    case ACT_ENGINE_NEXT:
-        u->engine_dir = action == ACT_ENGINE_NEXT ? 1 : -1;
-        request(u, REQ_ENGINE, u->engine_dir, 0, 0);
-        break;
-    case ACT_DENSITY: request(u, REQ_DENSITY, 1, 0, 0); break;
-    case ACT_CHAIR_PREV:
-    case ACT_CHAIR_NEXT:
-        picker_move_chair(&u->pick, action == ACT_CHAIR_NEXT ? 1 : -1);
-        label_slide_reset(&u->pick.who, 0);
-        break;
-    case ACT_WHO_PREV:
-    case ACT_WHO_NEXT: {
-        int dir = action == ACT_WHO_NEXT ? 1 : -1;
-        request(u, REQ_PLAYER, dir, seat, 0);
-        label_slide_go(&u->pick.who, 0, dir, t);
-        u->pick.who.len = T_S; /* every move of the wheel is short */
-        break;
-    }
-    case ACT_STYLE_PREV:
-    case ACT_STYLE_NEXT:
-        u->style_dir = action == ACT_STYLE_NEXT ? 1 : -1;
-        request(u, REQ_STYLE, u->style_dir, 0, 0);
+    case ACT_SIT_PREV:
+    case ACT_SIT_NEXT:
+        if (picker_sit(&u->pick, action == ACT_SIT_NEXT ? 1 : -1, t, &r))
+            request(u, &r);
         break;
     case ACT_MUTE:
         if (picker_mute_seat(button) >= 0)
             u->pick.mutes ^= 1u << picker_mute_seat(button);
         break;
     default:
-        break;
+        return action >= ACT_FOR_MAIN ? action : ACT_NONE;
     }
+    return ACT_NONE;
 }
 
-static const ui_binding *find_binding(const ui_state *u, int button, int with)
+static const ui_binding *find_binding(const ui_state *u, int key, int with)
 {
-    int ctx = context(u), live = (int)((SCR_LIVE >> ctx) & 1u);
-    for (int i = 0; i < NBIND; ++i) {
-        const ui_binding *b = &bindings[i];
-        if (!((b->where >> ctx) & 1u) || b->button != button)
-            continue;
-        if (b->hold == with || (!live && b->hold < 0))
-            return b;
+    const ui_binding *b = binding_find(context(u), key, with);
+    /* away from the Stage a held Select does not take a button's own meaning from it */
+    return b || u->screen == SCREEN_STAGE ? b : binding_find(context(u), key, -1);
+}
+
+static int button_down(ui_state *u, int button, int layer, int select)
+{
+    if (u->help) {
+        /* Any button closes the page and does nothing else, except a Select combination
+         * when Select has been held since it opened: the page has just shown them. */
+        u->help = 0;
+        if (!select || button == BTN_SELECT) {
+            u->eaten |= 1u << button;
+            return ACT_NONE;
+        }
     }
-    return NULL;
+    if (button == BTN_SELECT) {
+        u->select_armed = layer < 0;
+        return ACT_NONE;
+    }
+    if (select)
+        u->select_armed = 0;
+    const ui_binding *b = find_binding(u, button, layer >= 0 ? layer : select ? BTN_SELECT : -1);
+    return b ? do_action(u, b->action, button) : ACT_NONE;
+}
+
+static int button_up(ui_state *u, int button, int tap)
+{
+    int eaten = (int)((u->eaten >> button) & 1u);
+    u->eaten &= ~(1u << button);
+    if (button == BTN_SELECT) { /* a tap of its own: only when nothing else was pressed */
+        tap = u->select_armed;
+        u->select_armed = 0;
+    }
+    if (button == BTN_L1 && u->pick.mutes) { /* what was gathered lands together */
+        picker_request r;
+        memset(&r, 0, sizeof r);
+        r.type = REQ_MUTES;
+        r.seats = u->pick.mutes;
+        request(u, &r);
+        u->pick.mutes = 0;
+    }
+    if (!tap || eaten || u->help)
+        return ACT_NONE;
+    const ui_binding *b = binding_find(context(u), KEY_TAP | button, -1);
+    return b ? do_action(u, b->action, button) : ACT_NONE;
 }
 
 int ui_button(ui_state *u, const input_event *e, uint32_t held)
 {
-    if (!u->ok)
-        return 0;
     press p[2];
-    int n = press_feed(&u->press, e->button, e->down, e->t_us, p);
+    int n = u->ok ? press_feed(&u->press, e->button, e->down, e->t_us, p) : 0;
     if (!n)
-        return 0;
-    int live = u->screen == SCREEN_STAGE;
-    int layer = live && p[0].layer != PRESS_NO_LAYER ? p[0].layer : -1;
-    if (e->button == BTN_SELECT) {
-        /* Select acts on release, and main.c still sees it for the exit chord. */
-        if (e->down)
-            u->select_armed = layer < 0;
-        else if (u->select_armed)
-            do_action(u, ACT_SCREEN, BTN_SELECT);
-        if (!e->down)
-            u->select_armed = 0;
-        return 0;
-    }
-    int select = (int)((held >> BTN_SELECT) & 1u);
-    if (e->down && select)
-        u->select_armed = 0;
-
-    if (!e->down) {
-        /* a release goes where its press went */
-        int used = (int)((u->taken >> e->button) & 1u);
-        u->taken &= ~(1u << e->button);
-        if (e->button == BTN_L1 && u->pick.mutes) { /* what was gathered lands together */
-            request(u, REQ_MUTES, 0, 0, u->pick.mutes);
-            u->pick.mutes = 0;
-        }
-        if (n == 2 && live) {
-            const ui_binding *t = find_binding(u, TAP(e->button), -1);
-            if (t)
-                do_action(u, t->action, e->button);
-        }
-        return used;
-    }
-
-    const ui_binding *b = find_binding(u, e->button, layer >= 0 ? layer : select ? BTN_SELECT : -1);
-    int use;
-    if (b) {
-        use = b->action != ACT_PASS;
-        if (use)
-            do_action(u, b->action, e->button);
-    } else { /* unbound on the Stage does nothing, but Select's combinations are main.c's */
-        use = live && !(select && layer < 0 && u->pick.page == PAGE_NONE);
-    }
-    if (use)
-        u->taken |= 1u << e->button;
-    return use;
+        return ACT_NONE;
+    if (!e->down)
+        return button_up(u, e->button, n == 2);
+    int layer = u->screen == SCREEN_STAGE && p[0].layer != PRESS_NO_LAYER ? p[0].layer : -1;
+    return button_down(u, e->button, layer, (int)((held >> BTN_SELECT) & 1u));
 }
 
 /* ---- Audio clock and heard events ---------------------------------------------- */
@@ -452,7 +335,9 @@ static void song_heard(ui_state *u, uint32_t serial, double at)
             walk |= 1u << i;
     }
     u->heard = *p;
-    if (walk)
+    if (walk && u->pick.open && !picker_shows_players(u->out_h))
+        u->walk_later = 1;
+    else if (walk)
         stage_walk_on(&u->stage, walk & seats_on(&p->song), at);
     if (!first && was != stage_song_engine(&p->song))
         stage_reskin(&u->stage, at);
@@ -519,52 +404,6 @@ static void events_pump(ui_state *u, const sc_stats *st, double tnow)
     /* The song event itself was lost (ring full): catch up once nothing is waiting. */
     if (u->pend_count == 0 && u->heard.serial != st->song_serial)
         song_heard(u, st->song_serial, tnow);
-}
-
-/* ---- Footer -------------------------------------------------------------------- */
-
-/* One centred row without a rule: the Stage has no editing area to
- * close off. */
-static void draw_hints(ui_state *u, int ctx, const theme *th, int cx, int y)
-{
-    gfx *g = &u->g;
-    int width = 0, pen = 0;
-    for (int pass = 0; pass < 2; ++pass) {
-        for (int i = 0; i < NBIND; ++i) {
-            const ui_binding *b = &bindings[i];
-            if (!b->keys || !((b->where >> ctx) & 1u))
-                continue;
-            const char *label = b->band_label && u->heard.style[0] ? b->band_label : b->label;
-            if (!pass) {
-                width += font_measure(FONT_UI_M, b->keys) + 5 + font_measure(FONT_UI_S, label) + 16;
-            } else {
-                pen += gfx_text(g, FONT_UI_M, pen, y, th->ink, b->keys) + 5;
-                pen += gfx_text(g, FONT_UI_S, pen, y, th->sec, label) + 16;
-            }
-        }
-        pen = cx - (width - 16) / 2;
-    }
-}
-
-static void draw_footer(ui_state *u, int screen, const theme *th, int x, int y, int right)
-{
-    gfx *g = &u->g;
-    gfx_rect(g, x, y - 16, right - x, 1, th->rule);
-    int pen = x, y_top = y;
-    for (int i = 0; i < NBIND; ++i) {
-        const ui_binding *b = &bindings[i];
-        if (!b->keys || !((b->where >> screen) & 1u))
-            continue;
-        int w = font_measure(FONT_UI_M, b->keys) + 6 + font_measure(FONT_UI_S, b->label);
-        if (pen + w > right) { /* the hint bar has two rows */
-            if (y >= y_top + 16)
-                break;
-            pen = x;
-            y += 16;
-        }
-        pen += gfx_text(g, FONT_UI_M, pen, y, th->ink, b->keys) + 6;
-        pen += gfx_text(g, FONT_UI_S, pen, y, th->sec, b->label) + 18;
-    }
 }
 
 /* ---- Demo screen --------------------------------------------------------------- */
@@ -742,7 +581,6 @@ static void draw_demo(ui_state *u, const layout *l, const sc_song *song, int dar
     gfx_rect(g, px, py, pw, ph_, other->bg);
     draw_specimens(g, other, px + 8, py + 4, 0);
 
-    draw_footer(u, SCREEN_DEMO, th, ox + 16, oy + 448, ox + 624);
 }
 
 /* ---- BLOOM screen -------------------------------------------------------------- */
@@ -862,8 +700,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.chord = cur;
     v.next = nxt;
 
-    /* the page over it */
-    const int page = u->pick.page;
+    /* the picker over it */
+    const picker *pk = &u->pick;
     overlay_view o;
     memset(&o, 0, sizeof o);
     o.w = v.w;
@@ -873,6 +711,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.playing = v.playing;
     double bar = tick / (double)SC_TICKS_PER_BAR_44;
     o.step = 16.0 * (bar - floor(bar));
+    o.beat_ms = v.beat_ms;
+    o.model = model;
     o.want = edit;
     o.heard = song;
     o.style = band->style;
@@ -880,9 +720,10 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.density = band->density;
     o.density_heard = v.density;
 
-    /* the chair row shows all eight; otherwise as few as hold the band */
+    /* the players row shows all eight chairs; otherwise as few as hold the band */
     stage_chair chairs[STAGE_MAX_CHAIRS];
-    int count = page == PAGE_CHAIRS ? STAGE_MAX_CHAIRS : stage_seat_players(song, chairs);
+    int all = pk->open && pk->row == ROW_PLAYERS;
+    int count = all ? STAGE_MAX_CHAIRS : stage_seat_players(song, chairs);
     if (!u->chairs_to)
         u->chairs_from = u->chairs_to = count;
     if (count != u->chairs_to) {
@@ -893,30 +734,40 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.chairs_from = u->chairs_from;
     v.chairs = u->chairs_to;
     v.chairs_u = ease_out(motion_progress(tnow, u->t_chairs, T_M));
-    if (page == PAGE_CHAIRS)
-        v.selected = u->pick.chair;
+    if (all)
+        v.selected = pk->chair;
 
-    overlay_frame f;
-    overlay_under(&u->pick, &o, &f);
-    v.flower_dx = f.flower_dx;
-    v.flower_scale = f.flower_scale;
-    if (page == PAGE_CRATE) {
-        v.show = 0;
-        stage_draw(model, &u->g, &v, tnow);
-        overlay_draw_back(&u->g, &u->pick, &o);
-    }
-    v.show = f.show;
+    int below = picker_shows_players(v.h);
+    v.show = STAGE_SHOW_ALL;
+    if (pk->open)
+        v.show = below ? STAGE_SHOW_PLAYERS : 0;
     stage_draw(model, &u->g, &v, tnow);
-    overlay_draw(&u->g, &u->pick, &o);
-
-    if (v.mute_hint && !(f.show & STAGE_SHOW_PLAYERS)) { /* the players look over the page */
+    if (overlay_visible(pk, &o)) {
+        overlay_window win;
+        overlay_draw_back(&u->g, pk, &o);
+        if (overlay_flower(pk, &o, &win)) {
+            v.show = STAGE_SHOW_FLOWER | STAGE_KEEP;
+            v.flower_cx = win.cx;
+            v.flower_cy = win.cy;
+            v.flower_scale = win.scale;
+            if (win.clipped)
+                gfx_clip(&u->g, &win.clip);
+            stage_draw(model, &u->g, &v, tnow);
+            if (win.clipped)
+                gfx_clip(&u->g, NULL);
+        }
+        overlay_draw(&u->g, pk, &o);
+    }
+    if (v.mute_hint) {
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
-        gfx_rect(&u->g, 0, sl.feet_y - sl.hit - 24, v.w, v.h, SC_RGB(0x08090C));
-        stage_draw_players(model, &u->g, &v, tnow);
-    } else if (!v.playing || page != PAGE_NONE) {
-        draw_hints(u, page == PAGE_NONE ? SCREEN_STAGE : context(u), &theme_dark, l->out_w / 2,
-                   l->out_h - 16);
+        int top = sl.feet_y - sl.hit - 24;
+        if (pk->open && !below) { /* the players look over the rows */
+            gfx_rect(&u->g, 0, 0, v.w, top - 24, SC_ALPHA(0x08090C, 150));
+            gfx_rect(&u->g, 0, top - 24, v.w, v.h, SC_RGB(0x08090C));
+            stage_draw_players(model, &u->g, &v, tnow);
+        }
+        mute_note_draw(&u->g, v.w / 2, pk->open && below ? top - 36 : top - 24); /* over the row's own words */
     }
 }
 
@@ -924,6 +775,8 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
                         double swap_override_ms)
 {
     const sc_song *song = band->song;
+    if (screen == SCREEN_HUD) /* only for its help page */
+        gfx_clear(&u->g, theme_dark.bg);
     if (screen == SCREEN_DEMO)
         draw_demo(u, l, song, dark, swap_override_ms);
     else if (screen == SCREEN_BLOOM)
@@ -932,6 +785,11 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
         const stage_pose live = { 0, -1, u->motion };
         draw_stage(u, l, band, &live);
     }
+    int ctx = screen == SCREEN_STAGE ? context(u) : screen;
+    if (u->help)
+        help_draw(&u->g, l->out_w, l->out_h, ctx);
+    else if (screen != SCREEN_STAGE || !press_layer_open(&u->press, BTN_L1, u->now_us))
+        hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing, band->style >= 0);
 }
 
 /* ---- Screenshots --------------------------------------------------------------- */
@@ -1038,29 +896,37 @@ static void timing_add(ui_timing *t, double draw, double gap, const gfx_stats *s
     if (s->draw_calls > t->calls_max) t->calls_max = s->draw_calls;
     if (s->quads > t->quads_max) t->quads_max = s->quads;
     if (s->tris > t->tris_max) t->tris_max = s->tris;
+    if (s->tris + 2 * s->quads > t->all_max) t->all_max = s->tris + 2 * s->quads;
 }
 
 /* The labels follow the band's own state, so a change made anywhere slides them. */
-static void pages_service(ui_state *u, const ui_band *band)
+static void picker_service(ui_state *u, const ui_band *band)
 {
     double t = now_ms(u);
     int engine = stage_song_engine(band->song), hidden = u->screen != SCREEN_STAGE;
+    int shown = !hidden && u->pick.open;
     if (engine != u->pick.cart.to) {
-        if (hidden || u->pick.page != PAGE_CART)
+        if (!shown || u->pick.row != ROW_CHIP)
             label_slide_reset(&u->pick.cart, engine);
         else
             label_slide_go(&u->pick.cart, engine, u->engine_dir, t);
     }
     if (band->style != u->pick.crate.to) {
-        if (hidden || u->pick.page != PAGE_CRATE || u->pick.crate.to < 0)
+        if (!shown || u->pick.row != ROW_STYLE)
             label_slide_reset(&u->pick.crate, band->style);
         else
             label_slide_go(&u->pick.crate, band->style, u->style_dir, t);
     }
-    if (!hidden && u->pick.page == PAGE_CRATE) { /* flipping through on a held direction */
+    if (shown && !u->help && u->pick.row == ROW_STYLE) { /* flipping through on a held direction */
         int b = press_repeat(&u->press, (1u << BTN_LEFT) | (1u << BTN_RIGHT), u->now_us);
         if (b >= 0)
-            do_action(u, b == BTN_RIGHT ? ACT_STYLE_NEXT : ACT_STYLE_PREV, b);
+            do_action(u, b == BTN_RIGHT ? ACT_NEXT : ACT_PREV, b);
+    }
+    if (press_long(&u->press, BTN_SELECT, u->now_us) && u->select_armed) {
+        const ui_binding *b = binding_find(context(u), KEY_LONG | BTN_SELECT, -1);
+        u->select_armed = 0;
+        if (b)
+            do_action(u, b->action, BTN_SELECT);
     }
 }
 
@@ -1071,15 +937,16 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
     uint64_t t_start = clock_us();
     double tnow = now_ms(u);
     u->now_us = t_start;
+    u->out_h = l->out_h;
     if (audio_ok)
         events_pump(u, st, tnow);
-    pages_service(u, band);
+    picker_service(u, band);
     if (!u->log_us)
         u->log_us = t_start;
 
     gfx_begin(&u->g);
     shots_service(u, l, band);
-    if (u->screen == SCREEN_HUD || l->too_small) {
+    if ((u->screen == SCREEN_HUD && !u->help) || l->too_small) {
         gfx_end(&u->g);
         u->last_frame_us = 0;
         return 0;

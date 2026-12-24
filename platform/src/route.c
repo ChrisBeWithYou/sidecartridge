@@ -7,6 +7,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+route_home_plan route_plan_home(const char *home, const char *cur,
+                                char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], int count)
+{
+    if (!home || !*home)
+        return ROUTE_HOME_UNKNOWN;
+    if (cur && !strcmp(home, cur))
+        return ROUTE_HOME_ALREADY;
+    for (int i = 0; i < count && i < ROUTE_MAX_OUTPUTS; ++i)
+        if (!strcmp(home, names[i]))
+            return ROUTE_HOME_SET;
+    return ROUTE_HOME_GONE;
+}
+
 #ifdef __linux__
 
 /* The server's socket lives under XDG_RUNTIME_DIR; some firmwares leave it unset for

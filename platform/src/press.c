@@ -15,6 +15,7 @@ void press_init(press_state *s, int tap_ms)
     s->first = PRESS_NO_LAYER;
     memset(s->layer, PRESS_NO_LAYER, sizeof s->layer);
     s->repeat_button = PRESS_NO_LAYER;
+    s->alone = PRESS_NO_LAYER;
 }
 
 static void put(press *out, int kind, int button, uint8_t layer)
@@ -41,6 +42,7 @@ int press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2]
         } else {
             layer = s->first;
         }
+        s->alone = s->held ? PRESS_NO_LAYER : (uint8_t)button;
         s->held |= bit;
         s->layer[button] = layer;
         s->t_down[button] = t_us;
@@ -57,6 +59,7 @@ int press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2]
     uint8_t layer = s->layer[button];
     int tap = (s->clean & bit) && t_us - s->t_down[button] < s->tap_us;
     s->held &= ~bit;
+    s->alone = PRESS_NO_LAYER;
     s->clean &= ~bit;
     s->layer[button] = PRESS_NO_LAYER;
     if (s->repeat_button == button)
@@ -83,4 +86,12 @@ int press_repeat(press_state *s, uint32_t mask, uint64_t now_us)
         return -1;
     s->t_repeat = now_us + PRESS_REPEAT_NEXT_US; /* never catches up after a slow frame */
     return s->repeat_button;
+}
+
+int press_long(press_state *s, int button, uint64_t now_us)
+{
+    if (s->alone != button || now_us < s->t_down[button] + PRESS_LONG_US)
+        return 0;
+    s->alone = PRESS_NO_LAYER;
+    return 1;
 }
