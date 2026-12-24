@@ -159,6 +159,8 @@ static void emit_step(sc_engine *e)
         for (int i = 0; i < n; ++i) {
             const sc_note *nt = &notes[i];
             int64_t off = (int64_t)nt->offset_frames + e->debug_offset[p];
+            if (off < 0 && e->print.anchor_ticks > 0 && nt->tick % e->print.anchor_ticks == 0)
+                off = 0; /* on a region line of a chop-ready print */
             if (off < -e->lookahead) off = -e->lookahead;
             if (off > e->lookahead)  off = e->lookahead;
 
@@ -190,7 +192,8 @@ void sc_gen_run(sc_engine *e, int64_t horizon)
         int64_t frame = g->loop_origin + sc__tick_frames(s, e->sample_rate, g->tick);
         if (frame >= horizon)
             break;
-        if (g->tick % SC_TICKS_PER_BAR == 0 && e->pending && !e->marker_pending) {
+        if (g->tick % SC_TICKS_PER_BAR == 0 && e->pending && !e->marker_pending &&
+            !sc__printing(e)) {
             adopt_at_bar(e, frame);
             continue; /* re-evaluate the step against the new song */
         }

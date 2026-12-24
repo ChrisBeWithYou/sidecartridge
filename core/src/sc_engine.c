@@ -45,6 +45,8 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc_stats_box_init(&e->stats_box);
     sc_voice_pool_init(&e->pool, cfg->sample_rate);
     sc_queue_clear(&e->queue);
+    e->print.mix_mask = 0xFFu;
+    e->print.base_slot = 0xFFu;
 
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         sc_seat_mix *m = &e->mix[i];
@@ -163,14 +165,59 @@ static void snap_idle_gains(sc_engine *e)
             e->mix[p].gain = seat_target_gain(e, p);
 }
 
+void sc__engine_snap_gains(sc_engine *e)
+{
+    snap_idle_gains(e);
+}
+
+void sc__engine_release(sc_engine *e)
+{
+    release_voices(e, true, false);
+}
+
+void sc__engine_cut(sc_engine *e)
+{
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        e->pool.voices[i].active = 0;
+        e->pool.voices[i].off_frame = INT64_MAX;
+    }
+    for (int p = 0; p < SC_MAX_SEATS; ++p)
+        e->mix[p].character = 0xFFu; /* initialised again before its next use */
+    e->lim_env = 0.0f;
+    sc_queue_clear(&e->queue);
+}
+
+void sc__engine_settle_songs(sc_engine *e)
+{
+    if (e->marker_pending) { /* the adopted song never got its bar line */
+        e->play_slot = e->gen.slot;
+        e->marker_pending = 0;
+        e->song_serial++;
+        sc__ui_song(e, e->cursor);
+        push_macros(e);
+    }
+    if (e->pending) {
+        sc_gen_adopt_now(e, e->pending);
+        e->pending = NULL;
+        push_macros(e);
+        snap_idle_gains(e);
+    }
+}
+
 /* ---- Commands -------------------------------------------------------------- */
 
 static void handle_command(sc_engine *e, const sc_cmd *c)
 {
+    /* Nothing but the band gets into a print. */
+    if (sc__printing(e) && (c->type == SC_CMD_NOTE_ON || c->type == SC_CMD_NOTE_OFF ||
+                            c->type == SC_CMD_ALL_NOTES_OFF))
+        return;
+
     switch (c->type) {
     case SC_CMD_PLAY:
         if (!e->has_song)
             break;
+        sc__print_leave(e, SC_PRINT_OFF);
         release_voices(e, true, false);
         sc_gen_start(e, e->cursor);
         e->playing = 1;
@@ -182,26 +229,20 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         e->gen.running = 0;
         sc__ui_note(e, SC_UI_TRANSPORT, 0, 0, 0, e->cursor, 0);
         sc_queue_clear(&e->queue);
+        sc__print_leave(e, SC_PRINT_OFF);
         release_voices(e, true, false);
-        if (e->marker_pending) { /* the adopted song never got its bar line */
-            e->play_slot = e->gen.slot;
-            e->marker_pending = 0;
-            e->song_serial++;
-            sc__ui_song(e, e->cursor);
-            push_macros(e);
-        }
-        if (e->pending) {
-            sc_gen_adopt_now(e, e->pending);
-            e->pending = NULL;
-            push_macros(e);
-            snap_idle_gains(e);
-        }
+        sc__engine_settle_songs(e);
+        break;
+
+    case SC_CMD_PRINT:
+        if (e->has_song)
+            sc__print_request(e, &c->u.print, -1);
         break;
 
     case SC_CMD_SONG:
         if (!c->u.song)
             break;
-        if (!e->playing || !e->has_song) {
+        if (!e->has_song || (!e->playing && !sc__printing(e))) {
             sc_gen_adopt_now(e, c->u.song);
             e->pending = NULL;
             push_macros(e);
@@ -324,7 +365,8 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
     uint8_t mixed[SC_MAX_SEATS];
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
         target[p] = seat_target_gain(e, p);
-        mixed[p] = (uint8_t)(sounding[p] || target[p] != 0.0f || e->mix[p].gain != 0.0f);
+        mixed[p] = (uint8_t)((sounding[p] || target[p] != 0.0f || e->mix[p].gain != 0.0f) &&
+                             ((e->print.mix_mask >> p) & 1u));
         if (mixed[p])
             e->mix[p].capi->process(e->mix[p].cstate.bytes, e->part_buf[p], len);
     }
@@ -332,11 +374,12 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
     const float step = e->gain_step;
     const float ceiling = LIMIT_CEILING;
     const float rel = e->lim_release;
+    const uint8_t solo = e->print.solo;
     float env = e->lim_env;
     float pk = *peak;
 
     for (uint32_t i = 0; i < len; ++i) {
-        float m = 0.0f;
+        float m = 0.0f, stem = 0.0f;
         for (int p = 0; p < SC_MAX_SEATS; ++p) {
             if (!mixed[p])
                 continue;
@@ -346,11 +389,15 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
                 else               { g -= step; if (g < target[p]) g = target[p]; }
                 e->mix[p].gain = g;
             }
-            m += e->part_buf[p][i] * g;
+            const float x = e->part_buf[p][i] * g;
+            m += x;
+            if (solo && ((solo >> p) & 1u))
+                stem += x;
         }
         m *= SC_MIX_CENTRE;
+        stem *= SC_MIX_CENTRE;
         if (!(fabsf(m) <= 1.0e6f)) /* NaN or runaway: drop the sample */
-            m = 0.0f;
+            m = stem = 0.0f;
 
         /* Safety limiter: instant attack, smooth release, never past the ceiling. */
         float a = fabsf(m);
@@ -358,10 +405,13 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
         if (a > env)
             env = a;
         if (env > ceiling) {
+            stem *= ceiling / env; /* the mix's limiter, so that stems add up to it */
             m *= ceiling / env;
             if (m > ceiling) m = ceiling;   /* rounding guard */
             if (m < -ceiling) m = -ceiling;
         }
+        if (solo)
+            m = stem;
 
         float am = fabsf(m);
         if (am > pk) pk = am;
@@ -377,7 +427,7 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float *peak)
     const int64_t start = e->cursor;
     const int64_t end = start + (int64_t)n;
 
-    if (e->playing)
+    if (e->gen.running)
         sc_gen_run(e, end + e->lookahead);
 
     int64_t pos = start;
@@ -417,6 +467,7 @@ static void publish_stats(sc_engine *e, float block_peak)
     s->frames_rendered = (uint64_t)e->cursor;
     s->song_serial = e->song_serial;
     s->playing = e->playing;
+    sc__print_stats(e, s);
 
     if (e->playing && e->has_song) {
         const sc_song *song = &e->songs[e->play_slot];
@@ -473,9 +524,20 @@ void sc_engine_render(sc_engine *e, float *out, uint32_t frames)
         uint32_t n = frames - done;
         if (n > SC_CHUNK)
             n = SC_CHUNK;
-        process_chunk(e, out + 2u * done, n, &peak);
+        if (!sc__printing(e)) {
+            process_chunk(e, out + 2u * done, n, &peak);
+        } else { /* a chunk never crosses a point where the print changes */
+            const int64_t at = e->cursor, next = sc__print_step(e);
+            if (next - at < (int64_t)n)
+                n = (uint32_t)(next - at);
+            float unheard = 0.0f;
+            process_chunk(e, out + 2u * done, n, &unheard);
+            sc__print_shape(e, out + 2u * done, n, at, &peak);
+        }
         done += n;
     }
+    if (sc__printing(e))
+        (void)sc__print_step(e); /* so the stats show an end reached with this block */
 
     publish_stats(e, peak);
     sc_fpu_leave(fpu);

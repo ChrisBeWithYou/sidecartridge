@@ -80,6 +80,10 @@ void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16
 {
     if (!e->ui_ring)
         return;
+    /* What a print keeps silent is not shown either. */
+    if (type != SC_UI_TRANSPORT &&
+        (e->print.phase == SC_PRINT_PREROLL || !((e->print.mix_mask >> seat) & 1u)))
+        return;
     sc_ui_event ev;
     memset(&ev, 0, sizeof ev);
     ev.frame = frame;

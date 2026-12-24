@@ -11,6 +11,8 @@ add_library(sc_core STATIC
   src/sc_fm.c
   src/sc_registry.c
   src/sc_song.c
+  src/sc_print.c
+  src/sc_print_file.c
   src/sc_chord.c
   src/sc_chord_name.c
   src/band/band_bass.c

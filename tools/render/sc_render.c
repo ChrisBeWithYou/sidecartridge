@@ -1,8 +1,9 @@
-/* sc_render: renders the demo song, or a band playing in a style, offline to a 16-bit
- * stereo WAV file.
+/* sc_render: renders the demo song, or a band playing in a style, offline to a stereo WAV
+ * file, and makes every kind of print.
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
  *             [--engine chip|fm] [--comp N] [--richness N] [--drums] [--rate 48000|44100|32000] [-o out.wav]
+ *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
  *   sc_render --list
  *
  * Uses only the public engine API, exactly as the application does, so a print
@@ -23,6 +24,7 @@ static void usage(void)
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
             "                 [--engine chip|fm] [--bpm N] [--comp N] [--richness N] [--drums] [--rate R]\n"
             "                 [-o out.wav]\n"
+            "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --list\n"
             "  --bars N    render N bars of 4/4 (default: 2 loops of the demo)\n"
             "  --loops N   render N complete loops\n"
@@ -39,7 +41,25 @@ static void usage(void)
             "  --drums     include the drummer (left out by default, as in a print)\n"
             "  --list      print the engine, style and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
-            "  -o PATH     output file (default: sc_demo.wav)\n");
+            "  -o PATH     output file (default: sc_demo.wav)\n"
+            "print kinds (named files, 44100 Hz and 24 bits unless told otherwise):\n"
+            "  loop        the loop, bar-exact, from the downbeat (--loops N, default 1)\n"
+            "  live        what a live print puts on the audio output, pre-roll included\n"
+            "  stems       one file per seat; they add up to the loop print\n"
+            "  chop        the loop in N equal regions, opening on a struck chord\n"
+            "  session     several takes in one file, each looping by itself\n"
+            "  drum-shots  16 drum hits in equal slices\n"
+            "  chord-shots the song's chords, held and as stabs, in equal slices\n"
+            "print options:\n"
+            "  --out-dir D    folder for the named files (default: the current one)\n"
+            "  --bits B       16 or 24\n"
+            "  --regions N    chop regions, 1 to 64 (default 16)\n"
+            "  --takes N      takes in a session, 1 to 16 (default 8)\n"
+            "  --clean        open from silence instead of the loop's own ring-over\n"
+            "  --ring         let the last notes ring after the end instead of cutting there\n"
+            "  --keep-tempo   exact tempo, even if bars then differ by a frame\n"
+            "  --count-in     live: four clicks before the silence\n"
+            "  --preroll-ms N, --preroll-bars N   live: the longer one counts (1000, 1)\n");
 }
 
 static void put_u16(unsigned char *p, unsigned v) { p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8); }
@@ -49,17 +69,83 @@ static void put_u32(unsigned char *p, unsigned long v)
     p[2] = (unsigned char)(v >> 16); p[3] = (unsigned char)(v >> 24);
 }
 
-static int write_header(FILE *f, unsigned rate, unsigned long frames)
+static int write_header(FILE *f, unsigned rate, unsigned bits, unsigned long frames)
 {
     unsigned char h[44];
-    unsigned long data = frames * 4ul;
+    const unsigned frame_bytes = bits / 8u * 2u;
+    unsigned long data = frames * frame_bytes;
     memcpy(h, "RIFF", 4); put_u32(h + 4, 36ul + data);
     memcpy(h + 8, "WAVEfmt ", 8); put_u32(h + 16, 16);
     put_u16(h + 20, 1); put_u16(h + 22, 2);
-    put_u32(h + 24, rate); put_u32(h + 28, (unsigned long)rate * 4ul);
-    put_u16(h + 32, 4); put_u16(h + 34, 16);
+    put_u32(h + 24, rate); put_u32(h + 28, (unsigned long)rate * frame_bytes);
+    put_u16(h + 32, frame_bytes); put_u16(h + 34, bits);
     memcpy(h + 36, "data", 4); put_u32(h + 40, data);
     return fwrite(h, 1, sizeof h, f) == sizeof h ? 0 : -1;
+}
+
+/* A WAV file being written. The header is written last, when the length is known. */
+typedef struct wav {
+    FILE         *f;
+    unsigned      rate, bits;
+    unsigned long frames;
+    float         peak;
+    int           failed;
+} wav;
+
+static int wav_open(wav *w, const char *path, unsigned rate, unsigned bits)
+{
+    memset(w, 0, sizeof *w);
+    w->rate = rate;
+    w->bits = bits;
+    w->f = fopen(path, "wb");
+    if (!w->f) {
+        fprintf(stderr, "sc_render: cannot open %s\n", path);
+        return -1;
+    }
+    w->failed = write_header(w->f, rate, bits, 0) != 0;
+    return 0;
+}
+
+/* An sc_print_sink. */
+static bool wav_put(void *user, const float *x, uint32_t frames)
+{
+    wav *w = user;
+    unsigned char b[2u * BLOCK * 3u];
+    size_t n = 0;
+    for (uint32_t i = 0; i < 2u * frames; ++i) {
+        float v = x[i];
+        if (fabsf(v) > w->peak) w->peak = fabsf(v);
+        if (v > 1.0f) v = 1.0f;
+        if (v < -1.0f) v = -1.0f;
+        if (w->bits == 16) {
+            const long q = lrintf(v * 32767.0f);
+            put_u16(b + n, (unsigned)q & 0xffffu);
+            n += 2;
+        } else {
+            const unsigned long q = (unsigned long)lrint((double)v * 8388607.0);
+            put_u16(b + n, (unsigned)(q & 0xfffful));
+            b[n + 2] = (unsigned char)(q >> 16);
+            n += 3;
+        }
+    }
+    w->failed = w->failed || fwrite(b, 1, n, w->f) != n;
+    w->frames += frames;
+    return !w->failed;
+}
+
+static int wav_close(wav *w, const char *path)
+{
+    w->failed = w->failed || fseek(w->f, 0, SEEK_SET) != 0 ||
+                write_header(w->f, w->rate, w->bits, w->frames) != 0;
+    if (fclose(w->f) != 0 || w->failed) {
+        fprintf(stderr, "sc_render: write failed: %s\n", path);
+        return -1;
+    }
+    const double dbfs = w->peak > 0.0f ? 20.0 * log10((double)w->peak) : -INFINITY;
+    printf("wrote %s: %lu frames, %.3f s, %u Hz, peak %.4f (%.2f dBFS)%s\n", path, w->frames,
+           (double)w->frames / (double)w->rate, w->rate, (double)w->peak, dbfs,
+           w->peak == 0.0f ? ", SILENT" : "");
+    return 0;
 }
 
 /* ---- Drum kit audition: live notes on a drums seat, no sequencer -------------- */
@@ -145,15 +231,6 @@ static int find_id(const char *id, int count, const char *(*id_of)(int))
 
 #define SESSION_MAX 16
 
-/* Take 0 is the song as built; take k > 0 gives every seat a different seed. */
-static void retake(sc_song *song, uint32_t k)
-{
-    if (k == 0)
-        return;
-    for (int i = 0; i < SC_MAX_SEATS; ++i)
-        song->seats[i].take_seed ^= k * 0x9e3779b9u;
-}
-
 static const char *const k_engine_id[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = "chip",
     [SC_ENGINE_FM] = "fm"
@@ -174,13 +251,162 @@ static void list_ids(void)
         printf("  %s\n", sc_progression_id(i));
 }
 
+/* ---- Prints --------------------------------------------------------------------- */
+
+typedef enum {
+    PRINT_NONE = -1, PRINT_LOOP, PRINT_LIVE, PRINT_STEMS, PRINT_CHOP, PRINT_SESSION,
+    PRINT_DRUM_SHOTS, PRINT_CHORD_SHOTS, PRINT_KINDS
+} print_kind;
+
+static const char *print_id(int k)
+{
+    static const char *const id[PRINT_KINDS] = { "loop", "live", "stems", "chop", "session",
+                                                 "drum-shots", "chord-shots" };
+    return id[k];
+}
+
+typedef struct print_job {
+    print_kind  kind;
+    sc_print    p;
+    long        takes, take;
+    unsigned    rate, bits;
+    const char *style;    /* id, or NULL */
+    const char *path;     /* NULL: a made-up name in dir */
+    const char *dir;
+} print_job;
+
+static int run_print(const print_job *j, const sc_song *song)
+{
+    const sc_config cfg = { j->rate, BLOCK };
+    const size_t need = sc_engine_size(&cfg);
+    void *mem = malloc(need);
+    sc_engine *e = mem ? sc_engine_init(mem, need, &cfg) : NULL;
+    sc_print_plan plan;
+    if (!e || !sc_print_plan_make(song, &j->p, j->rate, &plan)) {
+        fprintf(stderr, "sc_render: engine init failed\n");
+        free(mem);
+        return 1;
+    }
+    sc_song take = *song;
+    sc_song_set_take(&take, (uint32_t)j->take);
+
+    sc_print_name name;
+    memset(&name, 0, sizeof name);
+    name.style = j->style;
+    name.tempo_bpm = song->tempo_bpm;
+    name.key_root = song->key_root;
+    name.key_mode = song->key_mode;
+    name.bars = plan.loop_16ths % 16u == 0 ? plan.loop_16ths / 16u : 0;
+    name.take = j->take > 0 ? (int32_t)j->take : -1;
+    if (j->kind == PRINT_CHOP)
+        name.slices = j->p.regions;
+    if (j->kind == PRINT_SESSION) {
+        name.slices = (uint32_t)j->takes;
+        name.seat = "takes"; /* not to be taken for a chop print with as many regions */
+        name.take = -1;
+    }
+    sc_shots_plan shots;
+    const uint8_t shot = j->kind == PRINT_DRUM_SHOTS ? SC_SHOTS_DRUMS : SC_SHOTS_CHORDS;
+    if (j->kind == PRINT_DRUM_SHOTS || j->kind == PRINT_CHORD_SHOTS) {
+        (void)sc_shots_plan_make(song, shot, j->rate, &shots);
+        name.slices = shots.slices;
+        name.bars = 0;
+        name.take = -1;
+        name.seat = shot == SC_SHOTS_DRUMS ? "drum" : "chrd";
+        printf("%u slices of %llu frames, %u hits\n", (unsigned)shots.slices,
+               (unsigned long long)shots.slice_frames, (unsigned)shots.hits);
+    } else {
+        printf("tempo %.5f, loop %llu frames%s", (double)plan.tempo_bpm,
+               (unsigned long long)plan.loop_frames, plan.tempo_exact ? ", beat-exact" : "");
+        if (plan.region_frames)
+            printf(", %u regions of %llu frames%s%s", (unsigned)j->p.regions,
+                   (unsigned long long)plan.region_frames, plan.regions_equal ? "" : " (uneven)",
+                   plan.regions_on_beat ? "" : ", not on beats");
+        if (j->kind == PRINT_LIVE)
+            printf(", downbeat at %llu", (unsigned long long)plan.preroll_frames);
+        printf("\n");
+    }
+
+    int status = 0;
+    for (int seat = 0; seat < SC_MAX_SEATS && status == 0; ++seat) {
+        sc_print p = j->p;
+        char label[8], base[SC_PRINT_NAME_MAX], made[1024];
+        if (j->kind == PRINT_STEMS) {
+            if (!((plan.seats >> seat) & 1u))
+                continue;
+            p.stem = (uint8_t)(1u << seat);
+            sc_print_seat_name(label, song, seat);
+            name.seat = label;
+        } else if (seat > 0) {
+            break;
+        }
+        const char *path = j->path;
+        if (!path) {
+            sc_print_name_make(base, &name);
+            snprintf(made, sizeof made, "%s/%s%s.wav", j->dir, base,
+                     j->kind == PRINT_LIVE ? "-live" : "");
+            path = made;
+        }
+        wav w;
+        if (wav_open(&w, path, j->rate, j->bits) != 0) {
+            status = 1;
+            break;
+        }
+        switch (j->kind) {
+        case PRINT_LIVE: {
+            float buf[2u * BLOCK];
+            sc_cmd c;
+            memset(&c, 0, sizeof c);
+            c.type = SC_CMD_SONG;
+            c.u.song = &take;
+            sc_engine_post(e, &c);
+            memset(&c, 0, sizeof c);
+            c.type = SC_CMD_PRINT;
+            c.u.print = p;
+            sc_engine_post(e, &c);
+            /* up to half a second of the silence after it, as a recording would have */
+            uint64_t total = plan.preroll_frames + plan.frames + j->rate / 2u, done = 0;
+            sc_stats st;
+            memset(&st, 0, sizeof st);
+            while (done < total || st.prints_done == 0) {
+                const uint32_t n = done < total && total - done < BLOCK ? (uint32_t)(total - done)
+                                                                        : BLOCK;
+                sc_engine_render(e, buf, n);
+                sc_engine_stats(e, &st);
+                if (!wav_put(&w, buf, n))
+                    break;
+                done += n;
+            }
+            break;
+        }
+        case PRINT_SESSION:
+            sc_print_session(e, song, &p, (uint32_t)j->take, (uint32_t)j->takes, wav_put, &w);
+            break;
+        case PRINT_DRUM_SHOTS:
+        case PRINT_CHORD_SHOTS:
+            sc_shots_render(e, song, shot, wav_put, &w);
+            break;
+        default:
+            sc_print_render(e, &take, &p, wav_put, &w);
+            break;
+        }
+        if (wav_close(&w, path) != 0)
+            status = 1;
+    }
+    free(mem);
+    return status;
+}
+
 int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0;
     int kit_only = 0, drums = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
     double bpm = 0.0;
-    unsigned rate = 48000u;
-    const char *path = "sc_demo.wav";
+    unsigned rate = 0;
+    const char *path = NULL;
+    print_job job = { PRINT_NONE, { 0 }, 8, 0, 0, 0, NULL, NULL, "." };
+    long regions = 16;
+    sc_print_default(&job.p);
 
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--bars") && i + 1 < argc) {
@@ -191,6 +417,33 @@ int main(int argc, char **argv)
             session = strtol(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--take") && i + 1 < argc) {
             take = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--print") && i + 1 < argc) {
+            job.kind = (print_kind)find_id(argv[++i], PRINT_KINDS, print_id);
+            if (job.kind == PRINT_NONE) return 2;
+        } else if (!strcmp(argv[i], "--out-dir") && i + 1 < argc) {
+            job.dir = argv[++i];
+        } else if (!strcmp(argv[i], "--bits") && i + 1 < argc) {
+            job.bits = (unsigned)strtoul(argv[++i], NULL, 10);
+            if (job.bits != 16u && job.bits != 24u) {
+                fprintf(stderr, "sc_render: bits must be 16 or 24\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--regions") && i + 1 < argc) {
+            regions = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--takes") && i + 1 < argc) {
+            job.takes = strtol(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--clean")) {
+            job.p.start = SC_PRINT_START_CLEAN;
+        } else if (!strcmp(argv[i], "--ring")) {
+            job.p.end = SC_PRINT_END_RING;
+        } else if (!strcmp(argv[i], "--keep-tempo")) {
+            job.p.keep_tempo = 1;
+        } else if (!strcmp(argv[i], "--count-in")) {
+            job.p.count_in = 1;
+        } else if (!strcmp(argv[i], "--preroll-ms") && i + 1 < argc) {
+            job.p.preroll_ms = (uint16_t)strtoul(argv[++i], NULL, 10);
+        } else if (!strcmp(argv[i], "--preroll-bars") && i + 1 < argc) {
+            job.p.preroll_bars = (uint8_t)strtoul(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--kit")) {
             kit_only = 1;
         } else if (!strcmp(argv[i], "--drums")) {
@@ -244,6 +497,10 @@ int main(int argc, char **argv)
             return 2;
         }
     }
+    if (rate == 0) /* a print goes to a sampler, and those run at 44.1 kHz */
+        rate = job.kind == PRINT_NONE ? 48000u : 44100u;
+    if (job.bits == 0)
+        job.bits = job.kind == PRINT_NONE ? 16u : 24u;
     if (rate != 48000u && rate != 44100u && rate != 32000u) {
         fprintf(stderr, "sc_render: rate must be 48000, 44100 or 32000\n");
         return 2;
@@ -263,9 +520,16 @@ int main(int argc, char **argv)
                 SESSION_MAX);
         return 2;
     }
-    if (session > 0)
-        loops = session;
-    if (bars == 0 && loops == 0)
+    if (job.kind != PRINT_NONE &&
+        (bars > 0 || session > 0 || kit_only || loops > SC_PRINT_MAX_LOOPS || job.takes < 1 ||
+         job.takes > SESSION_MAX || regions < 1 || regions > SC_PRINT_MAX_REGIONS ||
+         (path && job.kind == PRINT_STEMS))) {
+        fprintf(stderr, "sc_render: --print takes --loops 1..%d, --takes 1..%d, --regions 1..%d; "
+                        "stems go to --out-dir\n",
+                SC_PRINT_MAX_LOOPS, SESSION_MAX, SC_PRINT_MAX_REGIONS);
+        return 2;
+    }
+    if (bars == 0 && loops == 0 && session == 0 && job.kind == PRINT_NONE)
         loops = 2;
 
     sc_song demo, song;
@@ -288,18 +552,29 @@ int main(int argc, char **argv)
             demo.seats[i].print = 1;
     }
     sc_song_set_engine(&demo, (uint8_t)engine);
-    sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
-    retake(&song, (uint32_t)take);
-
-    /* A session: every pass of the loop is a different take of the same chords. Each
-     * snapshot is posted during the last bar of the pass before it, so the engine
-     * adopts it exactly at the loop point and tails ring across. */
-    static sc_song passes[SESSION_MAX];
-    for (long k = 1; k < session; ++k) {
-        passes[k] = song;
-        retake(&passes[k], (uint32_t)(take + k));
-        sc_song_compile(&passes[k]);
+    if (session > 0) { /* the older way to ask for a session print */
+        job.kind = PRINT_SESSION;
+        job.takes = session;
+        if (!path)
+            path = "sc_demo.wav";
     }
+    if (job.kind != PRINT_NONE) {
+        if (loops > 0)
+            job.p.loops = (uint16_t)loops;
+        if (job.kind == PRINT_CHOP) {
+            job.p.regions = (uint8_t)regions;
+            job.p.start = SC_PRINT_START_CLEAN;
+        }
+        job.take = take;
+        job.rate = rate;
+        job.style = style >= 0 ? sc_style_id(style) : NULL;
+        job.path = path;
+        return run_print(&job, &demo);
+    }
+    if (!path)
+        path = "sc_demo.wav";
+    sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
+    sc_song_set_take(&song, (uint32_t)take);
 
     uint64_t frames;
     static kit_event kit[KIT_MAX];
@@ -323,8 +598,7 @@ int main(int argc, char **argv)
     size_t need = sc_engine_size(&cfg);
     void *mem = malloc(need);
     float *buf = malloc(sizeof(float) * 2u * BLOCK);
-    short *pcm = malloc(sizeof(short) * 2u * BLOCK);
-    if (!mem || !buf || !pcm) {
+    if (!mem || !buf) {
         fprintf(stderr, "sc_render: out of memory\n");
         return 1;
     }
@@ -345,34 +619,13 @@ int main(int argc, char **argv)
         sc_engine_post(e, &c);
     }
 
-    FILE *f = fopen(path, "wb");
-    if (!f) {
-        fprintf(stderr, "sc_render: cannot open %s\n", path);
+    wav w;
+    if (wav_open(&w, path, rate, job.bits) != 0)
         return 1;
-    }
-    if (write_header(f, rate, (unsigned long)frames) != 0) {
-        fprintf(stderr, "sc_render: write failed\n");
-        fclose(f);
-        return 1;
-    }
-
-    const uint64_t loop_frames = session > 0 ? sc_song_loop_frames(&song, rate) : 0;
-    const uint64_t bar_frames =
-        (uint64_t)(4.0 * 60.0 * (double)rate / (double)song.tempo_bpm);
-    long next_pass = 1;
-
-    float peak = 0.0f;
     uint64_t left = frames;
     while (left > 0) {
         uint32_t n = left > BLOCK ? BLOCK : (uint32_t)left;
         const uint64_t pos = frames - left;
-        if (next_pass < session &&
-            pos + bar_frames - bar_frames / 4u >= (uint64_t)next_pass * loop_frames) {
-            memset(&c, 0, sizeof c);
-            c.type = SC_CMD_SONG;
-            c.u.song = &passes[next_pass++];
-            sc_engine_post(e, &c);
-        }
         for (; kit_next < kit_count && kit[kit_next].frame <= pos; ++kit_next) {
             memset(&c, 0, sizeof c);
             c.type = kit[kit_next].type;
@@ -384,31 +637,13 @@ int main(int argc, char **argv)
         if (kit_next < kit_count && kit[kit_next].frame - pos < n)
             n = (uint32_t)(kit[kit_next].frame - pos); /* notes start at a block edge */
         sc_engine_render(e, buf, n);
-        for (uint32_t i = 0; i < 2u * n; ++i) {
-            float x = buf[i];
-            float a = fabsf(x);
-            if (a > peak) peak = a;
-            if (x > 1.0f) x = 1.0f;
-            if (x < -1.0f) x = -1.0f;
-            long q = lrintf(x * 32767.0f);
-            pcm[i] = (short)q;
-        }
-        if (fwrite(pcm, sizeof(short), 2u * n, f) != 2u * n) {
-            fprintf(stderr, "sc_render: write failed\n");
-            fclose(f);
-            return 1;
-        }
+        if (!wav_put(&w, buf, n))
+            break;
         left -= n;
     }
-    fclose(f);
+    if (wav_close(&w, path) != 0)
+        return 1;
 
-    double secs = (double)frames / (double)rate;
-    double dbfs = peak > 0.0f ? 20.0 * log10((double)peak) : -INFINITY;
-    printf("wrote %s: %llu frames, %.3f s, %u Hz, peak %.4f (%.2f dBFS)%s\n", path,
-           (unsigned long long)frames, secs, rate, (double)peak, dbfs,
-           peak == 0.0f ? ", SILENT" : "");
-
-    free(pcm);
     free(buf);
     free(mem);
     return 0;

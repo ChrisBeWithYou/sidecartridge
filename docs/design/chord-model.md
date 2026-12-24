@@ -154,7 +154,7 @@ the loop length do not change.
    positions and the chop points are all measured from the downbeat. Switching it changes nothing
    inside the bar-exact region.
 
-Rules 6 and 7 belong to print mode, which is not built yet.
+Rules 6 and 7 belong to prints (`sc_print` in `sc.h`: `regions` and `count_in`).
 
 | Previous slot | Stated push | Used |
 |---|---|---|

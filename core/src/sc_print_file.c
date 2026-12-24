@@ -1,0 +1,363 @@
+/* Prints into a callback (file prints, sessions, one-shots) and their file names. Runs on the
+ * caller's thread with an engine of its own; the audio path is the live print's. */
+#include "sc_internal.h"
+
+#include <string.h>
+
+#define BLOCK        256u
+#define WARM_MS      4000   /* a wrapped start runs whole loops for at least this long */
+#define SHOT_FADE_MS 10
+#define DRUM_SLICE_S 2u
+#define SHOT_PEAK    0.6f   /* loudest sample of a one-shot set */
+#define SHOT_TRIAL   0.25f  /* seat level while measuring: far below the limiter */
+
+/* Puts the engine at rest, whatever it was doing, and loads the song. */
+static void load(sc_engine *e, const sc_song *song)
+{
+    sc_cmd c;
+    while (sc_cmd_ring_pop(&e->cmds, &c)) {
+    }
+    e->pending = NULL;
+    e->marker_pending = 0;
+    sc__print_leave(e, SC_PRINT_OFF);
+    e->playing = 0;
+    e->gen.running = 0;
+    sc__engine_cut(e);
+    sc_gen_adopt_now(e, song);
+    sc__engine_snap_gains(e);
+}
+
+void sc_song_set_take(sc_song *song, uint32_t take)
+{
+    if (!song)
+        return;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        song->seats[i].take_seed ^= take * 0x9e3779b9u;
+}
+
+/* False in *go once the sink has had enough. */
+static uint64_t print_one(sc_engine *e, const sc_song *song, const sc_print *p,
+                          sc_print_sink sink, void *user, bool *go)
+{
+    float buf[2 * BLOCK];
+    sc_print_plan plan;
+    if (!sc_print_plan_make(song, p, e->sample_rate, &plan)) {
+        *go = false;
+        return 0;
+    }
+    int64_t preroll = 0, delivered = 0;
+    if (p->start != SC_PRINT_START_CLEAN)
+        while (preroll < (int64_t)e->sample_rate * WARM_MS / 1000)
+            preroll += (int64_t)plan.loop_frames;
+
+    load(e, song);
+    sc__print_request(e, p, preroll);
+    for (int64_t left = preroll; left > 0; left -= BLOCK)
+        sc_engine_render(e, buf, left < (int64_t)BLOCK ? (uint32_t)left : BLOCK);
+
+    while (*go) {
+        uint32_t n = BLOCK;
+        if (e->print.end - e->cursor > 0 && e->print.end - e->cursor < (int64_t)n)
+            n = (uint32_t)(e->print.end - e->cursor); /* the tail is counted from there */
+        sc_engine_render(e, buf, n);
+        delivered += n;
+        *go = sink(user, buf, n);
+        if (!sc__printing(e))
+            break;
+    }
+    sc__print_leave(e, SC_PRINT_OFF); /* if it was cancelled */
+    return (uint64_t)delivered;
+}
+
+uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p, sc_print_sink sink,
+                         void *user)
+{
+    return sc_print_session(e, song, p, 0, 1, sink, user);
+}
+
+uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
+                          uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user)
+{
+    if (!e || e->magic != SC_ENGINE_MAGIC || !song || !p || !sink)
+        return 0;
+    uint64_t n = 0;
+    bool go = true;
+    for (uint32_t k = 0; k < takes && go; ++k) {
+        sc_song s = *song;
+        sc_song_set_take(&s, first_take + k);
+        n += print_one(e, &s, p, sink, user, &go);
+    }
+    return n;
+}
+
+/* ---- One-shots -------------------------------------------------------------------- */
+
+#define DRUM_SLICES 16
+static const struct { uint8_t id; uint16_t velocity; } k_drum_shot[DRUM_SLICES] = {
+    { SC_BAND_DV_KICK, 51117 },     { SC_BAND_DV_SNARE, 51117 },
+    { SC_BAND_DV_XSTICK, 51117 },   { SC_BAND_DV_HH_CLOSED, 51117 },
+    { SC_BAND_DV_HH_OPEN, 51117 },  { SC_BAND_DV_HH_PEDAL, 51117 },
+    { SC_BAND_DV_RIDE, 51117 },     { SC_BAND_DV_CRASH, 51117 },
+    { SC_BAND_DV_TOM_LOW, 51117 },  { SC_BAND_DV_TOM_MID, 51117 },
+    { SC_BAND_DV_TOM_HI, 51117 },   { SC_BAND_DV_TOM_FLOOR, 51117 },
+    { SC_BAND_DV_KICK, 32767 },     { SC_BAND_DV_SNARE, 62258 },
+    { SC_BAND_DV_SNARE, 20971 },    { SC_BAND_DV_HH_CLOSED, 32767 }
+};
+
+/* The slots whose chords sound different, in song order, and the voicing of each. */
+static int chord_shots(const sc_band_plan *plan, const sc_song *song, int seat,
+                       sc_band_voicing out[SC_MAX_CHORDS])
+{
+    int n = 0;
+    for (int i = 0; i < sc__song_chord_count(song); ++i) {
+        sc_band_voicing v;
+        memset(&v, 0, sizeof v);
+        if (plan->seat[seat].play == SC_BAND_PLAY_COMP) {
+            v = plan->seat[seat].voicing[i];
+        } else if (song->chords[i].length_16ths > 0) {
+            v.count = plan->placeholder.voice_count[i];
+            memcpy(v.midi, plan->placeholder.voicing[i], sizeof v.midi);
+        }
+        bool fresh = v.count > 0;
+        for (int k = 0; k < n && fresh; ++k)
+            fresh = out[k].count != v.count || memcmp(out[k].midi, v.midi, v.count) != 0;
+        if (fresh)
+            out[n++] = v;
+    }
+    return n;
+}
+
+static int chord_bank(int chords) { return chords > 8 ? 16 : chords > 4 ? 8 : 4; }
+
+bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
+                        sc_shots_plan *out)
+{
+    if (!song || !out || sample_rate == 0 || kind >= SC_SHOTS_COUNT)
+        return false;
+    memset(out, 0, sizeof *out);
+    if (kind == SC_SHOTS_DRUMS) {
+        out->slices = out->hits = DRUM_SLICES;
+        out->slice_frames = (uint64_t)sample_rate * DRUM_SLICE_S;
+    } else {
+        const int seat = sc_song_find_seat(song, SC_SEAT_CHORDS);
+        sc_band_plan plan;
+        sc_band_voicing v[SC_MAX_CHORDS];
+        sc_song s = *song;
+        if (s.frames_sig != sc__song_frames_sig(&s))
+            sc_song_compile(&s);
+        int n = 0;
+        if (seat >= 0) {
+            sc_band_plan_build(&plan, &s);
+            n = chord_shots(&plan, &s, seat, v);
+        }
+        if (n > 0) {
+            const int bank = chord_bank(n);
+            out->slices = 16u;
+            if (bank < 16)
+                out->slices = 2u * (uint32_t)bank;
+            out->hits = (uint32_t)(bank < 16 ? 2 * n : n);
+        }
+        out->slice_frames = (uint64_t)sc__tick_frames(&s, sample_rate, SC_TICKS_PER_BAR);
+    }
+    out->frames = out->slices * out->slice_frames;
+    return true;
+}
+
+/* A seat to play the kit on: the song's drums seat, or a default one with the band's engine. */
+static int kit_seat(sc_song *s)
+{
+    int seat = -1;
+    for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
+        if (s->seats[i].role == SC_SEAT_DRUMS)
+            seat = i;
+    if (seat < 0) {
+        const uint8_t engine = s->seats[0].patch.engine;
+        seat = SC_MAX_SEATS - 1;
+        sc_seat_default(&s->seats[seat], SC_SEAT_DRUMS);
+        s->seats[seat].patch.engine = engine;
+    }
+    return seat;
+}
+
+static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length)
+{
+    sc_event ev;
+    memset(&ev, 0, sizeof ev);
+    ev.type = SC_EV_NOTE;
+    ev.frame = e->cursor;
+    ev.off_frame = length > 0 ? e->cursor + length : INT64_MAX;
+    ev.seat = (uint8_t)seat;
+    ev.pitch = pitch;
+    ev.velocity = velocity;
+    (void)sc_queue_push(&e->queue, &ev);
+}
+
+uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_print_sink sink,
+                         void *user)
+{
+    sc_shots_plan plan;
+    if (!e || e->magic != SC_ENGINE_MAGIC || !sink ||
+        !sc_shots_plan_make(song, kind, e->sample_rate, &plan) || plan.slices == 0)
+        return 0;
+
+    sc_song s = *song;
+    const int seat = kind == SC_SHOTS_DRUMS ? kit_seat(&s) : sc_song_find_seat(&s, SC_SEAT_CHORDS);
+    s.seats[seat].enabled = 1;
+    if (kind == SC_SHOTS_DRUMS)
+        s.seats[seat].muted = 0;
+    load(e, &s);
+    if (kind == SC_SHOTS_CHORDS) { /* after the plan: the voicings are the band's */
+        e->songs[e->play_slot].seats[seat].muted = 0;
+        e->songs[e->play_slot].seats[seat].voice_cap = 0;
+    }
+
+    sc_band_voicing chord[SC_MAX_CHORDS];
+    const int chords = kind == SC_SHOTS_CHORDS
+                           ? chord_shots(&e->gen.plan, &e->songs[e->play_slot], seat, chord) : 0;
+    const uint32_t bank = (uint32_t)chord_bank(chords);
+    const int64_t slice = (int64_t)plan.slice_frames;
+    const int64_t fade = (int64_t)e->sample_rate * SHOT_FADE_MS / 1000;
+    float *const level = &e->songs[e->play_slot].seats[seat].level;
+    uint64_t delivered = 0;
+    float peak = 0.0f, buf[2 * BLOCK];
+
+    *level = SHOT_TRIAL;
+    for (uint32_t pass = 0; pass < 2u * plan.slices; ++pass) {
+        const bool measuring = pass < plan.slices;
+        const uint32_t k = pass % plan.slices;
+        if (pass == plan.slices && peak > 0.0f)
+            *level = SHOT_TRIAL * SHOT_PEAK / peak;
+        sc__engine_cut(e);
+        sc__engine_snap_gains(e);
+        if (kind == SC_SHOTS_DRUMS) {
+            push_shot(e, seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0);
+        } else if (k % bank < (uint32_t)chords) {
+            const sc_band_voicing *v = &chord[k % bank];
+            for (int i = 0; i < v->count; ++i) /* held three beats of the bar, or an 8th */
+                push_shot(e, seat, v->midi[i], 56000u, k < bank ? slice * 3 / 4 : slice / 8);
+        }
+        for (int64_t at = 0; at < slice;) {
+            const uint32_t n = slice - at < (int64_t)BLOCK ? (uint32_t)(slice - at) : BLOCK;
+            sc_engine_render(e, buf, n);
+            for (uint32_t i = 0; i < n; ++i) {
+                const int64_t left = slice - 1 - at - (int64_t)i;
+                const float a = buf[2 * i] < 0.0f ? -buf[2 * i] : buf[2 * i];
+                if (measuring && a > peak)
+                    peak = a;
+                if (left < fade) {
+                    buf[2 * i] *= (float)left / (float)fade;
+                    buf[2 * i + 1] *= (float)left / (float)fade;
+                }
+            }
+            at += n;
+            if (measuring)
+                continue;
+            delivered += n;
+            if (!sink(user, buf, n)) {
+                sc__engine_cut(e);
+                return delivered;
+            }
+        }
+    }
+    sc__engine_cut(e);
+    return delivered;
+}
+
+/* ---- File names -------------------------------------------------------------------- */
+
+typedef struct text { char s[64]; int n; } text;
+
+static void put(text *t, const char *s)
+{
+    while (*s && t->n < (int)sizeof t->s - 1)
+        t->s[t->n++] = *s++;
+    t->s[t->n] = '\0';
+}
+
+static void put_num(text *t, uint32_t v)
+{
+    char d[11];
+    int i = 10;
+    d[i] = '\0';
+    do {
+        d[--i] = (char)('0' + v % 10u);
+        v /= 10u;
+    } while (v);
+    put(t, d + i);
+}
+
+/* Letters and digits in lower case, anything else a '-'. */
+static void put_word(text *t, const char *s, int max)
+{
+    for (int i = 0; s[i] && i < max; ++i) {
+        const char c = s[i];
+        const bool upper = c >= 'A' && c <= 'Z';
+        const bool plain = upper || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+        const char one[2] = { upper ? (char)(c - 'A' + 'a') : plain ? c : '-', '\0' };
+        put(t, one);
+    }
+}
+
+static void name_fields(text *t, const sc_print_name *n, bool compact)
+{
+    static const char *const root[12] = { "C", "Db", "D", "Eb", "E", "F",
+                                          "Gb", "G", "Ab", "A", "Bb", "B" };
+    static const char *const mode[SC_MODE_COUNT] = { "maj", "min", "dor", "mix", "phr",
+                                                     "lyd", "har", "mel", "loc" };
+    const float bpm = n->tempo_bpm > 0.0f && n->tempo_bpm < 999.0f ? n->tempo_bpm : 0.0f;
+    t->n = 0;
+    put(t, "_");
+    put_num(t, (uint32_t)(bpm + 0.5f));
+    put(t, "_");
+    put(t, root[n->key_root % 12]);
+    put(t, mode[n->key_mode < SC_MODE_COUNT ? n->key_mode : SC_MODE_MAJOR]);
+    if (n->bars) {
+        put(t, "_");
+        put_num(t, n->bars % 1000u);
+        put(t, compact ? "b" : "bar");
+    }
+    if (n->slices) {
+        put(t, "_");
+        put_num(t, n->slices % 1000u);
+        put(t, "sl");
+    }
+    if (n->seat) {
+        put(t, "_");
+        put_word(t, n->seat, 6);
+    }
+    if (n->take >= 0) {
+        put(t, compact ? "_t" : "_take");
+        put_num(t, (uint32_t)n->take % 1000u);
+    }
+}
+
+int sc_print_name_make(char out[SC_PRINT_NAME_MAX], const sc_print_name *n)
+{
+    text t, all = { { 0 }, 0 };
+    const char *style = n->style && n->style[0] ? n->style : "loop";
+    name_fields(&t, n, false);
+    if ((int)strlen(style) + t.n > SC_PRINT_NAME_LEN)
+        name_fields(&t, n, true);
+    put_word(&all, style, SC_PRINT_NAME_LEN - t.n);
+    put(&all, t.s);
+    if (all.n > SC_PRINT_NAME_LEN) /* an unusually long seat word */
+        all.s[all.n = SC_PRINT_NAME_LEN] = '\0';
+    memcpy(out, all.s, (size_t)all.n + 1u);
+    return all.n;
+}
+
+void sc_print_seat_name(char out[8], const sc_song *song, int seat)
+{
+    static const char *const name[SC_SEAT_ROLE_COUNT] = { "chrd", "bass", "arp",
+                                                          "lead", "sect", "drum" };
+    text t = { { 0 }, 0 };
+    if (seat >= 0 && seat < SC_MAX_SEATS && song->seats[seat].role < SC_SEAT_ROLE_COUNT) {
+        uint32_t nth = 1;
+        for (int i = 0; i < seat; ++i)
+            nth += song->seats[i].enabled && song->seats[i].role == song->seats[seat].role;
+        put(&t, name[song->seats[seat].role]);
+        if (nth > 1)
+            put_num(&t, nth);
+    }
+    memcpy(out, t.s, (size_t)t.n + 1u);
+}

@@ -137,6 +137,27 @@ typedef struct sc_seat_mix {
     const sc_character_api *capi;
 } sc_seat_mix;
 
+/* A print in progress (sc_print.c). All zero but mix_mask while there is none. */
+typedef struct sc_print_state {
+    sc_print p;
+    int64_t  fade_end;      /* while fading: the frame the old sound is gone */
+    int64_t  start;         /* first pre-roll frame */
+    int64_t  downbeat;
+    int64_t  end;
+    int64_t  loop_frames;
+    int64_t  tail_check;    /* next look at the ringing voices */
+    int64_t  quiet;         /* frames without a voice so far */
+    int64_t  anchor_ticks;  /* notes on multiples of this are never early; 0 = none */
+    int64_t  click[4];      /* absolute start frames of the count-in, INT64_MIN = none */
+    int64_t  file_preroll;  /* >= 0: file print, this many frames of pre-roll */
+    uint32_t done;          /* prints finished */
+    uint8_t  phase;         /* sc_print_phase */
+    uint8_t  fading;
+    uint8_t  mix_mask;      /* seats that reach the mix; 0xFF outside prints */
+    uint8_t  solo;          /* stem: only these are written out; 0 = the mix */
+    uint8_t  base_slot;     /* song slot to go back to afterwards */
+} sc_print_state;
+
 struct sc_engine {
     uint32_t magic;
     uint32_t sample_rate;
@@ -173,6 +194,8 @@ struct sc_engine {
     /* Test hook: constant offset added to every generated note of a seat. */
     int32_t  debug_offset[SC_MAX_SEATS];
 
+    sc_print_state print;
+
     /* Interface events (sc_events.c); NULL when no ring is attached. */
     sc_ui_ring *ui_ring;
     int64_t     ui_beat_key;
@@ -186,6 +209,26 @@ struct sc_engine {
 void sc_gen_start(sc_engine *e, int64_t origin);
 void sc_gen_run(sc_engine *e, int64_t horizon);
 void sc_gen_adopt_now(sc_engine *e, const sc_song *s); /* while stopped */
+
+/* Prints (sc_print.c), audio thread. */
+static inline bool sc__printing(const sc_engine *e)
+{
+    return e->print.phase >= SC_PRINT_PREROLL && e->print.phase <= SC_PRINT_TAIL;
+}
+void    sc__print_request(sc_engine *e, const sc_print *p, int64_t file_preroll);
+/* Ends a print, cut dead, and goes back to the song as it was. */
+void    sc__print_leave(sc_engine *e, uint8_t phase);
+/* Runs every change due at the cursor; returns the frame of the next one. */
+int64_t sc__print_step(sc_engine *e);
+/* Silences, fades or adds clicks to a chunk that has just been rendered from frame `at`. */
+void    sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at, float *peak);
+void    sc__print_stats(const sc_engine *e, sc_stats *s);
+
+/* Engine pieces prints need (sc_engine.c). */
+void sc__engine_cut(sc_engine *e);        /* every voice, filter and the limiter to rest, now */
+void sc__engine_settle_songs(sc_engine *e); /* while stopped: adopts what still waits */
+void sc__engine_snap_gains(sc_engine *e);
+void sc__engine_release(sc_engine *e);    /* releases the sequenced voices */
 
 /* Test hook (not in the public header). */
 void sc__engine_debug_offset(sc_engine *e, uint8_t seat, int32_t offset_frames);

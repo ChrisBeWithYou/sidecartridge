@@ -356,6 +356,110 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg);
 /* Audio thread. Writes `frames` interleaved stereo float frames in [-1, 1]. */
 void sc_engine_render(sc_engine *e, float *out, uint32_t frames);
 
+/* ---- Prints -------------------------------------------------------------- */
+
+/* A print is the loop as it is heard, laid out for a sampler to record or for a file: silence,
+ * a downbeat on an exact frame, the loop a number of times, an exact end. The same request
+ * drives a live print (post SC_CMD_PRINT, record the audio output) and a file print
+ * (sc_print_render, further down), and both run the same engine code.
+ *
+ *   |-- pre-roll: true zeros --|-- loop 1 --|-- loop 2 --| zeros, or the tail, then zeros
+ *   start                      downbeat                  end
+ *
+ * Seats: what is heard is printed. A muted or disabled seat stays silent, a seat whose print
+ * flag is 0 is left out, and the drums also follow `drums`. A seat left out of the print still
+ * plays unheard, so the others keep the voicings they had with it.
+ *
+ * Tempo: unless `keep_tempo` is set, the tempo moves to the nearest one at which every beat
+ * and every region is a whole number of frames, so all bars and regions are exactly equal.
+ * The move is at most half a frame per beat (20 millionths at 100 BPM and 48 kHz). A tempo
+ * that already fits is not touched, and the print is then the same samples as playback. */
+
+typedef enum {
+    SC_PRINT_DRUMS_FOLLOW = 0, /* the drums seat's print flag decides */
+    SC_PRINT_DRUMS_OFF,
+    SC_PRINT_DRUMS_ON          /* printed if the drummer is playing (enabled, not muted) */
+} sc_print_drums;
+
+typedef enum {
+    SC_PRINT_END_STOP = 0,     /* true zeros from the end frame on: the loop is cut there */
+    SC_PRINT_END_RING          /* notes are released at the end frame and ring out, at most
+                                  SC_PRINT_TAIL_MAX_MS */
+} sc_print_end;
+
+/* What sounds at the downbeat besides the first notes. */
+typedef enum {
+    SC_PRINT_START_WRAP = 0,   /* the end of the loop plays unheard through the pre-roll, so
+                                  loop 1 opens with whatever rings or is held across the
+                                  loop point and the file loops onto itself */
+    SC_PRINT_START_CLEAN       /* nothing: every voice, filter and gain starts from rest */
+} sc_print_start;
+
+#define SC_PRINT_MAX_LOOPS    64
+#define SC_PRINT_MAX_REGIONS  64
+#define SC_PRINT_TAIL_MAX_MS  8000
+#define SC_PRINT_GAP_MS       1000 /* least silence between a count-in and the downbeat */
+
+/* A print request. Start from sc_print_default() or sc_print_chops(). Values out of range
+ * are clamped. */
+typedef struct sc_print {
+    uint16_t loops;          /* 1..SC_PRINT_MAX_LOOPS */
+    uint16_t preroll_ms;     /* pre-roll: the longer of the two; both 0 = none */
+    uint8_t  preroll_bars;   /* bars of 4/4 */
+    uint8_t  count_in;       /* 1: a bar of four clicks at the start of the pre-roll, then only
+                                zeros for whole bars, SC_PRINT_GAP_MS at least. Lengthens the
+                                pre-roll if needed and changes nothing from the downbeat on.
+                                The clicks are on the output: a sampler that is already armed
+                                on a threshold starts at the first one. Arm it in the gap */
+    uint8_t  drums;          /* sc_print_drums */
+    uint8_t  end;            /* sc_print_end */
+    uint8_t  start;          /* sc_print_start */
+    uint8_t  regions;        /* 0, or chop-ready: this many equal regions per loop. The first
+                                chord ignores its push, so it starts on the downbeat, and a
+                                note on a region line is never played early. The pattern is not
+                                changed: one that rests on beat one still does */
+    uint8_t  keep_tempo;     /* 1: exact song tempo; bars may then differ by one frame */
+    uint8_t  stem;           /* 0 = the mix, or a mask of seats (bit = seat index) to hear
+                                alone. The whole band still plays unheard, with the mix's
+                                limiter, so the stems add up to the mix */
+} sc_print;
+
+/* One loop, one bar and at least a second of pre-roll, no count-in, drums by their flag,
+ * wrapped start, dead stop. */
+void sc_print_default(sc_print *p);
+/* The same as a chop-ready print: `regions` equal regions and a clean start. */
+void sc_print_chops(sc_print *p, uint8_t regions);
+
+/* A print worked out in frames. Everything is measured from the downbeat. */
+typedef struct sc_print_plan {
+    uint32_t sample_rate;
+    float    tempo_bpm;      /* the tempo printed at */
+    uint8_t  tempo_exact;    /* every beat and region is a whole number of frames */
+    uint8_t  regions_equal;  /* region k starts at exactly k * region_frames */
+    uint8_t  regions_on_beat;
+    uint8_t  seats;          /* mask of the seats that can be heard, for a list of stems */
+    uint32_t loops;
+    uint32_t loop_16ths;     /* length of the loop in 16th notes; 16 = one bar */
+    uint64_t preroll_frames; /* live print only: a file starts at the downbeat */
+    uint64_t loop_frames;
+    uint64_t region_frames;  /* 0 without regions */
+    uint64_t frames;         /* loops * loop_frames: the bar-exact part */
+    uint64_t tail_max;       /* most frames that can follow it, 0 for SC_PRINT_END_STOP */
+} sc_print_plan;
+
+/* Pure and bounded; for the screen, file headers and tests. False for a NULL argument or
+ * sample rate 0. */
+bool sc_print_plan_make(const sc_song *song, const sc_print *p, uint32_t sample_rate,
+                        sc_print_plan *out);
+
+typedef enum {
+    SC_PRINT_OFF = 0,        /* no print since the last play, stop or start */
+    SC_PRINT_PREROLL,
+    SC_PRINT_LOOP,
+    SC_PRINT_TAIL,           /* SC_PRINT_END_RING only */
+    SC_PRINT_DONE            /* finished; stays until the next SC_CMD_PLAY, STOP or PRINT */
+} sc_print_phase;
+
 /* ---- Commands: control thread to audio thread, lock-free --------------- */
 
 typedef enum {
@@ -364,7 +468,14 @@ typedef enum {
     SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line */
     SC_CMD_NOTE_ON,       /* u.live: play now, for auditioning and latency tests */
     SC_CMD_NOTE_OFF,      /* u.live */
-    SC_CMD_ALL_NOTES_OFF
+    SC_CMD_ALL_NOTES_OFF,
+    SC_CMD_PRINT          /* u.print: print the song that is playing or loaded. What is
+                             sounding fades out in 5 ms, then the pre-roll begins. A song
+                             posted before this command is used even if its bar line has not
+                             come yet; one posted during the print waits until it is over (keep
+                             it valid). SC_CMD_STOP cancels, SC_CMD_PLAY cancels and plays,
+                             another SC_CMD_PRINT starts over; notes are ignored. The engine
+                             is stopped afterwards. Nothing happens if no song is loaded. */
 } sc_cmd_type;
 
 typedef struct sc_cmd {
@@ -373,6 +484,7 @@ typedef struct sc_cmd {
         const sc_song *song; /* must stay valid until a later SC_CMD_SONG replaces it
                                 and sc_stats.song_serial has advanced */
         struct { uint8_t seat, pitch; uint16_t velocity; } live;
+        sc_print print;
     } u;
 } sc_cmd;
 
@@ -390,6 +502,20 @@ typedef struct sc_stats {
     uint16_t commands_dropped;
     uint8_t  playing;
     float    peak[SC_CHANNELS]; /* since the last call to sc_engine_stats */
+
+    /* Print progress. `playing`, `bar` and `beat` run from the downbeat to the end; during
+     * the pre-roll and the tail `playing` is 0. The interface events (sc_events.h) report
+     * neither the unheard pre-roll nor the seats left out. */
+    uint8_t  print_phase;        /* sc_print_phase */
+    uint8_t  print_beats_to_go;  /* pre-roll: beats until the downbeat, rounded up, for a
+                                    count on the screen (at most 255); else 0 */
+    uint16_t print_loop;         /* loop being played, from 0 */
+    uint16_t print_loops;
+    uint32_t prints_done;        /* prints that reached their end; a cancelled one does not
+                                    count */
+    uint64_t print_downbeat;     /* frame of the downbeat, on the frames_rendered clock */
+    uint64_t print_end;          /* first frame after the last loop, same clock */
+    uint64_t print_frames_to_go; /* to print_end, pre-roll included; 0 in the tail and after */
 } sc_stats;
 
 void sc_engine_stats(sc_engine *e, sc_stats *out);
@@ -434,8 +560,90 @@ int sc_song_find_seat(const sc_song *song, uint8_t role);
  * decide whether the chords may drop the root (the lift rule). */
 bool sc_song_bass_playing(const sc_song *song);
 
-/* Copies `src` to `dst` with every seat whose print flag is 0 disabled. */
+/* Copies `src` to `dst` with every seat whose print flag is 0 disabled. SC_CMD_PRINT and
+ * sc_print_render() do not need it: they read the flags themselves. */
 void sc_song_for_print(sc_song *dst, const sc_song *src);
+
+/* Turns the song into another take: the same chords, every seat's take seed changed. Take 0
+ * leaves it alone, and a song that is already take k has to be rebuilt from take 0 first.
+ * Nothing to recompile. */
+void sc_song_set_take(sc_song *song, uint32_t take);
+
+/* ---- File prints ----------------------------------------------------------- */
+
+/* These render into a callback instead of an audio device. No memory, no files: the caller
+ * brings a second engine (its own sc_engine_init at the sample rate the file should have,
+ * never the engine that is playing) and writes what the callback receives. They take as long
+ * as rendering takes, so call them from a worker thread. The song must not change meanwhile;
+ * give them their own copy. Whatever the engine was doing before is dropped, so one engine
+ * can be used for any number of prints, and equal requests give equal samples. */
+
+/* Receives interleaved stereo in blocks of at most 256 frames, in order. Return false to
+ * cancel. */
+typedef bool (*sc_print_sink)(void *user, const float *stereo, uint32_t frames);
+
+/* The print from the downbeat on: plan.frames, then the tail if it rings (up to
+ * plan.tail_max more). `preroll_*` and `count_in` do not apply. A wrapped start runs whole
+ * passes of the loop first (at least four seconds), so loop 1 equals the later loops. The live
+ * print gives the same samples whenever nothing that sounds at the loop point began earlier
+ * than its pre-roll. Returns the frames delivered. */
+uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
+                         sc_print_sink sink, void *user);
+
+/* `takes` prints one after the other, takes first_take, first_take + 1 and so on of the
+ * song (which is take 0). Each is rendered on its own, so nothing of one take is heard in the
+ * next and each loops by itself. With SC_PRINT_END_STOP every take is plan.frames long. */
+uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
+                          uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user);
+
+/* One-shots: one hit per slice, all slices equally long. Every slice starts from rest on its
+ * hit and has faded to true zeros by its end. One gain for the whole set brings its loudest
+ * sample to about -4.4 dBFS, so it is rendered twice, the first time to measure. */
+typedef enum {
+    SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
+                           open and pedal hat, ride, crash, low, mid, high and floor tom), then
+                           soft kick, hard snare, ghost snare, soft closed hat. The sound of
+                           the song's drums seat, playing or not */
+    SC_SHOTS_CHORDS,    /* the song's different chords, as the first enabled chords seat voices
+                           them: a bank of held chords, then the same as short stabs. Banks
+                           are 4 or 8 slices, spare slices are silent; with more than 8 chords
+                           there are 16 slices, all held */
+    SC_SHOTS_COUNT
+} sc_shots_kind;
+
+typedef struct sc_shots_plan {
+    uint32_t slices;        /* 0: nothing to print (no chords seat) */
+    uint32_t hits;          /* slices that are not silent */
+    uint64_t slice_frames;  /* drums: 2 s; chords: one bar at the song's tempo */
+    uint64_t frames;        /* slices * slice_frames */
+} sc_shots_plan;
+
+bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
+                        sc_shots_plan *out);
+uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_print_sink sink,
+                         void *user);
+
+/* File name for a print, without extension: style_tempo_key_bars[_Nsl][_seat][_takeK], for
+ * example "soul_90_Cmin_4bar_16sl_bass_take3". Lower-case ASCII letters, digits and '-' in
+ * the fields ('_' only separates them; flats are written 'b', as in "Dbmaj"), at most
+ * SC_PRINT_NAME_LEN characters. If it would be longer, "4bar" and "take3" become "4b" and
+ * "t3", then the style is cut short. The tempo is rounded to a whole number. */
+#define SC_PRINT_NAME_LEN 32
+#define SC_PRINT_NAME_MAX (SC_PRINT_NAME_LEN + 1)
+typedef struct sc_print_name {
+    const char *style;      /* style id or any short word; NULL = "loop" */
+    float       tempo_bpm;
+    uint8_t     key_root, key_mode;
+    uint32_t    bars;       /* 0 leaves the field out */
+    uint32_t    slices;     /* 0 leaves the field out */
+    const char *seat;       /* sc_print_seat_name() for a stem; "takes" for a session (slices =
+                               takes), "drum" or "chrd" for one-shots; else NULL */
+    int32_t     take;       /* -1 leaves the field out */
+} sc_print_name;
+int sc_print_name_make(char out[SC_PRINT_NAME_MAX], const sc_print_name *n);
+/* Short name of a seat for file names: chrd, bass, arp, lead, sect or drum, with a number from
+ * the second enabled seat of the same role on ("sect2"). */
+void sc_print_seat_name(char out[8], const sc_song *song, int seat);
 
 /* ---- Styles and progressions --------------------------------------------- */
 

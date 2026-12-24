@@ -28,6 +28,7 @@ set(SC_TESTS
   test_fm
   test_throughput
   test_events
+  test_print
 )
 
 foreach(t IN LISTS SC_TESTS)
