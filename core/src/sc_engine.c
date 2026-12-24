@@ -145,6 +145,24 @@ static void release_voices(sc_engine *e, bool sequenced, bool live)
     }
 }
 
+static float seat_target_gain(const sc_engine *e, int p);
+
+/* A seat that holds no voice takes its new gain at once: nothing is sounding, so
+ * nothing can click. Called when a song is adopted while stopped, so the first loop
+ * after PLAY is not shaped by a glide from the previous gain. */
+static void snap_idle_gains(sc_engine *e)
+{
+    uint8_t busy[SC_MAX_SEATS] = { 0 };
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        const sc_voice *v = &e->pool.voices[i];
+        if (v->active && v->seat < SC_MAX_SEATS)
+            busy[v->seat] = 1;
+    }
+    for (int p = 0; p < SC_MAX_SEATS; ++p)
+        if (!busy[p])
+            e->mix[p].gain = seat_target_gain(e, p);
+}
+
 /* ---- Commands -------------------------------------------------------------- */
 
 static void handle_command(sc_engine *e, const sc_cmd *c)
@@ -175,6 +193,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
             sc_gen_adopt_now(e, e->pending);
             e->pending = NULL;
             push_macros(e);
+            snap_idle_gains(e);
         }
         break;
 
@@ -185,6 +204,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
             sc_gen_adopt_now(e, c->u.song);
             e->pending = NULL;
             push_macros(e);
+            snap_idle_gains(e);
         } else {
             e->pending = c->u.song; /* replaces any song still waiting */
         }
