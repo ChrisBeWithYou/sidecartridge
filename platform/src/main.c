@@ -336,7 +336,8 @@ static int video_open(app *a)
         fprintf(stderr, "video: cannot create window: %s\n", SDL_GetError());
         return -1;
     }
-    a->ren = SDL_CreateRenderer(a->win, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    a->ren = SDL_CreateRenderer(a->win, -1, SDL_RENDERER_ACCELERATED |
+                                (a->opt.fast_input ? 0u : (Uint32)SDL_RENDERER_PRESENTVSYNC));
     if (!a->ren) {
         fprintf(stderr, "video: no accelerated renderer (%s), trying software\n", SDL_GetError());
         a->ren = SDL_CreateRenderer(a->win, -1, SDL_RENDERER_SOFTWARE);
@@ -586,6 +587,60 @@ static void print_env(void)
     }
 }
 
+/* Handles every waiting event: quit, devices, window changes and buttons. */
+static void pump_events(app *a_)
+{
+#define a (*a_)
+    SDL_Event ev;
+    while (SDL_PollEvent(&ev)) {
+        if (ev.type == SDL_QUIT) {
+            a.running = 0;
+        } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE && a.opt.keyboard) {
+            a.running = 0; /* desktop quit key */
+        } else if ((ev.type == SDL_CONTROLLERBUTTONDOWN || ev.type == SDL_CONTROLLERBUTTONUP) &&
+                   ev.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) {
+            a.guide_held = ev.type == SDL_CONTROLLERBUTTONDOWN;
+            if (a.guide_held && input_held(&a.input, BTN_START)) a.running = 0;
+        } else if (ev.type == SDL_AUDIODEVICEADDED && !ev.adevice.iscapture) {
+            const char *nm = SDL_GetAudioDeviceName((int)ev.adevice.which, 0);
+            int startup = clock_us() - a.audio_started_us < 2000000u;
+            printf("audio: output device appeared: %s%s\n", nm ? nm : "(unnamed)",
+                   startup ? " (present at start)" : "");
+            /* A device plugged in while running takes over the output. */
+            if (a.route_ok && !startup) {
+                a.route_tries = 8; /* the sound server may list it a moment later */
+                a.route_next_us = 0;
+            } else if (a.audio_ok && !startup && nm) {
+                a.out_index = (int)ev.adevice.which;
+                audio_switch(&a.audio, nm);
+            }
+        } else if (ev.type == SDL_AUDIODEVICEREMOVED && !ev.adevice.iscapture) {
+            printf("audio: output device removed (id %u, ours %u)\n", (unsigned)ev.adevice.which,
+                   (unsigned)a.audio.dev);
+            /* Ours went away: fall back to the system default. */
+            if (a.audio_ok && ev.adevice.which == a.audio.dev) {
+                a.out_index = -1;
+                audio_switch(&a.audio, NULL);
+            }
+        } else if (ev.type == SDL_WINDOWEVENT &&
+                   (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
+                    ev.window.event == SDL_WINDOWEVENT_RESIZED)) {
+            layout_update(&a);
+        } else if (ev.type == SDL_RENDER_TARGETS_RESET || ev.type == SDL_RENDER_DEVICE_RESET) {
+            hud_destroy(&a.hud);
+            hud_init(&a.hud, a.ren);
+            hud_set_layout(&a.hud, &a.lay);
+            ui_reset(&a.ui);
+        } else {
+            input_event out[INPUT_MAX_EVENTS];
+            int n = input_handle(&a.input, &ev, clock_us(), out);
+            for (int i = 0; i < n; ++i)
+                on_button(&a, &out[i]);
+        }
+    }
+#undef a
+}
+
 int main(int argc, char **argv)
 {
     static app a; /* large; keep it off the stack */
@@ -674,53 +729,7 @@ int main(int argc, char **argv)
         uint64_t now = clock_us();
         pump_measure(&a, now);
 
-        SDL_Event ev;
-        while (SDL_PollEvent(&ev)) {
-            if (ev.type == SDL_QUIT) {
-                a.running = 0;
-            } else if (ev.type == SDL_KEYDOWN && ev.key.keysym.sym == SDLK_ESCAPE && a.opt.keyboard) {
-                a.running = 0; /* desktop quit key */
-            } else if ((ev.type == SDL_CONTROLLERBUTTONDOWN || ev.type == SDL_CONTROLLERBUTTONUP) &&
-                       ev.cbutton.button == SDL_CONTROLLER_BUTTON_GUIDE) {
-                a.guide_held = ev.type == SDL_CONTROLLERBUTTONDOWN;
-                if (a.guide_held && input_held(&a.input, BTN_START)) a.running = 0;
-            } else if (ev.type == SDL_AUDIODEVICEADDED && !ev.adevice.iscapture) {
-                const char *nm = SDL_GetAudioDeviceName((int)ev.adevice.which, 0);
-                int startup = clock_us() - a.audio_started_us < 2000000u;
-                printf("audio: output device appeared: %s%s\n", nm ? nm : "(unnamed)",
-                       startup ? " (present at start)" : "");
-                /* A device plugged in while running takes over the output. */
-                if (a.route_ok && !startup) {
-                    a.route_tries = 8; /* the sound server may list it a moment later */
-                    a.route_next_us = 0;
-                } else if (a.audio_ok && !startup && nm) {
-                    a.out_index = (int)ev.adevice.which;
-                    audio_switch(&a.audio, nm);
-                }
-            } else if (ev.type == SDL_AUDIODEVICEREMOVED && !ev.adevice.iscapture) {
-                printf("audio: output device removed (id %u, ours %u)\n", (unsigned)ev.adevice.which,
-                       (unsigned)a.audio.dev);
-                /* Ours went away: fall back to the system default. */
-                if (a.audio_ok && ev.adevice.which == a.audio.dev) {
-                    a.out_index = -1;
-                    audio_switch(&a.audio, NULL);
-                }
-            } else if (ev.type == SDL_WINDOWEVENT &&
-                       (ev.window.event == SDL_WINDOWEVENT_SIZE_CHANGED ||
-                        ev.window.event == SDL_WINDOWEVENT_RESIZED)) {
-                layout_update(&a);
-            } else if (ev.type == SDL_RENDER_TARGETS_RESET || ev.type == SDL_RENDER_DEVICE_RESET) {
-                hud_destroy(&a.hud);
-                hud_init(&a.hud, a.ren);
-                hud_set_layout(&a.hud, &a.lay);
-                ui_reset(&a.ui);
-            } else {
-                input_event out[INPUT_MAX_EVENTS];
-                int n = input_handle(&a.input, &ev, clock_us(), out);
-                for (int i = 0; i < n; ++i)
-                    on_button(&a, &out[i]);
-            }
-        }
+        pump_events(&a);
 
         double t = (double)(clock_us() - start) / 1e6;
         if (a.opt.self_test) {
@@ -739,8 +748,20 @@ int main(int argc, char **argv)
         ++a.frames_drawn;
 
         if (!a.vsync) {
-            uint64_t spent = clock_us() - now;
-            if (spent < frame_us) SDL_Delay((Uint32)((frame_us - spent) / 1000u));
+            /* Frame cap by timer. With fast input the wait is spent reading buttons
+             * every millisecond, so a press reaches the engine without waiting for
+             * the next frame. */
+            for (;;) {
+                uint64_t spent = clock_us() - now;
+                if (spent >= frame_us || !a.running) break;
+                if (!a.opt.fast_input) {
+                    SDL_Delay((Uint32)((frame_us - spent) / 1000u));
+                    break;
+                }
+                SDL_Delay(1);
+                pump_measure(&a, clock_us());
+                pump_events(&a);
+            }
         }
     }
 
