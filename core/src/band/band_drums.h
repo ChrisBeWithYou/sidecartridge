@@ -42,6 +42,17 @@ typedef struct sc_band_drummer {
     uint8_t  flags;        /* SC_BAND_DRUMS_* */
 } sc_band_drummer;
 
+/* Hits changed for one take (band_takes.h), per loop bar. All zero: none. */
+#define SC_BAND_DRUM_EDITS 4
+typedef struct sc_band_drum_edit {
+    uint8_t at;    /* 0 = unused, else 48ths of a bar + 1 */
+    uint8_t voice; /* sc_band_drum_voice */
+    uint8_t hit;   /* sc_band_drum_hit played there in place of what the bar has; 0 rests */
+} sc_band_drum_edit;
+typedef struct sc_band_drum_edits {
+    sc_band_drum_edit bar[SC_MAX_LOOP_BARS][SC_BAND_DRUM_EDITS];
+} sc_band_drum_edits;
+
 /* Writes the notes whose nominal tick lies in [from, to), measured from the loop start,
  * ordered by tick and then by lane. Ticks outside the loop give nothing. Consecutive
  * spans give exactly the notes of one call over the joined span. offset_frames is 0.
@@ -49,6 +60,10 @@ typedef struct sc_band_drummer {
  * voices are one-shots with a nominal length. Returns the count; stops at `max`. */
 int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_note *out,
                         int max);
+
+/* The same with a take's edits (NULL: none); edited hits come last on their tick. */
+int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edits *edits,
+                               int64_t from, int64_t to, sc_note *out, int max);
 
 /* True if the groove's ticks may be swing-warped. False for grooves already written on a
  * triplet grid, fills included. */

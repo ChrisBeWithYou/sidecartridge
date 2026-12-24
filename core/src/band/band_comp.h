@@ -25,6 +25,16 @@ typedef struct sc_band_comp_hit {
     uint8_t accent;   /* 2 authored accent, 1 normal, 0 ghost */
 } sc_band_comp_hit;
 
+/* Steps of the pattern changed for one take (band_takes.h), per loop bar. All zero: none. */
+#define SC_BAND_COMP_EDITS 3
+typedef struct sc_band_comp_edit {
+    uint8_t at;   /* 0 = unused, else grid step + 1 */
+    uint8_t step; /* the step byte played there; 0 rests */
+} sc_band_comp_edit;
+typedef struct sc_band_comp_edits {
+    sc_band_comp_edit bar[SC_MAX_LOOP_BARS][SC_BAND_COMP_EDITS];
+} sc_band_comp_edits;
+
 /* A step window can hold one grid hit and one early hit (patterns have at most four steps
  * a beat). */
 #define SC_BAND_COMP_MAX_PER_STEP 2
@@ -43,5 +53,11 @@ void sc_band_comp_variants(uint8_t pattern, uint32_t seed, uint8_t seat, int32_t
 int sc_band_comp_hits(const sc_band_timeline *tl, uint8_t pattern,
                       const uint8_t variant[SC_MAX_LOOP_BARS], int32_t min_length,
                       int64_t from, int64_t to, sc_band_comp_hit *out, int max);
+
+/* The same with a take's edits (NULL: none). */
+int sc_band_comp_hits_edited(const sc_band_timeline *tl, uint8_t pattern,
+                             const uint8_t variant[SC_MAX_LOOP_BARS],
+                             const sc_band_comp_edits *edits, int32_t min_length, int64_t from,
+                             int64_t to, sc_band_comp_hit *out, int max);
 
 #endif /* SC_BAND_COMP_H */

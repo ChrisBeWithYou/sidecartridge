@@ -195,7 +195,8 @@ static void band_apply(app *a)
         a->edit.seats[SC_SEAT_ARP].enabled = 0; /* the arp has no band patterns yet */
     }
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
-        a->edit.seats[i].richness = (uint8_t)a->band_rich;
+        if (a->band_rich >= 0 || a->band_style < 0) /* -1: the style's own level */
+            a->edit.seats[i].richness = (uint8_t)(a->band_rich < 0 ? 0 : a->band_rich);
         if (a->edit.seats[i].role == SC_SEAT_DRUMS && !a->band_drums)
             a->edit.seats[i].enabled = 0;
     }
@@ -252,7 +253,7 @@ static void on_button(app *a, const input_event *e)
         switch (e->button) {
         case BTN_LEFT:
         case BTN_RIGHT:
-            a->band_rich = step_wrap(a->band_rich, e->button == BTN_RIGHT ? 1 : -1, 0,
+            a->band_rich = step_wrap(a->band_rich, e->button == BTN_RIGHT ? 1 : -1, -1,
                                      SC_RICHNESS_LEVELS - 1);
             band_apply(a);
             return;
@@ -778,6 +779,7 @@ int main(int argc, char **argv)
     a.band_style = -1;
     a.band_tier = 1;
     a.band_drums = 1;
+    a.band_rich = -1; /* the style's own fullness until changed */
     a.band_prog = -1;
     for (int i = 0; a.opt.style[0] && i < sc_style_count(); ++i)
         if (!strcmp(a.opt.style, sc_style_id(i)))

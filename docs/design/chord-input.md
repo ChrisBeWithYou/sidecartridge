@@ -163,13 +163,16 @@ work the same as on the Chords screen.
 | Phrygian | i iv v dim, bVI | bII bvii bIII V | V major | major |
 | Lydian | I, #iv dim, V, vi | II vii iii bVII | bVII | natural minor |
 | Mixolydian | I IV v vi | ii bVII iii dim, iv | iv | natural minor |
-| Harmonic minor | i iv V bVI | ii dim, vii dim, bIII aug, bII | bII | major |
+| Harmonic minor | i iv V bVI | ii dim, vii dim, bIII aug, bII | bII | natural minor |
 | Melodic minor | i IV V vi dim | ii, vii dim, bIII aug, bVII | bVII | natural minor |
 | Locrian | i dim, iv, bV, bVI | bII bvii biii bVII | bVII | natural minor |
 
 - Borrowing means the chord on the same degree in the parallel mode. Its auto seventh comes
   from that mode too, so a borrowed bVI gets maj7. In major, Select gives i, iv, v, bVI and
   (with bank B locked) ii dim, bVII, bIII.
+- In harmonic minor, Select gives v and (with bank B locked) bVII and plain bIII. The other
+  chords are the same in natural minor, so their alternates are dimmed. The loop i, bVII, bVI, V
+  is South, then bank B's Select + West, then bank A's North and East.
 - The eighth slot holds the borrowed chord that would otherwise need the bank lock plus
   Select. It has no alternate. In minor that chord is bII, because V major is already one
   action away (Select + East, or Right + East for V7).

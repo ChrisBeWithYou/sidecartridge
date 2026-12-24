@@ -34,6 +34,7 @@ void sc_band_comp_variants(uint8_t pattern, uint32_t seed, uint8_t seat, int32_t
 typedef struct grid {
     const sc_band_comp_pattern *p;
     const uint8_t *variant;
+    const sc_band_comp_edits *edits; /* or NULL */
     int32_t dur;        /* ticks per step */
     int32_t slot_start; /* the grid starts here and at every bar line after it */
     int32_t end;        /* sounding end of the chord */
@@ -65,10 +66,13 @@ static uint8_t step_at(const grid *g, int32_t t)
 {
     const sc_band_comp_pattern *p = g->p;
     const uint8_t *steps = &sc_band_comp_steps[p->offset];
-    int bar = (t / BAR) % SC_MAX_LOOP_BARS;
+    int bar = (t / BAR) % SC_MAX_LOOP_BARS, at = step_index(g, t);
+    for (int i = 0; g->edits && i < SC_BAND_COMP_EDITS; ++i)
+        if (g->edits->bar[bar][i].at == at + 1)
+            return g->edits->bar[bar][i].step;
     if (p->variants) /* the variants stand in for the main grid */
         steps += p->steps * (1 + g->variant[bar] % p->variants);
-    return steps[sc__pattern_bar(t, p->bars) * p->div * 4 + step_index(g, t)];
+    return steps[sc__pattern_bar(t, p->bars) * p->div * 4 + at];
 }
 
 /* Where a hit at `t` ends. */
@@ -111,6 +115,14 @@ int sc_band_comp_hits(const sc_band_timeline *tl, uint8_t pattern,
                       const uint8_t variant[SC_MAX_LOOP_BARS], int32_t min_length,
                       int64_t from, int64_t to, sc_band_comp_hit *out, int max)
 {
+    return sc_band_comp_hits_edited(tl, pattern, variant, NULL, min_length, from, to, out, max);
+}
+
+int sc_band_comp_hits_edited(const sc_band_timeline *tl, uint8_t pattern,
+                             const uint8_t variant[SC_MAX_LOOP_BARS],
+                             const sc_band_comp_edits *edits, int32_t min_length, int64_t from,
+                             int64_t to, sc_band_comp_hit *out, int max)
+{
     if (from < 0)               from = 0;
     if (to > tl->total_ticks)   to = tl->total_ticks;
     if (pattern >= SC_BAND_COMP_COUNT || from >= to)
@@ -123,7 +135,7 @@ int sc_band_comp_hits(const sc_band_timeline *tl, uint8_t pattern,
         const sc_band_window *w = &tl->win[i];
         if (w->end <= lo || w->start >= hi)
             continue;
-        grid g = { p, variant, SC_PPQ / p->div, w->slot_start, w->end };
+        grid g = { p, variant, edits, SC_PPQ / p->div, w->slot_start, w->end };
         if (w->flags & SC_BAND_WIN_PUSHED) {
             bool strike = w->start >= lo; /* the early start lies in this span */
             if (w->flags & SC_BAND_WIN_WRAPPED) {

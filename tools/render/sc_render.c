@@ -33,7 +33,7 @@ static void usage(void)
             "  --prog ID   use this progression instead of the demo's chords\n"
             "  --bpm N     tempo, 20 to 400\n"
             "  --comp N    chords pattern number (sc_feel.pattern) in place of the style's\n"
-            "  --richness N  0 plain .. 4 lush, for the whole band\n"
+            "  --richness N  0 plain .. 4 lush, for the whole band (default: the style's own)\n"
             "  --drums     include the drummer (left out by default, as in a print)\n"
             "  --list      print the style and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
@@ -164,7 +164,7 @@ static void list_ids(void)
 
 int main(int argc, char **argv)
 {
-    long bars = 0, loops = 0, richness = 0, comp = -1, session = 0, take = 0;
+    long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0;
     int kit_only = 0, drums = 0, style = -1, prog = -1, tier = -1;
     double bpm = 0.0;
     unsigned rate = 48000u;
@@ -267,7 +267,8 @@ int main(int argc, char **argv)
     if (bpm > 0.0)
         demo.tempo_bpm = (float)bpm;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
-        demo.seats[i].richness = (uint8_t)richness;
+        if (richness >= 0 || style < 0) /* a style brings its own level */
+            demo.seats[i].richness = (uint8_t)(richness < 0 ? 0 : richness);
         if (drums && demo.seats[i].role == SC_SEAT_DRUMS)
             demo.seats[i].print = 1;
     }

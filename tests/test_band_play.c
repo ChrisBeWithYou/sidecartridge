@@ -295,6 +295,68 @@ static void slot(sc_chord *c, uint8_t degree, int triad, int seventh, uint8_t ba
 
 static sc_band_plan g_plan;
 
+/* Default fullness per style, found by id so a reordered or grown style table shows up. */
+static void test_style_richness(void)
+{
+    static const char *const bare[] = { "rock", "metal", "djent", "punk", "surf" };
+    static const char *const full[] = { "jazz", "manouche_jazz", "western_swing", "latin",
+                                        "funk", "soul", "gospel", "city-pop" };
+    int found = 0;
+    for (int k = 0; k < sc_style_count(); ++k) {
+        int want = 1;
+        for (size_t i = 0; i < sizeof bare / sizeof bare[0]; ++i)
+            if (!strcmp(sc_style_id(k), bare[i])) { want = 0; ++found; }
+        for (size_t i = 0; i < sizeof full / sizeof full[0]; ++i)
+            if (!strcmp(sc_style_id(k), full[i])) { want = 2; ++found; }
+        for (int tier = 0; tier < 3; ++tier) {
+            sc_song s;
+            sc_song_demo(&s);
+            for (int p = 0; p < SC_MAX_SEATS; ++p)
+                s.seats[p].richness = 4; /* whatever was there gives way */
+            s.seats[SC_SEAT_ARP].richness = SC_RICHNESS_FOLLOW;
+            CHECK(sc_song_apply_style(&s, k, 0, tier, false));
+            for (int p = 0; p < SC_MAX_SEATS; ++p)
+                CHECK_MSG(sc_seat_richness(&s, p) == want, "%s seat %d: richness %d, want %d",
+                          sc_style_id(k), p, sc_seat_richness(&s, p), want);
+            CHECK(s.seats[SC_SEAT_ARP].richness == SC_RICHNESS_FOLLOW);
+            /* a level set afterwards wins */
+            s.seats[SC_SEAT_CHORDS].richness = 3;
+            sc_song_compile(&s);
+            CHECK(sc_seat_richness(&s, SC_SEAT_CHORDS) == 3);
+        }
+    }
+    CHECK(found == (int)(sizeof bare / sizeof bare[0] + sizeof full / sizeof full[0]));
+}
+
+/* The default is heard: on plain triads a pop band adds a ninth, a soul band a seventh and
+ * a rock band nothing. */
+static void test_richness_sounds(void)
+{
+    static const struct { int style; uint16_t added; } T[] = {
+        { SC_BAND_STYLE_rock, 0 }, { SC_BAND_STYLE_pop, 1u << 2 }, { SC_BAND_STYLE_soul, 1u << 11 }
+    };
+    for (size_t k = 0; k < sizeof T / sizeof T[0]; ++k) {
+        sc_song s;
+        sc_song_demo(&s);
+        for (int i = 0; i < s.chord_count; ++i) {
+            memset(s.chords[i].h, 0, sizeof s.chords[i].h); /* C in C major */
+            s.chords[i].push = SC_PUSH_NONE;
+            s.chords[i].top_tone = -1;
+        }
+        s.key_root = 0;
+        s.key_mode = SC_MODE_MAJOR;
+        CHECK(sc_song_apply_style(&s, T[k].style, 0, 1, false));
+        sc_song_compile(&s);
+        int n = loop_notes(&s, seat_of(&s, SC_SEAT_CHORDS), &g_plan, g_n);
+        uint16_t heard = 0;
+        for (int i = 0; i < n; ++i)
+            heard = (uint16_t)(heard | 1u << (g_n[i].pitch % 12));
+        heard = (uint16_t)(heard & ~((1u << 0) | (1u << 4) | (1u << 7)));
+        CHECK_MSG(n > 0 && heard == T[k].added, "%s adds %03X, want %03X",
+                  sc_style_id(T[k].style), heard, T[k].added);
+    }
+}
+
 static void test_bass_rules(void)
 {
     sc_song s;
@@ -760,6 +822,8 @@ static void test_seam_push(void)
 int main(void)
 {
     test_style_api();
+    test_style_richness();
+    test_richness_sounds();
     test_bass_rules();
     test_fit_interval();
     test_bass_notes();

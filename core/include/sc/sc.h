@@ -436,7 +436,12 @@ void sc_song_for_print(sc_song *dst, const sc_song *src);
  * caps, `busy`, starting levels and the chords seat's Shape (short stabs decay, held
  * chords do not); this replaces what those seats had. A seat that was off comes back
  * unmuted; the drums stay out of prints.
- * Seats of other roles (arp, lead), tempo, chords and mode are left alone.
+ * Every seat's richness is set to the style's default: 0 for the power-chord styles (rock,
+ * metal, djent, punk, surf), 2 for jazz, manouche jazz, western swing, latin / bossa, funk /
+ * R&B, soul, gospel and city pop, 1 for the rest (one table in band_players.c). A seat set
+ * to SC_RICHNESS_FOLLOW keeps following the chords seat. To use another level, set
+ * richness after this call.
+ * Otherwise seats of other roles (arp, lead), tempo, chords and mode are left alone.
  * `feel`: 0 = the style's own; one the style does not have falls back to it. `tier`:
  * 0 sparse, 1 groove, 2 full; clamped, and the nearest one the style has is used.
  * `use_default_key` also moves the song to the style's usual key (and recompiles).

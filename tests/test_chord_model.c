@@ -639,7 +639,7 @@ static void test_borrow(void)
         { 0x2001, 0x2102, 0x0A00, 0x2301, S,      0x0D00, S      }, /* mixolydian */
         { 0x2000, 0x1100, 0x1200, 0x2300, 0x2400, 0x1500, 0x1600 }, /* phrygian */
         { 0x2001, 0x2102, 0x0A00, 0x0B00, 0x2401, 0x0D00, 0x0E00 }, /* lydian */
-        { 0x2000, 0x2101, 0x1200, 0x2300, S,      0x1500, S      }, /* harmonic minor */
+        { S,      S,      0x2200, S,      0x2401, S,      0x0E00 }, /* harmonic minor */
         { S,      0x2102, 0x2200, 0x2301, 0x2401, 0x0D00, 0x0E00 }, /* melodic minor */
         { 0x2001, 0x1100, 0x2200, S,      0x1400, S,      0x2600 }, /* locrian */
     };
@@ -668,6 +668,31 @@ static void test_borrow(void)
     uint8_t h[4] = { 0x45, 0x00, SC_TEN_9, 0x03 }; /* vi auto seventh, add9, bass 3 */
     CHECK(sc_slot_borrow(h, MAJ));
     CHECK(h[0] == (0x0D | 0x40) && h[2] == SC_TEN_9 && h[3] == 0x03);
+}
+
+/* i - bVII - bVI - V and i - bVI - bIII - bVII in A harmonic minor, from plain degrees and
+ * the borrow action only, as the Chords screen enters them (4.7). */
+static void test_harmonic_minor_loops(void)
+{
+    static const struct { uint8_t degree, borrow; const char *symbol, *numeral, *seventh; } C[] = {
+        { 0, 0, "Am", "i", "Am(maj7)" }, { 6, 1, "G", "bVII", "G7" },
+        { 5, 0, "F", "bVI", "Fmaj7" },   { 4, 0, "E", "V", "E7" },
+        { 2, 1, "C", "bIII", "Cmaj7" },  { 4, 1, "Em", "v", "Em7" },
+    };
+    for (size_t i = 0; i < sizeof C / sizeof C[0]; ++i) {
+        uint8_t h[4] = { C[i].degree, 0, 0, 0 };
+        char sym[SC_SYMBOL_MAX], num[SC_NUMERAL_MAX];
+        if (C[i].borrow)
+            CHECK(sc_slot_borrow(h, HMIN));
+        sc_chord c = make_chord(h, -1);
+        sc_chord_symbol(&c, kA, HMIN, SC_SYMBOL_FULL, sym, NULL);
+        sc_chord_numeral(&c, NULL, kA, HMIN, num);
+        CHECK_MSG(!strcmp(sym, C[i].symbol) && !strcmp(num, C[i].numeral), "%s %s, want %s %s",
+                  sym, num, C[i].symbol, C[i].numeral);
+        c.h[0] |= 0x40; /* Up: the automatic seventh */
+        sc_chord_symbol(&c, kA, HMIN, SC_SYMBOL_FULL, sym, NULL);
+        CHECK_MSG(!strcmp(sym, C[i].seventh), "%s, want %s", sym, C[i].seventh);
+    }
 }
 
 /* ---- Diatonic tables (4.6) and tonic spelling (6.1) --------------------------- */
@@ -984,6 +1009,7 @@ int main(void)
     test_slot_bytes();
     test_zeroed_and_reserved();
     test_borrow();
+    test_harmonic_minor_loops();
     test_diatonic_tables();
     test_chord_types();
     test_symbol_length();

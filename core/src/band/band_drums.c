@@ -154,6 +154,7 @@ int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int64_t patte
 
 typedef struct writer {
     const sc_band_drummer *d;
+    const sc_band_drum_edit *edit; /* this bar's edits, or NULL */
     sc_note *out;
     int count, max;
 } writer;
@@ -177,6 +178,15 @@ static void put(writer *w, int64_t tick, uint8_t voice, uint8_t hit, uint8_t lan
                          (tick == 0 ? SC_NOTE_ANCHOR : 0));
 }
 
+/* True if the take changes this voice at `slot` of the bar. */
+static bool edited(const writer *w, int slot, uint8_t voice)
+{
+    for (int i = 0; w->edit && i < SC_BAND_DRUM_EDITS; ++i)
+        if (w->edit[i].at == slot + 1 && w->edit[i].voice == voice)
+            return true;
+    return false;
+}
+
 static int32_t nominal_length(uint8_t voice)
 {
     return voice == SC_BAND_DV_CRASH ? SC_TICKS_PER_BAR_44
@@ -194,7 +204,8 @@ static void put_lanes(writer *w, int64_t tick, int64_t at, int first, int count,
         if (at % step != 0 || at / step >= l->steps)
             continue;
         uint8_t hit = sc_band_drum_steps[l->offset + at / step];
-        if (hit == SC_BAND_HIT_REST || (crashed && l->voice == SC_BAND_DV_CRASH))
+        if (hit == SC_BAND_HIT_REST || (crashed && l->voice == SC_BAND_DV_CRASH) ||
+            edited(w, (int)(at % BAR / SLOT), l->voice))
             continue;
         put(w, tick, l->voice, hit, l->vel_pct,
             l->voice == SC_BAND_DV_HH_OPEN ? sc_band_drums_open_hat_ticks(choke, at)
@@ -210,13 +221,36 @@ static void put_fill(writer *w, int64_t tick, int64_t in_bar, uint8_t fill)
         if (in_bar % step != 0)
             continue;
         uint8_t hit = fill_hit(l->pat[in_bar / step]);
-        if (hit != SC_BAND_HIT_REST)
+        if (hit != SC_BAND_HIT_REST && !edited(w, (int)(in_bar / SLOT), l->voice))
             put(w, tick, l->voice, hit, 100, nominal_length(l->voice));
+    }
+}
+
+/* The hits a take adds at `at` ticks into the groove, as loud as their lane plays. */
+static void put_edits(writer *w, int64_t tick, int64_t at, const sc_band_drum_groove *g)
+{
+    for (int i = 0; w->edit && i < SC_BAND_DRUM_EDITS; ++i) {
+        const sc_band_drum_edit *e = &w->edit[i];
+        if (e->at != at % BAR / SLOT + 1 || e->hit == SC_BAND_HIT_REST)
+            continue;
+        uint8_t pct = 100;
+        for (int k = 0; k < g->lane_count; ++k)
+            if (sc_band_drum_lanes[g->lane_offset + k].voice == e->voice)
+                pct = sc_band_drum_lanes[g->lane_offset + k].vel_pct;
+        put(w, tick, e->voice, e->hit, pct,
+            e->voice == SC_BAND_DV_HH_OPEN ? sc_band_drums_open_hat_ticks(g, at)
+                                           : nominal_length(e->voice));
     }
 }
 
 int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_note *out,
                         int max)
+{
+    return sc_band_drums_notes_edited(d, NULL, from, to, out, max);
+}
+
+int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edits *edits,
+                               int64_t from, int64_t to, sc_note *out, int max)
 {
     const sc_band_drum_groove *g = groove_of(d);
     int64_t total = loop_ticks(d);
@@ -225,7 +259,7 @@ int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_n
     if (!g || from >= to || max <= 0)
         return 0;
 
-    writer w = { d, out, 0, max };
+    writer w = { d, NULL, out, 0, max };
     int64_t tick = (from + SLOT - 1) / SLOT * SLOT;
     while (tick < to && w.count < max) {
         int bar = (int)(tick / BAR);
@@ -234,6 +268,7 @@ int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_n
         bool fill = sc_band_drums_is_fill(d, bar);
         int64_t cell_start = (bar % g->bars) * BAR; /* two-bar grooves follow the loop bar */
         const sc_band_drum_overlay *ov = NULL;
+        w.edit = edits ? edits->bar[bar] : NULL;
         if (!fill && g->overlay_count)
             ov = &sc_band_drum_overlays[g->overlay_offset + sc_band_drums_overlay(d, bar)];
 
@@ -245,11 +280,13 @@ int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_n
                     nominal_length(SC_BAND_DV_CRASH));
             if (fill) {
                 put_fill(&w, tick, in_bar, g->fill);
+                put_edits(&w, tick, cell_start + in_bar, g);
                 continue;
             }
             put_lanes(&w, tick, cell_start + in_bar, g->lane_offset, g->lane_count, g, crash);
             if (ov)
                 put_lanes(&w, tick, in_bar, ov->lane_offset, ov->lane_count, g, crash);
+            put_edits(&w, tick, cell_start + in_bar, g);
         }
     }
     return w.count;

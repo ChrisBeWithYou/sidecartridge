@@ -25,10 +25,11 @@ const uint8_t sc__scale[SC_MODE_COUNT][7] = {
     { 0, 1, 3, 5, 6, 8, 10 }, /* locrian */
 };
 
-/* PARALLEL(M) (4.2), the mode the borrow action reads from. */
+/* PARALLEL(M) (4.2), the mode the borrow action reads from. Harmonic minor reads natural
+ * minor: its bVII and plain bIII are the chords minor loops need and the mode lacks. */
 static const uint8_t PARALLEL[SC_MODE_COUNT] = {
     SC_MODE_MINOR, SC_MODE_MAJOR, SC_MODE_MAJOR, SC_MODE_MINOR, SC_MODE_MAJOR, SC_MODE_MINOR,
-    SC_MODE_MAJOR, SC_MODE_MINOR, SC_MODE_MINOR
+    SC_MODE_MINOR, SC_MODE_MINOR, SC_MODE_MINOR
 };
 
 const uint8_t sc__tension_iv[7] = { 2, 1, 3, 5, 6, 9, 8 };

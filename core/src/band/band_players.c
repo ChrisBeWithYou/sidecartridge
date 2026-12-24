@@ -34,16 +34,32 @@ static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
 _Static_assert(sizeof k_comp_loud / sizeof k_comp_loud[0] == SC_BAND_COMP_COUNT, "one per comp");
 _Static_assert(sizeof k_bass_loud / sizeof k_bass_loud[0] == SC_BAND_BASS_COUNT, "one per figure");
 
-static float chords_level(uint8_t comp)
+/* Measured loudness of a comp pattern at a style's richness. At level 2 a plain triad gains
+ * its seventh, and a shell hit then plays third and seventh only, two notes where it
+ * had three: a pattern made of such hits loses 11 %. Level 3 brings the third note back. */
+static float comp_loud(uint8_t comp, uint8_t richness)
 {
-    float level = CHORDS_RMS * 1000.0f / (float)k_comp_loud[comp];
+    const sc_band_comp_pattern *p = &sc_band_comp_patterns[comp];
+    int hits = 0, shells = 0;
+    for (int i = 0; i < p->steps * (1 + p->variants); ++i) {
+        uint8_t target = sc_band_step_target(sc_band_comp_steps[p->offset + i]);
+        hits += target != SC_BAND_T_REST;
+        shells += target == SC_BAND_T_SHELL;
+    }
+    float loud = (float)k_comp_loud[comp];
+    return richness == 2 && hits > 0 ? loud * (1.0f - 0.11f * (float)shells / (float)hits) : loud;
+}
+
+static float chords_level(float loud)
+{
+    float level = CHORDS_RMS * 1000.0f / loud;
     return level < CHORDS_MAX ? level : CHORDS_MAX;
 }
 
 /* Level that puts a seat of loudness `loud` at `over` times the RMS of the chords. */
-static float level_against(uint8_t comp, float over, uint16_t loud)
+static float level_against(float chords_loud, float over, uint16_t loud)
 {
-    return over * chords_level(comp) * (float)k_comp_loud[comp] / (float)loud;
+    return over * chords_level(chords_loud) * chords_loud / (float)loud;
 }
 
 /* Shape for the chords seat. At the default a pulse steps down once in 145 ms, so a stab
@@ -63,6 +79,37 @@ static float chords_shape(uint8_t comp)
     }
     return hits > 0 && shorts == hits ? 0.8f : hits > 0 && 2 * shorts >= hits ? 0.55f : 0.25f;
 }
+
+/* ---- Default fullness ---------------------------------------------------------
+ *
+ * Richness (spec 9.4) each style starts with. Tune it here. Every style must be listed: one
+ * that is missing reads 0, and test_band_play fails on it.
+ *   0  bare: the idiom is power chords and open fifths, where a colour tone blurs the riff
+ *   1  a little fuller: plain triads get a ninth (or what fits the degree)
+ *   2  sevenths: jazz family, soul, R&B, gospel, city pop, bossa
+ * Blues and New Orleans stay at 1: at 2 their plain I and IV would get a major seventh,
+ * and the idiom wants a dominant one, which the chords have to state. */
+static const uint8_t k_style_richness[] = {
+    [SC_BAND_STYLE_rock] = 0,          [SC_BAND_STYLE_metal] = 0,
+    [SC_BAND_STYLE_djent] = 0,         [SC_BAND_STYLE_punk] = 0,
+    [SC_BAND_STYLE_surf] = 0,
+
+    [SC_BAND_STYLE_blues] = 1,         [SC_BAND_STYLE_pop] = 1,
+    [SC_BAND_STYLE_country] = 1,       [SC_BAND_STYLE_reggae] = 1,
+    [SC_BAND_STYLE_disco] = 1,         [SC_BAND_STYLE_afrobeat] = 1,
+    [SC_BAND_STYLE_norteno] = 1,       [SC_BAND_STYLE_tango] = 1,
+    [SC_BAND_STYLE_bluegrass] = 1,     [SC_BAND_STYLE_new_orleans] = 1,
+    [SC_BAND_STYLE_classical] = 1,     [SC_BAND_STYLE_flamenco] = 1,
+    [SC_BAND_STYLE_folk] = 1,          [SC_BAND_STYLE_ragtime] = 1,
+    [SC_BAND_STYLE_shoegaze] = 1,      [SC_BAND_STYLE_emo] = 1,
+    [SC_BAND_STYLE_prog] = 1,          [SC_BAND_STYLE_synthwave] = 1,
+
+    [SC_BAND_STYLE_jazz] = 2,          [SC_BAND_STYLE_manouche_jazz] = 2,
+    [SC_BAND_STYLE_western_swing] = 2, [SC_BAND_STYLE_latin] = 2,
+    [SC_BAND_STYLE_funk] = 2,          [SC_BAND_STYLE_soul] = 2,
+    [SC_BAND_STYLE_gospel] = 2,        [SC_BAND_STYLE_city_pop] = 2,
+};
+_Static_assert(sizeof k_style_richness == SC_BAND_STYLE_COUNT, "one per style");
 
 int sc_style_count(void)       { return SC_BAND_STYLE_COUNT; }
 int sc_progression_count(void) { return SC_BAND_PROG_COUNT; }
@@ -158,9 +205,10 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     uint8_t comp = r->comp;
     if ((sc_band_comp_patterns[comp].flags & SC_BAND_PAT_DROP) && r->lane_comp != SC_BAND_NONE)
         comp = r->lane_comp;
+    float loud = comp_loud(comp, k_style_richness[style]);
     sc_seat *seat = seat_for(song, SC_SEAT_CHORDS);
     if (seat) {
-        switch_on(seat, chords_level(comp));
+        switch_on(seat, chords_level(loud));
         seat->patch.macros[SC_MACRO_SHAPE] = chords_shape(comp);
         seat->feel.pattern = (uint8_t)(comp + 1);
         seat->feel.timing_ms = ms_from_us(lean.comp_us);
@@ -169,7 +217,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     }
     seat = seat_for(song, SC_SEAT_BASS);
     if (seat && (r->ensemble & SC_BAND_ENS_BASS)) {
-        switch_on(seat, level_against(comp, BASS_OVER, k_bass_loud[r->bass]));
+        switch_on(seat, level_against(loud, BASS_OVER, k_bass_loud[r->bass]));
         seat->feel.pattern = (uint8_t)(r->bass + 1);
         seat->feel.timing_ms = ms_from_us(lean.bass_us);
         seat->feel.busy = busy[tier];
@@ -179,7 +227,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     }
     seat = seat_for(song, SC_SEAT_SECTION);
     if (seat && (r->ensemble & SC_BAND_ENS_PAD)) {
-        switch_on(seat, level_against(comp, SECTION_OVER, SECTION_LOUD));
+        switch_on(seat, level_against(loud, SECTION_OVER, SECTION_LOUD));
         seat->feel.pattern = 1;
         seat->feel.timing_ms = 0;
         seat->feel.busy = busy[tier];
@@ -199,6 +247,10 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     } else if (seat) {
         seat->enabled = 0;
     }
+
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (song->seats[i].richness != SC_RICHNESS_FOLLOW)
+            song->seats[i].richness = k_style_richness[style];
 
     song->swing_pct = (uint8_t)((sc_band_swing_permille[st->swing] + 5) / 10);
     song->swing_grid = 8; /* the tables swing the 8ths */

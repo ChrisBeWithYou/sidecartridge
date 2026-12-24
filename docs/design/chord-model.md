@@ -146,7 +146,15 @@ the loop length do not change.
    the next sounding slot's window starts. A push on the first slot wraps: it takes the tail of
    the last chord. The windows always add up to the loop length.
 5. If only one slot sounds, its window is the whole loop, starting in its own tail.
-6. In a chop-ready print the first slot is not pushed, so the file starts on a struck chord.
+6. Decided: in a chop-ready print the first sounding slot ignores its stated push, so the file
+   starts on a struck chord. The last chord then keeps its full tail. The other slots keep their
+   pushes, and so does the first slot in live playback and in every other print.
+7. Decided: a print can have a count-in, which the player switches on or off. The count-in is
+   outside the bar-exact region: it comes before the downbeat, and the loop length, the slot
+   positions and the chop points are all measured from the downbeat. Switching it changes nothing
+   inside the bar-exact region.
+
+Rules 6 and 7 belong to print mode, which is not built yet.
 
 | Previous slot | Stated push | Used |
 |---|---|---|
@@ -180,8 +188,8 @@ The source mode S is the mode whose scale has this root on this degree.
   locrian.
 - PARALLEL(M): major gives minor, minor gives major, dorian gives major, mixolydian gives
   minor, phrygian gives major, lydian gives minor. This is the same mapping the borrow button
-  uses in `chord-input.md`. For the new modes: harmonic minor gives major, melodic minor gives
-  minor, and locrian gives minor.
+  uses in `chord-input.md`. For the new modes: harmonic minor, melodic minor and locrian all
+  give (natural) minor.
 
 ### 4.3 Triad
 
@@ -273,11 +281,10 @@ i5 `20 06`.
 
 Points for the review:
 
-1. **Harmonic minor has no quick bVII or plain bIII.** Both belong to very common minor loops
-   (i-bVII-bVI-V and i-bVI-bIII-bVII). The third degree gives the augmented bIII+, the seventh
-   gives vii°, and borrowing from major gives iii and "same". Both chords need the detail view
-   today. Borrowing from natural minor instead would give v, bIII and bVII. That is an open
-   question (section 13, item 6).
+1. **Harmonic minor reaches bVII and plain bIII by borrowing.** Both belong to very common minor
+   loops (i-bVII-bVI-V and i-bVI-bIII-bVII), but the third degree gives the augmented bIII+ and
+   the seventh gives vii°. Decided: this mode borrows from natural minor, which gives v, bIII and
+   bVII (5.2). The cost is that I, ii, iii, IV and vi need the detail view.
 2. **The auto seventh on i is m(maj7)** in harmonic and melodic minor. That is right for the
    mode, but it is a tense colour, not a resting one. The resting colours are the plain triad,
    m6 (`00 18`) and m7 (`00 08`). m6 is one more Up step. m7 is not on any Up step in these two
@@ -334,7 +341,7 @@ kept, and an auto seventh then resolves in the source mode.
 | mixolydian (minor) | i 20 01 | ii° 21 02 | bIII 0A 00 | iv 23 01 | same | bVI 0D 00 | same |
 | phrygian (major) | I 20 00 | ii 11 00 | iii 12 00 | IV 23 00 | V 24 00 | vi 15 00 | vii° 16 00 |
 | lydian (minor) | i 20 01 | ii° 21 02 | bIII 0A 00 | iv 0B 00 | v 24 01 | bVI 0D 00 | bVII 0E 00 |
-| harmonic minor (major) | I 20 00 | ii 21 01 | iii 12 00 | IV 23 00 | same | vi 15 00 | same |
+| harmonic minor (minor) | same | same | bIII 22 00 | same | v 24 01 | same | bVII 0E 00 |
 | melodic minor (minor) | same | ii° 21 02 | bIII 22 00 | iv 23 01 | v 24 01 | bVI 0D 00 | bVII 0E 00 |
 | locrian (minor) | i 20 01 | ii° 11 00 | bIII 22 00 | same | v 14 00 | same | bVII 26 00 |
 
@@ -842,9 +849,20 @@ and 9'.
 ### 9.4 Per part
 
 Each part with notes reads `add_mask[richness]`. A part with richness 0xFF uses the chords
-part's level. Intended defaults: chords 1, arp 0xFF, lead 0xFF. Until the listening test settles
-the chords level (section 13, item 1), new seats are created with 0. Migrated songs use 0
-everywhere.
+part's level. New seats are created with 0, and migrated songs use 0 everywhere.
+
+Decided: the default comes from the style. Applying a style sets the richness of every seat,
+except that a seat set to 0xFF keeps following the chords part. A level set afterwards wins.
+
+| Level | Styles |
+|---|---|
+| 0 | rock, metal, djent, punk, surf (power chords and open fifths) |
+| 1 | every other style |
+| 2 | jazz, manouche jazz, western swing, latin / bossa, funk / R&B, soul, gospel, city pop |
+
+Blues and New Orleans are at 1, not 2: level 2 would put a major seventh on their plain I and
+IV. On a stated seventh chord levels 0, 1 and 2 sound the same, because its rung is already 2
+(9.2). Additions to it start at level 3.
 
 ### 9.5 Note budget (chords part)
 
@@ -1000,8 +1018,8 @@ loop unless a next slot is given. I recomputed every row from sections 2 and 4.
 | 98 | B | loc | 14 00 00 00 | 6 | 6 9 1 | F#m | v |
 | 99 | C | 9 (invalid) | 00 00 00 00 | 0 | 0 4 7 | C | I (SC_HF_INVALID set) |
 
-Tests 70 to 99 are for modes 6..8 and were recomputed the same way. 95 to 98 are borrow
-results from 5.2: harmonic minor degree 1, melodic minor degree 6, and locrian degrees 1
+Tests 70 to 99 are for modes 6..8 and were recomputed the same way. 95 is an explicit major
+tonic. 96 to 98 are borrow results from 5.2: melodic minor degree 6, and locrian degrees 1
 and 5. 96 and 98 resolve S through the extended search in 4.2 (S = minor). In 98, F#
 spells from letter F because the B locrian tonic letter plus 4 gives F.
 
@@ -1070,18 +1088,15 @@ checks should become frame tests built from section 11.
 
 ## 13. Open questions (each has a default so work is not blocked)
 
-1. **Default richness of the chords part.** Recommended: 1 (add9 colour). With 0 the instrument
-   sounds plainer out of the box. This needs the user's ear.
-2. **Grid symbol limit of 9 characters.** This assumes 8-pixel glyphs in a 5-cell slot. The
+1. **Grid symbol limit of 9 characters.** This assumes 8-pixel glyphs in a 5-cell slot. The
    interaction designer should confirm it against the grid layout. Only 6.6 changes.
-3. **Automatic m6 on a dorian tonic.** Recommended: no. Richness always adds b7 on minor
+2. **Automatic m6 on a dorian tonic.** Recommended: no. Richness always adds b7 on minor
    chords, and m6 is one stated step away.
-4. **Phrygian V7 through the harmonic-V rule.** Recommended: no (4.5). The borrow button gives
+3. **Phrygian V7 through the harmonic-V rule.** Recommended: no (4.5). The borrow button gives
    V, and Up then gives V7.
-5. **Spelling of `madd9`.** Some readers expect `m(add9)`. Recommended: `madd9`, which is
+4. **Spelling of `madd9`.** Some readers expect `m(add9)`. Recommended: `madd9`, which is
    shorter and unambiguous.
-6. **What harmonic minor borrows from.** Today it borrows from major (4.2, 5.2). Recommended:
-   natural minor. Borrow would then give v `24 01`, bIII `22 00` and bVII `0E 00`, and "same" on
-   the other four degrees. These are the chords minor loops need and the mode lacks (4.7). The
-   cost is that I, ii, iii, IV and vi would need the detail view. Until this is decided, the
-   tables and the code keep major.
+5. **Level 2 or 3 for jazz and gospel.** Their comping hits play the shell (third and seventh).
+   At level 2 a plain triad gains its seventh, so those hits have two notes where levels 0 and 1
+   have three, and stated sevenths gain nothing. Level 3 adds a ninth and brings the third note
+   back. The default is 2 (9.4). This needs the user's ear.
