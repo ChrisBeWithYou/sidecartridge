@@ -404,20 +404,27 @@ static int build_candidates(uint8_t *out, const uint8_t *base, int n, int mode)
 }
 
 /* Step map of 8.1 step 3, -1 = not mapped. */
-static int tension_step(int iv, bool major_third, bool perfect_fifth, bool dim7)
+static int tension_step(int iv, int triad, bool dim7)
 {
+    bool major_third = triad == SC_TRIAD_MAJ || triad == SC_TRIAD_AUG;
     switch (iv) {
     case 1: case 2: return 1;
     case 3:  return major_third ? 1 : 2;
     case 4:  return 2;
     case 5:  return 3;
-    case 6:  return perfect_fifth ? 3 : 4;
-    case 8:  return perfect_fifth ? 5 : 4;
+    case 6:  return triad == SC_TRIAD_DIM ? 4 : 3;
+    case 7:  return 4;
+    case 8:  return triad == SC_TRIAD_AUG ? 4 : 5;
     case 9:  return dim7 ? 6 : 5;
     case 10: case 11: return 6;
     default: return -1;
     }
 }
+
+/* Tension classes as interval masks (8.4 N4). */
+#define CLASS_9  0x000Eu /* 1, 2, 3 */
+#define CLASS_11 0x0060u /* 5, 6 */
+#define CLASS_13 0x0300u /* 8, 9 */
 
 /* Richness ladder items (9.1, 9.3). */
 enum { IT_7 = 1, IT_9, IT_9P, IT_9S, IT_9C, IT_13C, IT_X, IT_11, IT_S11, IT_13, IT_B13 };
@@ -437,6 +444,7 @@ static const uint8_t LADDER[SC_FAM_COUNT][SC_RICHNESS_LEVELS][3] = {
 typedef struct item_ctx {
     const sc_harmony_frame *f;
     uint16_t scale_mask;
+    uint16_t tension_mask; /* stated tones with the TENSION role */
     int seventh;
     int top_iv;           /* interval of the pinned top tone, -1 = free */
 } item_ctx;
@@ -485,11 +493,13 @@ static uint16_t resolve_item(const item_ctx *c, int item)
             return 0;
         }
     case IT_9:   return avail_bit(c, 2);
-    case IT_9P:  return avail_bit(c, c->top_iv == 0 ? 9 : 2);
-    case IT_9S:  return first_avail(c, 2, 5);
-    case IT_9C:  return first_avail(c, 2, 1);
+    /* A stated 9-class or 11-class tension fills its item: no "else" choice (9.3). */
+    case IT_9P:
+        return (c->tension_mask & CLASS_9) ? 0 : avail_bit(c, c->top_iv == 0 ? 9 : 2);
+    case IT_9S:  return (c->tension_mask & CLASS_9) ? 0 : first_avail(c, 2, 5);
+    case IT_9C:  return (c->tension_mask & CLASS_9) ? 0 : first_avail(c, 2, 1);
     case IT_13C: return first_avail(c, 9, 8);
-    case IT_X:   return first_avail(c, 6, 9);
+    case IT_X:   return (c->tension_mask & CLASS_11) ? 0 : first_avail(c, 6, 9);
     case IT_11:  return avail_bit(c, 5);
     case IT_S11: return avail_bit(c, 6);
     case IT_13:  return avail_bit(c, 9);
@@ -572,13 +582,15 @@ static void frame_pass2(sc_harmony_frame *f, const sc_resolved *r,
     for (int k = 0; k < 7; ++k)
         f->scale_iv[k] = TEMPLATE[tmpl][k];
 
-    /* Step 3 of 8.1: stated tensions and a non-chord bass replace their step. */
+    /* Step 3 of 8.1: tones the scale lacks replace their step. Chord tones first (they
+     * are only missing after the fallback in step 1), then tensions, then the bass. */
     {
-        bool major_third = t == SC_TRIAD_MAJ || t == SC_TRIAD_AUG;
-        bool perfect_fifth = sc__triad_fifth[t] == 7;
         bool is_dim7 = fam == SC_FAM_DIM7;
         uint8_t want[SC_MAX_CHORD_NOTES + 1];
         int nw = 0;
+        for (int i = 0; i < f->tone_count; ++i)
+            if (f->tone_role[i] != SC_ROLE_TENSION)
+                want[nw++] = f->tone_iv[i];
         for (int i = 0; i < f->tone_count; ++i)
             if (f->tone_role[i] == SC_ROLE_TENSION)
                 want[nw++] = f->tone_iv[i];
@@ -590,7 +602,7 @@ static void frame_pass2(sc_harmony_frame *f, const sc_resolved *r,
                 sm = (uint16_t)(sm | 1u << f->scale_iv[k]);
             if (sm & (1u << want[i]))
                 continue;
-            int step = tension_step(want[i], major_third, perfect_fifth, is_dim7);
+            int step = tension_step(want[i], t, is_dim7);
             if (step < 1)
                 continue;
             if (f->stated_mask & (1u << f->scale_iv[step]))
@@ -638,27 +650,29 @@ static void frame_pass2(sc_harmony_frame *f, const sc_resolved *r,
                 continue;
             if (top_iv >= 0 && sc__mod12(top_iv - n) == 1)                /* N3 */
                 continue;
-            uint16_t cls = n <= 3 ? 0x000Eu : n <= 6 ? 0x0060u : 0x0300u; /* N4 */
+            uint16_t cls = n <= 3 ? CLASS_9 : n <= 6 ? CLASS_11 : CLASS_13; /* N4 */
             if (tension_mask & cls)
                 continue;
             f->avail_mask = (uint16_t)(f->avail_mask | bit);
         }
     }
 
-    /* 5. Stated rung and add masks (9.2). */
-    int ten = r->tensions;
+    /* 5. Stated rung and add masks (9.2). Only tones with the TENSION role count, so a
+     * bit that repeats a chord tone does not. Level 0 never adds anything. */
     int k;
-    if (ten & (SC_TEN_11 | SC_TEN_S11 | SC_TEN_13 | SC_TEN_B13))
+    if (v != SC_SEV_NONE && (tension_mask & (CLASS_11 | CLASS_13)))
         k = 4;
     else
-        k = (v != SC_SEV_NONE ? 2 : 0) + ((ten & (SC_TEN_9 | SC_TEN_B9 | SC_TEN_S9)) ? 1 : 0);
+        k = (v != SC_SEV_NONE ? 2 : 0) + (tension_mask ? 1 : 0);
     f->stated_rung = (uint8_t)k;
     item_ctx ic;
     ic.f = f;
     ic.scale_mask = scale_mask;
+    ic.tension_mask = tension_mask;
     ic.seventh = v;
     ic.top_iv = top_iv;
-    for (int rr = 0; rr < SC_RICHNESS_LEVELS; ++rr) {
+    f->add_mask[0] = 0;
+    for (int rr = 1; rr < SC_RICHNESS_LEVELS; ++rr) {
         int e = rr > k ? rr : k;
         uint16_t m = 0;
         for (int i = 0; i < 3; ++i)
@@ -673,10 +687,12 @@ static void frame_pass2(sc_harmony_frame *f, const sc_resolved *r,
 
     /* 7. Flags and the lead mask. */
     unsigned fl = 0;
-    if (ten & SC_TEN_OMIT5) fl |= SC_HF_OMIT5;
+    if (r->tensions & SC_TEN_OMIT5) fl |= SC_HF_OMIT5;
     if (t == SC_TRIAD_SUS2 || t == SC_TRIAD_SUS4 || t == SC_TRIAD_POWER) fl |= SC_HF_NO_THIRD;
     if (t == SC_TRIAD_DIM || t == SC_TRIAD_AUG) fl |= SC_HF_FIFTH_ALTERED;
-    if (!(f->stated_mask & (1u << r->bass_iv))) fl |= SC_HF_BASS_NONCHORD;
+    /* The triad's own fifth is a chord tone even when it is off the tone list (7.2). */
+    if (!(f->stated_mask & (1u << r->bass_iv)) && r->bass_iv != sc__triad_fifth[t])
+        fl |= SC_HF_BASS_NONCHORD;
     if (no_add) fl |= SC_HF_NO_ADD;
     if (r->harmonic_v) fl |= SC_HF_HARMONIC_V;
     if (r->borrowed) fl |= SC_HF_BORROWED;
