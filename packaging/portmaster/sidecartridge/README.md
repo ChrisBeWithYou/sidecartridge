@@ -29,23 +29,30 @@ and edit it (audio output device, sample rate, buffer size, face-button swap).
 | L2 / R2 (debug readout) | Step through the sound outputs: system default, then each listed device |
 | Menu + Start | Quit |
 | Select + Start | New take: the band plays the same chords differently |
+| Select + Left / Right | Plainer / richer chords |
+| Select + Up | Drummer in or out |
+| Select + Down | Other chords |
+| Select + L1 / R1 (debug readout) | Test tone, silence or the band |
+| Select (hold) | Help: every button of the current screen |
 
-On the Stage, tapping L1 opens the band. The music keeps playing and every change is heard
-from the next bar on:
+The Stage shows its main buttons along the bottom, also while it plays. Hold Select for half
+a second on any screen for a help page with every button of that screen; any button closes it.
+
+On the Stage, tapping L1 opens the band: one page with four rows, CHIP, STYLE, BUSY and
+PLAYERS. The music keeps playing and every change is heard from the next bar on. The page
+opens on the row used last.
 
 | Button | Action |
 |--|--|
-| L1 (tap) | Open the cartridge; close whatever is open |
+| L1 (tap) | Open the band page; close it again |
 | L1 (hold) + D-pad or a face button | Mute or unmute a player; the button to press shows under each one |
-| Cartridge: Left / Right | Swap the cartridge: another sound engine for the whole band |
-| Cartridge: Up | How much the band plays: sparse, groove, full |
-| Cartridge: Down or South | On to the chairs |
-| Chairs: Left / Right | Pick a chair |
-| Chairs: Up / Down | Change who sits there, or leave it empty |
-| Chairs: South | On to the crate of styles |
-| Crate: Left / Right | Flip through the styles; hold to keep flipping |
-| Crate: South | Take the style to the Stage |
-| East | Back one step |
+| Band page: Up / Down | Go to another row |
+| CHIP: Left / Right | Swap the chip: another sound engine for the whole band |
+| STYLE: Left / Right | Flip through the styles; hold to keep flipping |
+| BUSY: Left / Right | How much the band plays: sparse, groove, full |
+| PLAYERS: Left / Right | Pick a chair |
+| PLAYERS: South / North | Change who sits there, or leave it empty |
+| Band page: East | Close it |
 
 A tap is a press shorter than a quarter of a second with no other button in between; set
 `tap_ms` in the settings file if that does not suit your hands.

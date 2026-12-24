@@ -7,6 +7,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+route_home_plan route_plan_home(const char *home, const char *cur,
+                                char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], int count)
+{
+    if (!home || !*home)
+        return ROUTE_HOME_UNKNOWN;
+    if (cur && !strcmp(home, cur))
+        return ROUTE_HOME_ALREADY;
+    for (int i = 0; i < count && i < ROUTE_MAX_OUTPUTS; ++i)
+        if (!strcmp(home, names[i]))
+            return ROUTE_HOME_SET;
+    return ROUTE_HOME_GONE;
+}
+
 #ifdef __linux__
 
 /* The server's socket lives under XDG_RUNTIME_DIR; some firmwares leave it unset for
@@ -56,6 +69,15 @@ int route_list(char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX])
     return n;
 }
 
+int route_exists(const char *name)
+{
+    if (!name_safe(name)) return 0;
+    char cmd[ROUTE_NAME_MAX + 160], buf[64];
+    snprintf(cmd, sizeof cmd,
+             ROUTE_ENV "pactl list short sinks 2>/dev/null | cut -f2 | grep -qxF -- %s", name);
+    return run_lines(cmd, buf, sizeof buf) >= 0;
+}
+
 int route_get_default(char *out, size_t cap)
 {
     char buf[512];
@@ -96,6 +118,7 @@ int route_is_usb(const char *name)
 
 int route_available(void) { return 0; }
 int route_list(char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX]) { (void)names; return 0; }
+int route_exists(const char *name) { (void)name; return 0; }
 int route_get_default(char *out, size_t cap) { (void)out; (void)cap; return -1; }
 int route_set_default(const char *name) { (void)name; return -1; }
 int route_default_volume(void) { return -1; }

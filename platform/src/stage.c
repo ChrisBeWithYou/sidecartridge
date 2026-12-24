@@ -1,5 +1,6 @@
 /* Drawing the Stage. See stage.h. */
 #include "stage.h"
+#include "keys.h"
 #include "material.h"
 #include "motion.h"
 #include "picker.h"
@@ -28,6 +29,7 @@ typedef char hues_have_colours[THEME_HUES == HUE_COUNT ? 1 : -1];
 #define SWELL       0.14f
 #define TURN_DEG    6.0f
 #define BUD_R       24.0f
+#define SHINE_AT    320.0 /* ms after the bar line */
 
 typedef struct painter {
     gfx *g;
@@ -38,6 +40,8 @@ typedef struct painter {
     uint32_t backing; /* inside the petals nobody plays */
     double now;
     double phase;     /* 0..1 through the current beat, 1 when none is running */
+    int glint_on;     /* light sweeping over the flower, see mat_shape */
+    float glint;
 } painter;
 
 int stage_family(int engine)
@@ -108,6 +112,8 @@ static void draw_petal(const painter *p, float cx, float cy, float a, float r0, 
         s.by = cy - cosf(a) * r0;
         s.tx = cx + sinf(a) * r1;
         s.ty = cy - cosf(a) * r1;
+        s.glint_on = p->glint_on;
+        s.glint = p->glint;
         p->mat->fill(p->g, &s);
     } else {
         s.backing = p->backing;
@@ -118,7 +124,7 @@ static void draw_petal(const painter *p, float cx, float cy, float a, float r0, 
 static const float inner_wide[SC_MAX_CHORD_NOTES + 1] = { 0, 38, 38, 38, 35, 31, 27 };
 static const float outer_wide[SC_MAX_CHORD_NOTES + 1] = { 0, 30, 30, 30, 25, 20, 16 };
 
-/* since < 0: the old flower, folding by `fold`; otherwise the time since it began to open. */
+/* since < 0: the old flower, folding by `fold`, m not used; otherwise the time since it began to open. */
 static void draw_flower(const painter *p, const stage_model *m, const flower_spec *f, float cx,
                         float cy, float scale, float turn, double since, double fold)
 {
@@ -170,6 +176,8 @@ static void draw_disc(const painter *p, float cx, float cy, float r, uint32_t co
     mat_shape s = shape_of(p, pts, 16, colour);
     s.hit = hit;
     s.keyline = 1;
+    s.glint_on = p->glint_on;
+    s.glint = p->glint;
     p->mat->fill(p->g, &s);
 }
 
@@ -258,25 +266,6 @@ static const material *material_of(int engine)
     return material_get(stage_family(engine));
 }
 
-void stage_draw_button(gfx *g, int button, int cx, int cy, uint32_t on, uint32_t off)
-{
-    static const int8_t at[4][2] = { { 0, -6 }, { 6, 0 }, { 0, 6 }, { -6, 0 } }; /* N E S W */
-    if (button <= BTN_RIGHT) { /* a stepped arrow */
-        for (int i = 0; i < 4; ++i) {
-            int a = 2 * i + 1, d = 2 * i - 4;
-            if (button == BTN_UP)    gfx_rect(g, cx - a, cy + d, 2 * a, 2, on);
-            if (button == BTN_DOWN)  gfx_rect(g, cx - a, cy - d - 2, 2 * a, 2, on);
-            if (button == BTN_LEFT)  gfx_rect(g, cx + d, cy - a, 2, 2 * a, on);
-            if (button == BTN_RIGHT) gfx_rect(g, cx - d - 2, cy - a, 2, 2 * a, on);
-        }
-        return;
-    }
-    for (int i = 0; i < 4; ++i) {
-        int lit = button == BTN_NORTH + i, r = lit ? 3 : 2;
-        gfx_rect(g, cx + at[i][0] - r, cy + at[i][1] - r, 2 * r, 2 * r, lit ? on : off);
-    }
-}
-
 static void draw_players(const painter *p, const stage_model *m, const stage_layout *l,
                          const stage_chair *chairs)
 {
@@ -321,7 +310,8 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
         if (sel) {
             brackets(g, x - l->pitch / 2 + 4, l->feet_y - l->hit - 20, l->pitch - 8, l->hit + 24,
                      p->th->focus);
-            gfx_rect(g, x - 12, l->number_y, 24, 16, p->th->focus);
+            if (!v->mute_hint)
+                gfx_rect(g, x - 12, l->number_y, 24, 16, p->th->focus);
         }
         uint32_t nc = sel ? p->th->label_ink : struck ? p->th->sec : p->th->ink;
         int hidden = wait && blink;
@@ -356,6 +346,8 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
         if (muted) {
             mat->edge(g, &s);
         } else {
+            if (mat->shadow)
+                mat->shadow(g, (float)x, (float)l->feet_y + 6.0f, size, (float)l->feet_y - feet);
             mat->fill(g, &s);
             if (c->kind == PLAYER_DRUMS && v->motion == MOTION_FULL && !v->degrade)
                 mat->burst(g, (float)x, feet - 0.5f * size, size,
@@ -365,10 +357,11 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
         if (hidden)
             continue;
         if (v->mute_hint)
-            stage_draw_button(g, picker_mute_button(c->seat), x, l->number_y + 8, nc, p->th->sec);
+            keys_draw_center(g, 1u << picker_mute_button(c->seat), x, l->number_y + 12, KEYS_L,
+                             p->th->focus, p->th->sec);
         else
             gfx_text_center(g, FONT_UI_M, x, l->number_y, nc, num);
-        if (struck)
+        if (struck && !v->mute_hint)
             gfx_rect(g, x - nw / 2 - 5, l->number_y + 7, nw + 10, 2, sel ? nc : p->th->ink);
     }
 }
@@ -459,6 +452,20 @@ void stage_draw_figure(gfx *g, int kind, int engine, float cx, float feet, float
         p.mat->fill(g, &s);
 }
 
+void stage_draw_density(gfx *g, int engine, float cx, float cy, float scale, int density,
+                        int hue)
+{
+    flower_spec f = { 4, 1, HUE_HOME, 1, { 0, 4, 7, 11 }, { 2 }, 0 };
+    stage_view v;
+    painter p;
+    memset(&v, 0, sizeof v);
+    painter_init(&p, g, &v, engine, 0.0);
+    f.density = density;
+    f.hue = hue;
+    draw_flower(&p, NULL, &f, cx, cy, scale, 0.2f, -1.0, 1.0);
+    draw_disc(&p, cx, cy, DISC_R * scale, player_colour[PLAYER_BASS], 0.0);
+}
+
 void stage_draw_emblem(gfx *g, int engine, float cx, float cy, float r, float turn)
 {
     static const flower_spec four = { 4, 0, HUE_HOME, 1, { 0, 4, 7, 11 }, { 0 }, 0 };
@@ -497,13 +504,34 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
     stage_layout l;
     chairs_and_layout(v, chairs, &l);
 
-    if (!(v->show & STAGE_KEEP))
-        gfx_clear(g, p.ground);
-
     double beat_u = (now - m->t_beat) / v->beat_ms, bar_u = (now - m->t_bar) / v->beat_ms;
     int moving = v->motion != MOTION_OFF && v->playing;
     if (moving && beat_u >= 0.0 && beat_u < 1.0)
         p.phase = beat_u;
+
+    if (v->show & STAGE_KEEP) {
+        /* over what is there */
+    } else if (p.mat->back) {
+        mat_scene c;
+        c.w = v->w;
+        c.h = v->h;
+        c.horizon = (int)(0.62f * (float)v->h);
+        c.beats = moving ? (double)m->beats + (beat_u < 0.0 ? 0.0 : beat_u > 1.0 ? 1.0 : beat_u)
+                         : (double)m->beats;
+        if (v->motion == MOTION_CALM)
+            c.beats *= 0.5;
+        if (v->motion == MOTION_OFF)
+            c.beats = 0.0;
+        c.ground = p.ground;
+        c.glow = material_mix(flower_colour[m->old.hue], flower_colour[m->cur.hue],
+                              motion_progress(now, m->t_change, T_L));
+        c.degrade = v->degrade;
+        p.mat->back(g, &c);
+        if (p.mat->shadow && (v->show & STAGE_SHOW_FLOWER))
+            p.mat->shadow(g, l.cx, (float)c.horizon + 34.0f, 150.0f * l.scale, 0.0f);
+    } else {
+        gfx_clear(g, p.ground);
+    }
 
     /* waves: a thin one every beat, a wide coloured one to the corners on the bar */
     if (!(v->show & STAGE_SHOW_WAVES)) {
@@ -533,16 +561,23 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
             swell += 0.03f * sinf(2.0f * PI_F * (float)(t / four));
         }
     }
-    float fx = l.cx + v->flower_dx;
+    float fx = v->flower_scale > 0.0f ? v->flower_cx : l.cx;
+    float fy = v->flower_scale > 0.0f ? v->flower_cy : l.cy;
     float scale = (v->flower_scale > 0.0f ? v->flower_scale : l.scale) * swell;
     double since = v->motion == MOTION_OFF ? 1e9 : now - m->t_change;
+    if (moving && v->motion == MOTION_FULL && !v->degrade && now - m->t_bar < SHINE_AT + T_XL) {
+        /* light runs across it once a bar, when a flower that opened on the bar is all out */
+        float reach = 175.0f * scale * 1.6f;
+        p.glint_on = 1;
+        p.glint = fx + 0.6f * fy + reach * (float)(2.0 * motion_progress(now, m->t_bar + SHINE_AT, T_XL) - 1.0);
+    }
     if (v->show & STAGE_SHOW_FLOWER) {
         double fold = stage_petal_fold(since);
         if (fold > 0.0)
-            draw_flower(&p, m, &m->old, fx, l.cy, scale, turn, -1.0, fold);
-        draw_flower(&p, m, &m->cur, fx, l.cy, scale, turn, since < 0.0 ? 0.0 : since, 0.0);
+            draw_flower(&p, m, &m->old, fx, fy, scale, turn, -1.0, fold);
+        draw_flower(&p, m, &m->cur, fx, fy, scale, turn, since < 0.0 ? 0.0 : since, 0.0);
         double bass = hit_at(&p, m->t_bass);
-        draw_disc(&p, fx, l.cy, DISC_R * scale + DISC_GROW * (float)bass,
+        draw_disc(&p, fx, fy, DISC_R * scale + DISC_GROW * (float)bass,
                   player_colour[PLAYER_BASS], bass);
     }
 

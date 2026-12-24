@@ -9,7 +9,7 @@
 
 #include <stdint.h>
 
-#define BLOCK_MAX_ROWS  64
+#define BLOCK_MAX_ROWS  96
 #define BLOCK_MAX_RECTS 512
 
 typedef enum { SHADE_DARK = 0, SHADE_MID, SHADE_LIGHT, SHADE_COUNT } block_shade;

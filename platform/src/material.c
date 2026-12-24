@@ -139,14 +139,15 @@ static void block_mat_burst(gfx *g, float cx, float cy, float size, float dist, 
 }
 
 static const material block = {
-    "block", block_pose, block_mat_fill, block_mat_edge, block_mat_ring, block_mat_burst
+    "block", block_pose, block_mat_fill, block_mat_edge, block_mat_ring, block_mat_burst,
+    NULL, NULL
 };
 
 /* ---- Table ----------------------------------------------------------------------- */
 
 const material *material_get(int family)
 {
-    static const material *const table[FAMILY_COUNT] = { &block, &material_shell };
+    static const material *const table[FAMILY_COUNT] = { &block, &material_ramp };
     if (family < 0 || family >= FAMILY_COUNT || !table[family])
         return &block;
     return table[family];

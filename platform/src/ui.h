@@ -4,12 +4,13 @@
  *
  * The interface never touches engine state. It reads sc_stats snapshots and the
  * audio-to-interface event ring, delays events to when they are heard, and
- * leaves every engine command to main.c. Buttons go through one binding table;
- * the footer hints are generated from that table. */
+ * leaves every engine command to main.c. Buttons go through one binding table
+ * (bindings.h); the hint bar and the help page are written from that table. */
 #ifndef SC_UI_H
 #define SC_UI_H
 
 #include "app.h"
+#include "bindings.h"
 #include "bloom.h"
 #include "cart.h"
 #include "gfx.h"
@@ -29,6 +30,7 @@ typedef struct ui_timing {
     double   draw_sum, draw_max;   /* ms spent building and submitting a frame */
     double   gap_sum, gap_max;     /* ms between frames */
     uint32_t calls_max, quads_max, tris_max;
+    uint32_t all_max;              /* triangles in one frame, those of the quads included */
     uint64_t calls_sum, quads_sum, tris_sum;
 } ui_timing;
 
@@ -62,12 +64,17 @@ typedef struct ui_state {
     /* button grammar */
     press_state press;
     int        select_armed;
-    uint32_t   taken;        /* buttons whose press the interface used: so is the release */
     uint64_t   now_us;       /* of the frame, on the clock of the button events */
+    int        out_h;        /* of the screen */
 
-    /* the pages over the Stage, and what they ask of the band */
+    /* the help page lies over any screen; any button closes it */
+    int        help;
+    uint32_t   eaten;        /* shoulders whose press closed it: their tap means nothing */
+
+    /* the picker over the Stage, and what it asks of the band */
     picker     pick;
     int        engine_dir, style_dir;
+    int        walk_later;   /* a new band came while the picker hid the players */
     picker_request req[UI_REQUESTS];
     int        req_head, req_count;
 
@@ -119,11 +126,11 @@ void ui_attach(ui_state *u, sc_engine *e, int sample_rate, int buffer_frames);
 /* Tells the interface about a song just posted to the engine. serial: the value
  * sc_stats.song_serial takes when it becomes audible. The song is copied. */
 void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density);
-/* Takes the next change a page asks for. Returns 0 when there is none. Ask after every
+/* Takes the next change the picker asks for. Returns 0 when there is none. Ask after every
  * button and once per frame. */
 int  ui_take_request(ui_state *u, picker_request *out);
-/* Offers a button event to the interface. Returns 1 when it was consumed; 0 means
- * main.c handles it as before. held = input_state.mask after the event. */
+/* Feeds a button event. Returns the binding_action that is left for main.c to carry out
+ * (ACT_FOR_MAIN and up), or ACT_NONE. held = input_state.mask after the event. */
 int  ui_button(ui_state *u, const input_event *e, uint32_t held);
 /* Runs every frame. Processes heard events, then draws the active screen.
  * Returns 0 when the debug HUD is the active screen (main.c draws it). */
