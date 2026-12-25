@@ -23,7 +23,11 @@ MANIFEST_JSON = NOTICES_DIR / "manifest.json"
 MANIFEST_MD = NOTICES_DIR / "MANIFEST.md"
 LICENCES_DIR = NOTICES_DIR / "licenses"
 
+CREDITS_FILE = NOTICES_DIR / "credits.toml"
+CREDITS_MD = NOTICES_DIR / "CREDITS.md"
+
 CACHE_ENV = "SC_SAMPLE_CACHE"
+PATHS_ENV = "SC_SAMPLE_PATHS"
 USER_AGENT = "sample-fetch/1.0"
 
 NOTE_NAMES = ("c", "cs", "d", "ds", "e", "f", "fs", "g", "gs", "a", "as", "b")
@@ -97,17 +101,100 @@ def squash(text: str) -> str:
     return " ".join(text.split())
 
 
+# The licence classes the gate accepts, and nothing else: a public-domain dedication,
+# or attribution alone. `credit` lists what a source of that class may ask of us.
+CLASSES = {
+    "cc0": {
+        "spdx": "CC0-1.0",
+        "name": "Creative Commons CC0 1.0 Universal",
+        "url": "https://creativecommons.org/publicdomain/zero/1.0/",
+        "names": ("CC0 1.0 Universal",),
+        "credit": ("none", "courtesy"),
+    },
+    "cc-by-3.0": {
+        "spdx": "CC-BY-3.0",
+        "name": "Creative Commons Attribution 3.0 Unported",
+        "url": "https://creativecommons.org/licenses/by/3.0/",
+        "names": ("Attribution 3.0 Unported",),
+        "credit": ("required",),
+    },
+    "cc-by-4.0": {
+        "spdx": "CC-BY-4.0",
+        "name": "Creative Commons Attribution 4.0 International",
+        "url": "https://creativecommons.org/licenses/by/4.0/",
+        "names": ("Attribution 4.0 International", "CC BY 4.0"),
+        "credit": ("required",),
+    },
+}
+
+# Words of a condition the rule does not accept. A licence or readme text of a source
+# that has one of them is refused, whatever else it says. Case matters: "ShareAlike" is
+# a licence element, "non-commercial use" in a sentence granting it is not.
+FORBIDDEN = (
+    "NonCommercial", "Non-Commercial", "NoDerivatives", "NoDerivs", "No Derivatives",
+    "ShareAlike", "Share Alike", "Share-Alike", "BY-NC", "BY-SA", "BY-ND", "CC-SA",
+    "CC-NC", "GNU General Public License", "GNU GENERAL PUBLIC LICENSE",
+    "GNU Lesser General Public License",
+)
+
+# Keys that would put a maker's or a product's name, or an address with one in it,
+# into the source list. They live in the private map instead (see paths.json below).
+PRIVATE_KEYS = ("name", "origin", "base_url", "author", "repo", "url", "licence_url")
+
+
 def load_sources(path: Path) -> dict:
+    """The public source list: ids of ours, the licence class, the pinned revision and
+    the sentences the gate looks for. No names and no addresses of the sources."""
     data = load_toml(path)
     sources = data.get("source", {})
     for sid, src in sources.items():
-        for key in ("name", "origin", "revision", "base_url", "author", "licence",
-                    "licence_name", "licence_url", "quote", "quote_file"):
+        for key in ("what", "class", "credit", "revision", "quote", "quote_file"):
             if key not in src:
                 raise ValueError(f"source {sid}: missing {key}")
+        for key in PRIVATE_KEYS:
+            if key in src or any(key in lf for lf in src.get("licence_file", [])):
+                raise ValueError(f"source {sid}: {key} belongs in the private map, not here")
+        cls = CLASSES.get(src["class"])
+        if cls is None:
+            raise ValueError(f"source {sid}: class {src['class']!r} is not one the rule accepts")
+        if src["credit"] not in cls["credit"]:
+            raise ValueError(f"source {sid}: credit {src['credit']!r} does not fit class {src['class']}")
         if not src.get("licence_file"):
             raise ValueError(f"source {sid}: no licence_file entries")
+        src["licence"] = cls["spdx"]
+        src["licence_name"] = cls["name"]
+        src["licence_url"] = cls["url"]
     return sources
+
+
+def default_paths(cache: Path) -> Path:
+    """The private map: where each source is and what each original is called there."""
+    env = os.environ.get(PATHS_ENV)
+    return Path(env) if env else cache / "paths.json"
+
+
+def load_paths(path: Path) -> dict:
+    if not path.is_file():
+        return {"sources": {}}
+    data = read_json(path)
+    data.setdefault("sources", {})
+    return data
+
+
+def original_path(cache: Path, source: str, sha256: str) -> Path | None:
+    """Where the cache holds an original, found through its source's fetch log."""
+    logp = cache / source / "fetch-log.json"
+    if not logp.is_file():
+        return None
+    rec = read_json(logp).get("files", {}).get(sha256)
+    if rec is None:
+        return None
+    p = cache / source / "files" / safe_relpath(rec["path"])
+    return p if p.is_file() else None
+
+
+def forbidden_in(text: str) -> list[str]:
+    return [w for w in FORBIDDEN if w in text]
 
 
 def load_recipe(path: Path) -> dict:
@@ -126,8 +213,9 @@ def load_recipe(path: Path) -> dict:
             zp.update(z)
             if "source" not in zp:
                 zp["source"] = ins.get("source")
-            if "prefix" in ins and "file" in zp:
-                zp["file"] = ins["prefix"] + zp["file"]
+            orig = zp.get("orig", "")
+            if len(orig) != 64 or any(c not in "0123456789abcdef" for c in orig):
+                raise ValueError(f"instrument {ins['id']}: a zone needs orig, the SHA-256 of its original")
             ins_kind = ins.get("kind", "sustain")
             zp["kind"] = zp.get("kind", "oneshot" if ins_kind == "kit" else ins_kind)
             if "id" not in zp:
@@ -139,11 +227,14 @@ def load_recipe(path: Path) -> dict:
                 raise ValueError(f"duplicate zone id {zp['id']}")
             seen_ids.add(zp["id"])
             zones.append(zp)
+        if len({z["source"] for z in zones}) > 1:
+            raise ValueError(f"instrument {ins['id']}: every zone must come from one source")
         out["instruments"].append({
             "id": ins["id"],
             "name": ins["name"],
             "kind": ins.get("kind", "sustain"),
             "range": ins.get("range"),
+            "source": zones[0]["source"] if zones else ins.get("source"),
             "zones": zones,
         })
     return out

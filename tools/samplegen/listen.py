@@ -111,8 +111,8 @@ def render_ab(zone: dict, pcm: list[int], row: dict, recipe_zone: dict, cache: P
     import process  # needs what process.py needs
 
     p = process.params(recipe_zone)
-    path = cache / row["source_id"] / "files" / sg.safe_relpath(row["original_file"])
-    if sg.sha256_file(path) != row["sha256_original"]:
+    path = sg.original_path(cache, row["source_id"], row["sha256_original"])
+    if path is None or sg.sha256_file(path) != row["sha256_original"]:
         raise RuntimeError(f"{zone['id']}: the cached original does not match the manifest")
     frames, in_rate, _ = au.read_audio(path)
     x = au.to_mono(frames, p["channel"])

@@ -100,5 +100,23 @@ int main(void)
     }
     printf("total %u %u %d\n", (unsigned)total, (unsigned)SC_SMP_DATA_BYTES, (int)SC_SMP_INSTRUMENT_COUNT);
     if (wrong != 0) printf("%d zones differ from sc_smp_check.h\n", wrong);
-    return total == SC_SMP_DATA_BYTES && wrong == 0 ? 0 : 1;
+
+    /* Credits: an instrument that carries one points at a line that is there. */
+    int credited = 0, bad_credit = 0;
+    for (int ii = 0; ii < SC_SMP_INSTRUMENT_COUNT; ii++) {
+        const sc_smp_instrument *in = &sc_smp_instruments[ii];
+        if (in->credit == SC_SMP_CREDIT_NONE) {
+            if (in->credit_index != SC_SMP_NO_CREDIT) bad_credit++;
+            continue;
+        }
+        credited++;
+        if (in->credit_index >= SC_SMP_CREDIT_COUNT || sc_smp_credits[in->credit_index][0] == '\0') bad_credit++;
+    }
+    unsigned long credit_chars = 0;
+    for (int ci = 0; ci < SC_SMP_CREDIT_COUNT; ci++) {
+        const char *s = sc_smp_credits[ci];
+        while (*s++ != '\0') credit_chars++;
+    }
+    printf("credits %d %d %lu %d\n", (int)SC_SMP_CREDIT_COUNT, credited, credit_chars, bad_credit);
+    return total == SC_SMP_DATA_BYTES && wrong == 0 && bad_credit == 0 ? 0 : 1;
 }

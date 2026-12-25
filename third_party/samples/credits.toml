@@ -1,0 +1,37 @@
+# Credits: what each credited source is called, who made it and where it is.
+#
+# A third-party notice. Titles, names and links are copied from the sources and stay
+# exactly as their owners write them; nothing here is our wording except `via`
+# and `note`. tools/samplegen/process.py turns this and the manifest into CREDITS.md
+# and into the credit strings of the sample bank; verify.py checks both.
+#
+# One table per source that requires credit (an attribution licence) or asks for it
+# (a public-domain source with a request). The key is our source id.
+#
+# title, creator, source_link   required
+# creator_link, homepage        when the source gives them
+# via                           others the source names for the files we take
+# asked_file, asked_from, asked_to
+#     the source's own words about credit: the saved file in licenses/<id>/ and
+#     words on the first and the last line to quote. The lines are copied, not typed.
+# note                          a sentence of ours printed under the entry
+
+[credit.chamber-orchestra]
+title = "VSCO 2: Community Edition"
+creator = "Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell"
+source_link = "https://github.com/sgossner/VSCO-2-CE"
+homepage = "https://versilian-studios.com/vsco-community/"
+asked_file = "Readme.txt"
+asked_from = "2. Terms"
+asked_to = "CE homepage."
+note = "The samples are not sold: they are part of a free, open-source instrument."
+
+[credit.reed-piano-set]
+title = "Wurlitzer EP200 Electric Piano v1.1 (16-May-1999)"
+creator = "Greg Sullivan"
+creator_link = "http://www.sullivang.net/"
+source_link = "https://github.com/sfzinstruments/GregSullivan.E-Pianos"
+via = "mapped and converted to FLAC by kinwie"
+asked_file = "README.md"
+asked_from = "This repository contains"
+asked_to = "request for attribution."

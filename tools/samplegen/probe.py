@@ -6,6 +6,7 @@ A help for writing recipe entries. It does not change anything.
 Usage:
   probe.py FILE...                 files in the cache (or any audio file)
   probe.py --recipe FILE           every original a recipe names
+  probe.py --source ID             every original the cache holds of one source
 """
 
 from __future__ import annotations
@@ -60,6 +61,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("files", nargs="*", type=Path)
     ap.add_argument("--recipe", type=Path)
+    ap.add_argument("--source")
     ap.add_argument("--cache", type=Path, default=sg.default_cache())
     ap.add_argument("--at", type=float, default=0.2, help="seconds after the onset to read the pitch")
     ap.add_argument("--lo", type=float, default=25.0)
@@ -70,7 +72,13 @@ def main() -> int:
         rec = sg.load_recipe(args.recipe)
         for ins in rec["instruments"]:
             for z in ins["zones"]:
-                items.append((z["id"], args.cache / z["source"] / "files" / sg.safe_relpath(z["file"])))
+                path = sg.original_path(args.cache, z["source"], z["orig"])
+                items.append((z["id"], path or Path(f"{z['orig'][:16]} (not in the cache)")))
+    if args.source:
+        log = sg.read_json(args.cache / args.source / "fetch-log.json")
+        for sha, rec in sorted(log.get("files", {}).items(), key=lambda kv: kv[1]["path"]):
+            items.append((f"{sha[:8]} {Path(rec['path']).name}",
+                          args.cache / args.source / "files" / sg.safe_relpath(rec["path"])))
     for label, path in items:
         try:
             print(f"{label[-44:]:<44} {describe(path, args.at, args.lo, args.hi)}")

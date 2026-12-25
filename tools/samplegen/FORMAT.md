@@ -156,7 +156,12 @@ typedef struct sc_smp_instrument {
     uint16_t first_zone;   /* index into sc_smp_zones, zones in rising key order */
     uint8_t  zone_count;
     uint8_t  kind;         /* SC_SMP_SUSTAIN, SC_SMP_DECAY or SC_SMP_KIT */
+    uint8_t  credit;       /* SC_SMP_CREDIT_NONE, _COURTESY or _REQUIRED */
+    uint8_t  credit_index; /* index into sc_smp_credits, or SC_SMP_NO_CREDIT */
+    uint8_t  pad[2];
 } sc_smp_instrument;
+
+extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];
 ```
 
 - `SC_SMP_SUSTAIN`: every zone is looped and holds for as long as the note.
@@ -166,7 +171,21 @@ typedef struct sc_smp_instrument {
   `key_lo == key_hi == i`. `root_key` is 60 and means nothing more than "this rate is the
   recorded pitch".
 
-`sc_smp_instrument_id` and `sc_smp_zone_id` enumerate both tables in order.
+- `credit`: what the instrument's samples ask of whoever passes them, or a recording made
+  with them, on. `SC_SMP_CREDIT_NONE` (0): public domain, nothing asked. `SC_SMP_CREDIT_COURTESY`
+  (1): public domain, the maker asks for credit. `SC_SMP_CREDIT_REQUIRED` (2): an attribution
+  licence; the credit must be given. All zones of an instrument come from one source, so
+  the flag holds for every note of it.
+- `credit_index`: which entry of `sc_smp_credits` is this instrument's credit line, or
+  `SC_SMP_NO_CREDIT` (255) when `credit` is `SC_SMP_CREDIT_NONE`. Several instruments may
+  share a line. `sc_smp_credits` (in `sc_smp_credits.c`) has `SC_SMP_CREDIT_COUNT` strings
+  of plain ASCII, one per credited source: title, creator, where the material is, the
+  licence and a link to it, and what was changed. The same text is in
+  `third_party/samples/CREDITS.md`. Playback never reads these; they are for showing and
+  for writing beside a print.
+
+`sc_smp_instrument_id` and `sc_smp_zone_id` enumerate both tables in order. New instruments
+are added at the end, so an id keeps its number.
 
 ## 7. Playback
 

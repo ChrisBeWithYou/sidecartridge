@@ -10,7 +10,8 @@ decode again and measure.
 Writes (under --out-root, the repository by default):
   core/src/samples/sc_smp_bank.h, sc_smp_bank.c, sc_smp_data.h, sc_smp_check.h,
                    sc_smp_<instrument>.c
-  third_party/samples/manifest.json, MANIFEST.md, licenses/<source>/...
+  third_party/samples/manifest.json, MANIFEST.md, CREDITS.md, licenses/<source>/...
+and, in the cache only, shipped-originals.json (which original, by name, each zone is).
 
 No network access. A source is processed only if its fetch log says the licence gate
 passed and it is not held. Held sources can be built for listening with --allow-held,
@@ -40,6 +41,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sgaudio as au  # noqa: E402
 import sgcodec as codec  # noqa: E402
 import sgcommon as sg  # noqa: E402
+import sgcredits  # noqa: E402
 
 DEFAULTS = {
     "channel": "left",      # left, right or mix
@@ -55,12 +57,12 @@ DEFAULTS = {
     "loop_len": 0.15,       # wanted loop length, seconds
     "loop_tol": 0.2,        # the length may differ from loop_len by this part
     "xfade": 0.05,          # crossfade at the loop end, seconds
-    "xfade_curve": "linear",  # linear (matched material) or power (noise-like)
+    "xfade_curve": "linear",  # linear (ends alike), power (noise-like), matched (by likeness)
     "loop_spread": 0.04,    # loop starts are tried this far either side of loop_at
     "loop_steps": 9,
     "quiet_start": True,    # slide the loop start to a quiet 16 samples
     "pitch_window": 0.8,    # semitones either side of the root searched for the pitch
-    "tune_by": "loop",      # loop: the loop's own pitch; pitch: the pitch over a few periods
+    "tune_by": "loop",      # loop: the loop's own pitch; pitch: over a few periods; mean: across the loop
     "pitch_octave": 0,      # octave from the root at which the period is measured
     "loop_periods": "whole",  # whole: loop lengths near a whole number of periods; free: any
     "len": 0.5,             # one-shot length, seconds
@@ -99,13 +101,13 @@ def build_zone(z: dict, cache: Path, logs: dict) -> dict:
     zid = p["id"]
     src_id = p["source"]
     log = logs[src_id]
-    rec = log.get("files", {}).get(p["file"])
-    path = cache / src_id / "files" / sg.safe_relpath(p["file"])
+    rec = log.get("files", {}).get(p["orig"])
+    path = cache / src_id / "files" / sg.safe_relpath(rec["path"]) if rec else None
     if rec is None or not path.exists():
-        raise ZoneError(f"{zid}: original not in the cache: {p['file']} (run fetch.py)")
+        raise ZoneError(f"{zid}: original {p['orig'][:16]} is not in the cache (run fetch.py)")
     sha_orig = sg.sha256_file(path)
-    if sha_orig != rec["sha256"]:
-        raise ZoneError(f"{zid}: the cached original does not match its fetch log")
+    if sha_orig != p["orig"]:
+        raise ZoneError(f"{zid}: the cached original does not have the hash the recipe asks for")
 
     frames, in_rate, fmt = au.read_audio(path)
     x = au.to_mono(frames, p["channel"])
@@ -116,8 +118,9 @@ def build_zone(z: dict, cache: Path, logs: dict) -> dict:
              f"channel {p['channel']}" if frames.shape[1] > 1 else "mono",
              f"high-pass {p['hp']:g} Hz",
              f"start at {onset / in_rate:.4f} s"]
-    out: dict = {"id": zid, "kind": kind, "file": p["file"], "source": src_id,
-                 "sha256_original": sha_orig, "original_url": rec["url"],
+    out: dict = {"id": zid, "kind": kind, "source": src_id,
+                 "sha256_original": sha_orig, "original_size": path.stat().st_size,
+                 "original_path": rec["path"], "original_url": rec["url"],
                  "date_downloaded": rec["date"], "flags": []}
 
     if kind in ("sustain", "decay"):
@@ -175,11 +178,28 @@ def build_zone(z: dict, cache: Path, logs: dict) -> dict:
             src = pre[dst - L] * g ** ((dst - L - ls) / L)
             if p["xfade_curve"] == "power":
                 y[dst] = np.sqrt(1.0 - w) * y[dst] + np.sqrt(w) * src
+            elif p["xfade_curve"] == "matched":
+                # Two ends that are alike by `rho` only: a straight blend would dip, an
+                # equal-power one would swell. Scale the blend so the level stays put.
+                rho = min(1.0, max(0.0, loop["match"]))
+                norm = np.sqrt((1.0 - w) ** 2 + w ** 2 + 2.0 * (1.0 - w) * w * rho)
+                y[dst] = ((1.0 - w) * y[dst] + w * src) / norm
             else:
                 y[dst] = (1.0 - w) * y[dst] + w * src
         hz_short = in_rate / period
         loop_offset = 1200.0 * math.log2(hz_loop / hz_short)
-        if p["tune_by"] == "pitch":
+        hz_mean = spread_c = 0.0
+        if p["tune_by"] == "mean":
+            # Vibrato, or many players: the pitch moves, and what the ear takes for the
+            # note is its mean across the loop.
+            hz_mean, spread_c, used = au.mean_pitch(x, in_rate, s, T, f_nom * 2 ** (-win / 12),
+                                                    f_nom * 2 ** (win / 12))
+            if hz_mean <= 0:
+                raise ZoneError(f"{zid}: no steady pitch across the loop ({used} readings)")
+            root_rate = in_rate * r * f_nom / hz_mean
+            cents = 1200.0 * math.log2(hz_mean / f_nom)
+            hz_loop = hz_mean
+        elif p["tune_by"] == "pitch":
             # Tune by the pitch measured over a few periods at the loop point. For
             # strings whose partials run sharp the loop's own pitch is not the note's.
             root_rate = in_rate * r * f_nom / hz_short
@@ -202,6 +222,8 @@ def build_zone(z: dict, cache: Path, logs: dict) -> dict:
                   f"loop levelled by {au.db(g):+.2f} dB over its length"
                   + (f"; the original dies away at {decay:.1f} dB/s there" if kind == "decay" else ""),
                   f"{p['xfade_curve']} crossfade of {xf} samples into the loop end"]
+        if p["tune_by"] == "mean":
+            steps.append(f"tuned by the mean pitch across the loop, which moves over {spread_c:.0f} cents")
         if p["tune_by"] == "pitch":
             steps.append(f"tuned by the pitch at the loop point, {hz_short:.3f} Hz; "
                          f"the loop itself sits {loop_offset:+.1f} cents from it")
@@ -211,7 +233,10 @@ def build_zone(z: dict, cache: Path, logs: dict) -> dict:
             out["flags"].append(f"tuned by {cents:+.0f} cents: check the root key")
         if abs(period_err) > 0.2 and p["tune_by"] == "loop":
             out["flags"].append(f"loop is {period_err:+.2f} periods off a whole number")
-        if loop["match"] < 0.9:
+        out["xfade_curve"] = p["xfade_curve"]
+        if loop["match"] < 0.9 and p["xfade_curve"] == "matched":
+            out["flags"].append(f"ensemble loop, ends alike by {loop['match']:.2f}: the loop is a repeated slice")
+        elif loop["match"] < 0.9:
             out["flags"].append(f"loop match {loop['match']:.2f}: the two ends differ")
         if kind == "sustain" and not 0.8 <= loop["level_ratio"] <= 1.25:
             out["flags"].append(f"level changes by {au.db(loop['level_ratio']):+.1f} dB across the loop")
@@ -311,7 +336,7 @@ def assign_keys(ins: dict, built: list[dict]) -> None:
 HEADER_NOTE = "/* Generated by tools/samplegen/process.py. Do not edit by hand. */\n"
 
 
-def c_bank_header(instruments: list, zones: list, total: int) -> str:
+def c_bank_header(instruments: list, zones: list, total: int, credit_count: int) -> str:
     lines = [HEADER_NOTE,
              "#ifndef SC_SMP_BANK_H\n#define SC_SMP_BANK_H\n\n#include <stdint.h>\n\n",
              "/* The 16-bit sampler's sample bank. tools/samplegen/FORMAT.md is the format's\n"
@@ -324,6 +349,12 @@ def c_bank_header(instruments: list, zones: list, total: int) -> str:
              f"#define SC_SMP_DATA_BYTES {total}u\n"
              f"#define SC_SMP_KERNEL_SHIFT {codec.KERNEL_SHIFT}\n\n",
              "enum { SC_SMP_SUSTAIN = 0, SC_SMP_DECAY = 1, SC_SMP_KIT = 2 };\n\n",
+             "/* What an instrument's samples ask of whoever passes them on.\n"
+             " * NONE: public domain, nothing asked. COURTESY: public domain, the maker asks for\n"
+             " * credit. REQUIRED: an attribution licence; the credit must travel with the sound. */\n"
+             "enum { SC_SMP_CREDIT_NONE = 0, SC_SMP_CREDIT_COURTESY = 1, SC_SMP_CREDIT_REQUIRED = 2 };\n"
+             "#define SC_SMP_NO_CREDIT 0xFFu\n"
+             f"#define SC_SMP_CREDIT_COUNT {max(1, credit_count)}\n\n",
              "typedef struct sc_smp_zone {\n"
              "    const uint8_t *data;   /* blocks * 9 bytes */\n"
              "    uint32_t blocks;\n"
@@ -341,6 +372,9 @@ def c_bank_header(instruments: list, zones: list, total: int) -> str:
              "    uint16_t first_zone;   /* index into sc_smp_zones, zones in rising key order */\n"
              "    uint8_t  zone_count;\n"
              "    uint8_t  kind;         /* SC_SMP_SUSTAIN, SC_SMP_DECAY or SC_SMP_KIT */\n"
+             "    uint8_t  credit;       /* SC_SMP_CREDIT_NONE, _COURTESY or _REQUIRED */\n"
+             "    uint8_t  credit_index; /* index into sc_smp_credits, or SC_SMP_NO_CREDIT */\n"
+             "    uint8_t  pad[2];\n"
              "} sc_smp_instrument;\n\n",
              "typedef enum {\n"]
     for ins in instruments:
@@ -351,6 +385,9 @@ def c_bank_header(instruments: list, zones: list, total: int) -> str:
     lines.append("    SC_SMP_ZONE_COUNT\n} sc_smp_zone_id;\n\n")
     lines.append("extern const sc_smp_zone sc_smp_zones[SC_SMP_ZONE_COUNT];\n"
                  "extern const sc_smp_instrument sc_smp_instruments[SC_SMP_INSTRUMENT_COUNT];\n\n"
+                 "/* Credit lines, one per credited source (third_party/samples/CREDITS.md has the\n"
+                 " * same text). An instrument with credit != SC_SMP_CREDIT_NONE points at its line. */\n"
+                 "extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];\n\n"
                  "/* Interpolation weights at a distance of j/256 samples, j = 0..512. */\n"
                  "extern const int16_t sc_smp_kernel[513];\n\n"
                  "#endif /* SC_SMP_BANK_H */\n")
@@ -378,7 +415,11 @@ def c_data_file(ins: dict, built: list) -> str:
     return "".join(lines)
 
 
-def c_bank_source(instruments: list, per_ins: list, zones: list) -> str:
+CREDIT_ENUM = {"none": "SC_SMP_CREDIT_NONE", "courtesy": "SC_SMP_CREDIT_COURTESY",
+               "required": "SC_SMP_CREDIT_REQUIRED"}
+
+
+def c_bank_source(instruments: list, per_ins: list, zones: list, sources: dict, credited: list) -> str:
     kinds = {"sustain": "SC_SMP_SUSTAIN", "decay": "SC_SMP_DECAY", "kit": "SC_SMP_KIT"}
     lines = [HEADER_NOTE, '#include "sc_smp_bank.h"\n#include "sc_smp_data.h"\n\n',
              "const sc_smp_zone sc_smp_zones[SC_SMP_ZONE_COUNT] = {\n"]
@@ -389,7 +430,10 @@ def c_bank_source(instruments: list, per_ins: list, zones: list) -> str:
     lines.append("};\n\nconst sc_smp_instrument sc_smp_instruments[SC_SMP_INSTRUMENT_COUNT] = {\n")
     first = 0
     for ins, built in zip(instruments, per_ins):
-        lines.append(f"    {{ \"{ins['name']}\", {first}, {len(built)}, {kinds[ins['kind']]} }},\n")
+        credit = sources[ins["source"]]["credit"]
+        index = "SC_SMP_NO_CREDIT" if credit == "none" else str(credited.index(ins["source"]))
+        lines.append(f"    {{ \"{ins['name']}\", {first}, {len(built)}, {kinds[ins['kind']]}, "
+                     f"{CREDIT_ENUM[credit]}, {index}, {{ 0, 0 }} }},\n")
         first += len(built)
     lines.append("};\n\nconst int16_t sc_smp_kernel[513] = {\n")
     k = codec.KERNEL
@@ -461,24 +505,20 @@ def manifest_rows(instruments, per_ins, sources, logs) -> list:
                 "loop_block": b["loop_block"],
                 "decay_db_per_s": round(b.get("decay_db_s", 0.0), 2),
                 "source_id": b["source"],
-                "source_name": src["name"],
-                "source_url": src["origin"],
                 "source_revision": src["revision"],
-                "original_file": b["file"],
-                "original_url": b["original_url"],
-                "author": src["author"],
+                "source_class": src["class"],
+                "credit": src["credit"],
+                "sha256_original": b["sha256_original"],
+                "original_size": b["original_size"],
                 "license": src["licence"],
                 "license_name": src["licence_name"],
                 "license_url": src["licence_url"],
                 "license_quote": src["quote"],
-                "license_quote_from": f"{src['quote_file']} "
-                                      f"({logs[b['source']]['licence'][src['quote_file']]['url']})",
+                "license_quote_from": src["quote_file"],
                 "license_text": f"{sg.LICENCES_DIR.as_posix()}/{b['source']}/",
                 "date_downloaded": b["date_downloaded"],
-                "sha256_original": b["sha256_original"],
                 "sha256_shipped": b["sha256_shipped"],
                 "processing": b["processing"],
-                "attribution": "",
                 "quality": quality(b),
                 "notes": "; ".join(b["flags"]),
             }
@@ -499,6 +539,7 @@ def quality(b: dict) -> dict:
                   "seam_step": round(b["seam_step"], 3),
                   "seam_kink": round(b["seam_kink"], 3),
                   "loop_match": round(b["loop_match"], 4),
+                  "crossfade": b["xfade_curve"],
                   "level_ratio_db": round(au.db(b["level_ratio"]), 2),
                   "tuned_cents": round(b["tuned_cents"], 2),
                   "period_error": round(b["period_error"], 4),
@@ -516,42 +557,59 @@ def manifest_sources(used: list, sources: dict, logs: dict) -> dict:
             rec = log["licence"].get(lf["save_as"])
             if rec is None:
                 continue
-            files.append({"name": lf["save_as"], "url": rec["url"], "date": rec["date"],
+            files.append({"name": lf["save_as"], "date": rec["date"],
                           "size": rec["size"], "sha256": rec["sha256"],
                           "shipped": bool(lf.get("ship")),
                           "must_contain": lf.get("require", [])})
-        out[sid] = {"name": src["name"], "origin": src["origin"], "revision": src["revision"],
-                    "author": src["author"], "license": src["licence"],
+        out[sid] = {"what": src["what"], "class": src["class"], "credit": src["credit"],
+                    "revision": src["revision"], "license": src["licence"],
                     "license_name": src["licence_name"], "license_url": src["licence_url"],
                     "license_quote": src["quote"], "license_quote_from": src["quote_file"],
+                    "license_quote_partial": bool(src.get("quote_partial")),
                     "gate_checked": log["gate"]["checked"], "license_files": files}
     return out
 
 
+CLASS_WORDS = {"cc0": "public domain (CC0 1.0)", "cc-by-3.0": "attribution (CC BY 3.0)",
+               "cc-by-4.0": "attribution (CC BY 4.0)"}
+
+
 def manifest_markdown(man: dict) -> str:
     rows = man["samples"]
+    classes = sorted({s["class"] for s in man["sources"].values()})
     lines = ["# Sample manifest\n\n",
              "Generated by `tools/samplegen/process.py` from `manifest.json`, which holds every field.\n"
              "Do not edit by hand.\n\n",
-             f"{len(rows)} samples, {man['total_bytes']} bytes. Every source is under "
-             "CC0 1.0 (public-domain dedication).\n\n## Sources\n\n",
-             "| Source | Name | Revision | Author as stated | Licence | Sentence quoted |\n|---|---|---|---|---|---|\n"]
+             f"{len(rows)} samples, {man['total_bytes']} bytes, from {len(man['sources'])} sources: "
+             + ", ".join(f"{sum(1 for s in man['sources'].values() if s['class'] == c)} {CLASS_WORDS[c]}"
+                         for c in classes) + ".\n\n",
+             "A source is named here by an id of ours and its pinned revision, an original by its\n"
+             "SHA-256 and size. What a source is called and who made it is said by its own readme,\n"
+             "kept unmodified in `licenses/<id>/`; `CREDITS.md` gives the credits.\n\n## Sources\n\n",
+             "| Source | What it is | Class | Credit | Revision | Licence | Sentence quoted | Texts kept |\n"
+             "|---|---|---|---|---|---|---|---|\n"]
     for sid, s in man["sources"].items():
-        lines.append(f"| `{sid}` | [{s['name']}]({s['origin']}) | `{s['revision'][:12]}` | {s['author']} | "
-                     f"[{s['license']}]({s['license_url']}) | \"{s['license_quote']}\" ({s['license_quote_from']}) |\n")
-    lines.append("\n## Instruments\n\n| Instrument | Name | Kind | Zones | Bytes |\n|---|---|---|---|---|\n")
+        quote = ("[...] " if s["license_quote_partial"] else "") + s["license_quote"]
+        kept = ", ".join(f"`{f['name']}`" for f in s["license_files"] if f["shipped"])
+        lines.append(f"| `{sid}` | {s['what']} | {s['class']} | {s['credit']} | `{s['revision']}` | "
+                     f"[{s['license_name']}]({s['license_url']}) | \"{quote}\" ({s['license_quote_from']}) | "
+                     f"{kept} |\n")
+    lines.append("\n## Instruments\n\n| Instrument | Name | Kind | Zones | Bytes | Source | Credit |\n"
+                 "|---|---|---|---|---|---|---|\n")
     for i in man["instruments"]:
-        lines.append(f"| `{i['id']}` | {i['name']} | {i['kind']} | {len(i['zones'])} | {i['bytes']} |\n")
-    lines.append("\n## Samples\n\nHashes are shown by their first 16 digits; `manifest.json` has them whole, "
-                 "with each original's URL.\n")
-    lines.append("\n| Sample | Keys | Root | Rate, Hz | Samples | Loop | Bytes | Source | Original file | "
-                 "Downloaded | SHA-256 original | SHA-256 shipped |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n")
+        lines.append(f"| `{i['id']}` | {i['name']} | {i['kind']} | {len(i['zones'])} | {i['bytes']} | "
+                     f"`{i['source']}` | {i['credit']} |\n")
+    lines.append("\n## Samples\n\nHashes of the shipped data are shown by their first 16 digits; "
+                 "`manifest.json` has them whole.\n")
+    lines.append("\n| Sample | Keys | Root | Rate, Hz | Samples | Loop | Bytes | Source | "
+                 "SHA-256 of the original | Size of the original | Downloaded | SHA-256 shipped |\n"
+                 "|---|---|---|---|---|---|---|---|---|---|---|---|\n")
     for r in rows:
         loop = "-" if r["loop_block"] is None else f"{r['loop_start_sample']}..{r['loop_end_sample']}"
         keys = f"{r['key_lo']}" if r["key_lo"] == r["key_hi"] else f"{r['key_lo']}-{r['key_hi']}"
         lines.append(f"| `{r['id']}` | {keys} | {r['root_key']} | {r['rate_hz']:.2f} | {r['samples']} | {loop} | "
-                     f"{r['bytes']} | `{r['source_id']}` | `{r['original_file']}` | {r['date_downloaded']} | "
-                     f"`{r['sha256_original'][:16]}` | `{r['sha256_shipped'][:16]}` |\n")
+                     f"{r['bytes']} | `{r['source_id']}` | `{r['sha256_original']}` | {r['original_size']} | "
+                     f"{r['date_downloaded']} | `{r['sha256_shipped'][:16]}` |\n")
     lines.append(
         "\n## Measured\n\n"
         "SNR: the decoded data against what was encoded, whole zone and loop alone. "
@@ -617,6 +675,8 @@ def build_all(recipe: dict, sources: dict, logs: dict, cache: Path, allow_held: 
                 raise ZoneError(f"{z['id']}: source {sid!r} is not in the source list")
             if sources[sid].get("held") and not allow_held:
                 raise ZoneError(f"{z['id']}: source {sid} is held and may not be used")
+            if sources[sid]["class"] not in sg.CLASSES:
+                raise ZoneError(f"{z['id']}: source {sid} has a class the rule does not accept")
             if sid not in logs or not logs[sid].get("gate", {}).get("pass"):
                 raise ZoneError(f"{z['id']}: source {sid} has not passed the licence gate (run fetch.py)")
             b = build_zone(z, cache, logs)
@@ -629,43 +689,67 @@ def build_all(recipe: dict, sources: dict, logs: dict, cache: Path, allow_held: 
     return instruments, per_ins
 
 
-def outputs(instruments, per_ins, sources, logs, cache: Path) -> dict[str, bytes]:
+def outputs(instruments, per_ins, sources, logs, cache: Path, credits: dict) -> dict[str, bytes]:
     """Every generated file as relative path -> bytes."""
     zones = [b for built in per_ins for b in built]
     total = sum(b["bytes"] for b in zones)
     files: dict[str, bytes] = {}
     d = sg.DATA_DIR.as_posix()
-    files[f"{d}/sc_smp_bank.h"] = c_bank_header(instruments, zones, total).encode()
-    files[f"{d}/sc_smp_data.h"] = c_data_header(zones).encode()
-    files[f"{d}/sc_smp_bank.c"] = c_bank_source(instruments, per_ins, zones).encode()
-    files[f"{d}/sc_smp_check.h"] = c_check_header(zones).encode()
-    for ins, built in zip(instruments, per_ins):
-        files[f"{d}/sc_smp_{ins['id']}.c"] = c_data_file(ins, built).encode()
     used = []
     for b in zones:
         if b["source"] not in used:
             used.append(b["source"])
+    credited = [sid for sid in used if sources[sid]["credit"] != "none"]
+    files[f"{d}/sc_smp_bank.h"] = c_bank_header(instruments, zones, total, len(credited)).encode()
+    files[f"{d}/sc_smp_data.h"] = c_data_header(zones).encode()
+    files[f"{d}/sc_smp_bank.c"] = c_bank_source(instruments, per_ins, zones, sources, credited).encode()
+    files[f"{d}/sc_smp_check.h"] = c_check_header(zones).encode()
+    for ins, built in zip(instruments, per_ins):
+        files[f"{d}/sc_smp_{ins['id']}.c"] = c_data_file(ins, built).encode()
     man = {
-        "format": 1,
+        "format": 2,
         "about": "One row per shipped sample. Written by tools/samplegen/process.py; do not edit by hand.",
-        "rule": "Only samples under a CC0 1.0 public-domain dedication, stated by the source itself.",
+        "rule": "Only samples that their source itself puts in the public domain (CC0 1.0) or under an "
+                "attribution licence that allows commercial use and changes (CC BY 3.0 or 4.0).",
+        "naming": "A source is an id of ours and a pinned revision; an original is its SHA-256 and size. "
+                  "The source's own readme in licenses/<id>/ says what it is called.",
         "tools": {"kernel_sha256": codec.kernel_sha256(), **au.reader_versions()},
         "total_bytes": total,
         "instruments": [{"id": ins["id"], "name": ins["name"], "kind": ins["kind"],
                          "zones": [b["id"] for b in built],
-                         "bytes": sum(b["bytes"] for b in built)}
+                         "bytes": sum(b["bytes"] for b in built),
+                         "source": ins["source"],
+                         "class": sources[ins["source"]]["class"],
+                         "credit": sources[ins["source"]]["credit"],
+                         "credit_index": credited.index(ins["source"]) if ins["source"] in credited else None}
                         for ins, built in zip(instruments, per_ins)],
+        "credited_sources": credited,
         "sources": manifest_sources(used, sources, logs),
         "samples": manifest_rows(instruments, per_ins, sources, logs),
     }
     files[sg.MANIFEST_JSON.as_posix()] = (json.dumps(man, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
     files[sg.MANIFEST_MD.as_posix()] = manifest_markdown(man).encode("utf-8")
+    texts: dict[str, dict[str, bytes]] = {}
     for sid in used:
+        texts[sid] = {}
         for lf in sources[sid]["licence_file"]:
             if lf.get("ship"):
                 src_path = cache / sid / "licence" / sg.safe_relpath(lf["save_as"])
-                files[f"{sg.LICENCES_DIR.as_posix()}/{sid}/{lf['save_as']}"] = src_path.read_bytes()
+                texts[sid][lf["save_as"]] = src_path.read_bytes()
+                files[f"{sg.LICENCES_DIR.as_posix()}/{sid}/{lf['save_as']}"] = texts[sid][lf["save_as"]]
+    try:
+        files[f"{d}/sc_smp_credits.c"] = sgcredits.c_source(man, credits).encode("ascii")
+        files[sg.CREDITS_MD.as_posix()] = sgcredits.markdown(man, credits, texts).encode("utf-8")
+    except (ValueError, UnicodeEncodeError) as e:
+        raise ZoneError(str(e)) from e
     return files
+
+
+def private_index(per_ins: list) -> dict:
+    """Which original each shipped zone was made from, by name: for the cache only."""
+    return {b["id"]: {"source": b["source"], "path": b["original_path"], "url": b["original_url"],
+                      "sha256": b["sha256_original"], "size": b["original_size"]}
+            for built in per_ins for b in built}
 
 
 DATED = ("date", "date_downloaded", "gate_checked", "tools")
@@ -711,6 +795,7 @@ def main() -> int:
     ap.add_argument("--cache", type=Path, default=sg.default_cache())
     ap.add_argument("--sources", type=Path, default=sg.ROOT / sg.SOURCES_FILE)
     ap.add_argument("--recipe", type=Path, default=sg.ROOT / sg.RECIPE_FILE)
+    ap.add_argument("--credits", type=Path, default=sg.ROOT / sg.CREDITS_FILE)
     ap.add_argument("--out-root", type=Path, default=sg.ROOT)
     ap.add_argument("--only", nargs="+")
     ap.add_argument("--measure", action="store_true", help="build and report, write nothing")
@@ -736,7 +821,11 @@ def main() -> int:
     if args.only or args.measure:
         return 0
 
-    files = outputs(instruments, per_ins, sources, logs, args.cache)
+    try:
+        credits = sgcredits.load_credits(args.credits)
+        files = outputs(instruments, per_ins, sources, logs, args.cache, credits)
+    except (ZoneError, ValueError) as e:
+        sg.die(str(e))
     if args.check:
         bad = check_against(files, args.out_root)
         print("rebuild matches the committed files" if not bad else f"{bad} files differ")
@@ -754,6 +843,7 @@ def main() -> int:
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_bytes(data)
     print(f"wrote {len(files)} files under {args.out_root}")
+    sg.write_json(args.cache / "shipped-originals.json", private_index(per_ins))
     return 0
 
 

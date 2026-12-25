@@ -2,9 +2,10 @@
 #
 # tools/samplegen/process.py reads this file and the cache of originals and writes
 # core/src/samples/ and the manifest. The same recipe and the same originals give the
-# same bytes. This file is part of the provenance record: `file` is the original's
-# path inside its source (see sources.toml), so makers' names appear here as the
-# sources spell them. Ids and names of ours are generic.
+# same bytes. `source` is one of the ids in sources.toml; `orig` is the SHA-256 of the
+# original file, which is how an original is named here (the private map, or a
+# checkout of the source at its pinned revision, says which file that is: see
+# tools/samplegen/README.md). Ids and names of ours are generic.
 #
 # Zone parameters and their defaults are listed in tools/samplegen/README.md.
 # kind: sustain = held loop; decay = loop on a dying tail, levelled, the engine's
@@ -23,17 +24,16 @@ id = "upright_piano"
 name = "Upright piano"
 kind = "decay"
 range = [24, 100]
-source = "vcsl"
-prefix = "Chordophones/Zithers/Upright Piano, Yamaha/Sustains/"
+source = "community-library"
 defaults = { tune_by = "pitch", loop_at = 0.7, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.25, loop_steps = 21 }
 zone = [
-  { root = 36, rate = 16000, file = "Upright1_Sus_C1_vl2_rr1.wav", loop_at = 0.6, loop_len = 0.08 },
-  { root = 48, rate = 16000, file = "Upright1_Sus_C2_vl2_rr1.wav" },
-  { root = 55, rate = 18000, file = "Upright1_Sus_G2_vl2_rr1.wav" },
-  { root = 60, rate = 18000, file = "Upright1_Sus_C3_vl2_rr1.wav" },
-  { root = 67, rate = 22000, file = "Upright1_Sus_G3_vl2_rr1.wav", loop_at = 0.9 },
-  { root = 72, rate = 22000, file = "Upright1_Sus_C4_vl2_rr1.wav", loop_at = 0.6 },
-  { root = 84, rate = 26000, file = "Upright1_Sus_C5_vl2_rr1.wav", loop_at = 0.4, loop_len = 0.08 },
+  { root = 36, rate = 16000, orig = "7d5b5ff2f5e279ef55d30ff5b7327145f8fa877b2bdf5f6a8526dd97a840b07e", loop_at = 0.6, loop_len = 0.08 },
+  { root = 48, rate = 16000, orig = "d2dee43a796d36a1e58d958ba850ed2db87080ca86c0b7c584c2ff00eaf8a449" },
+  { root = 55, rate = 18000, orig = "31a9a00b88d9c4d07e59356942d3e9ed83cef4fba37039c10d493baabfa6b94b" },
+  { root = 60, rate = 18000, orig = "d55c119de6e7d92bcdfe94ceb9237eeb2eb06d8103b574ac80a53d871af3e526" },
+  { root = 67, rate = 22000, orig = "482ed7d196fbcc7d7e5cdd35163b1a65ea8ad9809ea6c286a6aabad66a1bd3a2", loop_at = 0.9 },
+  { root = 72, rate = 22000, orig = "39fdc55747ce7c0bd09215a357b577274c4c02928bf48972441ba6f47ec6e0a4", loop_at = 0.6 },
+  { root = 84, rate = 26000, orig = "e3a2e18257e012e5488459f1cf4391ac72bba29ed868cd4d1fad5995f3942280", loop_at = 0.4, loop_len = 0.08 },
 ]
 
 [[instrument]]
@@ -41,15 +41,14 @@ id = "harpsichord"
 name = "Harpsichord"
 kind = "decay"
 range = [29, 89]
-source = "vcsl"
-prefix = "Chordophones/Zithers/Harpsichord, Italian/Sustains/stop1/"
+source = "community-library"
 defaults = { loop_at = 0.5, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17 }
 zone = [
-  { root = 42, rate = 18000, file = "Harpsichord_stop1_F#1_1.wav" },
-  { root = 56, rate = 20000, file = "Harpsichord_stop1_G#2_1.wav" },
-  { root = 63, rate = 22000, file = "Harpsichord_stop1_D#3_1.wav", loop_at = 0.7 },
-  { root = 70, rate = 24000, file = "Harpsichord_stop1_A#3_1.wav" },
-  { root = 78, rate = 28000, file = "Harpsichord_stop1_F#4_1.wav", loop_at = 0.35, loop_len = 0.08 },
+  { root = 42, rate = 18000, orig = "8e59dcdee8d051f66d8bfa99f1a79d9473f3a2fa8cb38776fc59ea388ea41a28" },
+  { root = 56, rate = 20000, orig = "955c489b76160df68dca3bf294d1ca872dfdc0eb0b1f7cbf4089491c97582cf5" },
+  { root = 63, rate = 22000, orig = "abd127b45556a00ad3a219b7350053f746b7c6c5880adc34c2c7dad6471218f8", loop_at = 0.7 },
+  { root = 70, rate = 24000, orig = "ed3fbd388c6efcf22f987b454b90781140232a6a11593c66b7de553f18b95f25" },
+  { root = 78, rate = 28000, orig = "7ce5a304d14baf006a9842db45a7c703eabd3e04a765593110793483db4cc097", loop_at = 0.35, loop_len = 0.08 },
 ]
 
 [[instrument]]
@@ -57,17 +56,16 @@ id = "accordion"
 name = "Accordion"
 kind = "sustain"
 range = [53, 96]
-source = "fp-accordion"
-prefix = "Button Accordion HN "
+source = "accordion-set"
 # Two reeds an octave apart and not quite in tune with each other: the period is that of
 # the lower reed, and no loop length suits both exactly, so the length is left free.
 defaults = { channel = "mix", pitch_octave = -1, tune_by = "pitch", loop_periods = "free", loop_at = 0.35, loop_len = 0.3, loop_tol = 0.4, xfade = 0.1, loop_spread = 0.15, loop_steps = 17 }
 zone = [
-  { root = 59, rate = 18000, file = "B3.flac", loop_at = 0.5, loop_len = 0.4, loop_tol = 0.5, loop_spread = 0.25, loop_steps = 31 },
-  { root = 66, rate = 20000, file = "F#4.flac" },
-  { root = 72, rate = 22000, file = "C5.flac" },
-  { root = 79, rate = 24000, file = "G5.flac" },
-  { root = 86, rate = 26000, file = "D6.flac" },
+  { root = 59, rate = 18000, orig = "11e244ea131b3080cacb2d88257720ed37e8b3140bf298661f10a7e295d1c48b", loop_at = 0.5, loop_len = 0.4, loop_tol = 0.5, loop_spread = 0.25, loop_steps = 31 },
+  { root = 66, rate = 20000, orig = "c0579dc3b83a6045a4d7b7c20f5a0800cddcd3b0c8161922f7073379b03c6d0a" },
+  { root = 72, rate = 22000, orig = "24f31789d716aac1a77d2e496989497510b0a7be9fcc234a83b1f62740c8e60d" },
+  { root = 79, rate = 24000, orig = "5bd803db3e141a53b306490692981070681bc47c05db9e95aca411d7a320118e" },
+  { root = 86, rate = 26000, orig = "20f3c0f9266f0ee7deb7e77f840557c659b7e764b0ca1523b0f0c4a7ecd6dfa7" },
 ]
 
 # ---------------------------------------------------------------- plucked strings
@@ -77,16 +75,15 @@ id = "nylon_guitar"
 name = "Nylon guitar"
 kind = "decay"
 range = [36, 88]
-source = "fp-nylon"
-prefix = "samples/"
+source = "nylon-guitar-set"
 defaults = { channel = "mix", loop_at = 0.55, loop_len = 0.1, loop_tol = 0.5, xfade = 0.03, loop_spread = 0.2, loop_steps = 17 }
 zone = [
-  { root = 40, rate = 16000, file = "E2.flac" },
-  { root = 50, rate = 18000, file = "D3.flac" },
-  { root = 55, rate = 18000, file = "G3.flac" },
-  { root = 64, rate = 22000, file = "E4.flac" },
-  { root = 69, rate = 22000, file = "A4.flac" },
-  { root = 76, rate = 26000, file = "E5.flac", loop_at = 0.35, loop_len = 0.06 },
+  { root = 40, rate = 16000, orig = "18ce73f4243991132901b47efe3affa155c1b934d838cf02a29df5c62c8706a8" },
+  { root = 50, rate = 18000, orig = "c4c08268b1147446afcd7c872355aa71d03822c12fb1b56c7f275617ab2b01a1" },
+  { root = 55, rate = 18000, orig = "d4f3277f48067a3b7e1818b34d08eeec66d727101c744554632397aeb7dd844d" },
+  { root = 64, rate = 22000, orig = "b8882fbba2b6a9d0cbae02867be4273aa8f0fddd00bc6f3d993dff6c77997246" },
+  { root = 69, rate = 22000, orig = "bac918520eb26172cd734e79df9c53fc206e5aab60884583dd7d9ab5b17d16d1" },
+  { root = 76, rate = 26000, orig = "f8323fb0fb66dd655683e1944f0073281e44a6244fdb3f2922851a9cb120bc81", loop_at = 0.35, loop_len = 0.06 },
 ]
 
 [[instrument]]
@@ -94,16 +91,15 @@ id = "clean_guitar"
 name = "Clean electric guitar"
 kind = "decay"
 range = [36, 88]
-source = "fp-eguitar"
-prefix = "samples/bridge/"
+source = "electric-guitar-set"
 defaults = { channel = "left", loop_at = 0.6, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17 }
 zone = [
-  { root = 40, rate = 16000, file = "E2_s1_01.flac" },
-  { root = 50, rate = 18000, file = "D3_s3_01.flac" },
-  { root = 55, rate = 18000, file = "G3_s4_02.flac" },
-  { root = 59, rate = 20000, file = "B3_s5_01.flac" },
-  { root = 64, rate = 22000, file = "E4_s6_01.flac" },
-  { root = 74, rate = 24000, file = "D5_s6_01.flac" },
+  { root = 40, rate = 16000, orig = "9e4479b15aeee5f50d519816f0af329b6fab2be4de70122f0f1d14d41617fa0f" },
+  { root = 50, rate = 18000, orig = "dd580a064a6d1eb354b69c7de5ff19651faf2fd43cff28253bba3aed92151853" },
+  { root = 55, rate = 18000, orig = "d82b564302adae6f3d7b08bd5d02267c6257bad43afd29ce49b41278aa545aa5" },
+  { root = 59, rate = 20000, orig = "639aeafa233a1bf76bfe6a53b6a9a75765dde3880a8e1b154091029f104be695" },
+  { root = 64, rate = 22000, orig = "90bfb47b389d3a9c8fef45fb11e4ed7645a8e460cfaad1cad0b276200f3f90d9" },
+  { root = 74, rate = 24000, orig = "4902833b42540db83d7a4a72b0ab982dd81e8dc2cf4899e490a5706cd6422d32" },
 ]
 
 [[instrument]]
@@ -111,15 +107,14 @@ id = "harp"
 name = "Harp"
 kind = "decay"
 range = [36, 96]
-source = "vcsl"
-prefix = "Chordophones/Composite Chordophones/Concert Harp/"
+source = "community-library"
 defaults = { loop_at = 0.55, loop_len = 0.1, loop_tol = 0.5, xfade = 0.03, loop_spread = 0.2, loop_steps = 17 }
 zone = [
-  { root = 45, rate = 16000, file = "KSHarp_A2_mf1.wav" },
-  { root = 55, rate = 18000, file = "KSHarp_G3_mf1.wav" },
-  { root = 62, rate = 20000, file = "KSHarp_D4_mf1.wav" },
-  { root = 72, rate = 22000, file = "KSHarp_C5_mf1.wav" },
-  { root = 79, rate = 26000, file = "KSHarp_G5_mf1.wav", loop_at = 0.4, loop_len = 0.06 },
+  { root = 45, rate = 16000, orig = "1df9f4d138ca3931fcb458bcdf01304cadf2e5f4eef67bbc17b0e42c0e60fce6" },
+  { root = 55, rate = 18000, orig = "62600eb1b37bc2829ca65351f7ca7e506c9ae472abd5bea0765a8b8fa7df2772" },
+  { root = 62, rate = 20000, orig = "ebfde8aab4411019e37e3426f4dd88d6a52a38c2d0261d7f10ec63d8ff584dc7" },
+  { root = 72, rate = 22000, orig = "7c8b862f6fd3f1442ed87537af976d84bda8c05a5b4900e8907d570b5202a517" },
+  { root = 79, rate = 26000, orig = "f2004dfc617997fbabc6f849add2af06f4f859361c44a8fca0f993dc7f999540", loop_at = 0.4, loop_len = 0.06 },
 ]
 
 # ---------------------------------------------------------------- basses
@@ -129,15 +124,14 @@ id = "upright_bass"
 name = "Upright bass"
 kind = "decay"
 range = [24, 67]
-source = "kf-meatbass"
-prefix = "Samples/pizz/"
+source = "upright-bass-set"
 defaults = { channel = "mix", loop_at = 0.45, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.15, loop_steps = 17 }
 zone = [
-  { root = 30, rate = 16000, file = "gb1_vl3_rr1.wav" },
-  { root = 36, rate = 16000, file = "c2_vl3_rr1.wav" },
-  { root = 42, rate = 16000, file = "gb2_vl3_rr1.wav" },
-  { root = 48, rate = 16000, file = "c3_vl3_rr1.wav" },
-  { root = 57, rate = 18000, file = "a3_vl3_rr1.wav", loop_at = 0.3, loop_len = 0.08, loop_spread = 0.1 },
+  { root = 30, rate = 16000, orig = "bf60279a41eee281ff045b5c11de65fcbde440fee5aaf09867b7803582e490c4" },
+  { root = 36, rate = 16000, orig = "511d55cfa51626a2c2531278a41484e5316c401928a8fbb741c67c3105a1d7c9" },
+  { root = 42, rate = 16000, orig = "505ed4bfbab9fd7b15746f9997044a2c56c944028bb49498bd544018ab0affb2" },
+  { root = 48, rate = 16000, orig = "c1c194a2f0055fa9a283576c2c9c3a9e4502ff29a3c6b7714a0d7ca3f532c19f" },
+  { root = 57, rate = 18000, orig = "77d0e30473679840522a16003dfffa1a5a8e6292ca200aabe587af4b5945a85c", loop_at = 0.3, loop_len = 0.08, loop_spread = 0.1 },
 ]
 
 [[instrument]]
@@ -145,13 +139,12 @@ id = "finger_bass"
 name = "Finger bass"
 kind = "decay"
 range = [24, 60]
-source = "fp-ebass"
-prefix = "samples/finger/"
+source = "electric-bass-set"
 defaults = { channel = "mix", loop_at = 0.5, loop_len = 0.16, loop_tol = 0.5, xfade = 0.05, loop_spread = 0.2, loop_steps = 17 }
 zone = [
-  { root = 28, rate = 16000, file = "E.flac" },
-  { root = 33, rate = 16000, file = "A.flac" },
-  { root = 38, rate = 16000, file = "D.flac" },
+  { root = 28, rate = 16000, orig = "1e6ccfc378443626e2d581ea8ff7c8c455e55467fccdb85d8321344a43e26d46" },
+  { root = 33, rate = 16000, orig = "c7efb91b6f7a668939b3237e8ca82955697cc7c6c59736768d02c535169dd7e2" },
+  { root = 38, rate = 16000, orig = "bd93958974c455a09d9b887479285535374729a45fb544c8a4bff8206d8158ac" },
 ]
 
 [[instrument]]
@@ -159,13 +152,12 @@ id = "pick_bass"
 name = "Pick bass"
 kind = "decay"
 range = [24, 60]
-source = "fp-ebass"
-prefix = "samples/pick/"
+source = "electric-bass-set"
 defaults = { channel = "mix", loop_at = 0.5, loop_len = 0.16, loop_tol = 0.5, xfade = 0.05, loop_spread = 0.2, loop_steps = 17 }
 zone = [
-  { root = 28, rate = 16000, file = "E.flac" },
-  { root = 33, rate = 16000, file = "A.flac" },
-  { root = 40, rate = 16000, file = "E2.flac" },
+  { root = 28, rate = 16000, orig = "64759164edef31bafe90920831ee40bb2d1c4ca3e5196ad6efa917ddcd5b5ed1" },
+  { root = 33, rate = 16000, orig = "2addffa45abc40373e2e878d1385b4a06673b99c61e845f82d74571e4f77eb35" },
+  { root = 40, rate = 16000, orig = "7fc53bd65409dad7c18e8c6141a37f77f2cff744516d42e51768e3fafee59ae5" },
 ]
 
 # ---------------------------------------------------------------- bowed and blown
@@ -175,16 +167,15 @@ id = "cello"
 name = "Cello"
 kind = "sustain"
 range = [36, 84]
-source = "kf-cello"
-prefix = "Samples/sus/"
+source = "cello-set"
 # Played with vibrato: the loop has to hold whole turns of it, so its length is left free.
 defaults = { channel = "mix", loop_periods = "free", loop_at = 0.5, loop_len = 0.35, loop_tol = 0.5, xfade = 0.1, loop_spread = 0.25, loop_steps = 25 }
 zone = [
-  { root = 36, rate = 16000, file = "C1_f_d.wav" },
-  { root = 45, rate = 16000, file = "A1_f_d.wav" },
-  { root = 54, rate = 18000, file = "Gb2_mf_d.wav" },
-  { root = 63, rate = 20000, file = "Eb3_f_d.wav" },
-  { root = 72, rate = 22000, file = "C4_f_d.wav" },
+  { root = 36, rate = 16000, orig = "c040f0afa33b3b0e306fb4fc587d3230c1d0edd5e037ecba7a771e8d4a94fa71" },
+  { root = 45, rate = 16000, orig = "9c150416897e1cc4e4b09d99d282edc6cab6220baac1b216de6b9f2e63c7c35d" },
+  { root = 54, rate = 18000, orig = "34cc4d29d4c1b69624b35390caeaea2a216131578ad280cf42c6cebf31216852" },
+  { root = 63, rate = 20000, orig = "323aec951c67c784236e00b41b5f1daaa8d08c7ea2a8714e1e13cb50f2558c1d" },
+  { root = 72, rate = 22000, orig = "a8c6866e98eded0e497d5192109ce0baeb189566e46c5015e845a845e4b7d5b8" },
 ]
 
 [[instrument]]
@@ -192,15 +183,14 @@ id = "tenor_sax"
 name = "Tenor sax"
 kind = "sustain"
 range = [44, 80]
-source = "vcsl"
-prefix = "Aerophones/Reed Aerophones/Tenor Saxophone/Non-Vibrato/"
+source = "community-library"
 defaults = { loop_at = 0.35, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.15, loop_steps = 17 }
 zone = [
-  { root = 46, rate = 16000, file = "BrettTenor_NV_Main_A#1_vl2_rr1.wav" },
-  { root = 56, rate = 18000, file = "BrettTenor_NV_Main_G#2_vl2_rr1.wav" },
-  { root = 62, rate = 20000, file = "BrettTenor_NV_Main_D3_vl2_rr1.wav" },
-  { root = 68, rate = 22000, file = "BrettTenor_NV_Main_G#3_vl2_rr1.wav" },
-  { root = 74, rate = 24000, file = "BrettTenor_NV_Main_D4_vl2_rr1.wav" },
+  { root = 46, rate = 16000, orig = "b50739153f4c33357ee6aaed7e151a9c6e4d675e7755627305190e4711a3fa30" },
+  { root = 56, rate = 18000, orig = "c40b27a266b8547893834ef79f97ee05c4d78cd198d6d91b27aad7b556f68fda" },
+  { root = 62, rate = 20000, orig = "6324a58060534001081a33b54d6c2dfb290dee31ae82639f8514cdacf83eadee" },
+  { root = 68, rate = 22000, orig = "ee93e3985c09f84e28dcababc2aadd5daba7568062aac841a9235ddbdd7f6ae7" },
+  { root = 74, rate = 24000, orig = "ff1e28ceb67f160ff19f18a67c2e68029194a74bb3f6823c98502b6f66f6fbea" },
 ]
 
 [[instrument]]
@@ -208,13 +198,12 @@ id = "recorder"
 name = "Recorder"
 kind = "sustain"
 range = [60, 96]
-source = "vcsl"
-prefix = "Aerophones/Edge-blown Aerophones/Baroque Alto Recorder/Sustain/"
+source = "community-library"
 defaults = { loop_at = 0.35, loop_len = 0.2, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.15, loop_steps = 17 }
 zone = [
-  { root = 70, rate = 22000, file = "AltRecorder_Sus_A#3_rr1_Main.wav" },
-  { root = 76, rate = 24000, file = "AltRecorder_Sus_E4_rr1_Main.wav" },
-  { root = 86, rate = 28000, file = "AltRecorder_Sus_D5_rr1_Main.wav" },
+  { root = 70, rate = 22000, orig = "3ef10396bb7e921891ce1a3e72c33ff2115a1357aa89fd407385bd571041ebd3" },
+  { root = 76, rate = 24000, orig = "e38f3bf2dc571796fecc8b525c303513c93d6d42f6a224acd5a52e613f555be8" },
+  { root = 86, rate = 28000, orig = "8f01762923e63e44a11aeccf2dc15692eadae7e3f57d40f4deecb65bc6341c81" },
 ]
 
 # ---------------------------------------------------------------- mallets and tines
@@ -224,14 +213,13 @@ id = "vibes"
 name = "Vibes"
 kind = "decay"
 range = [53, 96]
-source = "vcsl"
-prefix = "Idiophones/Struck Idiophones/Vibraphone/Hard Mallets/"
+source = "community-library"
 defaults = { loop_at = 0.5, loop_len = 0.1, loop_tol = 0.5, xfade = 0.03, loop_spread = 0.2, loop_steps = 17 }
 zone = [
-  { root = 67, rate = 20000, file = "Vibes_hard_G3_v2_rr1_Main.wav" },
-  { root = 74, rate = 22000, file = "Vibes_hard_D4_v2_rr1_Main.wav" },
-  { root = 81, rate = 26000, file = "Vibes_hard_A4_v2_rr1_Main.wav" },
-  { root = 88, rate = 30000, file = "Vibes_hard_E5_v2_rr1_Main.wav" },
+  { root = 67, rate = 20000, orig = "b657be5f347c5d86f7daa6b350e039e088ddf958a14eb23f25fd1b64a183f396" },
+  { root = 74, rate = 22000, orig = "a0ff7c922a24fde71a675c57c69c222d619feaa4c91c25bdf6830e0dc1108a74" },
+  { root = 81, rate = 26000, orig = "9fa4d639ba513db9d02ae1d18c1258dc8ce391f37752a8fd096a99d6f8b7bb47" },
+  { root = 88, rate = 30000, orig = "3d29acd09dc641572c56ceb96a6dfff3ad043a378ae11a096eaa2281676defab" },
 ]
 
 [[instrument]]
@@ -239,15 +227,14 @@ id = "marimba"
 name = "Marimba"
 kind = "decay"
 range = [41, 96]
-source = "vcsl"
-prefix = "Idiophones/Struck Idiophones/Marimba/"
+source = "community-library"
 defaults = { loop_at = 0.4, loop_len = 0.08, loop_tol = 0.5, xfade = 0.03, loop_spread = 0.15, loop_steps = 17 }
 zone = [
-  { root = 48, rate = 16000, file = "Marimba_hit_Outrigger_C2_med_01.wav" },
-  { root = 55, rate = 16000, file = "Marimba_hit_Outrigger_G2_med_01.wav" },
-  { root = 65, rate = 18000, file = "Marimba_hit_Outrigger_F3_med_01.wav" },
-  { root = 72, rate = 20000, file = "Marimba_hit_Outrigger_C4_med_01.wav", loop_at = 0.25, loop_len = 0.05 },
-  { root = 79, rate = 24000, file = "Marimba_hit_Outrigger_G4_med_01.wav", loop_at = 0.2, loop_len = 0.04, loop_spread = 0.08 },
+  { root = 48, rate = 16000, orig = "fd9c329513ed9d54c36174bbe45add471a80ffad411c686428bbf0bbc0121438" },
+  { root = 55, rate = 16000, orig = "e9c2d33b9f50f0689b349dc9aee20a5b621961cf8294abb5ac4ba5a4674bd7c2" },
+  { root = 65, rate = 18000, orig = "a493b31ac2e588ed961c522a66b790acc584b59a08918bd7193d6e6fa8df4756" },
+  { root = 72, rate = 20000, orig = "3e88c006eef05e8f7891f8f6027042006199a4ec3b53a0ad7308f9782a52d4df", loop_at = 0.25, loop_len = 0.05 },
+  { root = 79, rate = 24000, orig = "278e738d8214cdc192e63c3350b1e464a72c86dc135ddf0c5ce035569be66c71", loop_at = 0.2, loop_len = 0.04, loop_spread = 0.08 },
 ]
 
 [[instrument]]
@@ -255,14 +242,13 @@ id = "kalimba"
 name = "Thumb piano"
 kind = "decay"
 range = [53, 91]
-source = "vcsl"
-prefix = "Idiophones/Plucked Idiophones/Kalimba, Kenya/"
+source = "community-library"
 # Tines die away within a second and their partials are not harmonic: shipped whole, no loop.
 defaults = { kind = "oneshot", tune = true, tune_at = 0.2, tune_span = 0.15, pitch_window = 1.2, len = 0.9, fade = 0.4 }
 zone = [
-  { root = 59, rate = 18000, file = "Mbira6_Normal_MainSpirit_B2_k8_vl3_rr2.wav" },
-  { root = 66, rate = 20000, file = "Mbira6_Normal_MainSpirit_F#3_k5_vl3_rr2.wav", len = 0.7, fade = 0.3 },
-  { root = 73, rate = 22000, file = "Mbira6_Normal_MainSpirit_C#4_k2_vl3_rr2.wav", len = 0.7, fade = 0.3 },
+  { root = 59, rate = 18000, orig = "b4bd2db5c868be7398e2028ec818a3edc3979e49df620f2250b786f2e45b3905" },
+  { root = 66, rate = 20000, orig = "b1f9bbb8a3860306aab71c9fcbeff5ed9cf17a123eef0381380fb20f0e3daa95", len = 0.7, fade = 0.3 },
+  { root = 73, rate = 22000, orig = "79643a37ffc158acb9995390c3c20aa8d0246375e074e2ea38661313e58b6a5f", len = 0.7, fade = 0.3 },
 ]
 
 # ---------------------------------------------------------------- drums and hand percussion
@@ -271,37 +257,169 @@ zone = [
 id = "dry_kit"
 name = "Dry kit"
 kind = "kit"
-source = "vdrums"
-prefix = "Samples/"
+source = "jazz-kit"
 defaults = { channel = "left", hp = 25.0, onset_db = -34.0 }
 zone = [
-  { slot = "kick",      rate = 16000, len = 0.30, fade = 0.08, channel = "mix", file = "kickmic/kick/kickmic_kick_snoff_vl3_rr1.flac" },
-  { slot = "snare",     rate = 24000, len = 0.28, fade = 0.08, channel = "mix", file = "snaremic/snare/snaremic_snare_center_vl28.flac" },
-  { slot = "xstick",    rate = 24000, len = 0.12, fade = 0.04, channel = "mix", file = "snaremic/snare/snaremic_snare_crossstick_vl12.flac" },
-  { slot = "hh_closed", rate = 32000, len = 0.10, fade = 0.04, hp = 200.0, file = "oh/hh/oh_hh_closed_vl3_rr1.flac" },
-  { slot = "hh_open",   rate = 32000, len = 0.60, fade = 0.25, hp = 200.0, file = "oh/hh/oh_hh_open_vl3_rr1.flac" },
-  { slot = "hh_pedal",  rate = 32000, len = 0.12, fade = 0.05, hp = 200.0, file = "oh/hh/oh_hh_pedal_vl2_rr1.flac" },
-  { slot = "ride",      rate = 32000, len = 1.10, fade = 0.50, hp = 150.0, file = "oh/ride/oh_ride_ride_vl2_rr1.flac" },
-  { slot = "crash",     rate = 32000, len = 1.40, fade = 0.70, hp = 150.0, file = "oh/crash/oh_crash_crash_vl2_rr1.flac" },
-  { slot = "tom_low",   rate = 16000, len = 0.50, fade = 0.20, channel = "mix", file = "oh/ltom/oh_ltom_center_vl12.flac" },
-  { slot = "tom_hi",    rate = 18000, len = 0.35, fade = 0.15, channel = "mix", file = "oh/htom/oh_htom_center_vl12.flac" },
+  { slot = "kick",      rate = 16000, len = 0.30, fade = 0.08, channel = "mix", orig = "4f5ce76c313c39f3f3af340deee3c5d2058632b6d1c6c1aab561d3f2433f30d4" },
+  { slot = "snare",     rate = 24000, len = 0.28, fade = 0.08, channel = "mix", orig = "f4a29c85cc19af4e18ff55f0e5e1e758e2dd78ed780dbd745c351937a42cec65" },
+  { slot = "xstick",    rate = 24000, len = 0.12, fade = 0.04, channel = "mix", orig = "dbc095af2eb7b58d2fd93cbbdc1e5e7cffc3eadd95bacde213e9f1d2035bfdb3" },
+  { slot = "hh_closed", rate = 32000, len = 0.10, fade = 0.04, hp = 200.0, orig = "328a4d33daf15c72362db234312eba56eda60c1668f5c39a5527d61279793fef" },
+  { slot = "hh_open",   rate = 32000, len = 0.60, fade = 0.25, hp = 200.0, orig = "046d72bfece4891ba114e090961cde55c7a42e9805a5a2a1b8f5f57e76a190fc" },
+  { slot = "hh_pedal",  rate = 32000, len = 0.12, fade = 0.05, hp = 200.0, orig = "8e7cf653e07bb6773e835e3fa7502bc199c23ee6e94d44cf3b6fda783ac309b0" },
+  { slot = "ride",      rate = 32000, len = 1.10, fade = 0.50, hp = 150.0, orig = "56481c1109ac7baba9ab4b049cacfbc5050cf29d59951c654e7316595385eeaa" },
+  { slot = "crash",     rate = 32000, len = 1.40, fade = 0.70, hp = 150.0, orig = "2eb8c5bddc510bb56a48f325d9cdcc54ea52d926645df9180b206a820638fce1" },
+  { slot = "tom_low",   rate = 16000, len = 0.50, fade = 0.20, channel = "mix", orig = "6d9e23629216d84655c8d34226d2f42c9bc9ac9095464362ce35c3724c69cd56" },
+  { slot = "tom_hi",    rate = 18000, len = 0.35, fade = 0.15, channel = "mix", orig = "562abe7ce8bf85c7c43f308729c9e6f922d54e24b91704a29683151958e9a23a" },
 ]
 
 [[instrument]]
 id = "hand_perc"
 name = "Hand percussion"
 kind = "kit"
-source = "vcsl"
+source = "community-library"
 defaults = { channel = "left", hp = 40.0, onset_db = -34.0 }
 zone = [
-  { slot = "conga_open",  rate = 18000, len = 0.35, fade = 0.12, file = "Membranophones/Struck Membranophones/Conga/Conga_HitN_v3_rr1_Sum.wav" },
-  { slot = "conga_slap",  rate = 22000, len = 0.20, fade = 0.08, file = "Membranophones/Struck Membranophones/Conga/Conga_HitFM_v2_rr1_Sum.wav" },
-  { slot = "conga_low",   rate = 16000, len = 0.35, fade = 0.12, file = "Membranophones/Struck Membranophones/Conga/Tumba_HitN_v3_rr1_Sum.wav" },
-  { slot = "bongo_hi",    rate = 22000, len = 0.20, fade = 0.08, file = "Membranophones/Struck Membranophones/Bongos/BongoH_Hit1_v3_rr1_Mid.wav" },
-  { slot = "bongo_low",   rate = 22000, len = 0.22, fade = 0.08, file = "Membranophones/Struck Membranophones/Bongos/BongoL_Hit1_v3_rr1_Mid.wav" },
-  { slot = "clap",        rate = 24000, len = 0.20, fade = 0.08, file = "Idiophones/Struck Idiophones/Claps/Clap_rr1.wav" },
-  { slot = "claves",      rate = 26000, len = 0.10, fade = 0.04, file = "Idiophones/Struck Idiophones/Claves/Claves1_Hit_v3_rr1_Mid.wav" },
-  { slot = "cowbell",     rate = 24000, len = 0.25, fade = 0.10, file = "Idiophones/Struck Idiophones/Cowbells/Cowbell1_Normal_v3_rr1_Mid.wav" },
-  { slot = "shaker",      rate = 32000, len = 0.16, fade = 0.06, hp = 300.0, file = "Idiophones/Struck Idiophones/Shaker, Small/Mid_ShakerHighFaster_Down_rr1.wav" },
-  { slot = "tambourine",  rate = 32000, len = 0.25, fade = 0.10, hp = 300.0, file = "Idiophones/Struck Idiophones/Tambourine 1/Tamb1_Hit_v2_rr1_Mid.wav" },
+  { slot = "conga_open",  rate = 18000, len = 0.35, fade = 0.12, orig = "664365ac735d819c69cabbbae8a78d225fa73059e698ad8ca292c46cc03c6961" },
+  { slot = "conga_slap",  rate = 22000, len = 0.20, fade = 0.08, orig = "1a24a11a7dae6fdc05405a706768a5b6d96ad534c95bee5d451aa49eedd84855" },
+  { slot = "conga_low",   rate = 16000, len = 0.35, fade = 0.12, orig = "ac94b311b5e0f5cfbb27bda691cde3ef5bb8afb1b7c7bf5b7c736e6a1714f411" },
+  { slot = "bongo_hi",    rate = 22000, len = 0.20, fade = 0.08, orig = "e93ed5c0fbafc3f122ced7c56c3f08021d8616e96c81c42aa62c5f368111d001" },
+  { slot = "bongo_low",   rate = 22000, len = 0.22, fade = 0.08, orig = "07986a1bc54b31dafd9c7dc250e42a613977b320b33b2e4652d21332064de4eb" },
+  { slot = "clap",        rate = 24000, len = 0.20, fade = 0.08, orig = "4c9f3fe4a34733b9be6ed9ce5e5aad48b19c1029ae9c6dd1b96294a847539e3f" },
+  { slot = "claves",      rate = 26000, len = 0.10, fade = 0.04, orig = "12285f65ed125f4140d1e8a86b2d6a08bf3283b7bf30c10d68290b8e8230a927" },
+  { slot = "cowbell",     rate = 24000, len = 0.25, fade = 0.10, orig = "e212cc27b3490d7927d41508bd7e90d6e09b0b8da169f0357341d3057c4910c4" },
+  { slot = "shaker",      rate = 32000, len = 0.16, fade = 0.06, hp = 300.0, orig = "cf4cb388ffcff5a042149e0645123b089ae85e8342876421e817dce55ce66a5a" },
+  { slot = "tambourine",  rate = 32000, len = 0.25, fade = 0.10, hp = 300.0, orig = "885ebf1d70f8e888f576682e4e4112b92b69649162f392c83b3379c91a09cf41" },
+]
+
+# ---------------------------------------------------------------- orchestra
+# Added after the kits so that the instruments before them keep their numbers.
+
+[[instrument]]
+id = "strings"
+name = "String section"
+kind = "sustain"
+range = [48, 98]
+source = "chamber-orchestra"
+# Many players: there is no one period to loop on. A long loop of any length with a
+# wide crossfade scaled to how alike the two ends are; the slow start of the bows is left to the envelope.
+defaults = { channel = "left", tune_by = "mean", loop_periods = "free", skip = 0.3, loop_at = 0.8, loop_len = 0.9, loop_tol = 0.3, xfade = 0.3, xfade_curve = "matched", loop_spread = 0.3, loop_steps = 25 }
+zone = [
+  { root = 55, rate = 16000, orig = "c0b06a23f0245c042f0609dc0db704adc14bfc9ea8a34cb5c97d80096715a0e6" },
+  { root = 62, rate = 18000, orig = "77893dbf1ea1be8c40ad756d16b916298e6b1b0742495e9853e020375592357c" },
+  { root = 69, rate = 20000, orig = "3fc4a9e22037643fce11e755da72c61c664893f83e637c24a7b5c2d3824ab986" },
+  { root = 76, rate = 24000, orig = "030c09a631ebbc7304fc0b47bb5c346cd646e7451d9fdc531870f2534c60d9e9" },
+  { root = 83, rate = 28000, orig = "bdb85532f47e4ebd681f9617a415116e7e5aeb786dce2eeab5ab9b93c1b31644" },
+]
+
+[[instrument]]
+id = "violin"
+name = "Violin"
+kind = "sustain"
+range = [55, 100]
+source = "chamber-orchestra"
+# Played with vibrato: the loop has to hold whole turns of it, so its length is left free.
+defaults = { channel = "left", tune_by = "mean", loop_periods = "free", loop_at = 0.6, loop_len = 0.35, loop_tol = 0.5, xfade = 0.1, loop_spread = 0.25, loop_steps = 25 }
+zone = [
+  { root = 55, rate = 18000, orig = "80bae3776b0ccd3d4774f47429e829c7764f5fe6061ff844a8affc6ac68b7899" },
+  { root = 64, rate = 20000, orig = "418512905f3294a23cf999f0587bf8e04d60192fe317ea8c80c150a85670eda2" },
+  { root = 72, rate = 24000, orig = "af72f852ef2892233699851dacf5f8d97d446822d8eb4ce9e0ec27d5a721b118" },
+  { root = 81, rate = 28000, orig = "0558d79d23db55c710e664e6283b62619f5a582ce261a5c082700a0d01536627" },
+  { root = 88, rate = 32000, orig = "8d1712f5659274a83aa90807132084559633e4817027c8a5b5f40826b3d9bc84" },
+]
+
+[[instrument]]
+id = "trumpet"
+name = "Trumpet"
+kind = "sustain"
+range = [52, 91]
+source = "chamber-orchestra"
+defaults = { channel = "left", loop_at = 0.6, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.15, loop_steps = 17 }
+zone = [
+  { root = 57, rate = 20000, orig = "6c331fb59ab6668e4f77ce59c19445fc52d1082f376df853c9282ed518205a5f" },
+  { root = 63, rate = 22000, orig = "8cf8ffb7948c8d787fa9dd2469ff7fc60ad26f079721ed038c9d6a9d6b402318" },
+  { root = 70, rate = 26000, orig = "c931621fae92e22cc73ee43924c0d30ee629764bb37c30cc427b59411198461d" },
+  { root = 77, rate = 30000, orig = "4138d1dc994d485f8b7deecbe7811c2152006d5e8cde8d4c1256c72be7179af3" },
+  { root = 84, rate = 32000, orig = "ba7dc7050f277c5bba6c59a6dd330c2d50e29dc1d97bd19fb6bcbba4a8cad4d5" },
+]
+
+[[instrument]]
+id = "trombone"
+name = "Trombone"
+kind = "sustain"
+range = [34, 72]
+source = "chamber-orchestra"
+defaults = { channel = "left", loop_at = 0.6, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.15, loop_steps = 17 }
+zone = [
+  { root = 39, rate = 16000, orig = "eecd696f213cda2f402ca84eb1af244d29c6006fd3f4bb7853854ab892eaeaa7" },
+  { root = 46, rate = 16000, orig = "09d6fff28ec8d8a3ac83505c61cf4e2e95fce5b232f3ae4f7adfefddb7af56e1" },
+  { root = 53, rate = 18000, orig = "9d4d0eeef23a823416724e150deebb141f85d5ff1a90226e947bc4ba13c00597" },
+  { root = 60, rate = 22000, orig = "6858987188e6e87a24ea6b37d0f3c07921e8f891adafbdbd2c72bb8f7241e8ab" },
+  { root = 65, rate = 24000, orig = "3ef29a754b2cfcaa8c27b5a8a3c807247d606c8cf95650941cee295e8011cfeb" },
+]
+
+[[instrument]]
+id = "horn"
+name = "Horn"
+kind = "sustain"
+range = [34, 79]
+source = "chamber-orchestra"
+defaults = { channel = "left", loop_at = 0.6, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.15, loop_steps = 17 }
+zone = [
+  { root = 39, rate = 16000, orig = "da8b40f36b165fcc1f97d174ef6334acdc1e505cba9d966c7af8fb91563ab8a7" },
+  { root = 46, rate = 16000, orig = "1a65415731a0be8a1a51ce31f7989180fde674173821acceaceef0f3511d5f35" },
+  { root = 53, rate = 16000, orig = "2e487a49c834ff2d76aff1c9755875fc03013bf202b949a5c5fe354d0c2123c2" },
+  { root = 60, rate = 18000, orig = "c0c0b157dcde094c4417b7c165d645897cde9ea6d74247bbab0c0e75355e78c3" },
+  { root = 74, rate = 24000, orig = "2866520e737f3826ee9f53693f148109a9cc2d2e54235db0b92f78b2c100b8f7" },
+]
+
+[[instrument]]
+id = "flute"
+name = "Flute"
+kind = "sustain"
+range = [59, 98]
+source = "chamber-orchestra"
+defaults = { channel = "left", loop_at = 0.6, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.15, loop_steps = 17 }
+zone = [
+  { root = 60, rate = 18000, orig = "4f221909317e257e4d0bc49f10479643c80cb213a0486455c1bdc1d6ed13a450" },
+  { root = 69, rate = 22000, orig = "6fc8d707afddfaaf3003551b95a83b52f514adbe488bfea1c8c5250080a07278" },
+  { root = 76, rate = 26000, orig = "b609d37fb577e2a0f64f20800fba4bed067151375349bf713c0d4e803f862580" },
+  { root = 84, rate = 30000, orig = "46a335b804c9b2f081efa8e6c695f155d05b3700c69bf73950cc9cb40ed53d41" },
+  { root = 93, rate = 32000, orig = "d35c9b6cc3fa887cb93042b901ddaa6a05c72eb9040bd125d82a0940366f9022" },
+]
+
+[[instrument]]
+id = "clarinet"
+name = "Clarinet"
+kind = "sustain"
+range = [50, 94]
+source = "chamber-orchestra"
+defaults = { channel = "left", loop_at = 0.6, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.15, loop_steps = 17 }
+zone = [
+  { root = 50, rate = 16000, orig = "b1a793ff45d8f068dd83b591924b1a29bbece98e6e8177b31fc003f2f426fe00" },
+  { root = 58, rate = 18000, orig = "82be872b7915c833e06910846e3398b55591f69bfe6474c39dd4051742db2700" },
+  { root = 65, rate = 22000, orig = "3c9a237651cd049cacdf4052ef85ff406da1d9e5d4f59439c20f45a7578ff431" },
+  { root = 74, rate = 26000, orig = "4bdc53f3ef917cc9146e10cec5eb33744524e8b510c4a39c080dc5c774b3c956" },
+  { root = 82, rate = 30000, orig = "569e902693e7d04ecd20507f0a3dd0be92a7a3cdf14ab685d89aefacff2a34cb" },
+  { root = 89, rate = 32000, orig = "2f024789f1b2ecc25f0e07dcff06084e4c2def83ff74e693c098c28fbec319fc" },
+]
+
+# ---------------------------------------------------------------- credited sources
+
+[[instrument]]
+id = "reed_piano"
+name = "Reed piano"
+kind = "decay"
+range = [28, 96]
+source = "reed-piano-set"
+# An attribution licence: see CREDITS.md. Reeds are harmonic, so the loop tunes itself.
+defaults = { loop_at = 0.5, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17 }
+zone = [
+  { root = 36, rate = 16000, orig = "08718ed4e5056faebe76474b2ab10e438f7cc12b68a7c36d2e7e870bbae7a940" },
+  { root = 47, rate = 16000, orig = "f108bef2502572820e5e0875e55af7269acecb935bd45c5dc5fb461fbb712586" },
+  { root = 56, rate = 18000, orig = "0abe94b5e160be20501e99a0816d14d384d5c414e02a29af4c95cf47b9cd0d89" },
+  { root = 61, rate = 20000, orig = "ee85bf0a9ae66b56e523cca6823f0246fb83d841c4aa84b0ffa0fd8b294f705c" },
+  { root = 68, rate = 22000, orig = "eddec48948d58040c634c8755b2c1c07cb47b25b2b3ed639d64a7880f4cde630" },
+  { root = 73, rate = 24000, orig = "ea800df4e60ec214d53ec3034b72284a70cb6293784bea2f0a62be8892d7c2da", loop_at = 0.35 },
+  { root = 79, rate = 26000, orig = "52e029d9cfaa6f0e0251d66d3e887affadc958f474353b282488a87674624c17", loop_at = 0.25, loop_len = 0.08 },
+  { root = 85, rate = 28000, orig = "ed495b7e8314f498939c6d7904c59eeccd3095ac1b6294744151844457640b7c", loop_at = 0.25, loop_len = 0.08 },
 ]

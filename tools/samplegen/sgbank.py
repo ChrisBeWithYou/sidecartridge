@@ -14,7 +14,10 @@ KINDS = {"SC_SMP_SUSTAIN": "sustain", "SC_SMP_DECAY": "decay", "SC_SMP_KIT": "ki
 _ARRAY = re.compile(r"const uint8_t (sc_smp_d_([a-z0-9_]+))\[(\d+)\] = \{([^}]*)\};")
 _ZONE = re.compile(r"\{ (sc_smp_d_[a-z0-9_]+), (\d+)u, (\d+|SC_SMP_NO_LOOP)u?, (\d+)u, "
                    r"(\d+), (\d+), (\d+), 0, (-?\d+), 0 \},")
-_INSTRUMENT = re.compile(r'\{ "([^"]*)", (\d+), (\d+), (SC_SMP_[A-Z]+) \},')
+_INSTRUMENT = re.compile(r'\{ "([^"]*)", (\d+), (\d+), (SC_SMP_[A-Z]+), (SC_SMP_CREDIT_[A-Z]+), '
+                         r'(\d+|SC_SMP_NO_CREDIT), \{ 0, 0 \} \},')
+CREDITS = {"SC_SMP_CREDIT_NONE": "none", "SC_SMP_CREDIT_COURTESY": "courtesy",
+           "SC_SMP_CREDIT_REQUIRED": "required"}
 
 
 class BankError(Exception):
@@ -31,11 +34,12 @@ def _body(text: str, start: str) -> str:
 
 def read_bank(data_dir: Path) -> dict:
     """{"arrays": {zone id: bytes}, "array_file": {zone id: file name},
-    "zones": [...], "instruments": [...], "kernel": [...], "defines": {...}}"""
+    "zones": [...], "instruments": [...], "kernel": [...], "defines": {...},
+    "credits_text": the text of sc_smp_credits.c}"""
     arrays: dict[str, bytes] = {}
     array_file: dict[str, str] = {}
     for path in sorted(data_dir.glob("sc_smp_*.c")):
-        if path.name in ("sc_smp_bank.c",):
+        if path.name in ("sc_smp_bank.c", "sc_smp_credits.c"):
             continue
         text = path.read_text(encoding="ascii")
         for m in _ARRAY.finditer(text):
@@ -61,7 +65,9 @@ def read_bank(data_dir: Path) -> dict:
     instruments = []
     for m in _INSTRUMENT.finditer(_body(bank, "const sc_smp_instrument sc_smp_instruments")):
         instruments.append({"name": m.group(1), "first_zone": int(m.group(2)),
-                            "zone_count": int(m.group(3)), "kind": KINDS[m.group(4)]})
+                            "zone_count": int(m.group(3)), "kind": KINDS[m.group(4)],
+                            "credit": CREDITS[m.group(5)],
+                            "credit_index": None if m.group(6) == "SC_SMP_NO_CREDIT" else int(m.group(6))})
     kernel_text = _body(bank, "const int16_t sc_smp_kernel[513]")
     kernel = [int(v) for v in kernel_text[kernel_text.index("{") + 1:].split(",") if v.strip()]
 
@@ -80,7 +86,9 @@ def read_bank(data_dir: Path) -> dict:
             "decoded": re.findall(r"0x([0-9a-f]{16})ull", _body(text, "sc_smp_check_decoded")),
             "render": re.findall(r"0x([0-9a-f]{16})ull", _body(text, "sc_smp_check_render")),
         }
-    return {"check": check, "arrays": arrays, "array_file": array_file, "zones": zones,
+    credits_path = data_dir / "sc_smp_credits.c"
+    credits_text = credits_path.read_text(encoding="ascii") if credits_path.exists() else None
+    return {"credits_text": credits_text, "check": check, "arrays": arrays, "array_file": array_file, "zones": zones,
             "instruments": instruments, "kernel": kernel, "defines": defines,
             "enum_zones": [n.lower() for n in enum_zones],
             "enum_instruments": [n.lower() for n in enum_instruments]}

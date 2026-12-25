@@ -168,6 +168,23 @@ def detect_pitch(x: np.ndarray, rate: float, at: int, lo_hz: float, hi_hz: float
     return rate / lag, float(core[i])
 
 
+def mean_pitch(x: np.ndarray, rate: float, start: int, length: float, lo_hz: float, hi_hz: float,
+               points: int = 24):
+    """The pitch of a stretch whose pitch moves (vibrato, many players): the mean, in
+    cents, of the pitch read at `points` places along it. Returns (hz, spread in cents
+    between the lowest and the highest reading, readings used)."""
+    cents = []
+    for k in range(points):
+        at = start + int(length * k / points)
+        hz, strength = detect_pitch(x, rate, at, lo_hz, hi_hz)
+        if hz > 0 and strength >= 0.5:
+            cents.append(1200.0 * math.log2(hz / lo_hz))
+    if len(cents) < points // 3:
+        return 0.0, 0.0, len(cents)
+    mean = sum(cents) / len(cents)
+    return lo_hz * 2.0 ** (mean / 1200.0), max(cents) - min(cents), len(cents)
+
+
 def refine_period(x: np.ndarray, at: int, period: float, max_lag: int) -> float:
     """Sharpen a period estimate by following the correlation peak out to longer
     lags: 4 periods, 16, 64 and so on, as far as max_lag."""

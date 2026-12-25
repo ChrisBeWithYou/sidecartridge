@@ -1,12 +1,13 @@
 # samplegen
 
-Makes the sample data for the 16-bit sampler engine: from public-domain recordings to
+Makes the sample data for the 16-bit sampler engine: from freely licensed recordings to
 4-bit block data in `core/src/samples/`, with a manifest row and a saved licence text for
-every sample. The engine is not here yet; this is the tooling, the first set of data and
-the checks that come before it.
+every sample, and a credit where one is due. The engine is not here yet; this is the
+tooling, the first set of data and the checks that come before it.
 
-The rule for what may ship is in `third_party/samples/README.md`: CC0 only, stated by the
-source itself, with the proof kept. The format of the data is in `FORMAT.md`.
+The rule for what may ship is in `third_party/samples/README.md`: public domain (CC0 1.0)
+or attribution alone (CC BY 3.0 or 4.0), stated by the source itself, with the proof kept.
+The format of the data is in `FORMAT.md`.
 
 ## What is where
 
@@ -21,24 +22,28 @@ source itself, with the proof kept. The format of the data is in `FORMAT.md`.
 | `sgcodec.py` | reference encoder, decoder and interpolation (the format's implementation) |
 | `sgaudio.py` | reading, pitch and loop finding, resampling |
 | `sgbank.py` | reads the generated C sources back |
-| `sgcommon.py` | paths, hashes, the recipe and source list loaders |
+| `sgcommon.py` | paths, hashes, the licence classes, the recipe and source list loaders |
+| `sgcredits.py` | the credits: `CREDITS.md` and the credit strings of the bank |
 | `ccheck/` | a C decoder written from `FORMAT.md`, to prove the page is enough |
-| `third_party/samples/sources.toml` | the sources: pinned revisions, licence files, the sentences required |
-| `third_party/samples/recipe.toml` | every parameter of every zone |
+| `third_party/samples/sources.toml` | the sources: our ids, class, credit duty, pinned revisions, the sentences required |
+| `third_party/samples/recipe.toml` | every parameter of every zone; originals by SHA-256 |
+| `third_party/samples/credits.toml` | title, creator and links of each credited source, as its owner writes them |
 | `third_party/samples/manifest.json`, `MANIFEST.md` | generated: one row per shipped sample |
+| `third_party/samples/CREDITS.md` | generated: the credits |
 | `third_party/samples/licenses/` | generated: each used source's licence texts, byte for byte |
-| `core/src/samples/` | generated: the data and its tables |
+| `core/src/samples/` | generated: the data, its tables and the credit strings |
 
-The source list and the recipe live beside the notices because they are part of the
-provenance record and spell file and maker names as the sources do. Nothing under
-`tools/samplegen/` or `core/src/samples/` names a maker.
+No file of ours names a maker or a product: a source is an id of ours and a pinned
+revision, an original is a SHA-256 and a size. The names are in three kinds of
+third-party notice only: the unmodified licence texts, the credits (`credits.toml`,
+`CREDITS.md`) and the credit strings generated from them (`sc_smp_credits.c`).
 
 ## Requirements
 
 - Python 3.11 or later (for `tomllib`).
 - `verify.py` and `sgbank.py`: the standard library only.
 - `process.py`, `listen.py`, `probe.py`, `test_codec.py`: numpy.
-- Originals in FLAC (five of the eight sources): the `soundfile` package, which brings
+- Originals in FLAC (six of the ten sources): the `soundfile` package, which brings
   libsndfile. WAV originals are read with the standard `wave` module. Without `soundfile`
   the tools stop with a message; they never run an external program to decode audio.
 - `fetch.py`: the standard library only (`urllib`).
@@ -56,10 +61,11 @@ The cache of originals is outside version control: `docs/private/sample-original
 default, or `--cache DIR`, or the `SC_SAMPLE_CACHE` environment variable. Run Python with
 `-I` (isolated mode) for everything that reads downloaded files.
 
-    # 1. originals and licence texts (network; 90 originals and 23 licence files, 96 MB)
+    # 1. originals and licence texts (network; needs the private map, see below;
+    #    134 originals and 30 licence files, 168 MB)
     python -I tools/samplegen/fetch.py
 
-    # 2. the data, the manifest and the notices (no network; under a minute)
+    # 2. the data, the manifest, the credits and the notices (no network; a few minutes)
     python -I tools/samplegen/process.py
 
     # 3. check it (no network; the first form needs only the standard library)
@@ -77,7 +83,8 @@ default, or `--cache DIR`, or the `SC_SAMPLE_CACHE` environment variable. Run Py
     python -I tools/samplegen/listen.py --out build/listen/sampler-tooling
 
 `sc_smp_ccheck` returns 0 only if every zone decodes and interpolates to the values in
-`core/src/samples/sc_smp_check.h`.
+`core/src/samples/sc_smp_check.h` and every instrument that carries a credit points at a
+credit line that is there.
 
 `verify.py` is not wired into ctest: `tests/CMakeLists.txt` does not look for Python, so it
 would take more than a line. The lines, should it be wanted:
@@ -88,6 +95,33 @@ would take more than a line. The lines, should it be wanted:
                ${CMAKE_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
     endif()
 
+### The private map
+
+`sources.toml` and `recipe.toml` say what is used without naming it: a source is an id and
+a commit, an original is a SHA-256. The addresses are in a file that is not in the
+repository, `paths.json`, beside the cache (`docs/private/sample-originals/paths.json` by
+default; `--paths FILE` or the `SC_SAMPLE_PATHS` environment variable for another place):
+
+    { "sources": { "<source id>": {
+        "name": "...", "repo": "...",            what the source is called and where it is
+        "base_url": "https://.../<commit>/",     files are fetched from here, by path
+        "licence_urls": { "LICENSE": "https://...", "maker-page.html": "https://..." },
+        "files": { "<sha256>": { "path": "folder/file.wav", "size": 123456 } } } } }
+
+`fetch.py` reads it to turn a hash into an address, and checks what comes back against the
+hash. `fetch.py --add SOURCE PATH...` fetches new files by path, writes their hashes into
+the map and prints them, ready for a recipe. `process.py` also leaves
+`shipped-originals.json` in the cache: which original, by name, each shipped zone is.
+
+**Without the private map** everything is still recoverable, because the hashes are public:
+
+1. `third_party/samples/licenses/<source>/` holds the source's own readme, which says what
+   it is called; a credited source's address is in `CREDITS.md`.
+2. Get that source at the commit in `sources.toml`.
+3. `python -I tools/samplegen/fetch.py --from-clone SOURCE DIR` runs the licence gate on
+   the checkout's licence files, hashes its audio files and copies the ones the recipe
+   wants into the cache. No network, no map.
+
 ### What fetch.py does, and the licence gate
 
 For each source in `sources.toml` that the recipe uses:
@@ -95,28 +129,52 @@ For each source in `sources.toml` that the recipe uses:
 1. It fetches the source's licence files as they are on the source (the licence file and
    readme of the pinned revision, and the maker's page where the plain sentence is there)
    and saves them unchanged under `<cache>/<source>/licence/`.
-2. **Gate.** Every `require` string of every licence file must be found in the text just
-   fetched (HTML is reduced to its visible text first), and the `quote` sentence must be
-   found in `quote_file`. A source that fails gets no audio fetched, and `process.py`
-   refuses a source whose log does not say the gate passed. A source marked `held` is not
-   fetched or processed at all without `--include-held` / `--allow-held`, and
-   `--allow-held` refuses to write into the repository.
+2. **Gate.** On the text just fetched (HTML is reduced to its visible text first):
+   - the source's `class` must be one the rule accepts: `cc0`, `cc-by-3.0` or `cc-by-4.0`
+     (the loader refuses any other, and a `credit` that does not fit the class);
+   - every `require` string of every licence file must be there, and the `quote` sentence
+     must be in `quote_file`;
+   - a text that travels with the samples (`ship = true`) must name the class's licence;
+   - no such text may carry a word of a condition the rule refuses (non-commercial,
+     no-derivatives, share-alike, GPL; the list is `FORBIDDEN` in `sgcommon.py`).
+
+   A source that fails gets no audio, and `process.py` refuses a source whose log does not
+   say the gate passed. A source marked `held` is not fetched or processed at all without
+   `--include-held` / `--allow-held`, and `--allow-held` refuses to write into the
+   repository.
 3. It fetches the wanted files one by one from the pinned revision (a commit id in the
-   URL, never a branch), refusing large-file pointers.
-4. It writes `<cache>/<source>/fetch-log.json`: URL, date (UTC), size and SHA-256 of every
-   file, and what the gate found.
+   address, never a branch), refusing large-file pointers and anything whose SHA-256 is not
+   the one asked for.
+4. It writes `<cache>/<source>/fetch-log.json`: address, date (UTC) and size of every
+   file, keyed by SHA-256, and what the gate found.
 
 Requests are plain HTTPS GETs with the client name `sample-fetch/1.0` and nothing else.
 Downloads are treated as data: each source has its own folder, nothing downloaded is
 unpacked or run, and audio is parsed by `wave` or libsndfile only.
 
 The gate is a text check, not a judgement. Whether a source belongs in `sources.toml` at
-all is decided by a person reading its licence; the gate then makes sure the text that
-decision rested on is still what the source says.
+all, and in which class, is decided by a person reading its licence; the gate then makes
+sure the text that decision rested on is still what the source says, and that nothing in
+it contradicts the class.
+
+### Credits
+
+`process.py` writes the credits; nobody types them. For each source whose `credit` is
+`required` (an attribution licence) or `courtesy` (public domain, but the maker asks):
+
+- `third_party/samples/CREDITS.md`: title, creator, where the material is, the licence and
+  a link to it, what was changed (worked out from the manifest rows), and the source's own
+  words asking for credit, cut from its saved text;
+- `core/src/samples/sc_smp_credits.c`: one string per credited source, the same credit
+  line, and in the instrument table a `credit` flag and a `credit_index` for each
+  instrument.
+
+The titles, names and links come from `third_party/samples/credits.toml`, copied from the
+sources. `verify.py` regenerates both outputs and compares.
 
 ### What process.py does to one zone
 
-1. Reads the original and checks its hash against the fetch log.
+1. Finds the original in the cache by the hash the recipe gives (`orig`) and checks it.
 2. Channel: `left`, `right` or `mix`. Left is the default because several stereo originals
    have channels that partly cancel when summed.
 3. High-pass (two poles, `hp` Hz), then the onset: the first sample within `onset_db` of the
@@ -133,7 +191,8 @@ decision rested on is still what the source says.
      rate is then set so that the loop's periods sound at the root key: the recording's
      own mistuning ends up in `rate_q16`, not in the data. With `tune_by = "pitch"` the rate
      follows the pitch measured over a few periods instead (stiff strings, whose loop pitch
-     is not quite the note's);
+     is not quite the note's), and with `tune_by = "mean"` the mean of the pitch read at
+     24 places across the loop (vibrato and sections of players, whose pitch moves);
    - band-limited resampling (Kaiser-windowed sinc, 24 zero crossings a side, cutoff at
      `bandwidth` of the lower Nyquist);
    - the loop is levelled: a gain ramp across it so that its end is as loud as its start
@@ -152,7 +211,7 @@ Recipe parameters (defaults in `process.py`, `DEFAULTS`):
 
 | Parameter | Meaning |
 |---|---|
-| `file`, `source`, `prefix` | the original: its path in the source, with the instrument's prefix |
+| `source`, `orig` | the source's id (one per instrument) and the SHA-256 of the original |
 | `root` | MIDI key the zone is tuned to; names the zone (`<instrument>_<note>`) |
 | `slot` | kits: names the zone (`<instrument>_<slot>`); slots are numbered in recipe order |
 | `kind` | `sustain`, `decay`, `oneshot`; the instrument's kind unless given (`kit` means one-shots) |
@@ -163,10 +222,10 @@ Recipe parameters (defaults in `process.py`, `DEFAULTS`):
 | `loop_at`, `loop_len`, `loop_tol` | where the loop is looked for, how long, and how far the length may stray |
 | `loop_spread`, `loop_steps` | how far either side of `loop_at` starts are tried, and how many |
 | `loop_periods` | `whole` or `free` (vibrato and beating reeds have no single period) |
-| `xfade`, `xfade_curve` | crossfade length; `linear` for matched material, `power` for noise-like |
+| `xfade`, `xfade_curve` | crossfade length; `linear` when the ends are alike, `power` for noise-like material, `matched` for a section of players (scaled to how alike the ends are, so the level holds) |
 | `quiet_start` | slide the loop start to a quiet block |
 | `pitch_window`, `pitch_octave` | search width in semitones; octave offset at which the period is measured |
-| `tune_by` | `loop` or `pitch` |
+| `tune_by` | `loop` (the loop's own pitch), `pitch` (over a few periods at the loop point) or `mean` (the mean across the loop, for vibrato and sections) |
 | `len`, `fade` | one-shots: length and fade-out |
 | `tune`, `tune_at`, `tune_span` | one-shots: measure the pitch, where, and over how long |
 
@@ -196,6 +255,7 @@ Generated C tables under `core/src/samples/`, committed:
 
 - `sc_smp_bank.h`: the zone and instrument types, the ids, the sizes.
 - `sc_smp_bank.c`: the zone table, the instrument table and the interpolation table.
+- `sc_smp_credits.c`: the credit lines, one string per credited source.
 - `sc_smp_data.h` and one `sc_smp_<instrument>.c` per instrument: the bytes, one block per
   line.
 - `sc_smp_check.h`: what a correct decoder gets for every zone, for a test.
@@ -210,7 +270,7 @@ Why tables in the core and not a pack file loaded by the platform:
 - On the handheld, constant data is mapped from the executable and paged in when touched;
   it costs no heap, and zones that are never played are never read.
 - One file per instrument keeps a change to one instrument out of the others' diffs.
-- The price is repository size: about 2.4 MB of text for 0.65 MB of data, and it grows with
+- The price is repository size: about 4.1 MB of text for 1.14 MB of data, and it grows with
   each revision of the data. If the set grows several times over, a pack file would be the
   thing to revisit.
 
@@ -218,8 +278,8 @@ They are not in `core/CMakeLists.txt` yet. That is the engine author's first ste
 
 ## For the engine author
 
-**First steps.** Add `src/samples/sc_smp_bank.c` and the `src/samples/sc_smp_*.c` data
-files to `core/CMakeLists.txt`. Lift the decoder from `ccheck/ccheck.c` (it was written from
+**First steps.** Add `src/samples/sc_smp_bank.c`, `sc_smp_credits.c` and the
+`src/samples/sc_smp_*.c` data files to `core/CMakeLists.txt`. Lift the decoder from `ccheck/ccheck.c` (it was written from
 `FORMAT.md` and is checked on MSVC and GCC, x86-64 and aarch64). Write `tests/test_smp.c`
 first: decode every zone and compare with `sc_smp_check.h`; it is the same check
 `sc_smp_ccheck` makes.
@@ -230,7 +290,7 @@ It needs:
 - the zone (index or pointer);
 - the position: whole sample index (32 bits) and a 16-bit fraction, or one 64-bit number
   (a single 32-bit Q16 number reaches only 65,535 samples; the longest zone today is
-  44,800);
+  49,232);
 - the step in 1/65536 sample, set at note-on (and at modulation ticks);
 - the four samples around the position (`s[i-1] .. s[i+2]`), as a small window;
 - the decoder: index of the next sample to decode (block = index / 16, value = index % 16)
@@ -245,7 +305,7 @@ its history as it is; for a one-shot it feeds zeros, and the voice is over when 
 empty. The decoder runs two samples ahead of the position.
 
 **Zones from pitch and velocity.** Find the zone whose `key_lo..key_hi` holds the pitch (at
-most seven per instrument, in rising order; outside the range use the first or last). The
+most eight per instrument, in rising order; outside the range use the first or last). The
 step is `rate_q16 * 2^((pitch - root_key) / 12) / engine_rate`. Use an integer table of
 twelve semitone ratios and shift by octaves, so the step is the same number on every
 platform. There is one velocity layer in this set: velocity is level, and may also drive the
@@ -286,10 +346,21 @@ is nothing above 7 to 15 kHz in the data. At notes well above a zone's root the 
 aliases a little, as these samplers do. The shared echo and any era filtering are the
 engine's.
 
-**Memory and CPU.** 647,325 bytes of constant data, about 3 KB of tables and 1 KB of
-interpolation table; no RAM beyond the voice state. A voice costs a handful of integer
+**Credits.** Each instrument has `credit` (`SC_SMP_CREDIT_NONE`, `_COURTESY` or
+`_REQUIRED`) and `credit_index`, an index into `sc_smp_credits` (or `SC_SMP_NO_CREDIT`).
+The engine does nothing with them while playing. They are there so that the app can say
+which sounds of a band carry a credit, and so that a print can be given the credit lines
+of the sounds in it (a text file beside the WAV, say): for `_REQUIRED` the licence asks
+that the credit travel with the recording, for `_COURTESY` it is good manners. Several
+instruments can share one line. The strings are ASCII, a few hundred characters each.
+
+**Memory and CPU.** 1,139,688 bytes of constant data, about 4 KB of tables, 1 KB of
+interpolation table and 1 KB of credit strings; no RAM beyond the voice state. A voice costs a handful of integer
 operations per decoded sample and four multiplies per output frame, well under an FM voice.
 
 **What this set does not have.** One velocity layer, no round robins, no release samples,
-mono only. No bowed string section, solo violin, brass, flute or clarinet: the source that
-has them is held (see `third_party/samples/README.md`).
+mono only. No tine electric piano: the one source found for it is held (see
+`third_party/samples/README.md`). No timpani: the hits in the orchestral source have no
+pitch that could be measured with any confidence. The string section's loops are slices
+of many players, 0.8 to 1 second long, whose ends are only partly alike; expect to hear
+the slice come round on a long held chord, and lean on the ensemble effect.

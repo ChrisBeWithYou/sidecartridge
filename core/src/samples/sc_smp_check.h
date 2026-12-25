@@ -106,6 +106,50 @@ static const uint64_t sc_smp_check_decoded[SC_SMP_ZONE_COUNT] = {
     0x6646c75158149542ull, /* hand_perc_cowbell */
     0xbe00f001e9fe99fbull, /* hand_perc_shaker */
     0x90dfe5d8364ac262ull, /* hand_perc_tambourine */
+    0x3021478b50281b6dull, /* strings_g3 */
+    0xac4a10de99219411ull, /* strings_d4 */
+    0x8072825cfa3c8a8bull, /* strings_a4 */
+    0xd3fa58ea6a92a3d0ull, /* strings_e5 */
+    0xec4657af22a79d9eull, /* strings_b5 */
+    0xa5f44c61444c6f93ull, /* violin_g3 */
+    0x1c634a15d2c6f95aull, /* violin_e4 */
+    0x6b63ad8da1388c7bull, /* violin_c5 */
+    0xc13b632b3041c13full, /* violin_a5 */
+    0xd907833c1cb9432dull, /* violin_e6 */
+    0x264055f37b28e517ull, /* trumpet_a3 */
+    0xbeedd9b43b9c4c1full, /* trumpet_ds4 */
+    0xdfd756e69f72b3a2ull, /* trumpet_as4 */
+    0x2383feb2c661ee27ull, /* trumpet_f5 */
+    0x9704d7386f7a1287ull, /* trumpet_c6 */
+    0x6416f72dbc9f06daull, /* trombone_ds2 */
+    0x069b3d2deb52b477ull, /* trombone_as2 */
+    0x0b54a0785f5df3dbull, /* trombone_f3 */
+    0xc4659e3806c255baull, /* trombone_c4 */
+    0x92b0262aa89266a7ull, /* trombone_f4 */
+    0x531c95afb9e0c9a5ull, /* horn_ds2 */
+    0x6cdb82dc4efccb3cull, /* horn_as2 */
+    0xb9e2ee69571fcedfull, /* horn_f3 */
+    0x7dd3ad54f47c7b0cull, /* horn_c4 */
+    0xe3a05b67b42d99a2ull, /* horn_d5 */
+    0x81ada4a0289f477full, /* flute_c4 */
+    0x2e8fa1dd024686feull, /* flute_a4 */
+    0x0651d17b4fe8f7b7ull, /* flute_e5 */
+    0x1a12b00e3f5f8288ull, /* flute_c6 */
+    0x4922a9f802447cf0ull, /* flute_a6 */
+    0x1a432b6e8020b1afull, /* clarinet_d3 */
+    0xb4240b58ef8a56c1ull, /* clarinet_as3 */
+    0x4dfd8580c3e8b6f6ull, /* clarinet_f4 */
+    0xb93627eee279b329ull, /* clarinet_d5 */
+    0x15ff872ddfaf25a3ull, /* clarinet_as5 */
+    0xf2f303df04671d38ull, /* clarinet_f6 */
+    0xda4480974acdb226ull, /* reed_piano_c2 */
+    0x6c4000ddadb67f3cull, /* reed_piano_b2 */
+    0xfb64e70192e08e13ull, /* reed_piano_gs3 */
+    0x3a2d59171ed5aae9ull, /* reed_piano_cs4 */
+    0xc9f88c8e223da1b4ull, /* reed_piano_gs4 */
+    0xc74a4005136ab18cull, /* reed_piano_cs5 */
+    0xc462e41e80bc0b55ull, /* reed_piano_g5 */
+    0x95893feb31767471ull, /* reed_piano_cs6 */
 };
 
 static const uint64_t sc_smp_check_render[SC_SMP_ZONE_COUNT] = {
@@ -199,6 +243,50 @@ static const uint64_t sc_smp_check_render[SC_SMP_ZONE_COUNT] = {
     0x4054479c4f088547ull, /* hand_perc_cowbell */
     0xb233a27fbb033dcfull, /* hand_perc_shaker */
     0x1363319eff539b00ull, /* hand_perc_tambourine */
+    0x37e49a1ec69c483full, /* strings_g3 */
+    0x32f1e78ac579381full, /* strings_d4 */
+    0x5baf4a2507de6d36ull, /* strings_a4 */
+    0xafee436bad9c2d85ull, /* strings_e5 */
+    0x6a1529cb6e3c7a39ull, /* strings_b5 */
+    0xa924a2c6400af541ull, /* violin_g3 */
+    0xd0abe32ed4e8351eull, /* violin_e4 */
+    0x119b265b65cab1d6ull, /* violin_c5 */
+    0xa51880c571cfb619ull, /* violin_a5 */
+    0x5c9b21be05ab98d3ull, /* violin_e6 */
+    0x8043ae0a0c7a91e7ull, /* trumpet_a3 */
+    0x5f934dc11699a7ffull, /* trumpet_ds4 */
+    0x91ea2d3810e7f802ull, /* trumpet_as4 */
+    0xccc360f3ab03430aull, /* trumpet_f5 */
+    0x6135f3bff120f4eeull, /* trumpet_c6 */
+    0x483f2222e62a025aull, /* trombone_ds2 */
+    0x37e2f3bb8598dbaeull, /* trombone_as2 */
+    0xfc6034c62bbbd3aeull, /* trombone_f3 */
+    0xbb566135b9456b0eull, /* trombone_c4 */
+    0x89f6eba0afa17ad5ull, /* trombone_f4 */
+    0x899bd92ff476fd6dull, /* horn_ds2 */
+    0x95fd117d6130935full, /* horn_as2 */
+    0x541c6f166f1afdcdull, /* horn_f3 */
+    0x50220aa5512c7241ull, /* horn_c4 */
+    0x9b1001d238ede42bull, /* horn_d5 */
+    0x20adae7873da25c1ull, /* flute_c4 */
+    0x917e85b872ec0b43ull, /* flute_a4 */
+    0xebfb63613ce2ff0eull, /* flute_e5 */
+    0xf60668b66a26db9dull, /* flute_c6 */
+    0xf57bd2e66dbb96c9ull, /* flute_a6 */
+    0x9169d3a5a126e299ull, /* clarinet_d3 */
+    0xd0a52c53c2d04c7full, /* clarinet_as3 */
+    0xd57a10583cf9241cull, /* clarinet_f4 */
+    0x571ffdefc4d6958eull, /* clarinet_d5 */
+    0x9ccfb48251461ca6ull, /* clarinet_as5 */
+    0x19b330721b220ba9ull, /* clarinet_f6 */
+    0xceb2920b9f8425e2ull, /* reed_piano_c2 */
+    0x6e3851ce7e082373ull, /* reed_piano_b2 */
+    0x8dfa27ad1e64dceeull, /* reed_piano_gs3 */
+    0x8c7a1cdb214bc1aaull, /* reed_piano_cs4 */
+    0x8bcd9c3984dd97e6ull, /* reed_piano_gs4 */
+    0x109a32f1c78fc613ull, /* reed_piano_cs5 */
+    0x112a27aa4e4bdf01ull, /* reed_piano_g5 */
+    0x04bf974ec001639aull, /* reed_piano_cs6 */
 };
 
 #endif /* SC_SMP_CHECK_H */

@@ -6,9 +6,14 @@ sources back, so it checks the bytes a build would compile:
 
   1. every data array has exactly one manifest row and one zone table entry, and
      the other way round; the table's numbers are the manifest's;
-  2. every row has every provenance field, names a CC0 source in the source list,
-     and its sentence is found in that source's saved licence text;
+  2. every row has every provenance field and names a source in the source list whose
+     class the rule accepts (public domain, or attribution alone); its sentence is
+     found in that source's saved licence text, and no saved text carries a condition
+     the rule refuses;
   3. the saved licence texts are the fetched ones (size and SHA-256);
+  3a. credits: every instrument from an attribution source carries a credit line, every
+     credit line's source has its licence text saved, and CREDITS.md and the credit
+     strings in the bank are exactly what the generator writes;
   4. the SHA-256 of every array is the manifest's, and the sizes add up;
   5. every zone decodes: flags, shifts, a loop that decodes the same on every pass
      (three passes are compared), no clipping, and a seam no rougher than allowed;
@@ -43,6 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import sgbank  # noqa: E402
 import sgcodec as codec  # noqa: E402
 import sgcommon as sg  # noqa: E402
+import sgcredits  # noqa: E402
 
 # Bounds. A zone outside them fails; process.py warns earlier, at tighter values.
 MIN_SNR_DB = 15.0            # whole zone, decoded against what was encoded
@@ -51,16 +57,20 @@ MAX_TICK_DB = -15.0          # error of the loop's first block against the loop'
 MAX_SEAM = 4.0               # step across the wrap, in units of the loop's usual step
 MAX_PEAK = 32000             # decoded peak; 32767 would mean clipping
 MIN_LOOP_MATCH = 0.6         # likeness of the two ends before the crossfade
-MAX_BYTES = 1000000          # the whole bank
+MIN_ENSEMBLE_MATCH = 0.3     # the same for a section of players (crossfade "matched")
+MAX_BYTES = 1500000          # the whole bank
 MIN_RATE, MAX_RATE = 15500, 32500   # 16 to 32 kHz, give or take the tuning to the loop
 
 ROW_FIELDS = (
     "id", "shipped", "instrument", "instrument_name", "kind", "key_lo", "key_hi", "root_key",
-    "rate_hz", "rate_q16", "samples", "blocks", "bytes", "source_id", "source_name",
-    "source_url", "source_revision", "original_file", "original_url", "author", "license",
+    "rate_hz", "rate_q16", "samples", "blocks", "bytes", "source_id", "source_revision",
+    "source_class", "credit", "sha256_original", "original_size", "license",
     "license_name", "license_url", "license_quote", "license_quote_from", "license_text",
-    "date_downloaded", "sha256_original", "sha256_shipped", "processing", "quality",
+    "date_downloaded", "sha256_shipped", "processing", "quality",
 )
+# Fields that would put a source's name or address into the manifest.
+NAMING_FIELDS = ("source_name", "source_url", "original_file", "original_url", "author",
+                 "name", "origin", "url", "base_url")
 ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -136,6 +146,8 @@ def check_tables(bank: dict, man: dict, rep: Report) -> dict:
         at += bi["zone_count"]
         if bi["name"] != mi["name"] or bi["kind"] != mi["kind"]:
             rep.fail(f"{mi['id']}: name or kind differs from the manifest")
+        if bi["credit"] != mi["credit"] or bi["credit_index"] != mi["credit_index"]:
+            rep.fail(f"{mi['id']}: credit flag or index differs from the manifest")
         if not ID_RE.match(mi["id"]):
             rep.fail(f"{mi['id']}: not a plain lower-case id")
         if any(not z["id"].startswith(mi["id"] + "_") for z in zs):
@@ -164,9 +176,13 @@ def check_tables(bank: dict, man: dict, rep: Report) -> dict:
     return rows
 
 
-def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> None:
+def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> dict:
     before = len(rep.errors)
-    sources_file = sg.load_sources(root / sg.SOURCES_FILE)
+    try:
+        sources_file = sg.load_sources(root / sg.SOURCES_FILE)
+    except ValueError as e:
+        rep.fail(f"source list: {e}")
+        return {}
     texts: dict[str, dict[str, bytes]] = {}
     for sid, src in man["sources"].items():
         listed = sources_file.get(sid)
@@ -175,14 +191,26 @@ def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> None:
             continue
         if listed.get("held"):
             rep.fail(f"source {sid}: is held and may not ship")
-        if src["license"] != "CC0-1.0" or listed["licence"] != "CC0-1.0":
-            rep.fail(f"source {sid}: licence is not CC0-1.0")
+        cls = sg.CLASSES.get(src.get("class"))
+        if cls is None:
+            rep.fail(f"source {sid}: class {src.get('class')!r} is not one the rule accepts")
+            continue
+        if src["class"] != listed["class"] or src["credit"] != listed["credit"]:
+            rep.fail(f"source {sid}: class or credit differs from the source list")
+        if src["credit"] not in cls["credit"]:
+            rep.fail(f"source {sid}: credit {src['credit']!r} does not fit class {src['class']}")
+        if (src["license"], src["license_name"], src["license_url"]) != (cls["spdx"], cls["name"], cls["url"]):
+            rep.fail(f"source {sid}: licence name or link is not its class's")
         if src["revision"] != listed["revision"] or src["license_quote"] != listed["quote"]:
             rep.fail(f"source {sid}: revision or quoted sentence differs from the source list")
         if not re.fullmatch(r"[0-9a-f]{40}", src["revision"]):
             rep.fail(f"source {sid}: revision is not a full commit id")
+        for f in NAMING_FIELDS:
+            if f in src:
+                rep.fail(f"source {sid}: the manifest has a {f} field")
+        if any("url" in lf for lf in src["license_files"]):
+            rep.fail(f"source {sid}: the manifest has the address of a licence file")
         texts[sid] = {}
-        shipped = 0
         for lf in src["license_files"]:
             if not lf["shipped"]:
                 continue
@@ -191,17 +219,18 @@ def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> None:
                 rep.fail(f"source {sid}: licence file {lf['name']} is missing")
                 continue
             data = p.read_bytes()
-            shipped += 1
             texts[sid][lf["name"]] = data
             if len(data) != lf["size"] or sg.sha256_bytes(data) != lf["sha256"]:
                 rep.fail(f"source {sid}: {lf['name']} is not the file that was fetched")
             for need in lf["must_contain"]:
                 if sg.squash(need) not in flat(data):
                     rep.fail(f"source {sid}: {lf['name']} does not say {need!r}")
-        if not shipped:
+            for word in sg.forbidden_in(flat(data)):
+                rep.fail(f"source {sid}: {lf['name']} has {word!r}, a condition the rule refuses")
+        if not texts[sid]:
             rep.fail(f"source {sid}: no licence text saved")
-        elif not any("CC0 1.0 Universal" in flat(d) for d in texts[sid].values()):
-            rep.fail(f"source {sid}: no saved text names CC0 1.0 Universal")
+        elif not any(n in flat(d) for d in texts[sid].values() for n in cls["names"]):
+            rep.fail(f"source {sid}: no saved text names {cls['name']}")
         if src["license_quote_from"] in texts[sid] and \
                 sg.squash(src["license_quote"]) not in flat(texts[sid][src["license_quote_from"]]):
             rep.fail(f"source {sid}: the quoted sentence is not in {src['license_quote_from']}")
@@ -213,29 +242,97 @@ def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> None:
         for f in ROW_FIELDS:
             if f not in r or r[f] in ("", None):
                 rep.fail(f"{zid}: manifest field {f} is empty")
+        for f in NAMING_FIELDS:
+            if f in r:
+                rep.fail(f"{zid}: the manifest row has a {f} field")
         src = man["sources"].get(r.get("source_id"))
         if src is None:
             rep.fail(f"{zid}: source {r.get('source_id')} is not in the manifest's sources")
             continue
-        same = (("source_name", "name"), ("source_url", "origin"), ("source_revision", "revision"),
+        same = (("source_revision", "revision"), ("source_class", "class"), ("credit", "credit"),
                 ("license", "license"), ("license_name", "license_name"),
-                ("license_url", "license_url"), ("license_quote", "license_quote"))
+                ("license_url", "license_url"), ("license_quote", "license_quote"),
+                ("license_quote_from", "license_quote_from"))
         for a, b in same:
             if r.get(a) != src[b]:
                 rep.fail(f"{zid}: {a} differs from its source's")
-        if r.get("license") != "CC0-1.0":
-            rep.fail(f"{zid}: licence is {r.get('license')}, not CC0-1.0")
-        if r.get("source_revision", "x") not in r.get("original_url", ""):
-            rep.fail(f"{zid}: the original's URL is not pinned to the revision")
         if not re.fullmatch(r"[0-9a-f]{64}", r.get("sha256_original", "")):
             rep.fail(f"{zid}: no hash of the original")
+        if not isinstance(r.get("original_size"), int) or r["original_size"] <= 0:
+            rep.fail(f"{zid}: no size of the original")
         if not (root / r.get("license_text", "missing")).is_dir():
             rep.fail(f"{zid}: no saved licence text at {r.get('license_text')}")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", r.get("date_downloaded", "")):
             rep.fail(f"{zid}: no download date")
+    recipe = sg.load_recipe(root / sg.RECIPE_FILE)
+    wanted = {z["id"]: (z["source"], z["orig"]) for ins in recipe["instruments"] for z in ins["zones"]}
+    for zid, r in rows.items():
+        if wanted.get(zid) != (r.get("source_id"), r.get("sha256_original")):
+            rep.fail(f"{zid}: the recipe names another source or original than the manifest")
     if len(rep.errors) == before:
-        rep.ok(f"provenance: {len(rows)} complete rows, {len(man['sources'])} sources, all CC0-1.0, "
-               f"licence texts saved and unchanged")
+        by_class = {}
+        for s in man["sources"].values():
+            by_class[s["class"]] = by_class.get(s["class"], 0) + 1
+        rep.ok(f"provenance: {len(rows)} complete rows, {len(man['sources'])} sources ("
+               + ", ".join(f"{n} {c}" for c, n in sorted(by_class.items()))
+               + "), licence texts saved, unchanged and free of refused conditions")
+    return texts
+
+
+def check_credits(bank: dict, man: dict, texts: dict, root: Path, rep: Report) -> None:
+    before = len(rep.errors)
+    try:
+        credits = sgcredits.load_credits(root / sg.CREDITS_FILE)
+        lines = sgcredits.credit_lines(man, credits)
+        want_md = sgcredits.markdown(man, credits, texts)
+        want_c = sgcredits.c_source(man, credits)
+    except ValueError as e:
+        rep.fail(str(e))
+        return
+    credited = sgcredits.credited_sources(man)
+    if credited != man.get("credited_sources"):
+        rep.fail("credits: the manifest's list of credited sources is not its sources with a credit")
+    for sid in credits:
+        if sid not in man["sources"]:
+            rep.fail(f"credits: credits.toml has {sid}, which ships nothing")
+    for sid in credited:
+        if not texts.get(sid):
+            rep.fail(f"credits: {sid} has a credit line and no saved licence text")
+    for mi in man["instruments"]:
+        src = man["sources"].get(mi["source"])
+        if src is None:
+            rep.fail(f"{mi['id']}: source {mi['source']} is not in the manifest")
+            continue
+        zone_sources = {r["source_id"] for r in man["samples"] if r["instrument"] == mi["id"]}
+        if zone_sources != {mi["source"]}:
+            rep.fail(f"{mi['id']}: zones from {sorted(zone_sources)}, instrument says {mi['source']}")
+        if mi["class"] != src["class"] or mi["credit"] != src["credit"]:
+            rep.fail(f"{mi['id']}: class or credit is not its source's")
+        needs = src["class"] != "cc0"
+        if needs and mi["credit"] != "required":
+            rep.fail(f"{mi['id']}: an attribution source without credit = required")
+        if mi["credit"] == "none":
+            if mi["credit_index"] is not None:
+                rep.fail(f"{mi['id']}: a credit index without a credit")
+        elif mi["credit_index"] is None or not 0 <= mi["credit_index"] < len(lines) \
+                or credited[mi["credit_index"]] != mi["source"] or not lines[mi["credit_index"]].strip():
+            rep.fail(f"{mi['id']}: no credit line for its source {mi['source']}")
+    if bank["defines"].get("SC_SMP_CREDIT_COUNT") != str(max(1, len(lines))):
+        rep.fail("credits: SC_SMP_CREDIT_COUNT is not the number of credit lines")
+    if bank["credits_text"] is None:
+        rep.fail("credits: sc_smp_credits.c is missing")
+    elif bank["credits_text"] != want_c or sgcredits.parse_c_source(bank["credits_text"]) != (lines or [""]):
+        rep.fail("credits: the credit strings in sc_smp_credits.c are not what the generator writes")
+    md = root / sg.CREDITS_MD
+    if not md.is_file():
+        rep.fail("credits: CREDITS.md is missing")
+    elif md.read_bytes() != want_md.encode("utf-8"):
+        rep.fail("credits: CREDITS.md is not what the generator writes")
+    if len(rep.errors) == before:
+        req = sum(1 for mi in man["instruments"] if mi["credit"] == "required")
+        cour = sum(1 for mi in man["instruments"] if mi["credit"] == "courtesy")
+        rep.ok(f"credits: {len(lines)} credit lines; {req} instruments with credit required and {cour} by "
+               f"courtesy all point at theirs; CREDITS.md and the bank's strings are the generator's")
 
 
 def check_hashes(bank: dict, rows: dict, rep: Report) -> None:
@@ -329,7 +426,8 @@ def check_decode(bank: dict, rows: dict, rep: Report) -> dict:
         if q["first_loop_block_error_db"] > MAX_TICK_DB:
             rep.fail(f"{zid}: the loop's first block is {q['first_loop_block_error_db']} dB "
                      f"under the loop, over {MAX_TICK_DB}")
-        if q["loop_match"] < MIN_LOOP_MATCH:
+        floor = MIN_ENSEMBLE_MATCH if q.get("crossfade") == "matched" else MIN_LOOP_MATCH
+        if q["loop_match"] < floor:
             rep.fail(f"{zid}: loop ends match only {q['loop_match']}")
     if len(rep.errors) == before:
         snrs = [r["quality"]["snr_db"] for r in rows.values()]
@@ -364,14 +462,17 @@ def check_cache(cache: Path, rows: dict, man: dict, rep: Report) -> None:
             rep.fail(f"cache: {sid} did not pass the licence gate")
         if log.get("revision") != man["sources"][sid]["revision"]:
             rep.fail(f"cache: {sid} was fetched at another revision")
+    hashed: dict[str, str] = {}
     for zid, r in rows.items():
-        p = cache / r["source_id"] / "files" / sg.safe_relpath(r["original_file"])
-        if not p.is_file():
+        p = sg.original_path(cache, r["source_id"], r["sha256_original"])
+        if p is None:
             rep.fail(f"cache: original of {zid} is missing")
             continue
         seen += 1
-        if sg.sha256_file(p) != r["sha256_original"]:
-            rep.fail(f"cache: original of {zid} does not match the manifest hash")
+        if str(p) not in hashed:
+            hashed[str(p)] = sg.sha256_file(p)
+        if hashed[str(p)] != r["sha256_original"] or p.stat().st_size != r["original_size"]:
+            rep.fail(f"cache: original of {zid} does not match the manifest hash and size")
     if len(rep.errors) == before:
         rep.ok(f"cache: {seen} originals match their manifest hashes; every source passed the gate")
 
@@ -404,12 +505,15 @@ def check_c(path: Path, bank: dict, decoded: dict, rep: Report) -> None:
     lines = path.read_text(encoding="ascii").split("\n")
     got = {}
     total = None
+    credit_line = None
     for line in lines:
         parts = line.split()
         if len(parts) == 4 and parts[0].isdigit():
             got[int(parts[0])] = (int(parts[1]), parts[2], parts[3])
         elif parts[:1] == ["total"]:
             total = parts[1:]
+        elif parts[:1] == ["credits"]:
+            credit_line = parts[1:]
     if len(got) != len(bank["zones"]):
         rep.fail(f"C check: {len(got)} zones reported, {len(bank['zones'])} expected")
     for i, z in enumerate(bank["zones"]):
@@ -424,6 +528,11 @@ def check_c(path: Path, bank: dict, decoded: dict, rep: Report) -> None:
     size = sum(len(d) for d in bank["arrays"].values())
     if total != [str(size), str(size), str(len(bank["instruments"]))]:
         rep.fail("C check: the total line is wrong")
+    strings = sgcredits.parse_c_source(bank["credits_text"] or "sc_smp_credits[SC_SMP_CREDIT_COUNT] = {\n")
+    want_credit = [str(len(strings)), str(sum(1 for i in bank["instruments"] if i["credit"] != "none")),
+                   str(sum(len(s) for s in strings)), "0"]
+    if credit_line != want_credit:
+        rep.fail(f"C check: the credits line is {credit_line}, expected {want_credit}")
     if len(rep.errors) == before:
         rep.ok(f"C check: {len(got)} zones decode and interpolate in C exactly as here")
 
@@ -446,7 +555,8 @@ def main() -> int:
         print(f"FAIL  cannot read the bank or the manifest: {e}")
         return 1
     rows = check_tables(bank, man, rep)
-    check_provenance(rows, man, root, rep)
+    texts = check_provenance(rows, man, root, rep)
+    check_credits(bank, man, texts, root, rep)
     check_hashes(bank, rows, rep)
     decoded = check_decode(bank, rows, rep)
     check_kernel(bank, man, rep)

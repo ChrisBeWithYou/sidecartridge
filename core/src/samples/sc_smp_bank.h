@@ -13,10 +13,17 @@
 #define SC_SMP_BLOCK_BYTES 9
 #define SC_SMP_BLOCK_SAMPLES 16
 #define SC_SMP_NO_LOOP 0xFFFFFFFFu
-#define SC_SMP_DATA_BYTES 647325u
+#define SC_SMP_DATA_BYTES 1139688u
 #define SC_SMP_KERNEL_SHIFT 11
 
 enum { SC_SMP_SUSTAIN = 0, SC_SMP_DECAY = 1, SC_SMP_KIT = 2 };
+
+/* What an instrument's samples ask of whoever passes them on.
+ * NONE: public domain, nothing asked. COURTESY: public domain, the maker asks for
+ * credit. REQUIRED: an attribution licence; the credit must travel with the sound. */
+enum { SC_SMP_CREDIT_NONE = 0, SC_SMP_CREDIT_COURTESY = 1, SC_SMP_CREDIT_REQUIRED = 2 };
+#define SC_SMP_NO_CREDIT 0xFFu
+#define SC_SMP_CREDIT_COUNT 2
 
 typedef struct sc_smp_zone {
     const uint8_t *data;   /* blocks * 9 bytes */
@@ -36,6 +43,9 @@ typedef struct sc_smp_instrument {
     uint16_t first_zone;   /* index into sc_smp_zones, zones in rising key order */
     uint8_t  zone_count;
     uint8_t  kind;         /* SC_SMP_SUSTAIN, SC_SMP_DECAY or SC_SMP_KIT */
+    uint8_t  credit;       /* SC_SMP_CREDIT_NONE, _COURTESY or _REQUIRED */
+    uint8_t  credit_index; /* index into sc_smp_credits, or SC_SMP_NO_CREDIT */
+    uint8_t  pad[2];
 } sc_smp_instrument;
 
 typedef enum {
@@ -56,6 +66,14 @@ typedef enum {
     SC_SMP_I_KALIMBA,
     SC_SMP_I_DRY_KIT,
     SC_SMP_I_HAND_PERC,
+    SC_SMP_I_STRINGS,
+    SC_SMP_I_VIOLIN,
+    SC_SMP_I_TRUMPET,
+    SC_SMP_I_TROMBONE,
+    SC_SMP_I_HORN,
+    SC_SMP_I_FLUTE,
+    SC_SMP_I_CLARINET,
+    SC_SMP_I_REED_PIANO,
     SC_SMP_INSTRUMENT_COUNT
 } sc_smp_instrument_id;
 
@@ -150,11 +168,59 @@ typedef enum {
     SC_SMP_Z_HAND_PERC_COWBELL,
     SC_SMP_Z_HAND_PERC_SHAKER,
     SC_SMP_Z_HAND_PERC_TAMBOURINE,
+    SC_SMP_Z_STRINGS_G3,
+    SC_SMP_Z_STRINGS_D4,
+    SC_SMP_Z_STRINGS_A4,
+    SC_SMP_Z_STRINGS_E5,
+    SC_SMP_Z_STRINGS_B5,
+    SC_SMP_Z_VIOLIN_G3,
+    SC_SMP_Z_VIOLIN_E4,
+    SC_SMP_Z_VIOLIN_C5,
+    SC_SMP_Z_VIOLIN_A5,
+    SC_SMP_Z_VIOLIN_E6,
+    SC_SMP_Z_TRUMPET_A3,
+    SC_SMP_Z_TRUMPET_DS4,
+    SC_SMP_Z_TRUMPET_AS4,
+    SC_SMP_Z_TRUMPET_F5,
+    SC_SMP_Z_TRUMPET_C6,
+    SC_SMP_Z_TROMBONE_DS2,
+    SC_SMP_Z_TROMBONE_AS2,
+    SC_SMP_Z_TROMBONE_F3,
+    SC_SMP_Z_TROMBONE_C4,
+    SC_SMP_Z_TROMBONE_F4,
+    SC_SMP_Z_HORN_DS2,
+    SC_SMP_Z_HORN_AS2,
+    SC_SMP_Z_HORN_F3,
+    SC_SMP_Z_HORN_C4,
+    SC_SMP_Z_HORN_D5,
+    SC_SMP_Z_FLUTE_C4,
+    SC_SMP_Z_FLUTE_A4,
+    SC_SMP_Z_FLUTE_E5,
+    SC_SMP_Z_FLUTE_C6,
+    SC_SMP_Z_FLUTE_A6,
+    SC_SMP_Z_CLARINET_D3,
+    SC_SMP_Z_CLARINET_AS3,
+    SC_SMP_Z_CLARINET_F4,
+    SC_SMP_Z_CLARINET_D5,
+    SC_SMP_Z_CLARINET_AS5,
+    SC_SMP_Z_CLARINET_F6,
+    SC_SMP_Z_REED_PIANO_C2,
+    SC_SMP_Z_REED_PIANO_B2,
+    SC_SMP_Z_REED_PIANO_GS3,
+    SC_SMP_Z_REED_PIANO_CS4,
+    SC_SMP_Z_REED_PIANO_GS4,
+    SC_SMP_Z_REED_PIANO_CS5,
+    SC_SMP_Z_REED_PIANO_G5,
+    SC_SMP_Z_REED_PIANO_CS6,
     SC_SMP_ZONE_COUNT
 } sc_smp_zone_id;
 
 extern const sc_smp_zone sc_smp_zones[SC_SMP_ZONE_COUNT];
 extern const sc_smp_instrument sc_smp_instruments[SC_SMP_INSTRUMENT_COUNT];
+
+/* Credit lines, one per credited source (third_party/samples/CREDITS.md has the
+ * same text). An instrument with credit != SC_SMP_CREDIT_NONE points at its line. */
+extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];
 
 /* Interpolation weights at a distance of j/256 samples, j = 0..512. */
 extern const int16_t sc_smp_kernel[513];
