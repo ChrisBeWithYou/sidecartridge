@@ -4,12 +4,14 @@
 
 <table>
   <tr>
-    <td><img src="docs/images/stage-8bit.png" width="400" alt="The Stage screen with the 8-bit chip: a blue pixel-art flower for the chord F add9 on a black background, with four players drawn as flat shapes below it. Style: soul, 112 BPM."></td>
-    <td><img src="docs/images/stage-16bit.png" width="400" alt="The Stage screen with the 16-bit FM chip: the same flower with shaded petals in front of purple mountains and a checkered floor, with five players below it. Style: afrobeat, 112 BPM."></td>
+    <td><img src="docs/images/stage-8bit.png" width="280" alt="The Stage screen with the 8-bit chip: a blue pixel-art flower for the chord F add9 on a black background, with four players drawn as flat shapes below it. Style: soul, 112 BPM."></td>
+    <td><img src="docs/images/stage-16bit.png" width="280" alt="The Stage screen with the 16-bit FM chip: the same flower with shaded petals in front of purple mountains and a checkered floor, with five players below it. Style: afrobeat, 112 BPM."></td>
+    <td><img src="docs/images/stage-wave.png" width="280" alt="The Stage screen with the wavetable cartridge: a glowing amber flower for the chord A minor over a landscape of blue waves with one bright line through it, an orange horizon, and five players lit from inside. Style: synthwave, 112 BPM."></td>
   </tr>
   <tr>
     <td align="center">8-bit chip</td>
     <td align="center">16-bit FM chip</td>
+    <td align="center">Wavetable</td>
   </tr>
 </table>
 
@@ -29,22 +31,30 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   patterns and timing. Change the progression and every part is worked out again.
 - **Takes.** Ask for a new take and the band plays the same chords a little differently.
   The same take always gives the same notes.
-- **Two sound chips.** An 8-bit one (2A03-style) and a 16-bit FM one (4-operator). Swap them
-  while the music plays.
+- **Three sound chips.** An 8-bit one (2A03-style), a 16-bit FM one (4-operator) and a modern
+  wavetable one with wide, detuned chords and a growling bass. Swap them while the music plays.
 - **The Stage.** A chord flower and the players move with the music. Each chip has its own
-  look.
-- **The band page.** Chip, style, how busy the band is, and who plays, all on one page.
-- **Mutes and help.** Mute any player from the Stage. Hold Select for a page that lists every
-  button.
-- **Prints to WAV, from the command line.** Bar-exact loops, chop-ready files cut into equal
-  regions, one stem per player, several takes in one file, and one-shot kits of drums or
-  chords.
-- **Live print, in the engine only.** Silence first, then a downbeat on an exact sample, ready
-  for a sampler to record. The app has no button for it yet.
+  look; on the wavetable one the landscape is a table of waves that moves with the chords and
+  the bass.
+- **The band page.** Chip, style, how busy the band is, who plays and the sound each player
+  has, all on one page.
+- **Melody.** Hold R1 and the D-pad and the face buttons play eight notes that fit the chord
+  you hear, over three octaves. A strip on the screen shows which button is which note.
+- **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
+- **The Print page.** Print a loop, a chop-ready loop cut into equal slices, several takes in
+  one file, or one-shots of drums or chords. A live print is silent first, then starts on an
+  exact sample while your sampler records. A file print saves a WAV. Muted players are left
+  out.
+- **Help.** Hold Select for a page that lists every button.
+- **Prints from the command line,** with one stem per player as well.
 
 | Pick a chip | Pick a style |
 |---|---|
 | ![The band page with the CHIP row open on 16-bit FM, and rows for style, busy and players below it](docs/images/picker-chip-16bit.png) | ![The band page with the STYLE row open on soul, showing its drum pattern as a ring of kick, snare and hats](docs/images/picker-style-8bit.png) |
+
+| Play a melody | Print it |
+|---|---|
+| ![The Stage with the melody strip: eight notes, four on the D-pad and four on the face buttons, two of them lit](docs/images/melody-8bit.png) | ![The Print page set to 16 chops, with rows for slices, drums, count-in and output, a summary, and one large print button](docs/images/print-chops.png) |
 
 All screenshots are from the desktop build at 640x480, the size of the main target screen.
 
@@ -52,13 +62,12 @@ All screenshots are from the desktop build at 640x480, the size of the main targ
 
 - **Chord entry:** one-button chords on the handheld. The
   [button map](docs/design/chord-input.md) is designed, the screen is not built.
-- **A Print screen** in the app.
-- **A fill button and instant mutes.** The engine can do both. In the app, mutes wait for the
-  next bar and there is no fill button.
-- **Melody** played over the band.
+- **Recording a melody.** You can play one over the band, but it is not kept and is not part of
+  a print.
+- **Stems from the app.** They are made on the command line only.
 - **Arp and lead players** with parts of their own.
 - **Effects,** starting with an echo that suits each chip.
-- **More chips:** a 4-channel wavetable chip, a 16-bit sampler, a 6581-style chip and others.
+- **More chips:** an early 4-channel wavetable chip, a 16-bit sampler, a 6581-style chip and others.
 - **More scenes** for the Stage, by chip and genre.
 
 There are no dates for these.
@@ -69,8 +78,8 @@ The limits are on purpose. Your sampler already does the rest.
 
 - One loop of up to 32 bars. No timeline and no song arranger.
 - No mixing or mastering tools, and no drum programming.
-- A print is the take you hear, not a new performance. The drummer is left out unless you ask
-  for it.
+- A print is the take you hear, not a new performance. The drummer is in it when he is playing;
+  mute him or switch him out on the Print page to leave him out.
 
 ## Who it is for
 
@@ -140,10 +149,15 @@ Face buttons are named by position, because the printed letters differ between d
 |---|---|
 | Start | Play or stop |
 | L1 (tap) | Open the band page |
-| L1 (hold) + D-pad or a face button | Mute or unmute a player; the button shows under each one |
+| L1 (hold) + D-pad or a face button | Mute or unmute a player at once; the button shows under each one |
+| R1 (tap) | Open the Print page |
+| R1 (hold) + D-pad or a face button | Play a melody: chord notes on the face buttons, the notes between on the D-pad |
+| R1 (hold) + L1 / L2 | The melody an octave up / down while held |
+| R2 | Drum fill to the next bar; keep holding for more |
+| Select + L1 | Everyone back in, no fill |
 | D-pad Up / Down | Tempo up / down, from the next bar |
 | D-pad Left / Right | How much the band plays |
-| South, West, North, East | Play one note of a chord while held |
+| South, West, North, East | Play one note of the first chord while held |
 | Select + Start | New take |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
@@ -163,9 +177,24 @@ the app instead.
 | BUSY: Left / Right | Sparse, groove or full |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
+| PLAYERS: West | Another sound for that player; hold to go through them |
 | East, or L1 (tap) | Close the page |
 
 The music keeps playing while the band page is open. Changes are heard from the next bar.
+Mutes, the melody and fills work there too. A sound from the band's own chip changes along
+with the chip; one from another chip stays. To change the melody's sound, pick the lead's
+chair.
+
+| On the Print page | What it does |
+|---|---|
+| Up / Down | Go to another row |
+| Left / Right | Change it: what to print, loops or slices or takes, drums, count-in, live or file |
+| South | Print, or stop a file that is being saved |
+| East, or R1 (tap) | Close the page |
+| L1 (tap) | Go to the band page |
+| Any button during a live print | Stop it |
+
+Files go into a `prints` folder beside the program and never replace an older one.
 
 <img src="docs/images/help-stage.png" width="400" alt="The help page for the Stage: two columns that list each button and what it does">
 

@@ -63,6 +63,9 @@ but nobody has built it yet.
 - `--fast-input`: reads buttons every millisecond instead of once per frame. It turns
   vsync off, so the picture may tear. Not yet tried on a handheld.
 - `--log-input FILE`: writes a button timing log.
+- `--capture-prints`: also keeps every live print as a WAV file in `captures/` beside the
+  program (`--captures-dir DIR` for another folder): what was sent to the sound output,
+  silence included. Config key `capture_prints`.
 - `--self-test`, `--self-test-quiet`, `--self-test-seconds S`, `--screenshot FILE.bmp`:
   run the self-test.
 

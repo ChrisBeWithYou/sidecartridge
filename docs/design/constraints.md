@@ -34,7 +34,10 @@ Every control scheme and screen design must work within these limits.
   scaled up from a smaller image. Layout uses a 40x30 grid of 16-pixel cells.
 - Larger screens get more cells (45x30 at 720x480, 45x45 at 720x720), not stretching.
 - Text uses bitmap fonts prepared at build time in two or three sizes. No font rendering
-  library on the device, and no anti-aliased vector drawing.
+  library on the device.
+- The pixel looks (8-bit, 16-bit) stay on their pixel grid: no anti-aliased vector drawing. The
+  modern look of the wavetable cartridge uses blended edges and light on purpose, made of
+  vertex colours in the one batch, never of textures or shaders.
 - No pointer. Focus is always a cursor or a highlighted element.
 
 ## Reserved by the platform

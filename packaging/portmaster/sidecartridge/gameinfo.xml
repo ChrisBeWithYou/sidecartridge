@@ -3,7 +3,7 @@
   <game>
     <path>./Sidecartridge.sh</path>
     <name>sidecartridge</name>
-    <desc>A chords-first music instrument: pick a style and a band plays the chords on 8-bit and 16-bit FM sound chips, made to be recorded into a hardware sampler. Early build.</desc>
+    <desc>A chords-first music instrument: pick a style and a band plays the chords on 8-bit, 16-bit FM and wavetable sound chips, made to be recorded into a hardware sampler. Early build.</desc>
     <releasedate>20261223T000000</releasedate>
     <developer>sidecartridge contributors</developer>
     <publisher>sidecartridge contributors</publisher>

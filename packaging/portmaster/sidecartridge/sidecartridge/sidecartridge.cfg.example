@@ -29,5 +29,10 @@
 # picture may tear on some screens. Try it if notes feel late.
 #fast_input = 0
 
+# 1 also keeps every live print as a WAV file in the captures folder in the port folder: what
+# was sent to the sound output, the silence before the downbeat included. An older file is
+# never replaced. A long print takes a lot of memory while it runs.
+#capture_prints = 0
+
 # Force the cell size in pixels (16, 24 or 32). 0 chooses automatically.
 #cell = 0
