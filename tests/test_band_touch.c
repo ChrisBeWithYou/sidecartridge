@@ -474,8 +474,6 @@ static void test_feels(void)
             int moved = 0;
             for (int i = 0; i < SC_MAX_SEATS; ++i)
                 moved += a.seats[i].feel.pattern != b.seats[i].feel.pattern;
-            if (k == SC_BAND_STYLE_bluegrass && f == 1)
-                ++moved; /* sparser and slower, but the groove tier has the default's parts so far */
             CHECK_MSG(moved > 0, "%s: feel %d is the default", sc_style_id(k), f);
             /* a chair filled by hand follows the song's feel */
             c = b;

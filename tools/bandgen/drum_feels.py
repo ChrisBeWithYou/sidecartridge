@@ -533,6 +533,8 @@ def short_comp(k: str, v: dict) -> dict:
     for step, target, artic, acc in v["hits"]:
         if grid[step - 1] != ".":
             fail(f"comp {k}: step {step} twice")
+        if target in ("drone", "deg_root", "deg_third", "deg_fifth"):
+            fail(f"comp {k}: the target {target} makes no sound")
         grid[step - 1] = {"t": target, "a": artic, "acc": acc}
     if set(v.get("flags", [])) - {"retarget"}:
         fail(f"comp {k}: flags {v['flags']}")
@@ -557,6 +559,28 @@ def short_bass(k: str, v: dict) -> dict:
         grid[step - 1] = {"iv": iv, "acc": "a" in fl, "g": "g" in fl, "hold": "h" in fl}
     return {"kind": "pattern", "label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
             "lens": lens}
+
+
+def same_band(st: str, rows: list, s, arr: dict, rep: Report) -> None:
+    """Without the drummer a feel is its chords and its bass: names two feels that share both."""
+    recipes = {**arr, **s.recipes}
+    for t, tier in enumerate(TIERS):
+        for nx in ("", "Next"):
+            seen: dict[tuple, str] = {}
+            for f in rows:
+                near = next((k for x in (tier, "groove", "sparse", "full")
+                             if (k := f"{st}:{f['id']}:{x}") in recipes), None)
+                if near is None:
+                    continue
+                p = recipes[near]["picks"]
+                comp, bass = p["comp"], p["bass"]
+                if nx:
+                    comp = f["compNext"][t] if "compNext" in f else comp
+                    bass = f["bassNext"][t] if "bassNext" in f else bass
+                other = seen.setdefault((comp, bass), f["id"])
+                if other != f["id"]:
+                    rep.note(f"{st}:{f['id']}", f"{tier}{', newer parts' if nx else ''}: chords and "
+                                                f"bass of {other} ({comp}, {bass})")
 
 
 class Stage2:
@@ -609,7 +633,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             w = f"{st}:{f['id']}"
             extra = set(f) - {"id", "name", "recipe", "comp", "bass", "drums", "drumsNext", "bpm",
                               "swing", "grid", "lean", "kitLevel", "compNext", "bassNext", "swingNext", "leanNext", "bpmNext", "nameNext",
-                              "easeNext", "hold"}
+                              "easeNext", "hold", "loose", "looseNext", "strum", "strumNext"}
             if extra:
                 rep.error(w, f"unknown fields {sorted(extra)}")
             if len(f.get("nameNext", "")) > NAME_MAX or f.get("nameNext") in names:
@@ -663,6 +687,10 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             for key, tab in (("compNext", all_comp), ("bassNext", all_bass)):
                 if key in f and (len(f[key]) != 3 or any(x not in tab for x in f[key])):
                     rep.error(w, f"{key} {f[key]}")
+            for x in ("", "Next"):
+                loose, strum = f.get("loose" + x, [0] * 4), f.get("strum" + x, 0)
+                if len(loose) != 4 or not all(0 <= v <= 12 for v in loose) or not 0 <= strum <= 30:
+                    rep.error(w, f"loose{x} {loose}, strum{x} {strum}")
             if not 50 <= f.get("swingNext", 50) <= 67:
                 rep.error(w, f"swingNext {f['swingNext']}")
             nxt = f.get("drumsNext")
@@ -705,6 +733,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
                 continue
             rows.append({**f, "drumsNext": nxt if nxt and nxt != f["drums"] else None})
         s.feels[st] = rows
+        same_band(st, rows, s, arr, rep)
         known = [r["id"] for r in rows]
         s.first[st] = []
         for key in ("default", "defaultNext"):

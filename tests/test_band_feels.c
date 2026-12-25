@@ -57,6 +57,7 @@ static void test_numbers(void)
         { "jazz", "default two brush even" }, { "funk", "default deep swung halfshuf" },
         { "pop", "default dance half laid" }, { "disco", "default hats boogie slow" },
         { "soul", "default ballad stomp swung" }, { "ragtime", "default boogie stomp drag" },
+        { "bluegrass", "default easy brush waltz" }, { "emo", "default half drive twinkle" },
         { "prog", "default fusion half groups" }, { "country", "default train shuffle ballad" },
         { "norteno", "default cumbia vals huapango" }, { "tango", "default 332 milonga walk" },
         { "surf", "default toms moody slow128" }, { "punk", "default dbeat double post" },
@@ -136,8 +137,6 @@ static void test_differ(void)
                     collect(&b, i, &g_b);
                     differ = !same_notes(&g_a, &g_b);
                 }
-                if (k == SC_BAND_STYLE_bluegrass && f == 1)
-                    continue; /* slower and sparser, but the default's parts in this tier so far */
                 CHECK_MSG(differ, "%s: feel %d%s plays like %d", sc_style_id(k), f,
                           o == f ? " with newer parts" : "", o);
             }

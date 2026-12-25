@@ -156,28 +156,21 @@ static void test_pad_and_targets(void)
     }
     /* Targets the port drops, and a rest, give no notes. */
     const vec_target *v = &k_vec_target[0];
-    static const uint8_t none[] = { SC_BAND_T_REST, SC_BAND_T_DRONE };
+    static const uint8_t none[] = { SC_BAND_T_REST, SC_BAND_T_DRONE, SC_BAND_T_DEG_ROOT,
+                                    SC_BAND_T_DEG_THIRD, SC_BAND_T_DEG_FIFTH };
     for (int i = 0; i < COUNT(none); ++i) {
         sc_band_comp_target(none[i], &v->comp, v->root, v->c.iv, v->c.n, false, &got);
         CHECK(got.count == 0);
     }
-    /* Picking takes one note of the voicing, the degree asked for where the voicing has it. */
-    static const struct { uint8_t target; int lo, hi; } pick[] = {
-        { SC_BAND_T_DEG_ROOT, 0, 0 }, { SC_BAND_T_DEG_THIRD, 3, 4 }, { SC_BAND_T_DEG_FIFTH, 6, 8 } };
-    for (int i = 0; i < COUNT(k_vec_target); ++i)
-        for (int k = 0; k < COUNT(pick); ++k) {
-            v = &k_vec_target[i];
-            sc_band_comp_target(pick[k].target, &v->comp, v->root, v->c.iv, v->c.n, false, &got);
+    /* Picking takes one note of the voicing. */
+    for (int i = 0; i < COUNT(k_vec_target); ++i) {
+        v = &k_vec_target[i];
+        for (uint8_t t = SC_BAND_T_LOW; t <= SC_BAND_T_MID; ++t) {
+            sc_band_comp_target(t, &v->comp, v->root, v->c.iv, v->c.n, false, &got);
             CHECK(got.count == (v->comp.count ? 1 : 0));
-            bool in = false, has = false;
-            for (int j = 0; j < v->comp.count; ++j) {
-                const int iv = (v->comp.midi[j] - v->root + 120) % 12;
-                in = in || v->comp.midi[j] == got.midi[0];
-                has = has || (iv >= pick[k].lo && iv <= pick[k].hi);
-            }
-            const int iv = (got.midi[0] - v->root + 120) % 12;
-            CHECK(!v->comp.count || (in && (!has || (iv >= pick[k].lo && iv <= pick[k].hi))));
+            CHECK(!got.count || got.midi[0] == v->comp.midi[t == SC_BAND_T_LOW ? 0 : v->comp.count / 2]);
         }
+    }
 }
 
 static void test_pc_at_or_above(void)

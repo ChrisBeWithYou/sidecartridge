@@ -261,7 +261,7 @@ static void test_pedal_chokes_open_hat(void)
 {
     int lane = 0;
     while (lane < SC_BAND_DRUM_LANE_COUNT &&
-           sc_band_drum_lanes[lane].voice != SC_BAND_DV_HH_PEDAL)
+           (sc_band_drum_lanes[lane].voice != SC_BAND_DV_HH_PEDAL || sc_band_drum_lanes[lane].div != 3))
         ++lane;
     CHECK(lane < SC_BAND_DRUM_LANE_COUNT);
     sc_band_drum_groove g;

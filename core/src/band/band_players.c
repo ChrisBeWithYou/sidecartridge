@@ -28,10 +28,14 @@ static const uint16_t k_comp_loud[] = { /* sc_band_comp_id order */
      68, 141,  46, 229, 398, 108, 182, 384, 213, 320, /* boom_chuck .. alternating_thumb */
     186, 131, 355, 375, 188,                          /* la_pompe .. punk_down8 */
     200, 148, 113, 200, 115, 318, 107, 106,  76,      /* triplet_8s .. country_strum */
-    378, 230, 123, 160, 125, 112, 172, 105, 143,      /* triplet_8s_held .. chop_two_three */
+    378, 232, 123, 160, 125, 112, 272, 105, 143,      /* triplet_8s_held .. chop_two_three */
     123, 128, 140, 107, 137, 138, 130, 163, 134,      /* tango_332 .. street_keys */
     159, 219, 231, 217, 163, 143, 224, 222, 229,      /* rumba_strum .. bossa_chop */
-    185, 121,  86, 105, 130, 119, 253, 367,  57       /* waltz_pump .. post_scratch */
+    185, 121,  86, 105, 130, 119, 253, 367, 348,      /* waltz_pump .. rock_riff */
+    312, 379, 312, 358,  86, 266, 145, 106, 131,      /* rock_half_riff .. grass_chop */
+    143, 101, 118, 189, 229, 349,  86, 113, 274,      /* grass_strum .. broken_chord */
+    207, 334, 365, 336, 271, 331, 383, 246, 360,      /* prelude_16 .. emo_cross7 */
+     95,  57                                          /* brass_push .. post_scratch */
 };
 static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
     167, 136, 133, 187, 168, 179, 177, 149,  96,      /* sustained_root .. funk_pocket_16 */
@@ -40,7 +44,8 @@ static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
     129, 110, 135, 188, 158, 175, 169, 187, 176,      /* djent_cell7_bass .. cha_bass */
     149, 149, 102, 111, 128, 128, 192, 171, 167,      /* afro_low .. buleria_bass */
     117, 121, 160, 154, 191, 129, 142, 188, 148,      /* waltz_bass .. boogie_low */
-    189                                               /* post_riff .. post_riff */
+    188, 163, 180, 193, 130, 142, 148,  97, 153,      /* octave_walk .. city_pops */
+    180, 177, 179, 181, 185, 189                      /* chorale_bass .. post_riff */
 };
 _Static_assert(sizeof k_comp_loud / sizeof k_comp_loud[0] == SC_BAND_COMP_COUNT, "one per comp");
 _Static_assert(sizeof k_bass_loud / sizeof k_bass_loud[0] == SC_BAND_BASS_COUNT, "one per figure");
@@ -295,6 +300,9 @@ static bool find_parts(const sc_band_style_feel *f, int tier, const sc_band_feel
 #define STRUM_STRINGS 16 /* a pattern written for a strummed instrument */
 #define BASS_LEAN_MS  2  /* most: the bass is what a sampler's kick has to meet */
 
+/* A feel may say how loose its seats are; SC_BAND_NONE keeps what every style has. */
+static uint8_t ms_or(uint8_t given, uint8_t usual) { return given == SC_BAND_NONE ? usual : given; }
+
 static void chords_touch(sc_feel *f, uint8_t comp)
 {
     const bool strings = (sc_band_comp_patterns[comp].flags & SC_BAND_PAT_RETARGET) != 0;
@@ -383,6 +391,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     /* The default feel leans and swings as its style always has; the others say how. */
     const bool own = feel > 0 || next;
     const int8_t *leans = next ? next->lean_ms : row->lean_ms;
+    const uint8_t *loose = next ? next->loose_ms : row->loose_ms;
     if (own) {
         lean.comp_us = (int16_t)(leans[0] * 1000);
         lean.bass_us = (int16_t)(leans[1] * 1000);
@@ -402,6 +411,8 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         seat->feel.pattern = (uint8_t)(comp + 1);
         seat->feel.timing_ms = ms_from_us(lean.comp_us);
         chords_touch(&seat->feel, comp);
+        seat->feel.loose_ms = ms_or(loose[0], LOOSE_CHORDS);
+        seat->feel.strum_ms = ms_or(next ? next->strum_ms : row->strum_ms, seat->feel.strum_ms);
         seat->feel.busy = busy[tier];
         seat->voice_cap = 8;
     }
@@ -412,7 +423,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         seat->feel.timing_ms = ms_from_us(lean.bass_us);
         if (seat->feel.timing_ms < -BASS_LEAN_MS) seat->feel.timing_ms = -BASS_LEAN_MS;
         if (seat->feel.timing_ms > BASS_LEAN_MS)  seat->feel.timing_ms = BASS_LEAN_MS;
-        seat->feel.loose_ms = LOOSE_BASS;
+        seat->feel.loose_ms = ms_or(loose[1], LOOSE_BASS);
         seat->feel.busy = busy[tier];
         seat->voice_cap = 2;
     } else if (seat) {
@@ -423,7 +434,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         switch_on(seat, level_against(loud, SECTION_OVER, SECTION_LOUD));
         seat->feel.pattern = 1;
         seat->feel.timing_ms = 0;
-        seat->feel.loose_ms = LOOSE_SECTION;
+        seat->feel.loose_ms = ms_or(loose[2], LOOSE_SECTION);
         seat->feel.busy = busy[tier];
         seat->voice_cap = 4;
     } else if (seat) {
@@ -437,7 +448,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         seat->feel.ghost_ms = own ? leans[3] : 0;
         seat->feel.hat_ms = own ? leans[4] : 0;
         seat->feel.timing_ms = ms_from_us(backbeat_us(r->drums, tier, &lean));
-        seat->feel.loose_ms = LOOSE_DRUMS;
+        seat->feel.loose_ms = ms_or(loose[3], LOOSE_DRUMS);
         seat->feel.accent_depth = 100;
         seat->feel.busy = busy[tier];
         seat->voice_cap = 8;

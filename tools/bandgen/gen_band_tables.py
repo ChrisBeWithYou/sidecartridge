@@ -49,7 +49,7 @@ PPQ = 960
 # ---- enums shared with the header -------------------------------------------------
 
 COMP_TARGETS = ["rest", "chord", "shell", "root5", "pedal", "top", "drone",
-                "deg_root", "deg_third", "deg_fifth"]
+                "deg_root", "deg_third", "deg_fifth", "low", "mid"]
 ARTICS = ["stab", "chug", "sus", "ring", "chuck"]
 CATEGORIES = ["keys_or_synth", "placement_only", "drop"]
 BASS_KINDS = {"pattern": 0}
@@ -816,6 +816,8 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
     C.extend(wrap_numbers([str(x) for x in lens]))
     C.append("};")
     o.table("bass lengths", len(lens), len(lens))
+    touch = lambda f, x: (f"{{ {', '.join(map(str, f.get('loose' + x, f.get('loose', [255] * 4))))} }}, "
+                          f"{f.get('strum' + x, f.get('strum', 255))}")
     some = lambda ids, names: ", ".join(str(ids.index(x)) for x in names) if names else "255, 255, 255"
     rows, nexts = [], []
     for st in style_ids:
@@ -830,11 +832,11 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
                     f"{f.get('swingNext', f['swing'])}, {f['grid']}, "
                     f"{{ {', '.join(map(str, f.get('leanNext', f['lean'])))} }}, {drums}, "
                     f"{{ {some(comp_ids, f.get('compNext'))} }}, {{ {some(bass_ids, f.get('bassNext'))} }}, "
-                    f"{int(bool(f.get('easeNext')))} }},")
+                    f"{int(bool(f.get('easeNext')))}, {touch(f, 'Next')} }},")
             rows.append(f"    {{ {c_str(f['name'])}, {style_ids.index(st)}, {feels.index(f['id'])}, "
                         f"{{ {', '.join(map(str, f['bpm']))} }}, {f['swing']}, {f['grid']}, "
                         f"{{ {', '.join(map(str, f['lean']))} }}, "
-                        f"{round(f.get('kitLevel', 1) * 100)}, {at} }},")
+                        f"{round(f.get('kitLevel', 1) * 100)}, {touch(f, '')}, {at} }},")
     n = len(rows)
     C.append("const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT] = {")
     C.extend(rows)
@@ -875,6 +877,9 @@ enum {
     SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
     SC_BAND_INFO_TWO_KICKS = 1 << 6  /* two kick pedals */
 };
+/* Two more comp targets, one note of the seat's voicing: its lowest, and the one at count / 2. */
+enum { SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LAST = SC_BAND_T_MID };
+
 /* What a groove has beside its lanes. The arrays are per tier. */
 typedef struct sc_band_drum_info {
     uint8_t fill_every[3]; /* bars from fill to fill, 0 = none; not read yet */
@@ -894,6 +899,8 @@ typedef struct sc_band_style_feel {
     uint8_t swing_grid;   /* 8 or 16 */
     int8_t  lean_ms[5];   /* comp, bass, backbeat, ghost notes, hats and ride; + late */
     uint8_t kit_pct;      /* scale on the drums seat's level */
+    uint8_t loose_ms[4];  /* chords, bass, section, drums; SC_BAND_NONE: as every style has it */
+    uint8_t strum_ms;     /* the same for the chords' strum */
     uint8_t next;         /* into sc_band_feel_nexts, SC_BAND_NONE if it has nothing newer */
 } sc_band_style_feel;
 
@@ -905,6 +912,7 @@ typedef struct sc_band_feel_next {
     int8_t  lean_ms[5];
     uint8_t drums, comp[3], bass[3]; /* per tier; SC_BAND_NONE: as it plays now */
     uint8_t ease;                    /* its triplets even out above 140 BPM */
+    uint8_t loose_ms[4], strum_ms;
 } sc_band_feel_next;
 
 extern const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT]; /* bit per sc_band_tier */

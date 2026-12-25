@@ -8,26 +8,26 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 80
-#define EXPECT_COMP_POOL 1160
-#define EXPECT_BASS 54
-#define EXPECT_BASS_POOL 812
+#define EXPECT_COMP 109
+#define EXPECT_COMP_POOL 1568
+#define EXPECT_BASS 68
+#define EXPECT_BASS_POOL 1036
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
 #define EXPECT_STYLE 31
-#define EXPECT_RECIPE 311
-#define EXPECT_FEEL 61
+#define EXPECT_RECIPE 317
+#define EXPECT_FEEL 62
 #define EXPECT_CELL 9
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
-#define EXPECT_DRUM 98
-#define EXPECT_DRUM_LANES 511
+#define EXPECT_DRUM 105
+#define EXPECT_DRUM_LANES 555
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 11412
-#define EXPECT_STYLE_FEELS 121
-#define EXPECT_FEEL_NEXTS 25
+#define EXPECT_DRUM_POOL 12676
+#define EXPECT_STYLE_FEELS 123
+#define EXPECT_FEEL_NEXTS 32
 
 static size_t g_string_bytes = 0;
 
@@ -108,10 +108,10 @@ static void test_comp(void)
                 continue;
             }
             ++hits;
-            CHECK(t < SC_BAND_T_COUNT);
+            CHECK(t <= SC_BAND_T_LAST);
             CHECK(sc_band_step_artic(s) < SC_BAND_ARTIC_COUNT);
-            /* no player reads a drone */
-            if (t == SC_BAND_T_DRONE)
+            /* no player reads a drone or a scale degree */
+            if (t >= SC_BAND_T_DRONE && t < SC_BAND_T_COUNT)
                 CHECK_MSG(p->category == SC_BAND_CAT_DROP, "comp %s: target %u", p->id, t);
         }
         CHECK_MSG(hits > 0, "comp %s has no hits", p->id);
