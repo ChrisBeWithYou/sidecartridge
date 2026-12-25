@@ -460,7 +460,8 @@ static float target_width(const sc_engine *e)
     if (!e->has_song)
         return 0.0f;
     const uint8_t w = e->songs[e->play_slot].width;
-    return w >= 100u ? 1.0f : (float)w / 100.0f;
+    const float width = w >= 100u ? 1.0f : (float)w / 100.0f;
+    return e->slice.len ? width * e->slice.keep : width;
 }
 
 /* One frame of a glide. */

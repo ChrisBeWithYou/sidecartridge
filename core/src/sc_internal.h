@@ -273,8 +273,9 @@ struct sc_engine {
     float    kit_buf[SC_CHUNK]; /* the drums again, each piece as loud as the room gets it */
     float    mid_out[2][SC_CHUNK], side_out[2][SC_CHUNK]; /* the mix, the stem */
     /* A one-shot slice (sc_print_file.c): a loop of its own for tape and vinyl, and the start of the
-     * song's loop for whatever else moves with it. len 0 = none. */
-    struct { int64_t from; int32_t len; uint32_t number; uint8_t turning; } slice;
+     * song's loop for whatever else moves with it. `keep` is how much of
+     * the song's width there is room for. len 0 = none. */
+    struct { int64_t from; int32_t len; uint32_t number; float keep; uint8_t turning; } slice;
     float    noise[SC_NOISE_LEN]; /* what tape and vinyl read theirs from */
 };
 
