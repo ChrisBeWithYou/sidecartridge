@@ -55,7 +55,9 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_FM]   = { 5, 0.55f, 0.55f, 3500.0f, /* sinks into the dark */
                          { 0.3f, -0.45f, 0.6f, -0.75f, 0.9f } },  /* and drifts apart */
     [SC_ENGINE_WAVE] = { 5, 0.55f, 0.62f, 7000.0f, /* clear and long */
-                         { 0.9f, -0.9f, 0.8f, -0.8f, 0.7f } }     /* wide from the first */
+                         { 0.9f, -0.9f, 0.8f, -0.8f, 0.7f } },    /* wide from the first */
+    [SC_ENGINE_SID]  = { 4, 0.52f, 0.55f, 5000.0f, /* a note played again, a shade darker */
+                         { 0.5f, -0.6f, 0.7f, -0.8f } }           /* a little further each time */
 };
 
 /* ---- Working it out ------------------------------------------------------------ */

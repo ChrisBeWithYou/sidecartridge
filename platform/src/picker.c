@@ -203,7 +203,7 @@ static void add_family(shelf *s, int engine, int family, int first)
     const int from = s->count;
     if (first >= 0)
         s->voice[s->count++] = (uint8_t)first;
-    for (int id = 0; id < SC_VOICE_BANK_END; ++id)
+    for (int id = 0; id < SC_VOICE_BANK2_END; ++id)
         if (id != first && sc_voice_family_of((uint8_t)id) == family && sc_voice_name((uint8_t)engine, (uint8_t)id))
             s->voice[s->count++] = (uint8_t)id;
     if (s->count > from) {

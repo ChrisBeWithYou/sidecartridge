@@ -9,7 +9,8 @@
 #define BENCH_LEVEL   0.12f
 #define HELD_NOTES    24     /* live notes held on top of the band */
 
-static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "wavetable", "mixed" };
+static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "wavetable", "6581",
+                                                      "mixed" };
 
 /* Who sits where: the usual six and a second chords and section player. */
 static const uint8_t k_roles[SC_MAX_SEATS] = {
@@ -26,7 +27,9 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
     [SC_ENGINE_FM]   = { SC_VOICE_STRINGS, 0, SC_VOICE_SUB, SC_VOICE_WHISTLE,
                          0, 0, SC_VOICE_SYNTH_BASS, SC_VOICE_STRINGS },
     [SC_ENGINE_WAVE] = { 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS, 1 + SC_SEAT_CHORDS,
-                         SC_VOICE_STRINGS, 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS }
+                         SC_VOICE_STRINGS, 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS },
+    [SC_ENGINE_SID]  = { SC_VOICE_PAD, SC_VOICE_PWM_PAD, SC_VOICE_PWM_PAD, SC_VOICE_SQUEEZE,
+                         SC_VOICE_PWM_PAD, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_PAD, SC_VOICE_PAD }
 };
 
 /* The style with the most notes at the full tier is not known here, so the last one in the

@@ -355,8 +355,8 @@ static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velo
 {
     if (id > DRUM_UNKNOWN)
         id = DRUM_UNKNOWN;
-    const drum_layer_def *def = voice >= SC_VOICE_KIT && voice < SC_VOICE_KIT + SC_KIT_COUNT &&
-                                id < SC_BAND_DV_COUNT ? k_kits[voice - SC_VOICE_KIT][id] : k_kit[id];
+    const drum_layer_def *def = SC_VOICE_IS_KIT(voice) && id < SC_BAND_DV_COUNT
+                                    ? k_kits[voice - SC_VOICE_KIT][id] : k_kit[id];
     const float sr = v->sr;
     const float vel = (float)velocity * (1.0f / 65535.0f);
     /* Curved, so accent, normal and ghost are clearly apart (about +3 and -12 dB). */
@@ -568,8 +568,7 @@ static bool declick_render(chip_voice *v, float *buf, uint32_t frames)
  */
 static bool has_program(uint8_t voice)
 {
-    return voice >= SC_VOICE_BANK && voice < SC_VOICE_BANK_END &&
-           k_bank[voice - SC_VOICE_BANK].gain > 0.0f;
+    return SC_VOICE_IS_INSTRUMENT(voice) && k_bank[SC_VOICE_INDEX(voice)].gain > 0.0f;
 }
 
 static uint16_t prog_wait(const chip_voice *v, float ms)
@@ -590,7 +589,7 @@ static void prog_note_on(chip_voice *v, uint8_t voice, uint8_t pitch, uint16_t v
 {
     const float tail = v->last_out;
     chip_voice_init(v, (uint32_t)v->sr);
-    const chip_patch *p = &k_bank[voice - SC_VOICE_BANK];
+    const chip_patch *p = &k_bank[SC_VOICE_INDEX(voice)];
     const uint32_t vol = ((uint32_t)velocity * 15u + 32767u) / 65535u;
     v->role = voice;
     v->pitch = pitch;
@@ -711,7 +710,7 @@ static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
     chip_voice *v = (chip_voice *)vs;
     v->role = role;
     v->pitch = pitch;
-    if (role == SC_SEAT_DRUMS || role >= SC_VOICE_KIT) {
+    if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role)) {
         if (v->is_prog) { /* the layers start clean; what sounded fades */
             const float tail = v->last_out;
             chip_voice_init(v, (uint32_t)v->sr);

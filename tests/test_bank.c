@@ -41,7 +41,7 @@ static void test_ids(void)
             sc_seat s;
             sc_seat_default(&s, SC_SEAT_CHORDS);
             s.patch.engine = e;
-            const bool bank = id >= SC_VOICE_BANK && id < SC_VOICE_BANK_END;
+            const bool bank = SC_VOICE_IS_INSTRUMENT(id);
             const bool role = id <= SC_SEAT_DRUMS; /* 0 = its own, 1 + r; 1 + drums is refused */
             CHECK_MSG(sc_seat_set_voice(&s, (uint8_t)id) == (bank || role), "voice %d", id);
             CHECK(sc_seat_voice_role(&s) < SC_SEAT_DRUMS);
@@ -49,6 +49,7 @@ static void test_ids(void)
             CHECK(sc_voice_name(e, code) != NULL); /* what plays always exists */
             CHECK(!bank || !name || code == id);
             CHECK(!bank || sc_voice_family_of((uint8_t)id) >= 0);
+            CHECK(!bank || (SC_VOICE_INDEX(id) < SC_VOICE_BANK_COUNT && SC_VOICE_AT(SC_VOICE_INDEX(id)) == id));
             own += bank && name;
         }
         CHECK(own >= 20);
@@ -64,7 +65,8 @@ static void test_each(void)
 {
     const size_t n = 4u * RATE, hold = RATE / 3u;
     for (uint8_t e = 0; e < SC_ENGINE_COUNT; ++e)
-        for (uint8_t id = SC_VOICE_BANK; id < SC_VOICE_BANK_END; ++id) {
+        for (int k = 0; k < SC_VOICE_BANK_COUNT; ++k) {
+            const uint8_t id = (uint8_t)SC_VOICE_AT(k);
             if (!sc_voice_name(e, id))
                 continue;
             sc_seat s;
@@ -93,9 +95,9 @@ static void test_takeover(void)
 {
     for (uint8_t e = 0; e < SC_ENGINE_COUNT; ++e) {
         const sc_engine_api *api = sc_engine_api_get(e);
-        uint8_t codes[80];
+        uint8_t codes[SC_SEAT_ROLE_COUNT + SC_VOICE_BANK_COUNT + SC_KIT_COUNT];
         int count = 0;
-        for (int id = 0; id < SC_VOICE_KIT + SC_KIT_COUNT; ++id)
+        for (int id = 0; id < 256; ++id)
             if (sc_voice_name(e, (uint8_t)id) && (e != SC_ENGINE_CHIP || id >= SC_SEAT_DRUMS))
                 codes[count++] = (uint8_t)id; /* chip role voices keep their phase on purpose */
         for (int i = 0; i < count; ++i)
@@ -110,12 +112,12 @@ static void test_takeover(void)
                     api->voice_init(v.b, RATE);
                     if (k) {
                         float old[701] = { 0 };
-                        api->note_on(v.b, codes[i], codes[i] == SC_SEAT_DRUMS || codes[i] >= SC_VOICE_KIT ? SC_BAND_DV_KICK : 57, 50000, m);
+                        api->note_on(v.b, codes[i], codes[i] == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(codes[i]) ? SC_BAND_DV_KICK : 57, 50000, m);
                         api->render(v.b, old, 701);
                         before = old[700];
                         api->note_off(v.b); /* released: no glide */
                     }
-                    api->note_on(v.b, codes[j], codes[j] == SC_SEAT_DRUMS || codes[j] >= SC_VOICE_KIT ? SC_BAND_DV_SNARE : 64, 50000, m);
+                    api->note_on(v.b, codes[j], codes[j] == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(codes[j]) ? SC_BAND_DV_SNARE : 64, 50000, m);
                     api->render(v.b, x[k], 1500);
                 }
                 CHECK_MSG(fabsf(x[1][0] - x[0][0] - before) < 0.03f, "engine %u: %u to %u jumps", e, codes[i], codes[j]);

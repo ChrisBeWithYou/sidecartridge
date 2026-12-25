@@ -28,6 +28,7 @@ set(SC_TESTS
   test_chip_drums
   test_fm
   test_wave
+  test_sid
   test_throughput
   test_events
   test_print

@@ -4,9 +4,11 @@
 
 #define SC_VOICE_BANK 16 /* first instrument id in sc_patch.voice */
 #define SC_VOICE_KIT  64 /* first extra kit; only a drums seat plays them */
+#define SC_VOICE_BANK2 80 /* the instruments go on here */
 
 /* The instrument list: one id means the same kind of instrument on every engine. Append only:
- * the numbers are stored in songs. Ids below 16 are the role voices (0..6), 64 up are kits. */
+ * the numbers are stored in songs. Ids below 16 are the role voices (0..6), 64 to 79 are kits,
+ * and the list goes on at SC_VOICE_BANK2. New instruments go at its end. */
 typedef enum {
     SC_VOICE_PIANO = SC_VOICE_BANK,
     SC_VOICE_TINE,
@@ -49,9 +51,31 @@ typedef enum {
     SC_VOICE_WHISTLE,
     SC_VOICE_GLIDE,
     SC_VOICE_OCTAVE,
-    SC_VOICE_BANK_END
+    SC_VOICE_BANK_END,
+    SC_VOICE_SYNC_LEAD = SC_VOICE_BANK2,
+    SC_VOICE_PWM_LEAD,
+    SC_VOICE_VOX_LEAD,
+    SC_VOICE_FILTER_ARP,
+    SC_VOICE_RING_BELL,
+    SC_VOICE_SEQ_PLUCK,
+    SC_VOICE_POLY_SYNTH,
+    SC_VOICE_PWM_PAD,
+    SC_VOICE_SWEEP_PAD,
+    SC_VOICE_GROWL_BASS,
+    SC_VOICE_PWM_BASS,
+    SC_VOICE_THUMP_BASS,
+    SC_VOICE_BANK2_END
 } sc_voice_id;
-#define SC_VOICE_BANK_COUNT 41
+#define SC_VOICE_BANK_COUNT 53 /* both ranges */
+
+#define SC_VOICE_IS_INSTRUMENT(id) (((id) >= SC_VOICE_BANK && (id) < SC_VOICE_BANK_END) || \
+                                    ((id) >= SC_VOICE_BANK2 && (id) < SC_VOICE_BANK2_END))
+#define SC_VOICE_IS_KIT(id) ((id) >= SC_VOICE_KIT && (id) < SC_VOICE_KIT + SC_KIT_COUNT)
+/* An instrument's place in a table of SC_VOICE_BANK_COUNT entries, and back. */
+#define SC_VOICE_INDEX(id) ((id) < SC_VOICE_BANK2 ? (id) - SC_VOICE_BANK \
+                            : (id) - SC_VOICE_BANK2 + (SC_VOICE_BANK_END - SC_VOICE_BANK))
+#define SC_VOICE_AT(index) ((index) < SC_VOICE_BANK_END - SC_VOICE_BANK ? (index) + SC_VOICE_BANK \
+                            : (index) - (SC_VOICE_BANK_END - SC_VOICE_BANK) + SC_VOICE_BANK2)
 
 typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND, SC_KIT_COUNT } sc_kit_id;
 
