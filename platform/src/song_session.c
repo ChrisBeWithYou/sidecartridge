@@ -258,6 +258,7 @@ static int begin(song_session *s, song_order *o, int task, const char *file, con
     put(o->name, sizeof o->name, name);
     s->task = task;
     s->told = told;
+    put(s->task_file, sizeof s->task_file, file);
     return task;
 }
 
@@ -374,7 +375,7 @@ session_say session_done(song_session *s, song_result result, const song_info *i
     case TASK_LOAD:
         if (!good || !info) {
             for (int i = 0; i < s->count; ++i)
-                s->list[i].bad |= !strcmp(s->list[i].file, s->ask_file);
+                s->list[i].bad |= !strcmp(s->list[i].file, s->task_file);
             return SAY_NOT_OPENED;
         }
         session_adopt(s, info->file, info->name, warnings > 0);
@@ -383,10 +384,10 @@ session_say session_done(song_session *s, song_result result, const song_info *i
     case TASK_DELETE:
         if (!good)
             return SAY_NOT_DELETED;
-        list_remove(s, s->ask_file);
-        put(s->deleted, sizeof s->deleted, s->ask_file);
+        list_remove(s, s->task_file);
+        put(s->deleted, sizeof s->deleted, s->task_file);
         s->orphan = 0;
-        if (!strcmp(s->file, s->ask_file)) { /* still open, without a file until it is changed */
+        if (!strcmp(s->file, s->task_file)) { /* still open, without a file until it is changed */
             const uint64_t was = s->saved;
             session_adopt(s, "", "", s->foreign);
             s->orphan = 1;

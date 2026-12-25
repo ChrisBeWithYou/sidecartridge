@@ -402,6 +402,24 @@ static void test_names(void)
     fresh("a.song", "Harbour lights", 0);
     s.list[0] = info("b.song", "B");
     s.list[1] = info("a.song", "Harbour lights");
+    s.list[2] = info("d.song", "D");
+    s.count = 3;
+
+    /* another wish while one is carried out: each keeps to its own file */
+    session_ask(&s, ASK_DELETE, "b.song");
+    CHECK(next(4e5) == TASK_DELETE && session_ask(&s, ASK_OPEN, "d.song"));
+    CHECK(session_done(&s, SONG_OK, NULL, 0, 4e5) == SAY_DELETED && !strcmp(s.deleted, "b.song"));
+    CHECK(s.count == 2 && !strcmp(s.list[0].file, "a.song") && !strcmp(s.list[1].file, "d.song"));
+    CHECK(next(4e5) == TASK_LOAD && !strcmp(o.file, "d.song") && session_ask(&s, ASK_DELETE, "a.song"));
+    CHECK(session_done(&s, SONG_BAD, NULL, 0, 4e5) == SAY_NOT_OPENED && s.list[1].bad && !s.list[0].bad);
+    CHECK(next(4e5) == TASK_DELETE && !strcmp(o.file, "a.song") && o.current && session_ask(&s, ASK_DELETE, "d.song"));
+    CHECK(session_done(&s, SONG_OK, NULL, 0, 4e5) == SAY_DELETED && !strcmp(s.deleted, "a.song") && !s.file[0]);
+    session_content(&s, 1, 4e5);
+    CHECK(next(4e5) == TASK_DELETE && !o.current && session_done(&s, SONG_FAILED, NULL, 0, 4e5) == SAY_NOT_DELETED);
+    CHECK(s.count == 1 && !strcmp(s.deleted, "a.song"));
+    fresh("a.song", "Harbour lights", 0);
+    s.list[0] = info("b.song", "B");
+    s.list[1] = info("a.song", "Harbour lights");
     s.list[2] = info("c.song", "C");
     s.list[3] = info("d.song", "D");
     s.count = 4;

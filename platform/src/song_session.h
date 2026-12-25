@@ -83,6 +83,7 @@ typedef struct song_session {
 
     int      task;                /* under way */
     int      told;                /* somebody asked for it */
+    char     task_file[SONG_FILE_MAX]; /* its file; ask_file may be the next wish's by then */
     uint64_t writing;
     char     writing_name[SONG_NAME_MAX], name_then[SONG_NAME_MAX]; /* in the file; the song's when it began */
 
