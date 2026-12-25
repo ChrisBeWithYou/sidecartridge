@@ -1,3 +1,5 @@
+# The Stage, the band page and the help pages, 8-bit and 16-bit.
+#   sidecartridge --screen stage --script stage_pages.txt
 100 Start
 2600 shot stage-8bit.bmp
 2700 L1

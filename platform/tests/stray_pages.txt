@@ -1,3 +1,5 @@
+# One player, then the drummer, on another chip than the band. The style brings the drummer.
+#   sidecartridge --screen stage --style soul --script stray_pages.txt
 100 Start
 400 L1
 700 Up

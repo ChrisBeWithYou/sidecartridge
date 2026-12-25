@@ -1,3 +1,5 @@
+# The 6581-style look on every page. Ends stopped, so the self-test report says FAIL.
+#   sidecartridge --screen stage --script sid_pages.txt
 100 Start
 400 L1
 700 Left

@@ -1,3 +1,5 @@
+# The shelf of sounds on the PLAYERS row, on several chips.
+#   sidecartridge --screen stage --script shelf_pages.txt
 100 Start
 400 L1
 500 Right

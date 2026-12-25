@@ -1,3 +1,5 @@
+# The wavetable look on every page. Ends stopped, so the self-test report says FAIL.
+#   sidecartridge --screen stage --script wave_pages.txt
 100 Start
 400 L1
 700 Left
