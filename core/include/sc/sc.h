@@ -39,7 +39,8 @@ typedef enum {
     SC_SEAT_DRUMS,          /* style-picked drummer to play along with; out of prints by default */
     SC_SEAT_ROLE_COUNT
 } sc_seat_role;
-typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_SID, SC_ENGINE_COUNT } sc_engine_id;
+typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_SID,
+               SC_ENGINE_QUAD, SC_ENGINE_COUNT } sc_engine_id;
 typedef enum { SC_CHAR_NATIVE = 0, SC_CHAR_CLEAN, SC_CHAR_COUNT } sc_character_id;
 typedef enum { SC_MACRO_TONE = 0, SC_MACRO_SHAPE, SC_MACRO_MOTION, SC_MACRO_SPACE } sc_macro_id;
 
@@ -338,6 +339,21 @@ typedef struct sc_seat {
                                 echo follows the tempo, its repeats get darker and end within
                                 a bar, and its sound comes from the engine of the first enabled
                                 chords seat (sc_echo.c). 0 on every seat = no echo at all */
+    uint8_t  tone;           /* 0..100: how far a low-pass over the whole seat is closed, with its chip's
+                                own dirt coming up as it goes: coarse steps on SC_ENGINE_CHIP,
+                                overdrive on SC_ENGINE_FM, soft saturation on SC_ENGINE_WAVE. Only
+                                ever darker and dirtier than the plain sound; 0 = off. Bass keeps its
+                                root (sc_tone.c) */
+    uint8_t  sweep;          /* 0 = the filter stands still; else it opens and closes again about once
+                                every so many bars, always a whole number of times per loop. Does
+                                nothing while `tone` is 0 */
+    uint8_t  room;           /* 0..100: how much of the seat goes to the band's shared room, on top of
+                                its level; 0 = dry. The room is that of the chip of the first enabled
+                                chords seat: a bright plate on SC_ENGINE_FM, a large one on
+                                SC_ENGINE_WAVE; SC_ENGINE_CHIP has none and plays the note again
+                                twice instead, softly. It ends within a second. Of a kit the snare
+                                sends most and the kick next to nothing, less what the kit has in its
+                                own sound; only the first enabled drums seat sends (sc_room.c) */
     int8_t   pan;            /* where the seat stands: -100 left .. 100 right, 0 = the centre. Bass
                                 and drums stay in the centre whatever this says */
     uint8_t  spread;         /* 0..100: how wide the seat's own sound is: the notes of a chord from
@@ -361,6 +377,10 @@ typedef struct sc_song {
                                 width, and lows stay in the centre (sc_stereo.h) */
     uint8_t  feel;           /* which of its style's feels the band plays, 0 = the default. Kept
                                 by sc_song_apply_style(), read by sc_song_seat_player() */
+    int8_t   tone;           /* TONE and SPACE of the whole song, -100..100, on top of what the seats */
+    int8_t   space;          /* ask for (sc_seat.tone; echo and room). 0 = as they are, -100 = none,
+                                100 = as much as suits each role, also on seats that have none.
+                                sc_song_set_tone() and sc_song_set_space() take plain amounts */
     uint8_t  drums_next;     /* 1 = where a feel has newer parts than the ones older songs play
                                 (grooves of its own style, in a few styles chords and bass too),
                                 it gets them. Set it before sc_song_apply_style() or
@@ -448,7 +468,8 @@ typedef struct sc_print {
     uint16_t loops;          /* 1..SC_PRINT_MAX_LOOPS */
     uint16_t preroll_ms;     /* pre-roll: the longer of the two; both 0 = none. With echo in
                                 the print a wrapped start takes at least two bars, so that the
-                                echo of the loop's last bar is complete at the downbeat */
+                                echo of the loop's last bar is complete at the downbeat; with a room
+                                in it, a bar, a second and the length of the room */
     uint8_t  preroll_bars;   /* bars of 4/4 */
     uint8_t  count_in;       /* 1: a bar of four clicks at the start of the pre-roll, then only
                                 zeros for whole bars, SC_PRINT_GAP_MS at least. Lengthens the
@@ -720,9 +741,9 @@ typedef bool (*sc_print_sink)(void *user, const float *stereo, uint32_t frames);
 
 /* The print from the downbeat on: plan.frames, then the tail if it rings (up to
  * plan.tail_max more). `preroll_*` and `count_in` do not apply. A wrapped start runs whole
- * passes of the loop first (at least four seconds, and the length of the echo on top), so loop 1
+ * passes of the loop first (at least four seconds, and the length of echo or room on top), so loop 1
  * equals the later loops. The live print gives the same samples whenever nothing that sounds at
- * the loop point, or is still in the echo there, began earlier than its pre-roll. Returns the
+ * the loop point, or is still in the echo or room there, began earlier than its pre-roll. Returns the
  * frames delivered. */
 uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
                          sc_print_sink sink, void *user);
@@ -733,7 +754,7 @@ uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
 uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
                           uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user);
 
-/* One-shots: one hit per slice, all slices equally long, without echo or ensemble. Every slice starts from
+/* One-shots: one hit per slice, all slices equally long, without echo, room, tone or ensemble. Every slice starts from
  * rest on its hit and has faded to true zeros by its end. Both channels are the same. One gain for the whole set brings its loudest
  * sample to about -4.4 dBFS, so it is rendered twice, the first time to measure. */
 typedef enum {
@@ -802,13 +823,15 @@ const char *sc_tier_id(int tier); /* "sparse", ...; NULL out of range */
  * chords do not); this replaces what those seats had. A seat that was off comes back
  * unmuted; the drums stay out of prints.
  * Every seat's richness is set to the style's default: 0 for the power-chord styles (rock,
- * metal, djent, punk, surf), 2 for jazz, manouche jazz, western swing, latin / bossa, funk /
+ * metal, djent, punk, surf) and the plain-triad ones (classical, bluegrass, norteno, ragtime,
+ * folk, tango), 2 for jazz, manouche jazz, western swing, latin / bossa, funk /
  * R&B, soul, gospel and city pop, 1 for the rest (one table in band_players.c). A seat set
  * to SC_RICHNESS_FOLLOW keeps following the chords seat. To use another level, set
  * richness after this call.
  * Every seat's echo is set to what the style uses for its role, none in most styles and never
  * any for bass and drums (another table there). The same goes for every seat's ensemble
- * (sc_patch.ensemble), which the style sets for its section and for FM chords. The seats take
+ * (sc_patch.ensemble), which the style sets for its section and for FM chords, and for tone, sweep
+ * and room (sc_amounts.c); the song's own tone and space go back to 0. The seats take
  * their usual places (sc_song_set_stage) and the song the style's width; for another width, 0 =
  * mono, set sc_song.width after this call.
  * Otherwise seats of other roles (arp, lead), tempo, chords and mode are left alone.
@@ -842,6 +865,15 @@ bool sc_song_apply_progression(sc_song *song, int prog);
 /* Puts every seat where its role usually stands (pan and spread, one table in sc_stereo.c). The
  * width stays, so a mono song stays mono. Nothing to recompile. Control thread. */
 void sc_song_set_stage(sc_song *song);
+
+/* TONE and SPACE as one number each, for a control: 0 = none, 100 = all. The home is where the
+ * seats' own settings stand on that scale, 0 for a song without any; setting that amount gives
+ * them back exactly. Below it everything is scaled down together, above it every seat moves towards
+ * the most its role takes. SPACE is echo and room together. Nothing to recompile. Control thread. */
+uint8_t sc_song_tone_home(const sc_song *song);
+uint8_t sc_song_space_home(const sc_song *song);
+void    sc_song_set_tone(sc_song *song, uint8_t amount);
+void    sc_song_set_space(sc_song *song, uint8_t amount);
 
 /* Puts one player on a seat the way a style would play it: a role, its pattern, level, feel
  * and voice cap at a density tier, in the song's feel (sc_song.feel). The seat comes back enabled and unmuted and keeps its

@@ -254,7 +254,7 @@ static void record(gfx *g, const overlay_view *v, int style, float cx, float cy,
             spoke(g, cx, cy, i, row_r[row] * R, (row_r[row] + reach[hit]) * R + (i == now ? 2.0f : 0.0f),
                   hit ? c : SC_ALPHA(c, i == now ? 200 : 60));
         }
-    gfx_disc(g, cx, cy, 0.55f * R, 48, stage_ground[stage_band(v->engine_heard)]);
+    gfx_disc(g, cx, cy, 0.55f * R, 48, material_of(v->engine_heard)->ground);
 }
 
 static void pips(gfx *g, int x, int y, int size, int density, uint32_t on, uint32_t off)
@@ -313,7 +313,8 @@ static void notched_plate(gfx *g, const SDL_Rect *r, int stairs, uint32_t veil, 
     gfx_rect(g, right - 3, r->y + NOTCH, 3, r->h - NOTCH - 3, line);
     if (stairs) {
         for (int i = 0; i < NOTCH / 8; ++i) {
-            gfx_rect(g, nx, r->y + 8 * i + 8, 8 * i + 8, 8, veil);
+            if (stairs == 1 || 8 * i + 8 < NOTCH)
+                gfx_rect(g, nx, r->y + 8 * i + 8, 8 * i + 8, 8, veil);
             gfx_rect(g, nx + 8 * i - 3, r->y + 8 * i, 3, 11, line);
             gfx_rect(g, nx + 8 * i, r->y + 8 * i + 8, 8, 3, line);
         }
@@ -364,7 +365,15 @@ static void lit_frame(gfx *g, const SDL_Rect *r, uint32_t c)
 
 static int is_smooth(int engine)
 {
-    return material_get(stage_family(engine))->smooth;
+    return material_of(engine)->letters == LETTERS_SMOOTH;
+}
+
+/* Cut in stairs: the looks that stay on a coarse grid. 2: without the lowest tread's second
+ * veil, which shows on a ground that is not black. */
+static int has_stairs(int engine)
+{
+    const int plate = material_of(engine)->plate;
+    return plate == PLATE_STAIRS ? 1 : plate == PLATE_CELLS ? 2 : 0;
 }
 
 /* The era of a modern cartridge in smooth letters, a long word in two lines. */
@@ -388,15 +397,17 @@ static void smooth_era(gfx *g, int x, int cy, int max_w, uint32_t ink, uint32_t 
 static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int engine, int dx)
 {
     const theme *th = &theme_dark;
-    int stairs = stage_family(engine) == FAMILY_CHIP, smooth = is_smooth(engine);
+    const material *mat = material_of(engine);
     int same = engine == v->engine_heard;
-    uint32_t shell = th->shell[stage_family(engine)];
+    uint32_t shell = mat->accent;
     SDL_Rect q = chip_window(in);
     q.x += dx;
     /* the frame of the window, in the cartridge's own manner */
-    if (smooth) {
+    if (mat->plate == PLATE_LIT) {
         lit_frame(g, &q, shell);
-    } else if (stairs) {
+    } else if (mat->plate == PLATE_CELLS) {
+        gfx_rect_outline(g, q.x - 8, q.y - 8, q.w + 16, q.h + 16, 8, shell);
+    } else if (mat->plate == PLATE_STAIRS) {
         gfx_rect(g, q.x, q.y - 4, q.w, 4, shell);
         gfx_rect(g, q.x, q.y + q.h, q.w, 4, shell);
         gfx_rect(g, q.x - 4, q.y, 4, q.h, shell);
@@ -423,20 +434,21 @@ static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int en
     uint32_t ink = landed(th->ink, same, v->playing);
     uint32_t tint = landed(material_mix(shell, SC_RGB(0xFFFFFF), 0.35), same, v->playing);
     snprintf(era, sizeof era, "%s", sc_engine_label((uint8_t)engine));
-    if (smooth) {
+    if (is_smooth(engine)) {
         smooth_era(g, x, q.y + q.h / 2, max_w, ink, tint, era);
     } else {
         second = strchr(era, ' ');
         if (second)
             *second++ = '\0';
         int s = 8;
-        while (s > 2 && pix_measure(era, s) > max_w)
+        while (s > 2 && (material_name_width(mat, s, era) > max_w ||
+                         (second && material_name_width(mat, s, second) > max_w)))
             --s;
         if (!second)
             y += 4 * s;
-        gfx_pix(g, s, x, y, ink, era);
+        material_name(g, mat, s, x, y, ink, era);
         if (second)
-            gfx_pix(g, s, x, y + 9 * s, tint, second);
+            material_name(g, mat, s, x, y + 9 * s, tint, second);
     }
     if (!same && v->playing)
         gfx_text(g, FONT_UI_M, x, q.y + q.h - 14, th->focus, "FROM THE NEXT BAR");
@@ -453,8 +465,17 @@ static void tall_chip(gfx *g, const picker *p, const overlay_view *v, const SDL_
 {
     int a, b, moving = slide(&p->cart, v, in->w, &a, &b);
     char buf[24];
-    if (!front)
+    if (!front) {
+        const double beats = v->motion == MOTION_OFF ? 0.0 : (double)v->model->beats + 0.25 * v->step - floor(0.25 * v->step);
+        for (int k = moving ? 0 : 1; k < 2; ++k) {
+            const material *mat = material_of(k ? p->cart.to : p->cart.from);
+            SDL_Rect q = chip_window(in);
+            q.x += k ? b : a;
+            if (mat->window)
+                mat->window(g, &q, beats);
+        }
         return;
+    }
     if (moving)
         chip_label(g, v, in, p->cart.from, a);
     chip_label(g, v, in, p->cart.to, b);
@@ -512,7 +533,7 @@ static void tall_busy(gfx *g, const overlay_view *v, const SDL_Rect *in, int fro
         SDL_Rect q = busy_panel(in, d);
         int cx = q.x + q.w / 2;
         if (!front) {
-            uint32_t c = th->shell[stage_family(v->engine)];
+            uint32_t c = material_of(v->engine)->accent;
             gfx_rect(g, q.x, q.y, q.w, q.h, sel ? material_mix(c, SC_RGB(0x08090C), 0.78) : SC_ALPHA(0x000000, 120));
             if (sel)
                 gfx_rect_outline(g, q.x, q.y, q.w, q.h, 3, th->ink);
@@ -681,7 +702,7 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
         if (is_smooth(p->cart.to))
             gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, sc_engine_label((uint8_t)p->cart.to));
         else
-            gfx_pix(g, 4, vx, cy - 14, th->ink, sc_engine_label((uint8_t)p->cart.to));
+            material_name(g, material_of(p->cart.to), 4, vx, cy - 14, th->ink, sc_engine_label((uint8_t)p->cart.to));
         snprintf(buf, sizeof buf, "%d OF %d", p->cart.to + 1, engines);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         break;
@@ -744,7 +765,7 @@ void overlay_draw_back(gfx *g, const picker *p, const overlay_view *v)
         if (i != p->row) {
             gfx_rect(g, r[i].x, r[i].y, r[i].w, r[i].h, SC_ALPHA(0x08090C, 226));
         } else if (i == ROW_CHIP) {
-            notched_plate(g, &r[i], stage_family(p->cart.to) == FAMILY_CHIP, th->veil, th->focus);
+            notched_plate(g, &r[i], has_stairs(p->cart.to), th->veil, th->focus);
         } else if (i == ROW_STYLE) { /* the sleeve itself */
             const sleeve_colours *pal = sleeve_of(p->crate.to);
             gfx_rect(g, r[i].x, r[i].y, r[i].w, r[i].h, pal->card);

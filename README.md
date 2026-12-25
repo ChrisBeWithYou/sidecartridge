@@ -6,12 +6,18 @@
   <tr>
     <td><img src="docs/images/stage-8bit.png" width="280" alt="The Stage screen with the 8-bit chip: a blue pixel-art flower for the chord F add9 on a black background, with four players drawn as flat shapes below it. Style: soul, 112 BPM."></td>
     <td><img src="docs/images/stage-16bit.png" width="280" alt="The Stage screen with the 16-bit FM chip: the same flower with shaded petals in front of purple mountains and a checkered floor, with five players below it. Style: afrobeat, 112 BPM."></td>
-    <td><img src="docs/images/stage-wave.png" width="280" alt="The Stage screen with the wavetable cartridge: a glowing amber flower for the chord A minor over a landscape of blue waves with one bright line through it, an orange horizon, and five players lit from inside. Style: synthwave, 112 BPM."></td>
   </tr>
   <tr>
     <td align="center">8-bit chip</td>
     <td align="center">16-bit FM chip</td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/stage-wave.png" width="280" alt="The Stage screen with the wavetable cartridge: a glowing amber flower for the chord A minor over a landscape of blue waves with one bright line through it, an orange horizon, and five players lit from inside. Style: synthwave, 112 BPM."></td>
+    <td><img src="docs/images/stage-6581.png" width="280" alt="The Stage screen with the 6581-style chip: a flower for the chord A minor built from character cells in woven shades of ochre, on a dark blue field with brown and lavender raster bars and a lavender border, with four players below it that each show how far their filter is open. Style: soul, 112 BPM."></td>
+  </tr>
+  <tr>
     <td align="center">Wavetable</td>
+    <td align="center">6581-style chip</td>
   </tr>
 </table>
 
@@ -31,12 +37,14 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   patterns and timing. Change the progression and every part is worked out again.
 - **Takes.** Ask for a new take and the band plays the same chords a little differently.
   The same take always gives the same notes.
-- **Four sound chips.** An 8-bit one (2A03-style), a 16-bit FM one (4-operator), a modern
-  wavetable one with wide, detuned chords and a growling bass, and a 6581-style one with a
-  resonant filter, moving pulses and sync leads. Swap them while the music plays.
+- **Five sound chips.** An 8-bit one (2A03-style), a 16-bit FM one (4-operator), a modern
+  wavetable one with wide, detuned chords and a growling bass, a 6581-style one with a
+  resonant filter, moving pulses and sync leads, and a 4-bit wave one with hand-drawn waves,
+  glassy bells and gritty basses. Swap them while the music plays.
 - **The Stage.** A chord flower and the players move with the music. Each chip has its own
   look; on the wavetable one the landscape is a table of waves that moves with the chords and
-  the bass.
+  the bass, and on the 6581-style one raster bars swing with the beats in a palette of 16
+  colours.
 - **The band page.** Chip, style, how busy the band is, who plays and the sound each player
   has, all on one page. Every style brings its own instruments, and each player has a shelf of
   others to pick from, sorted into families; a drummer has five kits.
@@ -50,13 +58,17 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
 - **Help.** Hold Select for a page that lists every button.
 - **Prints from the command line,** with one stem per player as well.
 
-| Pick a chip | Pick a style |
+| Pick a chip | Each chip has its own look |
 |---|---|
-| ![The band page with the CHIP row open on 16-bit FM, and rows for style, busy and players below it](docs/images/picker-chip-16bit.png) | ![The band page with the STYLE row open on soul, showing its drum pattern as a ring of kick, snare and hats](docs/images/picker-style-8bit.png) |
+| ![The band page with the CHIP row open on 16-bit FM, and rows for style, busy and players below it](docs/images/picker-chip-16bit.png) | ![The band page with the CHIP row open on the 6581-style chip: its flower in a lavender frame in front of raster bars, and the name 6581 SYNTH in wide pixel letters](docs/images/picker-chip-6581.png) |
 
-| Play a melody | Print it |
+| Pick a style | Play a melody |
 |---|---|
-| ![The Stage with the melody strip: eight notes, four on the D-pad and four on the face buttons, two of them lit](docs/images/melody-8bit.png) | ![The Print page set to 16 chops, with rows for slices, drums, count-in and output, a summary, and one large print button](docs/images/print-chops.png) |
+| ![The band page with the STYLE row open on soul, showing its drum pattern as a ring of kick, snare and hats](docs/images/picker-style-8bit.png) | ![The Stage with the melody strip: eight notes, four on the D-pad and four on the face buttons, two of them lit](docs/images/melody-8bit.png) |
+
+| Print it |
+|---|
+| ![The Print page set to 16 chops, with rows for slices, drums, count-in and output, a summary, and one large print button](docs/images/print-chops.png) |
 
 All screenshots are from the desktop build at 640x480, the size of the main target screen.
 
@@ -69,8 +81,9 @@ All screenshots are from the desktop build at 640x480, the size of the main targ
 - **Stems from the app.** They are made on the command line only.
 - **Arp and lead players** with parts of their own.
 - **Effects,** starting with an echo that suits each chip.
-- **More chips:** an early 4-channel wavetable chip, a 16-bit sampler and others.
-- **More scenes** for the Stage, by chip and genre. The 6581-style chip borrows the 8-bit look.
+- **More chips:** a 16-bit sampler and others.
+- **More scenes** for the Stage, by chip and genre. The 6581-style and 4-bit wave chips borrow the
+  8-bit look.
 
 There are no dates for these.
 

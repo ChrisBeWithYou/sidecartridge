@@ -115,6 +115,54 @@ static const uint8_t pix_dash[PIX_H]  = R(00, 00, 00, 1F, 00, 00, 00);
 static const uint8_t pix_dot[PIX_H]   = R(00, 00, 00, 00, 00, 0C, 0C);
 static const uint8_t pix_blank[PIX_H] = R(00, 00, 00, 00, 00, 00, 00);
 
+/* ---- WIDE --------------------------------------------------------------------- */
+
+/* Rows as 7-bit values written in hex: bit 6 is the left column. */
+static const uint8_t wide_letters[26][PIX_H] = {
+    R(18, 3C, 66, 66, 7E, 66, 66), /* A */
+    R(7C, 66, 66, 7C, 66, 66, 7C), /* B */
+    R(3C, 66, 60, 60, 60, 66, 3C), /* C */
+    R(78, 6C, 66, 66, 66, 6C, 78), /* D */
+    R(7E, 60, 60, 7C, 60, 60, 7E), /* E */
+    R(7E, 60, 60, 7C, 60, 60, 60), /* F */
+    R(3C, 66, 60, 6E, 66, 66, 3C), /* G */
+    R(66, 66, 66, 7E, 66, 66, 66), /* H */
+    R(3C, 18, 18, 18, 18, 18, 3C), /* I */
+    R(1E, 0C, 0C, 0C, 0C, 6C, 38), /* J */
+    R(66, 6C, 78, 70, 78, 6C, 66), /* K */
+    R(60, 60, 60, 60, 60, 60, 7E), /* L */
+    R(63, 77, 7F, 6B, 63, 63, 63), /* M */
+    R(66, 76, 7E, 7E, 6E, 66, 66), /* N */
+    R(3C, 66, 66, 66, 66, 66, 3C), /* O */
+    R(7C, 66, 66, 7C, 60, 60, 60), /* P */
+    R(3C, 66, 66, 66, 66, 6C, 36), /* Q */
+    R(7C, 66, 66, 7C, 78, 6C, 66), /* R */
+    R(3C, 66, 60, 3C, 06, 66, 3C), /* S */
+    R(7E, 18, 18, 18, 18, 18, 18), /* T */
+    R(66, 66, 66, 66, 66, 66, 3C), /* U */
+    R(66, 66, 66, 66, 66, 3C, 18), /* V */
+    R(63, 63, 63, 6B, 7F, 77, 63), /* W */
+    R(66, 66, 3C, 18, 3C, 66, 66), /* X */
+    R(66, 66, 66, 3C, 18, 18, 18), /* Y */
+    R(7E, 06, 0C, 18, 30, 60, 7E), /* Z */
+};
+
+static const uint8_t wide_digits[10][PIX_H] = {
+    R(3C, 66, 6E, 76, 66, 66, 3C), /* 0 */
+    R(18, 38, 18, 18, 18, 18, 3C), /* 1 */
+    R(3C, 66, 06, 0C, 30, 60, 7E), /* 2 */
+    R(3C, 66, 06, 1C, 06, 66, 3C), /* 3 */
+    R(0C, 1C, 3C, 6C, 7E, 0C, 0C), /* 4 */
+    R(7E, 60, 7C, 06, 06, 66, 3C), /* 5 */
+    R(3C, 60, 60, 7C, 66, 66, 3C), /* 6 */
+    R(7E, 66, 0C, 18, 18, 18, 18), /* 7 */
+    R(3C, 66, 66, 3C, 66, 66, 3C), /* 8 */
+    R(3C, 66, 66, 3E, 06, 66, 3C), /* 9 */
+};
+
+static const uint8_t wide_dash[PIX_H] = R(00, 00, 00, 7E, 00, 00, 00);
+static const uint8_t wide_dot[PIX_H]  = R(00, 00, 00, 00, 00, 30, 30);
+
 #undef R
 
 const uint8_t *pix_glyph(int ch)
@@ -132,6 +180,35 @@ const uint8_t *pix_glyph(int ch)
     if (ch == ' ')
         return pix_blank;
     return NULL;
+}
+
+const uint8_t *wide_glyph(int ch)
+{
+    if (ch >= 'a' && ch <= 'z')
+        ch -= 'a' - 'A';
+    if (ch >= 'A' && ch <= 'Z')
+        return wide_letters[ch - 'A'];
+    if (ch >= '0' && ch <= '9')
+        return wide_digits[ch - '0'];
+    if (ch == '-')
+        return wide_dash;
+    if (ch == '.')
+        return wide_dot;
+    if (ch == ' ')
+        return pix_blank;
+    return NULL;
+}
+
+int wide_measure(const char *s, int scale)
+{
+    if (!s || !*s || scale <= 0)
+        return 0;
+    int w = 0, up = 0;
+    for (; *s; ++s) {
+        up = (unsigned char)*s & ~32;
+        w += *s == ' ' ? WIDE_SPACE : WIDE_CELL;
+    }
+    return (w - (up == 'M' || up == 'W' ? 1 : 2)) * scale;
 }
 
 int pix_measure(const char *s, int scale)

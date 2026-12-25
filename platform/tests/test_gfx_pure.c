@@ -192,6 +192,22 @@ static void test_text(void)
     CHECK(pix_glyph('a') == pix_glyph('A'));
     CHECK(pix_glyph('?') == NULL);
     CHECK(pix_glyph('-') != NULL && pix_glyph('8') != NULL);
+    /* WIDE: the same characters, uprights two pixels wide, a narrow space */
+    int same = 1, inside = 1, strokes = 1;
+    for (int c = 0; c < 128; ++c) {
+        const uint8_t *p = pix_glyph(c), *q = wide_glyph(c);
+        same &= !p == !q;
+        for (int y = 0; q && y < PIX_H; ++y) {
+            inside &= q[y] < 1 << WIDE_W;
+            for (int x = 0; x < WIDE_W; ++x) /* no pixel stands alone in its row */
+                if ((q[y] >> x) & 1 && !((q[y] >> (x + 1)) & 1) && !(x && (q[y] >> (x - 1)) & 1))
+                    strokes &= c == 'M' || c == 'W' || c == 'm' || c == 'w';
+        }
+    }
+    CHECK(same && inside && strokes);
+    CHECK(wide_measure("AB", 2) == (8 + 6) * 2 && wide_measure("AM", 1) == 8 + 7);
+    CHECK(wide_measure("A B", 1) == 8 + WIDE_SPACE + 6);
+    CHECK(wide_measure("", 2) == 0 && wide_measure(NULL, 2) == 0);
 }
 
 /* The local exponential against known values (the desktop C library is not used as

@@ -65,6 +65,22 @@ int gfx_alloc(gfx *g, int w, int h, atlas_rect *out)
     return 0;
 }
 
+static void add_pixels(gfx *g, const uint8_t *(*glyph)(int ch), int w, atlas_rect out[128])
+{
+    for (int c = 0; c < 128; ++c) {
+        const uint8_t *rows = glyph(c);
+        memset(&out[c], 0, sizeof out[c]);
+        if (!rows || (c >= 'a' && c <= 'z') || c == ' ')
+            continue;
+        if (gfx_alloc(g, w, PIX_H, &out[c]) != 0)
+            continue;
+        for (int y = 0; y < PIX_H; ++y)
+            for (int x = 0; x < w; ++x)
+                if ((rows[y] >> (w - 1 - x)) & 1u)
+                    atlas_put(&g->img, out[c].x + x, out[c].y + y, 0xFFFFFFFFu);
+    }
+}
+
 static void add_fonts(gfx *g)
 {
     for (int f = 0; f < FONT_COUNT; ++f) {
@@ -83,18 +99,8 @@ static void add_fonts(gfx *g)
                 }
         }
     }
-    for (int c = 0; c < 128; ++c) {
-        const uint8_t *rows = pix_glyph(c);
-        memset(&g->pix[c], 0, sizeof g->pix[c]);
-        if (!rows || (c >= 'a' && c <= 'z') || c == ' ')
-            continue;
-        if (gfx_alloc(g, PIX_W, PIX_H, &g->pix[c]) != 0)
-            continue;
-        for (int y = 0; y < PIX_H; ++y)
-            for (int x = 0; x < PIX_W; ++x)
-                if ((rows[y] >> (PIX_W - 1 - x)) & 1u)
-                    atlas_put(&g->img, g->pix[c].x + x, g->pix[c].y + y, 0xFFFFFFFFu);
-    }
+    add_pixels(g, pix_glyph, PIX_W, g->pix);
+    add_pixels(g, wide_glyph, WIDE_W, g->wide);
 }
 
 int gfx_init(gfx *g, SDL_Renderer *ren)
@@ -552,7 +558,8 @@ int gfx_text_center(gfx *g, int face, int cx, int y, uint32_t argb, const char *
     return gfx_text(g, face, cx - font_measure(face, s) / 2, y, argb, s);
 }
 
-int gfx_pix(gfx *g, int scale, int x, int y, uint32_t argb, const char *s)
+static int pixels(gfx *g, const atlas_rect *glyph, int w, int cell, int space, int scale, int x,
+                  int y, uint32_t argb, const char *s)
 {
     if (!s || scale <= 0)
         return 0;
@@ -561,9 +568,19 @@ int gfx_pix(gfx *g, int scale, int x, int y, uint32_t argb, const char *s)
         int ch = (unsigned char)*s;
         if (ch >= 'a' && ch <= 'z')
             ch -= 'a' - 'A';
-        if (ch < 128 && g->pix[ch].w)
-            gfx_sprite_part(g, &g->pix[ch], 0, 0, PIX_W, PIX_H, pen, y, scale, argb);
-        pen += PIX_CELL * scale;
+        if (ch < 128 && glyph[ch].w)
+            gfx_sprite_part(g, &glyph[ch], 0, 0, w, PIX_H, pen, y, scale, argb);
+        pen += (ch == ' ' ? space : cell) * scale;
     }
-    return pen > x ? pen - x - (PIX_CELL - PIX_W) * scale : 0;
+    return pen > x ? pen - x - (cell - w) * scale : 0;
+}
+
+int gfx_pix(gfx *g, int scale, int x, int y, uint32_t argb, const char *s)
+{
+    return pixels(g, g->pix, PIX_W, PIX_CELL, PIX_CELL, scale, x, y, argb, s);
+}
+
+int gfx_wide(gfx *g, int scale, int x, int y, uint32_t argb, const char *s)
+{
+    return pixels(g, g->wide, WIDE_W, WIDE_CELL, WIDE_SPACE, scale, x, y, argb, s);
 }

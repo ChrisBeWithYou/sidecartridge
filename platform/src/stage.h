@@ -55,10 +55,6 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now_ms
 /* The players alone, over whatever is there. */
 void stage_draw_players(const stage_model *m, gfx *g, const stage_view *v, double now_ms);
 
-/* Material family and ground (family_id, band_id in theme.h) of a sound engine. */
-int  stage_family(int engine);
-int  stage_band(int engine);
-
 /* A still player of a kind standing on (cx, feet). engine picks its material; outline: only
  * the edge, as for a muted one. kind < 0: the dashed square of an empty chair. */
 void stage_draw_figure(gfx *g, int kind, int engine, float cx, float feet, float size,

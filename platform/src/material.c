@@ -1,4 +1,4 @@
-/* Material table and the block material. See material.h. */
+/* The table of looks and the block material. See material.h. */
 #include "material.h"
 #include "block_shape.h"
 #include "motion.h"
@@ -140,17 +140,68 @@ static void block_mat_burst(gfx *g, float cx, float cy, float size, float dist, 
 
 static const material block = {
     "block", block_pose, block_mat_fill, block_mat_edge, block_mat_ring, block_mat_burst,
-    NULL, NULL, NULL, NULL, NULL, 0
+    NULL, NULL, NULL, NULL, NULL, NULL, LETTERS_THIN, PLATE_STAIRS, SC_RGB(0x0F1512), SC_RGB(0xE8C340)
 };
+
+/* ---- What a figure shows of its sound -------------------------------------------- */
+
+/* The pulse width an 8-bit player's Tone selects, for the notch. */
+static float pulse_width(const sc_seat *s)
+{
+    static const float duty[4] = { 0.125f, 0.25f, 0.5f, 0.75f };
+    float tone = s->patch.macros[SC_MACRO_TONE];
+    const uint8_t voice = sc_seat_voice_role(s);
+    if (tone >= 0.8f || voice == SC_SEAT_BASS || voice == SC_SEAT_DRUMS)
+        return 0.0f; /* noise, triangle and the drum kit have no pulse */
+    int zone = tone > 0.0f ? (int)(tone * 5.0f) : 0;
+    return duty[zone > 3 ? 3 : zone];
+}
+
+/* How far a 6581-style player's Tone opens the filter. A kit has no one filter. */
+static float filter_open(const sc_seat *s)
+{
+    const float tone = s->patch.macros[SC_MACRO_TONE];
+    if (sc_seat_voice_role(s) == SC_SEAT_DRUMS)
+        return 0.0f;
+    return tone < 0.05f ? 0.05f : tone > 1.0f ? 1.0f : tone;
+}
 
 /* ---- Table ----------------------------------------------------------------------- */
 
-const material *material_get(int family)
+/* Everything the interface knows about a chip's look: one row per engine. A look per style
+ * would hook in here, with the style as a second argument of material_of and a material of its
+ * own (or a copy with another ground, accent and scenery) before this row is used. */
+static const struct { const material *mat; float (*trait)(const sc_seat *s); } looks[SC_ENGINE_COUNT] = {
+    [SC_ENGINE_CHIP] = { &block, pulse_width },
+    [SC_ENGINE_FM]   = { &material_ramp, NULL },
+    [SC_ENGINE_WAVE] = { &material_glow, NULL },
+    [SC_ENGINE_SID]  = { &material_cell, filter_open },
+};
+
+const material *material_of(int engine)
 {
-    static const material *const table[FAMILY_LOOKS] = {
-        [FAMILY_CHIP] = &block, [FAMILY_FM] = &material_ramp, [FAMILY_WAVE] = &material_glow
-    };
-    if (family < 0 || family >= FAMILY_LOOKS || !table[family])
+    if (engine < 0 || engine >= SC_ENGINE_COUNT || !looks[engine].mat)
         return &block;
-    return table[family];
+    return looks[engine].mat;
+}
+
+float material_trait(const sc_seat *seat)
+{
+    const int e = seat->patch.engine;
+    return e < SC_ENGINE_COUNT && looks[e].trait ? looks[e].trait(seat) : 0.0f;
+}
+
+/* ---- Names ------------------------------------------------------------------------ */
+
+int material_name_width(const material *m, int scale, const char *s)
+{
+    return m->letters == LETTERS_WIDE ? wide_measure(s, scale) : pix_measure(s, scale);
+}
+
+void material_name(gfx *g, const material *m, int scale, int x, int y, uint32_t argb, const char *s)
+{
+    if (m->letters == LETTERS_WIDE)
+        gfx_wide(g, scale, x, y, argb, s);
+    else
+        gfx_pix(g, scale, x, y, argb, s);
 }

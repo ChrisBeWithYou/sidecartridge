@@ -64,4 +64,14 @@ const uint8_t *pix_glyph(int ch);
 /* Width at the given integer scale: 6 per character minus the trailing gap. */
 int pix_measure(const char *s, int scale);
 
+/* ---- WIDE: own pixel face with uprights two pixels wide, on an 8x8 cell ----- */
+
+#define WIDE_W    7 /* most letters use 6 */
+#define WIDE_CELL 8
+#define WIDE_SPACE 5
+
+/* The same characters as PIX, PIX_H rows; bit 6 = leftmost column. */
+const uint8_t *wide_glyph(int ch);
+int wide_measure(const char *s, int scale);
+
 #endif /* SC_FONT_H */

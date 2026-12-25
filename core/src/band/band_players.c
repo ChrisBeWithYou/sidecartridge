@@ -106,7 +106,10 @@ static float chords_shape(uint8_t comp)
  *
  * Richness (spec 9.4) each style starts with. Tune it here. Every style must be listed: one
  * that is missing reads 0, and test_band_play fails on it.
- *   0  bare: the idiom is power chords and open fifths, where a colour tone blurs the riff
+ *   0  bare: power chords and open fifths, where a colour tone blurs the riff; and the styles of
+ *      plain triads (classical, bluegrass, norteno, ragtime, folk, tango), where an added ninth
+ *      takes the root's place in the chord and turns the idiom towards jazz. Their colours are
+ *      sevenths and suspensions, which the chords have to state.
  *   1  a little fuller: plain triads get a ninth (or what fits the degree)
  *   2  sevenths: jazz family, soul, R&B, gospel, city pop, bossa
  * Blues and New Orleans stay at 1: at 2 their plain I and IV would get a major seventh,
@@ -115,14 +118,14 @@ static const uint8_t k_style_richness[] = {
     [SC_BAND_STYLE_rock] = 0,          [SC_BAND_STYLE_metal] = 0,
     [SC_BAND_STYLE_djent] = 0,         [SC_BAND_STYLE_punk] = 0,
     [SC_BAND_STYLE_surf] = 0,
+    [SC_BAND_STYLE_classical] = 0,     [SC_BAND_STYLE_bluegrass] = 0,
+    [SC_BAND_STYLE_norteno] = 0,       [SC_BAND_STYLE_ragtime] = 0,
+    [SC_BAND_STYLE_folk] = 0,          [SC_BAND_STYLE_tango] = 0,
 
     [SC_BAND_STYLE_blues] = 1,         [SC_BAND_STYLE_pop] = 1,
     [SC_BAND_STYLE_country] = 1,       [SC_BAND_STYLE_reggae] = 1,
     [SC_BAND_STYLE_disco] = 1,         [SC_BAND_STYLE_afrobeat] = 1,
-    [SC_BAND_STYLE_norteno] = 1,       [SC_BAND_STYLE_tango] = 1,
-    [SC_BAND_STYLE_bluegrass] = 1,     [SC_BAND_STYLE_new_orleans] = 1,
-    [SC_BAND_STYLE_classical] = 1,     [SC_BAND_STYLE_flamenco] = 1,
-    [SC_BAND_STYLE_folk] = 1,          [SC_BAND_STYLE_ragtime] = 1,
+    [SC_BAND_STYLE_new_orleans] = 1,   [SC_BAND_STYLE_flamenco] = 1,
     [SC_BAND_STYLE_shoegaze] = 1,      [SC_BAND_STYLE_emo] = 1,
     [SC_BAND_STYLE_prog] = 1,          [SC_BAND_STYLE_synthwave] = 1,
 
@@ -502,7 +505,8 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         song->seats[i].patch.ensemble = style_ensemble(style, song->seats[i].role);
     }
 
-    sc_song_set_stage(song); /* sc_stereo.c, like the width */
+    sc__style_effects(song, style); /* filter and room: sc_amounts.c */
+    sc_song_set_stage(song);        /* sc_stereo.c, like the width */
     song->width = sc__style_width(style);
 
     song->swing_pct = next ? next->swing_pct : own ? row->swing_pct : swing_pct_of(st, r);
