@@ -34,8 +34,8 @@ typedef struct song_chair {
     uint8_t pick_engine;  /* or SONG_AS_STYLE: the band's */
 } song_chair;
 
-/* How the band was put together. The song sounds the same without any of this; it is what the
- * application needs to rebuild the band when the player goes on changing it. */
+/* How the band was put together and left. Apart from the mutes the song sounds the same without any
+ * of this; it is what the application needs to rebuild the band when the player goes on changing it. */
 typedef struct song_band {
     int16_t    style;       /* index, -1 = none */
     int16_t    progression; /* the table progression the chords came from, -1 = the player's own */
@@ -43,6 +43,8 @@ typedef struct song_band {
     uint8_t    engine;      /* the band's; a seat may have another */
     uint8_t    richness;    /* 0..4, or SONG_AS_STYLE */
     uint8_t    drummer;     /* 0: sent home */
+    uint8_t    muted;       /* seats that were muted live when the song was saved, a bit each: for
+                               SC_CMD_SEAT_MUTE. Not sc_seat.muted, which is the song's own */
     uint32_t   take;        /* 0 = the first one; the seats' seeds are those of this take */
     float      chords_tone; /* the chords seat's Tone, below 0 = not set by hand */
     uint8_t    set_tone;    /* TONE and SPACE set by hand, 0..100, or SONG_AS_STYLE */

@@ -92,7 +92,7 @@ static const field k_band[] = {
 static const field k_seat[] = {
     SEAT("on", K_YESNO, enabled, 0, 1),
     SEAT("print", K_YESNO, print, 0, 1),
-    SEAT("muted", K_YESNO, muted, 0, 1),
+    SEAT("mixer-mute", K_YESNO, muted, 0, 1),
     SEAT("level", K_FLOAT, level, 0, 4),
     { "engine", K_WORD, offsetof(sc_seat, patch.engine), 0, SC_ENGINE_COUNT - 1, SC_ENGINE_CHIP, NULL, 0,
       song_engine_ids },
@@ -133,8 +133,8 @@ static const field k_seat[] = {
 /* Keys with rules of their own. */
 enum { X_NAME, X_KEY, X_STYLE, X_FEEL, X_SONG_COUNT };
 static const char *const k_song_extra[X_SONG_COUNT] = { "name", "key", "style", "feel" };
-enum { X_DENSITY, X_PROGRESSION, X_BAND_COUNT };
-static const char *const k_band_extra[X_BAND_COUNT] = { "density", "progression" };
+enum { X_DENSITY, X_PROGRESSION, X_MUTED, X_BAND_COUNT };
+static const char *const k_band_extra[X_BAND_COUNT] = { "density", "progression", "muted-seats" };
 enum { X_ROLE, X_VOICE, X_PATTERN, X_SEATED, X_PICKED, X_SEAT_COUNT };
 static const char *const k_seat_extra[X_SEAT_COUNT] = { "role", "voice", "pattern", "seated", "picked" };
 
@@ -337,6 +337,18 @@ static void put_chord(writer *w, const sc_song *s, const sc_chord *c)
     put(w, " # %s\n", symbol);
 }
 
+/* "2,8" */
+static void put_seats(writer *w, uint8_t mask)
+{
+    const char *sep = "";
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (mask & (1u << i)) {
+            put(w, "%s%d", sep, i + 1);
+            sep = ",";
+        }
+    put(w, "%s\n", mask ? "" : "none");
+}
+
 /* "STRING BAND" as "string-band". */
 static void put_slug(writer *w, const char *name)
 {
@@ -411,6 +423,8 @@ size_t song_write(const song_doc *d, char *out, size_t cap)
 
     put(&w, "\n[band]\ndensity = %s\nprogression = %s\n", tier ? tier : sc_tier_id(SC_TIER_GROOVE),
         prog ? prog : "none");
+    put(&w, "muted-seats = ");
+    put_seats(&w, d->band.muted);
     put_fields(&w, k_band, COUNT(k_band), &d->band);
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         put_seat(&w, d, i);
@@ -687,6 +701,24 @@ static bool read_tensions(reader *r, span v, uint8_t *bits)
     return true;
 }
 
+static bool read_seats(reader *r, span v, uint8_t *mask)
+{
+    span one, rest = v;
+    long n = 0;
+    if (is(v, "none"))
+        return true;
+    for (bool more = true; more;) {
+        const span all = rest;
+        more = split(all, ',', &one, &rest);
+        if (!whole(trim(more ? one : all), 1, SC_MAX_SEATS, &n))
+            return fail(r, "muted-seats must be none, or numbers from 1 to %d like 2,8", SC_MAX_SEATS);
+        if (*mask & (1u << (n - 1)))
+            return fail(r, "seat %ld is in muted-seats twice", n);
+        *mask = (uint8_t)(*mask | 1u << (n - 1));
+    }
+    return true;
+}
+
 static bool read_chord(reader *r, span v)
 {
     enum { A_TRIAD, A_SEVENTH, A_TENSIONS, A_BASS, A_LENGTH, A_PUSH, A_TOP, A_OCTAVE, A_COUNT };
@@ -853,6 +885,8 @@ static bool read_extra(reader *r, int which, span v)
             b->progression = read_id(r, "progression", v, sc_progression_count(), sc_progression_id);
             return true;
         }
+        if (which == X_MUTED)
+            return read_seats(r, v, &b->muted);
         for (int t = 0; t < SC_TIER_COUNT; ++t)
             if (is(v, sc_tier_id(t))) {
                 b->tier = (uint8_t)t;

@@ -135,7 +135,7 @@ length of the loop is the sum of the chords' lengths, at most 32 bars, and is no
 | `role` | `role` | `chords`, `bass`, `arp`, `lead`, `section`, `drums` | The usual lineup's: chords, bass, arp, lead, section, section, lead, drums |
 | `enabled` | `on` | yes, no | no |
 | `print` | `print` | yes, no | yes, on seat 8 no |
-| `muted` | `muted` | yes, no. The mixer's mute, part of the song; live mutes are another thing (section 6) | no |
+| `muted` | `mixer-mute` | yes, no. The song's own mute, not the one on the Stage: see `muted-seats` in 4.4 | no |
 | `level` | `level` | 0 to 4 | 0 |
 | `patch.engine` | `engine` | `chip`, `fm`, `wave`, `sid`, `quad` | `chip` |
 | `patch.character` | `character` | `native`, `clean` | `native` |
@@ -167,8 +167,8 @@ which one is played, not every note.
 
 ### 4.4 What belongs to a song but is not in `sc_song`
 
-The song sounds the same without these. They are how the band was put together, and the application
-needs them to rebuild the band when the player goes on changing it.
+This is how the band was put together and how it was left. Only `muted-seats` changes what is heard.
+The application needs the others to rebuild the band when the player goes on changing it.
 
 | Where | Key | Values | Default |
 |---|---|---|---|
@@ -179,11 +179,25 @@ needs them to rebuild the band when the player goes on changing it.
 | `[band]` | `engine` | The band's chip; a seat may have another | `chip` |
 | `[band]` | `richness` | 0 to 4, or `style` | `style` |
 | `[band]` | `drummer` | no: the drummer was sent home | yes |
+| `[band]` | `muted-seats` | The players who were muted on the Stage: seat numbers with commas between them, like `2,8`, or `none` | `none` |
 | `[band]` | `take` | Which take the seats' seeds belong to, 0 is the first | 0 |
 | `[band]` | `chords-tone` | 0 to 1: the chords' Tone set by hand, or `style` | `style` |
 | `[band]` | `set-tone`, `set-space` | 0 to 100: TONE and SPACE set by hand, or `style` | `style` |
 | `[seat N]` | `seated` | Who was put in this chair by hand: a role, `nobody`, or `style` | `style` |
 | `[seat N]` | `picked` | A sound picked by hand: `role=` and `style=` it was picked for, then `voice=` and `engine=` if set; or `none` | `none` |
+
+A song opens as it was left, with the same players muted. There are two mutes, and they are two
+switches in a row: a player is heard only if neither is on.
+
+- `muted-seats` is the mute on the Stage (`SC_CMD_SEAT_MUTE`). The player can let everybody on this
+  list in again with the mute buttons.
+- `mixer-mute` in a `[seat N]` is `sc_seat.muted`, a part of the song itself, which the mute buttons
+  do not reach. The demo sets it on seats nobody uses, and a player who is given a seat gets it
+  cleared.
+
+The two have different names because they are different things. Neither says anything about the
+other, so no pair of values contradicts itself. A muted player still counts as one of the band: the
+others play the notes they play with him.
 
 ## 5. Names this build does not know
 
@@ -204,8 +218,8 @@ stand-in, as always.
 
 ## 6. What is left out on purpose
 
-- Live mutes, fills and held chords. They are a performance on the Stage and not part of the song: a
-  loaded song starts with everybody in. (`sc_seat.muted` is stored because it is part of the song.)
+- Fills, held chords and a mute that is still waiting for its beat. They are a performance on the
+  Stage and over when the song is saved. Mutes that are on are stored (4.4).
 - The player of the melody buttons when no lead sits on the Stage. The application adds it to the
   engine's copy only.
 - Print settings, sound output, screen and buttons. They belong to the application, not to a song.
@@ -232,6 +246,9 @@ songs in a folder.
 - `--take N` is take N of the song, whichever take was saved. Without it the saved take is rendered.
 - The drummer is in the file as he was when the song was saved, and as always he is rendered only if
   his seat's `print` is yes. `--drums` lets him in.
+- Players in `muted-seats` stay silent, also with `--drums`. A plain render mutes them in the engine
+  before it starts, as the Stage does, so `--live "unmute:bass@1.1.1"` can let one in. A `--print`
+  leaves them out as the application's Print page does: they play on unheard and get no stem.
 - `--save-song FILE` writes the song that all other options describe. It renders only if `-o`,
   `--print` or `--session` is given as well, and it writes over a file only with `--replace`.
 

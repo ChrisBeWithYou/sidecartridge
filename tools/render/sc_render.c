@@ -91,6 +91,8 @@ static void usage(void)
             "              --tone --sweep --room --song-tone --space --voice --drums --take. Those that would\n"
             "              put another band in its place do not go with it: --style --tier --feel\n"
             "              --drums-next --sounds --kit\n"
+            "              Players who were muted when it was saved stay silent, also with --drums and in\n"
+            "              prints; without --print, --live \"unmute:SEAT@1.1.1\" lets one in\n"
             "  --save-song FILE  write the song all other options describe. Nothing is rendered unless -o,\n"
             "              --print or --session is there too\n"
             "  --replace   let --save-song write over a file that is there\n");
@@ -991,6 +993,7 @@ int main(int argc, char **argv)
         if (only_save)
             return 0;
     }
+    const uint8_t muted = doc.band.muted; /* as the song was left; none without --song */
     if (session > 0) { /* the older way to ask for a session print */
         job.on = 1;
         job.job.kind = PRINT_SESSION;
@@ -1005,6 +1008,9 @@ int main(int argc, char **argv)
             job.job.p.regions = (uint8_t)regions;
             job.job.p.start = SC_PRINT_START_CLEAN;
         }
+        for (int i = 0; i < SC_MAX_SEATS; ++i) /* as the application prints: they play on unheard, so */
+            if ((muted >> i) & 1u)             /* the others keep the notes they had */
+                demo.seats[i].print = 0;
         job.take = take;
         job.rate = rate;
         job.job.style = sc_style_id(band_style);
@@ -1072,6 +1078,14 @@ int main(int argc, char **argv)
     c.type = SC_CMD_SONG;
     c.u.song = &song;
     sc_engine_post(e, &c);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) /* stopped, so they hold from the first frame */
+        if ((muted >> i) & 1u) {
+            memset(&c, 0, sizeof c);
+            c.type = SC_CMD_SEAT_MUTE;
+            c.u.mute.seat = (uint8_t)i;
+            c.u.mute.on = 1;
+            sc_engine_post(e, &c);
+        }
     if (!kit_only) {
         memset(&c, 0, sizeof c);
         c.type = SC_CMD_PLAY;
