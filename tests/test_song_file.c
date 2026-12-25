@@ -187,6 +187,7 @@ static void test_every_field(test_engine *t)
     d.band.engine = SC_ENGINE_SID;
     d.band.richness = 2;
     d.band.drummer = 0;
+    d.band.muted = 0x86;
     d.band.take = 12;
     d.band.chords_tone = 0.35f;
     d.band.set_tone = 17;
@@ -196,9 +197,11 @@ static void test_every_field(test_engine *t)
     CHECK(sound_of(t, s, RATE / 2) == sound_of(t, &back.song, RATE / 2));
     const song_band *a = &d.band, *b = &back.band;
     CHECK(a->style == b->style && a->progression == b->progression && a->tier == b->tier && a->engine == b->engine &&
-          a->richness == b->richness && a->drummer == b->drummer && a->take == b->take &&
+          a->richness == b->richness && a->drummer == b->drummer && a->muted == b->muted && a->take == b->take &&
           a->chords_tone == b->chords_tone && a->set_tone == b->set_tone && a->set_space == b->set_space &&
           !memcmp(a->chair, b->chair, sizeof a->chair));
+
+    CHECK(strstr(g_text, "\nmuted-seats = 2,3,8\n") != NULL);
 
     /* and the test itself: no setting was left as an empty song has it */
     song_doc empty;
@@ -319,7 +322,7 @@ static void test_versions(void)
     /* an earlier file without the newest settings plays as songs did before there were any */
     CHECK(reads(&d, HEAD CHORDS "end\n") && g_rep.warnings == 0);
     CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 &&
-          d.song.swing_pct == 50 && d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
+          d.band.muted == 0 && d.song.swing_pct == 50 && d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
 }
 
 /* ---- Files that are wrong --------------------------------------------------------------------- */
@@ -342,6 +345,10 @@ static void test_wrong(void)
         "swing-grid = 12", "width = 101", "width = -1", "tone = -101", "seed = 5", "seed = 0x", "seed = 0x12345678901234567",
         "seed = 0xg", "swing-ease = 1", "tempo = 90", "key = C major", "[chords", "[seat 0]", "[seat 9]", "[seat]", "]", "=",
         "[band]\nset-tone = 101", "[band]\ntake = 1000000000", "[band]\nrichness = 5", "[band]\nset-tone = 1\nset-tone = 1",
+        "[band]\nmuted-seats = 0", "[band]\nmuted-seats = 9", "[band]\nmuted-seats =", "[band]\nmuted-seats = 2,",
+        "[band]\nmuted-seats = ,2", "[band]\nmuted-seats = 2,2", "[band]\nmuted-seats = 2 3",
+        "[band]\nmuted-seats = none,2", "[band]\nmuted-seats = -1", "[band]\nmuted-seats = yes",
+        "[band]\nmuted-seats = 99999999999999999999", "[band]\nmuted-seats = 1\nmuted-seats = 1",
         "[seat 1]\nlevel = 4.01", "[seat 1]\nlevel = nan", "[seat 1]\nlevel = inf", "[seat 1]\nlevel = 1e999",
         "[seat 1]\nlevel = 0x1", "[seat 1]\nlevel = 1.0.0", "[seat 1]\nmacro-tone = -0.1", "[seat 1]\nvoice = 256",
         "[seat 1]\nbusy = 101", "[seat 1]\npan = 128", "[seat 1]\ntiming = -129", "[seat 1]\nsweep = 33",
@@ -413,6 +420,16 @@ static void test_wrong(void)
     memset(g_again, 0x77, 200);
     CHECK(song_write(&d, g_again, 100) == 0 && g_again[0] == 0 && g_again[100] == 0x77);
     CHECK(song_write(&d, g_again, n) == 0 && song_write(&d, g_again, n + 1) == n);
+
+    /* every set of muted seats, and as somebody would type one */
+    song_doc_init(&d);
+    for (int mask = 0; mask < 256; ++mask) {
+        d.band.muted = (uint8_t)mask;
+        CHECK(song_write(&d, g_text, sizeof g_text) && reads(&back, g_text) && back.band.muted == mask &&
+              g_rep.warnings == 0);
+    }
+    CHECK(reads(&back, HEAD "[band]\nmuted-seats = 8, 2 # the drummer and the bass\n" CHORDS "end\n") &&
+          back.band.muted == 0x82 && !back.song.seats[1].muted);
 
     /* names */
     song_doc_init(&d);
@@ -704,6 +721,28 @@ static void test_program(const char *program)
     CHECK(same_files(x, y));
     CHECK(run(program, "--song " DIR_NAME "/a.song --style funk") != 0);
     CHECK(run(program, "--song " DIR_NAME "/none.song") != 0);
+
+    /* muted when it was saved: silent from the first frame, in a render as in a print */
+    song_doc d;
+    CHECK(song_load(song, &d, NULL) == SONG_OK);
+    CHECK(run(program, "--song " DIR_NAME "/a.song --drums --loops 1 -o " DIR_NAME "/x.wav") == 0);
+    d.band.muted = 1u << SC_SEAT_BASS | 1u << 7;
+    CHECK(song_save(song, &d, true) == SONG_OK);
+    CHECK(run(program, "--song " DIR_NAME "/a.song --drums --loops 1 -o " DIR_NAME "/y.wav") == 0);
+    CHECK(!same_files(x, y));
+    CHECK(run(program, "--song " DIR_NAME "/a.song --drums --loops 1 -o " DIR_NAME "/y.wav "
+                       "--live unmute:bass@1.1.1,unmute:drums@1.1.1") == 0);
+    CHECK(same_files(x, y));
+    CHECK(run(program, "--song " DIR_NAME "/a.song --drums --loops 1 -o " DIR_NAME "/x.wav") == 0);
+    CHECK(run(program, "--style soul --drums --loops 1 -o " DIR_NAME "/y.wav "
+                       "--live mute:bass@1.1.1,mute:drums@1.1.1") == 0);
+    CHECK(same_files(x, y));
+    CHECK(run(program, "--song " DIR_NAME "/a.song --drums --print loop -o " DIR_NAME "/x.wav") == 0);
+    d.band.muted = 0;
+    d.song.seats[SC_SEAT_BASS].print = d.song.seats[7].print = 0;
+    CHECK(song_save(song, &d, true) == SONG_OK);
+    CHECK(run(program, "--song " DIR_NAME "/a.song --print loop -o " DIR_NAME "/y.wav") == 0);
+    CHECK(same_files(x, y));
     empty_dir();
 }
 
