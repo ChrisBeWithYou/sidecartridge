@@ -1,6 +1,7 @@
 /* Interface screens: Stage, graphics demo, BLOOM, bindings, audio clock, timing log and
  * screenshots. See ui.h. */
 #include "ui.h"
+#include "chords_view.h"
 #include "fx_art.h"
 #include "keys.h"
 #include "material.h"
@@ -22,15 +23,31 @@ typedef char screens_are_contexts[SCREEN_STAGE + 0 == CTX_STAGE + 0 ? 1 : -1];
 typedef char print_is_a_context[CTX_PRINT == CTX_EFFECTS + 1 ? 1 : -1];
 typedef char rows_are_contexts[CTX_EFFECTS - CTX_CHIP == ROW_EFFECTS + 0 ? 1 : -1];
 
+/* The two screens the band plays on: the pages, the mutes, the melody and prints work on both. */
+static int with_band(int screen)
+{
+    return screen == SCREEN_STAGE || screen == SCREEN_CHORDS;
+}
+
+/* The Chords screen itself is in front, not a page over it. */
+static int writing(const ui_state *u)
+{
+    return u->screen == SCREEN_CHORDS && !u->pick.open && !u->print.open;
+}
+
 /* Which part of the binding table holds now. */
 static int context(const ui_state *u)
 {
-    if (u->screen == SCREEN_STAGE && u->print.open)
+    if (!with_band(u->screen))
+        return u->screen;
+    if (u->print.open)
         return CTX_PRINT;
-    return u->screen == SCREEN_STAGE && u->pick.open ? CTX_CHIP + u->pick.row : u->screen;
+    if (u->pick.open)
+        return CTX_CHIP + u->pick.row;
+    return u->screen == SCREEN_STAGE ? CTX_STAGE : u->chords->detail ? CTX_DETAIL : CTX_CHORDS;
 }
 
-static const char *const screen_names[SCREEN_COUNT] = { "HUD", "DEMO", "BLOOM", "STAGE" };
+static const char *const screen_names[SCREEN_COUNT] = { "HUD", "DEMO", "BLOOM", "STAGE", "CHORDS" };
 
 static double now_ms(const ui_state *u)
 {
@@ -95,6 +112,7 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
     stage_init(&u->stage);
     u->motion = o->motion;
     press_init(&u->press, o->tap_ms);
+    chord_keys_init(&u->keys);
     picker_init(&u->pick);
     print_page_init(&u->print);
     u->t_note = -1e9;
@@ -230,6 +248,16 @@ static void change_row(ui_state *u, int dir)
     }
 }
 
+/* The buttons chord_keys.h looks after. */
+#define WRITE_KEYS (0xFFu << BTN_UP | 1u << BTN_L2 | 1u << BTN_R2 | 1u << BTN_SELECT)
+
+/* The Chords screen comes to the front or goes: what is still held has done its work. */
+static void keys_spend(ui_state *u)
+{
+    chord_keys_init(&u->keys);
+    u->keys.held = u->keys.used = u->press.held & WRITE_KEYS;
+}
+
 /* Carries out the interface's own actions; the others are handed back for main.c. */
 static int do_action(ui_state *u, int action)
 {
@@ -247,6 +275,11 @@ static int do_action(ui_state *u, int action)
         u->screen = u->screen == SCREEN_HUD ? SCREEN_STAGE : SCREEN_HUD;
         printf("ui: screen %s\n", screen_names[u->screen]);
         break;
+    case ACT_WRITE:
+        u->screen = u->screen == SCREEN_CHORDS ? SCREEN_STAGE : SCREEN_CHORDS;
+        keys_spend(u);
+        printf("ui: screen %s\n", screen_names[u->screen]);
+        break;
     case ACT_HELP:      u->help = 1; break;
     case ACT_SWAP_PREV: start_swap(u, -1); break;
     case ACT_SWAP_NEXT: start_swap(u, +1); break;
@@ -255,8 +288,12 @@ static int do_action(ui_state *u, int action)
         if (u->print.open)
             toggle_print(u);
         toggle_picker(u);
+        keys_spend(u);
         break;
-    case ACT_PRINT:     toggle_print(u); break;
+    case ACT_PRINT:
+        toggle_print(u);
+        keys_spend(u);
+        break;
     case ACT_ROW_PREV:
     case ACT_ROW_NEXT:
         if (u->print.open)
@@ -296,10 +333,20 @@ static const ui_binding *find_binding(const ui_state *u, int key, int with)
 {
     const ui_binding *b = binding_find(context(u), key, with);
     /* away from the Stage a held Select does not take a button's own meaning from it */
-    return b || u->screen == SCREEN_STAGE ? b : binding_find(context(u), key, -1);
+    return b || with_band(u->screen) ? b : binding_find(context(u), key, -1);
 }
 
-static int button_down(ui_state *u, int button, int layer, int select)
+/* Looks up what a press on the Chords screen came to. main.c reads u->gesture for the rest. */
+static int gesture_action(ui_state *u)
+{
+    const int with = u->gesture.hold;
+    const int face = KEY_BUTTON(u->gesture.key) >= BTN_NORTH && KEY_BUTTON(u->gesture.key) <= BTN_WEST;
+    const ui_binding *b = binding_find(context(u), u->gesture.key,
+                                       face && with >= BTN_UP && with <= BTN_RIGHT ? HOLD_DPAD : with);
+    return b ? do_action(u, b->action) : ACT_NONE;
+}
+
+static int button_down(ui_state *u, int button, int layer, int select, uint64_t t_us)
 {
     if (u->printing) { /* nothing but the end of it; the button means nothing else */
         u->eaten |= 1u << button;
@@ -315,25 +362,42 @@ static int button_down(ui_state *u, int button, int layer, int select)
             return ACT_NONE;
         }
     }
+    const uint32_t poll = (uint32_t)(t_us / CHORD_POLL_US);
     if (button == BTN_SELECT) {
         u->select_armed = layer < 0;
+        if (writing(u) && layer < 0)
+            chord_keys_feed(&u->keys, u->chords->detail, button, 1, poll, &u->gesture);
         return ACT_NONE;
     }
     if (select)
         u->select_armed = 0;
+    if (writing(u) && layer < 0) {
+        if ((WRITE_KEYS >> button) & 1u)
+            return chord_keys_feed(&u->keys, u->chords->detail, button, 1, poll, &u->gesture)
+                       ? gesture_action(u) : ACT_NONE;
+        chord_keys_other(&u->keys);
+    }
     const ui_binding *b = find_binding(u, button, layer >= 0 ? layer : select ? BTN_SELECT : -1);
     return b ? do_action(u, b->action) : ACT_NONE;
 }
 
-static int button_up(ui_state *u, int button, int tap)
+static int button_up(ui_state *u, int button, int tap, uint64_t t_us)
 {
+    /* always told, so that nothing seems held for ever */
+    const int said = ((WRITE_KEYS >> button) & 1u) &&
+                     chord_keys_feed(&u->keys, u->chords->detail, button, 0, (uint32_t)(t_us / CHORD_POLL_US),
+                                     &u->gesture);
     int eaten = (int)((u->eaten >> button) & 1u);
     u->eaten &= ~(1u << button);
     if (button == BTN_SELECT) { /* a tap of its own: only when nothing else was pressed */
         tap = u->select_armed;
         u->select_armed = 0;
     }
-    if (!tap || eaten || u->help || u->printing)
+    if (eaten || u->help || u->printing)
+        return ACT_NONE;
+    if (writing(u) && ((WRITE_KEYS >> button) & 1u))
+        return said ? gesture_action(u) : ACT_NONE;
+    if (!tap)
         return ACT_NONE;
     const ui_binding *b = binding_find(context(u), KEY_TAP | button, -1);
     return b ? do_action(u, b->action) : ACT_NONE;
@@ -346,9 +410,9 @@ int ui_button(ui_state *u, const input_event *e, uint32_t held)
     if (!n)
         return ACT_NONE;
     if (!e->down)
-        return button_up(u, e->button, n == 2);
-    int layer = u->screen == SCREEN_STAGE && p[0].layer != PRESS_NO_LAYER ? p[0].layer : -1;
-    return button_down(u, e->button, layer, (int)((held >> BTN_SELECT) & 1u));
+        return button_up(u, e->button, n == 2, e->t_us);
+    int layer = with_band(u->screen) && p[0].layer != PRESS_NO_LAYER ? p[0].layer : -1;
+    return button_down(u, e->button, layer, (int)((held >> BTN_SELECT) & 1u), e->t_us);
 }
 
 /* ---- Audio clock and heard events ---------------------------------------------- */
@@ -787,6 +851,25 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     print_page_draw(&u->g, &u->print, &v);
 }
 
+static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, double tick)
+{
+    chords_view v;
+    memset(&v, 0, sizeof v);
+    v.w = sv->w;
+    v.h = sv->h;
+    v.edit = u->chords;
+    v.song = band->song;
+    v.engine = sv->engine;
+    v.playing = sv->playing;
+    v.sounding = sv->playing ? sv->pos.chord : -1;
+    const double beat = tick / (double)SC_PPQ;
+    v.pulse = !sv->playing || sv->motion == MOTION_OFF ? 0.0 : ease_decay((beat - floor(beat)) * sv->beat_ms, sv->beat_ms);
+    v.direction = u->help ? -1 : chord_keys_direction(&u->keys);
+    v.moves = chord_keys_moves(&u->keys, (uint32_t)(u->now_us / CHORD_POLL_US));
+    v.modifier = u->help ? -1 : chord_keys_modifier(&u->keys);
+    chords_draw(&u->g, &v);
+}
+
 static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const stage_pose *pose)
 {
     const sc_song *edit = band->song, *song = u->heard.serial ? &u->heard.song : edit;
@@ -894,8 +977,12 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         v.show = STAGE_SHOW_FLOWER;
     if (u->printing) /* the words belong to the print now, the band dances on behind it */
         v.show = STAGE_SHOW_FLOWER | STAGE_SHOW_PLAYERS | STAGE_SHOW_WAVES;
-    stage_draw(model, &u->g, &v, tnow);
-    if (overlay_visible(pk, &o)) {
+    const int chords = writing(u) && !u->printing && !pose->stopped;
+    if (chords)
+        draw_chords(u, band, &v, tick);
+    else
+        stage_draw(model, &u->g, &v, tnow);
+    if (!chords && overlay_visible(pk, &o)) {
         overlay_window win;
         overlay_draw_back(&u->g, pk, &o);
         if (overlay_flower(pk, &o, &win)) {
@@ -915,7 +1002,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
         int top = sl.feet_y - sl.hit - 24;
-        if (pk->open && !below) { /* the players look over the rows */
+        if (chords || (pk->open && !below)) { /* the players look over the rows */
             gfx_rect(&u->g, 0, 0, v.w, top - 24, SC_ALPHA(0x08090C, 150));
             gfx_rect(&u->g, 0, top - 24, v.w, v.h, SC_RGB(0x08090C));
             stage_draw_players(model, &u->g, &v, tnow);
@@ -925,15 +1012,16 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     } else if (tnow - u->t_note < 1600.0 && !u->printing) {
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
-        note_draw(&u->g, v.w / 2, pk->open || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
+        note_draw(&u->g, v.w / 2, chords || pk->open || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
                   u->note);
     }
     if (melody) {
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
-        draw_melody(u, band, &v, pk->open ? v.h - HINT_BAR_H - MELODY_STRIP_H - 4 : sl.feet_y - sl.hit - 32 - MELODY_STRIP_H);
+        draw_melody(u, band, &v, chords || pk->open ? v.h - HINT_BAR_H - MELODY_STRIP_H - 4 : sl.feet_y - sl.hit - 32 - MELODY_STRIP_H);
     }
-    draw_print(u, l, band, &v, o.step);
+    if (!chords)
+        draw_print(u, l, band, &v, o.step);
 }
 
 static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band *band, int dark,
@@ -946,16 +1034,16 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
         draw_demo(u, l, song, dark, swap_override_ms);
     else if (screen == SCREEN_BLOOM)
         draw_bloom(u, l, song);
-    else if (screen == SCREEN_STAGE) {
+    else if (with_band(screen)) {
         const stage_pose live = { 0, -1, u->motion };
         draw_stage(u, l, band, &live);
     }
-    int ctx = screen == SCREEN_STAGE ? context(u) : screen;
+    int ctx = with_band(screen) ? context(u) : screen;
     if (u->help)
         help_draw(&u->g, l->out_w, l->out_h, ctx);
-    else if (screen == SCREEN_STAGE && (u->printing || press_layer_open(&u->press, BTN_L1, u->now_us)))
+    else if (with_band(screen) && (u->printing || press_layer_open(&u->press, BTN_L1, u->now_us)))
         return; /* the screen itself says what to press */
-    else if (screen == SCREEN_STAGE && !u->print.open && press_layer_open(&u->press, BTN_R1, u->now_us))
+    else if (with_band(screen) && !u->print.open && press_layer_open(&u->press, BTN_R1, u->now_us))
         hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing, band->style >= 0);
     else
         hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing, band->style >= 0);
@@ -1072,7 +1160,7 @@ static void timing_add(ui_timing *t, double draw, double gap, const gfx_stats *s
 static void picker_service(ui_state *u, const ui_band *band)
 {
     double t = now_ms(u);
-    int engine = band->engine, hidden = u->screen != SCREEN_STAGE;
+    int engine = band->engine, hidden = !with_band(u->screen);
     int shown = !hidden && u->pick.open;
     if (engine != u->pick.cart.to) {
         if (!shown || u->pick.row != ROW_CHIP)
@@ -1117,7 +1205,7 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
     double tnow = now_ms(u);
     u->now_us = t_start;
     u->out_h = l->out_h;
-    u->printing = band->print->live && u->screen == SCREEN_STAGE;
+    u->printing = band->print->live && with_band(u->screen);
     if (audio_ok)
         events_pump(u, st, tnow);
     picker_service(u, band);

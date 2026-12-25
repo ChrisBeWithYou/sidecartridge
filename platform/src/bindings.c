@@ -19,11 +19,16 @@
 #define PLAYERS B(CTX_PLAYERS)
 #define EFFECTS B(CTX_EFFECTS)
 #define PRINT   B(CTX_PRINT)
+#define CHORDS  B(CTX_CHORDS)
+#define DETAIL  B(CTX_DETAIL)
+#define WRITE   (CHORDS | DETAIL)
 #define PICKER  (CHIP | STYLE | BUSY | PLAYERS | EFFECTS)
 #define LIVE    (STAGE | PICKER)
+#define PLAYED  (LIVE | WRITE) /* the band can be played along with */
 #define PAGES   (PICKER | PRINT)
 #define ART     (DEMO | BLOOM)
 #define ALL     (HUD | ART | LIVE | PRINT)
+#define EVERY   (ALL | WRITE)
 
 #define TAP(b)  (KEY_TAP | (b))
 #define LONG(b) (KEY_LONG | (b))
@@ -34,7 +39,7 @@ const ui_binding ui_bindings[] = {
     /* the two shoulders, tapped: the band page and the Print page */
     { STAGE, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 2, "band",
       "Sounds, style and players", 0, NULL },
-    { PRINT, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 9, "band",
+    { PRINT | WRITE, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 9, "band",
       "Sounds, style and players", 0, NULL },
 
     /* the pages */
@@ -66,45 +71,93 @@ const ui_binding ui_bindings[] = {
     { EFFECTS, -1, BTN_WEST, ACT_FX_STYLE, B(BTN_WEST), 5, "style's",
       "As the style has it", 0, NULL },
     { PRINT,  -1, BTN_SOUTH, ACT_PRINT_GO, B(BTN_SOUTH), 4, "print", "Start the print", 0, NULL },
-    { PRINT,  -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 6, "close", "Back to the Stage", 0, NULL },
-    { PICKER, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 7, "close", "Back to the Stage", 0, NULL },
-    { PRINT,  -1, BTN_EAST, ACT_PRINT, B(BTN_EAST), 0, "close", "Back to the Stage", 0, NULL },
-    { PICKER, -1, BTN_EAST, ACT_PICKER, B(BTN_EAST), 0, "close", "Back to the Stage", 0, NULL },
+    { PRINT,  -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 6, "close", "Close this page", 0, NULL },
+    { PICKER, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 7, "close", "Close this page", 0, NULL },
+    { PRINT,  -1, BTN_EAST, ACT_PRINT, B(BTN_EAST), 0, "close", "Close this page", 0, NULL },
+    { PICKER, -1, BTN_EAST, ACT_PICKER, B(BTN_EAST), 0, "close", "Close this page", 0, NULL },
+
+    /* writing chords (chord_keys.h tells the presses apart) */
+    { CHORDS, -1, BTN_SOUTH, ACT_PLACE, FACES, 0, "chord", "Put this chord in", 0, NULL },
+    { CHORDS, -1, BTN_WEST,  ACT_PLACE, SAME },
+    { CHORDS, -1, BTN_NORTH, ACT_PLACE, SAME },
+    { CHORDS, -1, BTN_EAST,  ACT_PLACE, SAME },
+    { CHORDS, HOLD_DPAD, BTN_SOUTH, ACT_PLACE, FACES, 2, "colour", "With 7th, sus, 9th or dominant", 0, NULL },
+    { CHORDS, HOLD_DPAD, BTN_WEST,  ACT_PLACE, SAME },
+    { CHORDS, HOLD_DPAD, BTN_NORTH, ACT_PLACE, SAME },
+    { CHORDS, HOLD_DPAD, BTN_EAST,  ACT_PLACE, SAME },
+    { CHORDS, -1, TAP(BTN_LEFT),  ACT_SLOT, DPAD, 1, "slot", "Go to another slot", 0, NULL },
+    { CHORDS, -1, TAP(BTN_RIGHT), ACT_SLOT, SAME },
+    { CHORDS, -1, TAP(BTN_UP),    ACT_SLOT, SAME },
+    { CHORDS, -1, TAP(BTN_DOWN),  ACT_SLOT, SAME },
+    { CHORDS, -1, TAP(BTN_L2), ACT_BANK, B(BTN_L2), 3, "bank", "Swap the chord bank", 0, NULL },
+    { CHORDS, BTN_L2, BTN_UP,    ACT_PART, DPAD | FACES, 4, "change",
+      "Other bank, or change chord", 0, NULL },
+    { CHORDS, BTN_L2, BTN_DOWN,  ACT_PART, SAME },
+    { CHORDS, BTN_L2, BTN_LEFT,  ACT_PART, SAME },
+    { CHORDS, BTN_L2, BTN_RIGHT, ACT_PART, SAME },
+    { CHORDS, BTN_L2, BTN_SOUTH, ACT_PLACE, SAME },
+    { CHORDS, BTN_L2, BTN_WEST,  ACT_PLACE, SAME },
+    { CHORDS, BTN_L2, BTN_NORTH, ACT_PLACE, SAME },
+    { CHORDS, BTN_L2, BTN_EAST,  ACT_PLACE, SAME },
+    { CHORDS, BTN_SELECT, BTN_SOUTH, ACT_PLACE, FACES, 0, "borrow", "Chord of the parallel key", 0, NULL },
+    { CHORDS, BTN_SELECT, BTN_WEST,  ACT_PLACE, SAME },
+    { CHORDS, BTN_SELECT, BTN_NORTH, ACT_PLACE, SAME },
+    { CHORDS, BTN_SELECT, BTN_EAST,  ACT_PLACE, SAME },
+
+    /* its detail view: every part of a chord, the key and the mode */
+    { DETAIL, -1, BTN_UP,    ACT_POINT, DPAD, 1, "go", "Go to a chord and a part of it", 0, NULL },
+    { DETAIL, -1, BTN_DOWN,  ACT_POINT, SAME },
+    { DETAIL, -1, BTN_LEFT,  ACT_POINT, SAME },
+    { DETAIL, -1, BTN_RIGHT, ACT_POINT, SAME },
+    { DETAIL, BTN_SOUTH, BTN_UP,   ACT_VALUE, UPDOWN, 2, "+D-pad value", "Change this value", 0, NULL },
+    { DETAIL, BTN_SOUTH, BTN_DOWN, ACT_VALUE, SAME },
+    { DETAIL, BTN_WEST, BTN_UP,   ACT_HALF, UPDOWN, 0, "half step", "Whole chord a half step", 0, NULL },
+    { DETAIL, BTN_WEST, BTN_DOWN, ACT_HALF, SAME },
+    { DETAIL, -1, BTN_EAST,  ACT_AUTO, B(BTN_EAST), 5, "auto", "Back to automatic", 0, NULL },
+    { DETAIL, -1, BTN_NORTH, ACT_COPY, B(BTN_NORTH), 6, "copy", "Double this chord", 0, NULL },
+    { DETAIL, -1, TAP(BTN_L2), ACT_KEY_LINE, B(BTN_L2), 3, "key", "Key and mode, and back", 0, NULL },
+
+    { WRITE, -1, BTN_R2, ACT_UNDO, B(BTN_R2), 7, "undo", "Undo", 0, NULL },
+    { WRITE, BTN_SELECT, BTN_R2, ACT_REDO, B(BTN_R2), 0, "redo", "Redo", 0, NULL },
+    { WRITE, BTN_L2, BTN_R2, ACT_DELETE, B(BTN_R2), 0, "delete", "Take this chord out", 0, NULL },
+    { CHORDS, -1, TAP(BTN_SELECT), ACT_DETAIL, B(BTN_SELECT), 8, "detail", "Every part; key and mode", 0, NULL },
+    { DETAIL, -1, TAP(BTN_SELECT), ACT_DETAIL, B(BTN_SELECT), 8, "back", "Back to the chords", 0, NULL },
 
     /* the same on the Stage and on the band page: who is heard, the melody, the fill */
-    { LIVE, BTN_L1, BTN_UP,    ACT_MUTE, DPAD | FACES, 10, "mute",
+    { PLAYED, BTN_L1, BTN_UP,    ACT_MUTE, DPAD | FACES, 10, "mute",
       "Mute a player", 0, NULL },
-    { LIVE, BTN_L1, BTN_DOWN,  ACT_MUTE, SAME },
-    { LIVE, BTN_L1, BTN_LEFT,  ACT_MUTE, SAME },
-    { LIVE, BTN_L1, BTN_RIGHT, ACT_MUTE, SAME },
-    { LIVE, BTN_L1, BTN_NORTH, ACT_MUTE, SAME },
-    { LIVE, BTN_L1, BTN_EAST,  ACT_MUTE, SAME },
-    { LIVE, BTN_L1, BTN_SOUTH, ACT_MUTE, SAME },
-    { LIVE, BTN_L1, BTN_WEST,  ACT_MUTE, SAME },
-    { LIVE, BTN_L1, BTN_START, ACT_PLAY, SAME },
+    { PLAYED, BTN_L1, BTN_DOWN,  ACT_MUTE, SAME },
+    { PLAYED, BTN_L1, BTN_LEFT,  ACT_MUTE, SAME },
+    { PLAYED, BTN_L1, BTN_RIGHT, ACT_MUTE, SAME },
+    { PLAYED, BTN_L1, BTN_NORTH, ACT_MUTE, SAME },
+    { PLAYED, BTN_L1, BTN_EAST,  ACT_MUTE, SAME },
+    { PLAYED, BTN_L1, BTN_SOUTH, ACT_MUTE, SAME },
+    { PLAYED, BTN_L1, BTN_WEST,  ACT_MUTE, SAME },
+    { PLAYED, BTN_L1, BTN_START, ACT_PLAY, SAME },
     { LIVE, BTN_L1, BTN_R2,    ACT_FILL, SAME },
-    { LIVE, -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 11, "print",
+    { PLAYED, -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 11, "print",
       "Print page: record the loop", 0, NULL },
-    { LIVE, BTN_R1, BTN_DOWN,  ACT_MELODY, DPAD | FACES, 12, "melody",
+    { PLAYED, BTN_R1, BTN_DOWN,  ACT_MELODY, DPAD | FACES, 12, "melody",
       "Melody: eight notes that fit", 0, NULL },
-    { LIVE, BTN_R1, BTN_LEFT,  ACT_MELODY, SAME },
-    { LIVE, BTN_R1, BTN_UP,    ACT_MELODY, SAME },
-    { LIVE, BTN_R1, BTN_RIGHT, ACT_MELODY, SAME },
-    { LIVE, BTN_R1, BTN_SOUTH, ACT_MELODY, SAME },
-    { LIVE, BTN_R1, BTN_WEST,  ACT_MELODY, SAME },
-    { LIVE, BTN_R1, BTN_NORTH, ACT_MELODY, SAME },
-    { LIVE, BTN_R1, BTN_EAST,  ACT_MELODY, SAME },
-    { LIVE, BTN_R1, BTN_START, ACT_PLAY, SAME },
-    { LIVE, BTN_R1, BTN_R2,    ACT_FILL, SAME },
-    { LIVE, BTN_R1, BTN_L2, ACT_OCTAVE, B(BTN_L1) | B(BTN_L2), 0, "octave",
+    { PLAYED, BTN_R1, BTN_LEFT,  ACT_MELODY, SAME },
+    { PLAYED, BTN_R1, BTN_UP,    ACT_MELODY, SAME },
+    { PLAYED, BTN_R1, BTN_RIGHT, ACT_MELODY, SAME },
+    { PLAYED, BTN_R1, BTN_SOUTH, ACT_MELODY, SAME },
+    { PLAYED, BTN_R1, BTN_WEST,  ACT_MELODY, SAME },
+    { PLAYED, BTN_R1, BTN_NORTH, ACT_MELODY, SAME },
+    { PLAYED, BTN_R1, BTN_EAST,  ACT_MELODY, SAME },
+    { PLAYED, BTN_R1, BTN_START, ACT_PLAY, SAME },
+    { PLAYED, BTN_R1, BTN_R2,    ACT_FILL, SAME },
+    { PLAYED, BTN_R1, BTN_L2, ACT_OCTAVE, B(BTN_L1) | B(BTN_L2), 0, "octave",
       "Melody up (L1) or down (L2)", 0, NULL },
-    { LIVE, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
+    { PLAYED, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
     { LIVE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
+    { WRITE, BTN_L1, BTN_R2, ACT_FILL, B(BTN_R2), 0, "fill", "Drum fill; hold for more", 0, NULL },
 
     { PAGES, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 8, "help", "This page", 0, NULL },
-    { HUD | ART | STAGE, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 14, "help", "This page",
+    { HUD | ART | STAGE | WRITE, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 14, "help", "This page",
       0, NULL },
-    { ALL, -1, BTN_START, ACT_PLAY, B(BTN_START), 15, "play", "Play or stop", ALT_PLAYING, "stop" },
+    { EVERY, -1, BTN_START, ACT_PLAY, B(BTN_START), 15, "play", "Play or stop", ALT_PLAYING, "stop" },
 
     /* bare buttons outside the pages */
     { HUD | ART | STAGE, -1, BTN_SOUTH, ACT_NOTE, FACES, 0, "notes",
@@ -132,9 +185,9 @@ const ui_binding ui_bindings[] = {
       "The sound output", 0, NULL },
     { HUD, -1, BTN_R2, ACT_OUT_NEXT, SAME },
 
-    { LIVE, BTN_SELECT, BTN_L1, ACT_HOME, B(BTN_L1), 0, "all in",
+    { PLAYED, BTN_SELECT, BTN_L1, ACT_HOME, B(BTN_L1), 0, "all in",
       "Everyone back in, no fill", 0, NULL },
-    { ALL, BTN_SELECT, BTN_START, ACT_TAKE, B(BTN_START), 0, "new take",
+    { EVERY, BTN_SELECT, BTN_START, ACT_TAKE, B(BTN_START), 0, "new take",
       "New take of the same chords", 0, NULL },
     { HUD | STAGE, BTN_SELECT, BTN_LEFT,  ACT_RICH_LESS, SIDES, 0, "richness",
       "Plainer or richer chords", 0, NULL },
@@ -142,9 +195,12 @@ const ui_binding ui_bindings[] = {
     { HUD | STAGE, BTN_SELECT, BTN_UP,   ACT_DRUMS, B(BTN_UP), 0, "drums", "Drummer in or out", 0, NULL },
     { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_CHORDS, B(BTN_DOWN), 0, "chords", "Other chords", 0, NULL },
 
+    { STAGE, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 0, "write", "Write your own chords", 0, NULL },
+    { WRITE, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 0, "stage", "Back to the Stage", 0, NULL },
+
     { ALL, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
       "Stage or test readout", 0, NULL },
-    { ALL, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
+    { EVERY, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
 };
 
 int binding_count(void)
@@ -218,9 +274,9 @@ static void add(char *out, size_t cap, const char *s)
     out[n + k] = '\0';
 }
 
-static const char *const key_name[BTN_COUNT + 1] = {
+static const char *const key_name[HOLD_DPAD + 1] = {
     "Up", "Down", "Left", "Right", "North", "East", "South", "West", "L1", "L2", "R1", "R2",
-    "Start", "Select", "Menu"
+    "Start", "Select", "Menu", "D-pad"
 };
 
 void binding_keys(const ui_binding *b, char *out, size_t cap)
@@ -259,7 +315,8 @@ const char *binding_place(int ctx)
 {
     static const char *const place[CTX_COUNT] = {
         "TEST READOUT", "GRAPHICS DEMO", "BLOOM", "STAGE",
-        "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, BUSY ROW", "BAND, PLAYERS ROW", "BAND, EFFECTS ROW", "PRINT"
+        "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, BUSY ROW", "BAND, PLAYERS ROW", "BAND, EFFECTS ROW", "PRINT",
+        "CHORDS", "CHORD DETAIL"
     };
     return ctx >= 0 && ctx < CTX_COUNT ? place[ctx] : "";
 }
