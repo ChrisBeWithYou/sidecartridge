@@ -1,6 +1,7 @@
 /* The band's one shared echo: tempo-synced repeats, each darker than the one before.
  *
- * Every seat sends as much of itself as sc_seat.echo says, after its level, so a seat that is
+ * Every seat sends as much of itself as sc_seat.echo says, or what the song's SPACE makes of it
+ * (sc_amounts.c), after its level, so a seat that is
  * muted stops feeding it and what it played before rings out. The repeats go back into the
  * mix ahead of the limiter. In a wide mix they come from alternating sides: each one stands
  * where the voicing puts it and is not moved again on its way to the next. In mono they are all
@@ -57,7 +58,9 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_WAVE] = { 5, 0.55f, 0.62f, 7000.0f, /* clear and long */
                          { 0.9f, -0.9f, 0.8f, -0.8f, 0.7f } },    /* wide from the first */
     [SC_ENGINE_SID]  = { 4, 0.52f, 0.55f, 5000.0f, /* a note played again, a shade darker */
-                         { 0.5f, -0.6f, 0.7f, -0.8f } }           /* a little further each time */
+                         { 0.5f, -0.6f, 0.7f, -0.8f } },          /* a little further each time */
+    [SC_ENGINE_QUAD] = { 3, 0.45f, 0.45f, 11000.0f, /* the note again, quieter, and nothing else */
+                         { -0.6f, 0.6f, -0.6f } }                 /* one side, then the other */
 };
 
 /* ---- Working it out ------------------------------------------------------------ */
@@ -80,14 +83,15 @@ void sc__echo_init(sc_echo *ec, float *mem, uint32_t rate)
     ec->bank[1].mem = mem + line_memory(rate);
 }
 
-static bool sends(const sc_seat *st)
+static bool sends(const sc_song *song, int seat)
 {
-    return st->enabled && !st->muted && st->echo > 0 && st->level > 0.0f;
+    const sc_seat *st = &song->seats[seat];
+    return st->enabled && !st->muted && st->level > 0.0f && sc__seat_echo(song, seat) > 0.0f;
 }
 
 /* The low-pass: a bump (1 - (j / w)^2)^2, close to a Gaussian. Plain arithmetic only, so every
  * platform gets the same taps. */
-static void make_taps(sc_echo_cfg *c, float cutoff_hz, uint32_t rate)
+int32_t sc__echo_lowpass(float tap[SC_ECHO_MAX_HALF + 1], float cutoff_hz, uint32_t rate)
 {
     double w = 0.3506 * (double)rate / (double)cutoff_hz, sum = 0.0, t[SC_ECHO_MAX_HALF + 1] = { 0.0 };
     if (w < 1.2)
@@ -99,9 +103,9 @@ static void make_taps(sc_echo_cfg *c, float cutoff_hz, uint32_t rate)
         sum += j ? 2.0 * t[j] : t[j];
         half = j;
     }
-    c->half = (uint8_t)half;
     for (int j = 0; j <= half; ++j)
-        c->tap[j] = (float)(t[j] / sum);
+        tap[j] = (float)(t[j] / sum);
+    return half;
 }
 
 bool sc__echo_config(const sc_song *song, uint8_t seats, uint32_t rate, sc_echo_cfg *out)
@@ -109,7 +113,7 @@ bool sc__echo_config(const sc_song *song, uint8_t seats, uint32_t rate, sc_echo_
     int first = -1;
     bool heard = false;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
-        if (!sends(&song->seats[i]))
+        if (!sends(song, i))
             continue;
         if (first < 0)
             first = i;
@@ -156,7 +160,7 @@ static void bank_setup(sc_echo_bank *b, const sc_echo_cfg *want, uint32_t rate)
 {
     bank_clear(b);
     b->cfg = *want;
-    make_taps(&b->cfg, k_voicing[want->engine].cutoff_hz, rate);
+    b->cfg.half = (uint8_t)sc__echo_lowpass(b->cfg.tap, k_voicing[want->engine].cutoff_hz, rate);
     b->len = want->delay + SC_ECHO_MAX_HALF + SC_ECHO_BLOCK;
 }
 

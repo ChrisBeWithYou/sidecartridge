@@ -490,6 +490,8 @@ static void check_commands(void)
     sc_song a, b;
     sc_print p;
     band(&a, "soul", 120.0f, SC_ENGINE_CHIP, 1);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        a.seats[i].room = 0; /* it would want a longer pre-roll than the bar counted here */
     band(&b, "rock", 97.3f, SC_ENGINE_CHIP, 1);
     sc_print_default(&p);
     p.loops = 2;

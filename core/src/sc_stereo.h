@@ -9,16 +9,16 @@
  * mix, whatever the settings. Everything that makes width follows one rule: it may add to the
  * side and must leave the middle alone.
  *
- *   voices --+-> middle -> character -> ensemble --+--> level -> mix ----------------> limiter
- *            |                             | taps  |      |                               ^
- *            |                             v apart |      +-> echo -> repeats -> mix      |
- *            |                                     | pan             | alternating        |
- *            +-> side ---> character -> ensemble --+--> level -------+-> low cut -> width-+
+ *   voices --+-> middle -> character -> tone -> ensemble --+--> level -> mix ----------> limiter
+ *            |                                     | taps  |      |                        ^
+ *            |                                     v apart |      +-> echo, room -> mix    |
+ *            |                                             | pan        | apart            |
+ *            +-> side ---> character -> tone -> ensemble --+--> level --+-> low cut->width-+
  *
  * How a later effect plugs in, without changing any of this:
- *  - One on a seat (a filter): process the seat's middle, and its side with the same settings
- *    and a state of its own, as the character stage does (sc_seat_mix.cstate and .sstate).
- *  - One that is sent to (a room): feed it the middle, like the echo. Give it two outputs that
+ *  - One on a seat: process the seat's middle, and its side with the same settings and a state
+ *    of its own, as sc_tone.c does. If it is not linear, only the middle may decide.
+ *  - One that is sent to: feed it the middle, like the echo. Give it two outputs that
  *    differ, add one to the middle and the other to the side. Mono then hears the first alone,
  *    so the two never have to match.
  *  - One on the whole mix (tape, vinyl): run it on the middle and on the side after the low cut,

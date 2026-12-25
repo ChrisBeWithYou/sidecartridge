@@ -10,7 +10,7 @@
 #define HELD_NOTES    24     /* live notes held on top of the band */
 
 static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "wavetable", "6581",
-                                                      "mixed" };
+                                                      "4-bit wave", "mixed" };
 
 /* Who sits where: the usual six and a second chords and section player. */
 static const uint8_t k_roles[SC_MAX_SEATS] = {
@@ -29,7 +29,9 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
     [SC_ENGINE_WAVE] = { 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS, 1 + SC_SEAT_CHORDS,
                          SC_VOICE_STRINGS, 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS },
     [SC_ENGINE_SID]  = { SC_VOICE_PAD, SC_VOICE_PWM_PAD, SC_VOICE_PWM_PAD, SC_VOICE_SQUEEZE,
-                         SC_VOICE_PWM_PAD, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_PAD, SC_VOICE_PAD }
+                         SC_VOICE_PWM_PAD, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_PAD, SC_VOICE_PAD },
+    [SC_ENGINE_QUAD] = { 1 + SC_SEAT_SECTION, SC_VOICE_CHOIR, SC_VOICE_WAVE_CRAWL, SC_VOICE_PAD,
+                         SC_VOICE_FLUTE, 0, SC_VOICE_FLUTE, SC_VOICE_VOX_LEAD }
 };
 
 /* The style with the most notes at the full tier is not known here, so the last one in the
@@ -66,6 +68,9 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         /* Every effect, on every seat, as far up as it goes. Add new ones here. */
         st->echo = 100;
         st->patch.ensemble = 100;
+        st->tone = 100;
+        st->sweep = 1; /* moving: the settings are worked out all the time */
+        st->room = 100;
         st->pan = (int8_t)(i % 2 ? 50 : -50);
         st->spread = 100;
     }

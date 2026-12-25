@@ -47,9 +47,11 @@ static uint64_t print_one(sc_engine *e, const sc_song *song, const sc_print *p,
         return 0;
     }
     int64_t preroll = 0, delivered = 0, warm = (int64_t)e->sample_rate * WARM_MS / 1000;
+    int64_t rings = sc__room_span(song, 0xFFu, e->sample_rate);
     sc_echo_cfg echo;
-    if (sc__echo_config(song, 0xFFu, e->sample_rate, &echo))
-        warm += sc__echo_span(&echo);
+    if (sc__echo_config(song, 0xFFu, e->sample_rate, &echo) && sc__echo_span(&echo) > rings)
+        rings = sc__echo_span(&echo);
+    warm += rings;
     if (p->start != SC_PRINT_START_CLEAN)
         while (preroll < warm)
             preroll += (int64_t)plan.loop_frames;
@@ -209,8 +211,11 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     s.seats[seat].enabled = 1;
     if (kind == SC_SHOTS_DRUMS)
         s.seats[seat].muted = 0;
-    for (int i = 0; i < SC_MAX_SEATS; ++i)
-        s.seats[i].echo = s.seats[i].patch.ensemble = 0; /* a hit for a pad is dry */
+    for (int i = 0; i < SC_MAX_SEATS; ++i) { /* a hit for a pad is dry and open */
+        s.seats[i].echo = s.seats[i].room = s.seats[i].patch.ensemble = 0;
+        s.seats[i].tone = s.seats[i].sweep = 0;
+    }
+    s.tone = s.space = 0;
     s.width = 0; /* and in the centre: the sampler places it */
     load(e, &s);
     if (kind == SC_SHOTS_CHORDS) { /* after the plan: the voicings are the band's */

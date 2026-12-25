@@ -37,9 +37,10 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   patterns and timing. Change the progression and every part is worked out again.
 - **Takes.** Ask for a new take and the band plays the same chords a little differently.
   The same take always gives the same notes.
-- **Four sound chips.** An 8-bit one (2A03-style), a 16-bit FM one (4-operator), a modern
-  wavetable one with wide, detuned chords and a growling bass, and a 6581-style one with a
-  resonant filter, moving pulses and sync leads. Swap them while the music plays.
+- **Five sound chips.** An 8-bit one (2A03-style), a 16-bit FM one (4-operator), a modern
+  wavetable one with wide, detuned chords and a growling bass, a 6581-style one with a
+  resonant filter, moving pulses and sync leads, and a 4-bit wave one with hand-drawn waves,
+  glassy bells and gritty basses. Swap them while the music plays.
 - **The Stage.** A chord flower and the players move with the music. Each chip has its own
   look; on the wavetable one the landscape is a table of waves that moves with the chords and
   the bass, and on the 6581-style one raster bars swing with the beats in a palette of 16
@@ -80,8 +81,9 @@ All screenshots are from the desktop build at 640x480, the size of the main targ
 - **Stems from the app.** They are made on the command line only.
 - **Arp and lead players** with parts of their own.
 - **Effects,** starting with an echo that suits each chip.
-- **More chips:** an early 4-channel wavetable chip, a 16-bit sampler and others.
-- **More scenes** for the Stage, by chip and genre. The 6581-style chip borrows the 8-bit look.
+- **More chips:** a 16-bit sampler and others.
+- **More scenes** for the Stage, by chip and genre. The 6581-style and 4-bit wave chips borrow the
+  8-bit look.
 
 There are no dates for these.
 
