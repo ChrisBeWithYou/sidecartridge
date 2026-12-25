@@ -2,7 +2,7 @@
  * file, and makes every kind of print.
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
- *             [--engine chip|fm|wave] [--comp N] [--richness N] [--drums] [--echo N]
+ *             [--feel N] [--engine chip|fm|wave] [--comp N] [--richness N] [--drums] [--echo N]
  *             [--ensemble N] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
@@ -41,6 +41,7 @@ static void usage(void)
             "  --kit       render the drum kit instead: every hit, then a short pattern\n"
             "  --style ID  let a band play in this style (the demo's arp sits out)\n"
             "  --tier T    sparse, groove (default) or full; needs --style\n"
+            "  --feel N    another feel of the style for the whole band, 0 (default) up; see --list\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
             "  --engine E  sound engine for every seat: chip (default), fm or wave\n"
             "  --bpm N     tempo, 20 to 400\n"
@@ -242,7 +243,10 @@ static void list_ids(void)
         if (section->patch.ensemble || chords->patch.ensemble) /* most styles start without a section */
             printf(" (ensemble: section%s %.2f, fm chords %.2f)", section->enabled ? "" : " if seated",
                    section->patch.ensemble / 100.0, chords->patch.ensemble / 100.0);
-        printf("\n");
+        printf(" (feels:");
+        for (int k = 0; k < sc_style_feel_count(i); ++k)
+            printf(" %d %s", k, sc_style_feel_id(i, k));
+        printf(")\n");
     }
     printf("progressions:\n");
     for (int i = 0; i < sc_progression_count(); ++i)
@@ -563,7 +567,7 @@ static int run_print(const render_job *r, const sc_song *song)
 
 int main(int argc, char **argv)
 {
-    long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0;
+    long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1;
     int kit_only = 0, drums = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0;
     unsigned rate = 0;
@@ -646,6 +650,13 @@ int main(int argc, char **argv)
                 fprintf(stderr, "sc_render: tier must be sparse, groove or full\n");
                 return 2;
             }
+        } else if (!strcmp(argv[i], "--feel") && i + 1 < argc) {
+            char *end;
+            feel = strtol(argv[++i], &end, 10);
+            if (end == argv[i] || *end || feel < 0) {
+                fprintf(stderr, "sc_render: feel must be 0 or more\n");
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--bpm") && i + 1 < argc) {
             bpm = strtod(argv[++i], NULL);
             if (!(bpm >= 20.0 && bpm <= 400.0)) {
@@ -703,8 +714,13 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: give only one of --bars, --loops and --kit\n");
         return 2;
     }
-    if (style < 0 && (tier >= 0 || drums || sounds)) {
-        fprintf(stderr, "sc_render: --tier, --drums and --sounds need --style\n");
+    if (style < 0 && (tier >= 0 || feel >= 0 || drums || sounds)) {
+        fprintf(stderr, "sc_render: --tier, --feel, --drums and --sounds need --style\n");
+        return 2;
+    }
+    if (feel >= sc_style_feel_count(style) && feel > 0) {
+        fprintf(stderr, "sc_render: %s has %d feel%s, see --list\n", sc_style_id(style),
+                sc_style_feel_count(style), sc_style_feel_count(style) == 1 ? "" : "s");
         return 2;
     }
     if (session < 0 || session > SESSION_MAX || take < 0 ||
@@ -734,7 +750,7 @@ int main(int argc, char **argv)
     if (prog >= 0)
         sc_song_apply_progression(&demo, prog);
     if (style >= 0) {
-        sc_song_apply_style(&demo, style, 0, tier < 0 ? 1 : tier, false);
+        sc_song_apply_style(&demo, style, feel < 0 ? 0 : (int)feel, tier < 0 ? 1 : tier, false);
         /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
         demo.seats[SC_SEAT_ARP].enabled = 0;
     }
