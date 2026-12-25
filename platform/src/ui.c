@@ -861,7 +861,7 @@ static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, 
     v.song = band->song;
     v.engine = sv->engine;
     v.playing = sv->playing;
-    v.sounding = sv->playing ? sv->pos.chord : -1;
+    v.sounding = sv->playing ? chord_edit_sounding(u->chords, sv->song, sv->pos.chord) : -1;
     const double beat = tick / (double)SC_PPQ;
     v.pulse = !sv->playing || sv->motion == MOTION_OFF ? 0.0 : ease_decay((beat - floor(beat)) * sv->beat_ms, sv->beat_ms);
     v.direction = u->help ? -1 : chord_keys_direction(&u->keys);
