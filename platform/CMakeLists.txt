@@ -88,6 +88,12 @@ add_executable(sidecartridge
   src/chord_edit.c
   src/chord_keys.c
   src/chords_view.c
+  src/band_state.c
+  src/song_session.c
+  src/song_job.c
+  src/song_worker.c
+  src/song_sheet.c
+  src/song_view.c
   src/print_page.c
   src/print_view.c
   src/printer.c
@@ -97,7 +103,7 @@ add_executable(sidecartridge
   src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
-target_link_libraries(sidecartridge PRIVATE sc_print_file sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
+target_link_libraries(sidecartridge PRIVATE sc_print_file sc_song_file sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
 if(NOT WIN32)
   target_link_libraries(sidecartridge PRIVATE m)
 endif()
@@ -209,5 +215,21 @@ if(SC_BUILD_TESTS)
     add_dependencies(test_print_page sc_render)
   else()
     add_test(NAME test_print_page COMMAND test_print_page)
+  endif()
+
+  # Songs: when and where one is saved, the sheets, the band behind a song, and real files: saved,
+  # opened and printed, by this code and by sc_render (not when that was built for another machine). No SDL.
+  add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c
+    src/band_state.c src/chord_edit.c src/picker.c src/stage_model.c src/motion.c src/print_page.c)
+  target_include_directories(test_songs PRIVATE src)
+  target_link_libraries(test_songs PRIVATE sc_song_file sc_print_file sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_songs PRIVATE m)
+  endif()
+  if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME test_songs COMMAND test_songs $<TARGET_FILE:sc_render>)
+    add_dependencies(test_songs sc_render)
+  else()
+    add_test(NAME test_songs COMMAND test_songs)
   endif()
 endif()

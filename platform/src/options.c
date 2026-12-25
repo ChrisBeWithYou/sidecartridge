@@ -31,6 +31,7 @@ static void usage(FILE *f)
         "                           a hold (80..600, default 250)\n"
         "  --engine ID              start with this chip: chip, fm, wave, sid or quad\n"
         "  --style ID               start with this band style (see the HUD's style line)\n"
+        "                           (chip, style or progression given here: not with the last song)\n"
         "  --fast-input             read buttons every millisecond instead of once per\n"
         "                           frame (turns vsync off; may tear on some screens)\n"
         "  --keyboard, --no-keyboard  accept keyboard input and Escape to quit (default on)\n"
@@ -61,6 +62,8 @@ static void usage(FILE *f)
         "  --theme light|dark       editing-screen theme (default light)\n"
         "Other\n"
         "  --prints-dir DIR         where file prints go (default: prints/ beside the program)\n"
+        "  --songs-dir DIR          where songs are kept (default: songs/ beside the program). Tests\n"
+        "                           and scripts read and write none unless this is given\n"
         "  --bench                  time the heaviest band the engine can play (all seats, all\n"
         "                           effects, full voice pool), print the result and exit\n"
         "  --capture-prints         also keep every live print as a WAV file: what was sent to\n"
@@ -326,6 +329,8 @@ int options_parse(app_options *o, int argc, char **argv)
             o->quiet = 1;
         } else if (!strcmp(a, "--prints-dir") && next) {
             copy_str(o->prints_dir, sizeof o->prints_dir, argv[++i]);
+        } else if (!strcmp(a, "--songs-dir") && next) {
+            copy_str(o->songs_dir, sizeof o->songs_dir, argv[++i]);
         } else if (!strcmp(a, "--bench")) {
             o->bench = 1;
         } else if (!strcmp(a, "--capture-prints")) {
@@ -344,13 +349,17 @@ int options_parse(app_options *o, int argc, char **argv)
             o->title_sound = 1;
         } else if (!strcmp(a, "--engine") && next) {
             bad = apply(o, "engine", argv[++i]);
+            o->fresh = 1;
         } else if (!strcmp(a, "--style") && next) {
             bad = apply(o, "style", argv[++i]);
+            o->fresh = 1;
         } else if (!strcmp(a, "--motion") && next) {
             bad = apply(o, "motion", argv[++i]);
         } else if (!strcmp(a, "--progression") && next) {
             copy_str(o->progression, sizeof o->progression, argv[++i]);
+            o->fresh = 1;
         } else if (!strcmp(a, "--lineup") && next) {
+            o->fresh = 1;
             bad = parse_int(argv[++i], 4, 8, &o->lineup) || o->lineup % 2;
         } else if (!strcmp(a, "--gfx-demo")) {
             o->start_screen = 1;

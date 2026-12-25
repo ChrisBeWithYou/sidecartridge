@@ -47,6 +47,16 @@ static void test_layout(void)
         CHECK(inside(&l.plate, &screen) && inside(&l.window, &l.plate) && inside(&name, &l.plate) && inside(&row, &l.plate));
         CHECK(l.window.y + l.window.h + TITLE_FRAME <= name.y && name.y + name.h <= row.y);
         CHECK(l.chip_y + 14 <= l.window.y - TITLE_FRAME);
+        /* the choices side by side in the middle, under the plate, with room for a hint on each side */
+        title_state t;
+        title_init(&t, 1, MOTION_FULL);
+        for (int k = 0; k < 4; ++k) {
+            title_offer(&t, k & 1, k >> 1);
+            const int n = 2 + (k & 1) + (k >> 1);
+            const title_rect a = title_menu_place(&t, &l, 0), b = title_menu_place(&t, &l, n - 1);
+            CHECK(a.y >= l.plate.y + l.plate.h && a.y + a.h <= h && a.x >= 116 && b.x + b.w <= w - 116);
+            CHECK(a.x + b.x + b.w == w && b.x - a.x == (n - 1) * TITLE_MENU_W);
+        }
         /* the window is around the Stage's flower, and all of it fits, seeds included */
         CHECK(2 * l.window.x + l.window.w == (int)(2.0f * s.cx) && 2 * l.window.y + l.window.h == (int)(2.0f * s.cy));
         CHECK(0.9f * s.scale * 1.03f * 152.0f <= 0.5f * (float)l.window.w);
@@ -236,7 +246,7 @@ static void test_press(void)
 
     /* no motion: a cut; no start screen: nothing is taken */
     s = begun(MOTION_OFF, 1);
-    CHECK(title_button(&s, BTN_UP, 1, 1500.0, &held) == TITLE_BEGIN && s.phase == TITLE_GONE);
+    CHECK(title_button(&s, BTN_SOUTH, 1, 1500.0, &held) == TITLE_BEGIN && s.phase == TITLE_GONE);
     title_init(&s, 0, MOTION_FULL);
     CHECK(title_button(&s, BTN_UP, 1, 1500.0, &held) == TITLE_PASS && !title_tick(&s, 1500.0));
 
@@ -248,13 +258,66 @@ static void test_press(void)
     CHECK(title_button(&s, BTN_START, 1, 2550.0, &held) == TITLE_PASS && held == 1u << BTN_START);
 }
 
+/* What stands there and what is pointed at, for every state of the card; who may press what. */
+static void test_choices(void)
+{
+    static const struct { int last, saved, offers, first; } k[] = {
+        { 0, 0, 1 << TITLE_START | 1 << TITLE_NEW, TITLE_START },                      /* the first time */
+        { 0, 1, 1 << TITLE_START | 1 << TITLE_LOAD | 1 << TITLE_NEW, TITLE_START },    /* the last one is lost */
+        { 1, 1, (1 << TITLE_CHOICES) - 1, TITLE_CONTINUE },
+        { 1, 0, 1 << TITLE_START | 1 << TITLE_CONTINUE | 1 << TITLE_NEW, TITLE_CONTINUE },
+    };
+    uint32_t held;
+    for (int m = MOTION_OFF; m <= MOTION_FULL; ++m)
+        for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
+            title_state s = begun(m, 1);
+            CHECK(s.choice == TITLE_START && s.offers == (1u << TITLE_START | 1u << TITLE_NEW)); /* until told */
+            title_offer(&s, k[i].last, k[i].saved);
+            CHECK((int)s.offers == k[i].offers && s.choice == k[i].first);
+            /* any button but the D-pad takes what is pointed at, from the first frame on */
+            for (int b = BTN_NORTH; b < BTN_COUNT; ++b) {
+                title_state c = s;
+                held = 1u << b;
+                CHECK(title_button(&c, b, 1, 1001.0, &held) == TITLE_BEGIN && c.choice == k[i].first && !held);
+                CHECK(c.phase == (m == MOTION_OFF ? TITLE_GONE : TITLE_LEAVING));
+                CHECK(title_button(&c, b, 0, 1050.0, &held) == TITLE_ATE); /* its release is this screen's too */
+                CHECK(title_button(&c, b, 1, 1100.0, &held) == TITLE_PASS);
+            }
+            /* the D-pad goes round what is offered, in order, and stays on the screen */
+            int seen = 0;
+            for (int step = 0; step < TITLE_CHOICES; ++step) {
+                const int was = s.choice;
+                held = 1u << BTN_RIGHT;
+                CHECK(title_button(&s, BTN_RIGHT, 1, 2000.0, &held) == TITLE_ATE && !held && s.phase == TITLE_SHOWN);
+                CHECK(title_button(&s, BTN_RIGHT, 0, 2010.0, &held) == TITLE_ATE && (s.offers >> s.choice) & 1u);
+                title_button(&s, BTN_LEFT, 1, 2020.0, &held);
+                title_button(&s, BTN_LEFT, 0, 2030.0, &held);
+                CHECK(s.choice == was);
+                title_button(&s, step & 1 ? BTN_DOWN : BTN_RIGHT, 1, 2040.0, &held);
+                title_button(&s, step & 1 ? BTN_DOWN : BTN_RIGHT, 0, 2050.0, &held);
+                seen |= 1 << s.choice;
+            }
+            CHECK(seen == k[i].offers);
+            /* LOAD opens the list and the screen waits behind it; a song picked there opens the window */
+            if (!k[i].saved)
+                continue;
+            s.choice = TITLE_LOAD;
+            CHECK(title_button(&s, BTN_SOUTH, 1, 3000.0, &held) == TITLE_LIST && s.phase == TITLE_SHOWN);
+            CHECK(title_button(&s, BTN_SOUTH, 0, 3050.0, &held) == TITLE_ATE && !title_tick(&s, 3100.0));
+            title_leave(&s, 4000.0);
+            CHECK(s.phase == (m == MOTION_OFF ? TITLE_GONE : TITLE_LEAVING) && s.t_press == 4000.0 && !s.early);
+            title_leave(&s, 5000.0);
+            CHECK(s.t_press == 4000.0);
+        }
+}
+
 static void test_rest(void)
 {
     title_state s = begun(MOTION_FULL, 3);
     uint32_t held = 0;
     CHECK(title_notes(&s, 1281.0) == 0 && title_notes(&s, 1282.0) == 1 && title_notes(&s, 1350.0) == 3);
     CHECK(title_notes(&s, 1470.0) == 12 && title_notes(&s, 1583.0) == 0);
-    title_button(&s, BTN_UP, 1, 1350.0, &held);
+    title_button(&s, BTN_SOUTH, 1, 1350.0, &held);
     CHECK(title_notes(&s, 1350.0) == 0);
 
     s = begun(MOTION_FULL, 3);
@@ -272,6 +335,7 @@ int main(void)
     test_letters();
     test_arrival();
     test_press();
+    test_choices();
     test_rest();
     printf("test_title: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

@@ -7,6 +7,7 @@
 #include "material.h"
 #include "motion.h"
 #include "overlay.h"
+#include "song_view.h"
 #include "stage.h"
 #include "theme.h"
 #include "title.h"
@@ -18,11 +19,13 @@
 #define DESIGN_W 640
 #define DESIGN_H 480
 #define LOG_EVERY_US 5000000u
+#define NOTE_MS 1600.0
 #define BUDGET_MS 14.0   /* a frame over this for 30 frames in a row degrades effects */
 
 typedef char screens_are_contexts[SCREEN_STAGE + 0 == CTX_STAGE + 0 ? 1 : -1];
 typedef char print_is_a_context[CTX_PRINT == CTX_EFFECTS + 1 ? 1 : -1];
-typedef char rows_are_contexts[CTX_EFFECTS - CTX_CHIP == ROW_EFFECTS + 0 ? 1 : -1];
+typedef char sheets_are_contexts[CTX_NAME - CTX_SONGS == SHEET_NAME - SHEET_SONGS ? 1 : -1];
+typedef char rows_are_contexts[CTX_EFFECTS - CTX_SONG == ROW_EFFECTS + 0 ? 1 : -1];
 
 /* The two screens the band plays on: the pages, the mutes, the melody and prints work on both. */
 static int with_band(int screen)
@@ -33,12 +36,14 @@ static int with_band(int screen)
 /* The Chords screen itself is in front, not a page over it. */
 static int writing(const ui_state *u)
 {
-    return u->screen == SCREEN_CHORDS && !u->pick.open && !u->print.open;
+    return u->screen == SCREEN_CHORDS && !u->pick.open && !u->print.open && !u->sheet.kind;
 }
 
 /* Which part of the binding table holds now. */
 static int context(const ui_state *u)
 {
+    if (u->sheet.kind)
+        return CTX_SONGS + u->sheet.kind - SHEET_SONGS;
     if (ui_title(u))
         return CTX_TITLE;
     if (!with_band(u->screen))
@@ -46,7 +51,7 @@ static int context(const ui_state *u)
     if (u->print.open)
         return CTX_PRINT;
     if (u->pick.open)
-        return CTX_CHIP + u->pick.row;
+        return CTX_SONG + u->pick.row;
     return u->screen == SCREEN_STAGE ? CTX_STAGE : u->chords->detail ? CTX_DETAIL : CTX_CHORDS;
 }
 
@@ -266,6 +271,32 @@ static void change_row(ui_state *u, int dir)
     }
 }
 
+void ui_sheet(ui_state *u, int kind)
+{
+    song_sheet *s = &u->sheet;
+    if (kind == SHEET_SONGS) {
+        s->song = 0;
+        for (int i = 0; i < u->songs->count; ++i)
+            if (!strcmp(u->songs->list[i].file, u->songs->file))
+                s->song = i;
+    }
+    s->chords = line_of_source(u->chords->now.source);
+    sheet_open(s, kind, now_ms(u));
+}
+
+/* A direction on the open sheet. */
+static void sheet_go(ui_state *u, int button)
+{
+    song_sheet *s = &u->sheet;
+    const int rows = song_sheet_rows(s->kind, u->out_h);
+    if (s->kind == SHEET_NAME)
+        sheet_name_key(s, button);
+    else if (s->kind == SHEET_CHORDS)
+        sheet_move(&s->chords, button, source_lines(), rows);
+    else
+        sheet_move(&s->song, button, u->songs->count, rows);
+}
+
 /* The buttons chord_keys.h looks after. */
 #define WRITE_KEYS (0xFFu << BTN_UP | 1u << BTN_L2 | 1u << BTN_R2 | 1u << BTN_SELECT)
 
@@ -274,6 +305,20 @@ static void keys_spend(ui_state *u)
 {
     chord_keys_init(&u->keys);
     u->keys.held = u->keys.used = u->press.held & WRITE_KEYS;
+}
+
+void ui_show(ui_state *u, int screen)
+{
+    u->sheet.kind = SHEET_NONE;
+    if (u->pick.open)
+        toggle_picker(u);
+    if (u->print.open)
+        toggle_print(u);
+    if (u->screen == screen)
+        return;
+    u->screen = screen;
+    keys_spend(u);
+    printf("ui: screen %s\n", screen_names[u->screen]);
 }
 
 /* Carries out the interface's own actions; the others are handed back for main.c. */
@@ -335,6 +380,16 @@ static int do_action(ui_state *u, int action)
         if (picker_sound(&u->pick, what, t, &r))
             request(u, &r);
         break;
+    case ACT_GO_UP:     sheet_go(u, BTN_UP); break;
+    case ACT_GO_DOWN:   sheet_go(u, BTN_DOWN); break;
+    case ACT_GO_LEFT:   sheet_go(u, BTN_LEFT); break;
+    case ACT_GO_RIGHT:  sheet_go(u, BTN_RIGHT); break;
+    case ACT_ERASE:     sheet_go(u, BTN_WEST); break;
+    case ACT_ASK_DELETE:
+        if (u->songs->count)
+            u->sheet.kind = SHEET_DELETE;
+        break;
+    case ACT_SHEET_BACK: sheet_back(&u->sheet); break;
     case ACT_FX_LESS:
     case ACT_FX_MORE:
     case ACT_FX_STYLE:
@@ -424,15 +479,17 @@ static int button_up(ui_state *u, int button, int tap, uint64_t t_us)
 int ui_button(ui_state *u, const input_event *e, uint32_t held)
 {
     press p[2];
-    const title_press t = title_button(&u->title, e->button, e->down, (double)(e->t_us - u->t0_us) / 1000.0, &held);
+    /* a press over a sheet is the sheet's; the release of one the start screen had is not */
+    const title_press t = e->down && u->sheet.kind ? TITLE_PASS
+        : title_button(&u->title, e->button, e->down, (double)(e->t_us - u->t0_us) / 1000.0, &held);
     if (t != TITLE_PASS)
-        return t == TITLE_BEGIN ? binding_find(CTX_TITLE, KEY_ANY, -1)->action : ACT_NONE;
+        return t >= TITLE_BEGIN ? binding_find(CTX_TITLE, KEY_ANY, -1)->action : ACT_NONE;
     int n = u->ok ? press_feed(&u->press, e->button, e->down, e->t_us, p) : 0;
     if (!n)
         return ACT_NONE;
     if (!e->down)
         return button_up(u, e->button, n == 2, e->t_us);
-    int layer = with_band(u->screen) && p[0].layer != PRESS_NO_LAYER ? p[0].layer : -1;
+    int layer = with_band(u->screen) && !u->sheet.kind && p[0].layer != PRESS_NO_LAYER ? p[0].layer : -1;
     return button_down(u, e->button, layer, (int)((held >> BTN_SELECT) & 1u), e->t_us);
 }
 
@@ -940,8 +997,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.selected = pose->selected;
     v.motion = pose->motion;
     v.degrade = u->degrade;
-    v.mute_hint = press_layer_open(&u->press, BTN_L1, u->now_us);
-    const int melody = !u->printing && !u->print.open && press_layer_open(&u->press, BTN_R1, u->now_us);
+    v.mute_hint = !u->sheet.kind && press_layer_open(&u->press, BTN_L1, u->now_us);
+    const int melody = !u->printing && !u->sheet.kind && !u->print.open && press_layer_open(&u->press, BTN_R1, u->now_us);
     v.lead_seat = melody && !band->lead_hidden ? band->lead : -1;
     pending_seats(u, band, song, &v.want_muted, &v.waiting);
 
@@ -1000,6 +1057,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.density = band->density;
     o.density_heard = v.density;
     o.fx_set = band->fx_set;
+    o.songs = u->songs;
 
     /* the players row shows all eight chairs; otherwise as few as hold the band */
     stage_chair chairs[STAGE_MAX_CHAIRS];
@@ -1066,7 +1124,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         }
         note_draw(&u->g, v.w / 2, pk->open && below ? top - 36 : top - 24, /* over the row's own words */
                   "MUTE: press the button under a player");
-    } else if (tnow - u->t_note < 1600.0 && !u->printing) {
+    } else if (tnow - u->t_note < NOTE_MS && !u->printing && !ui_title(u) && !u->sheet.kind) {
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
         note_draw(&u->g, v.w / 2, chords || pk->open || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
@@ -1079,6 +1137,46 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     }
     if (!chords)
         draw_print(u, l, band, &v, o.step);
+}
+
+/* What the start screen points at, in a few words; first anything there is to say. */
+static const char *title_about(const ui_state *u, char *out, size_t cap)
+{
+    const song_session *s = u->songs;
+    char key[SC_SYMBOL_MAX];
+    if (u->note[0])
+        return u->note;
+    switch (u->title.choice) {
+    case TITLE_START: return "a ready band, to play with at once";
+    case TITLE_NEW:   return "a blank song, for your own chords";
+    case TITLE_LOAD:
+        if (!s->listed)
+            return "your saved songs";
+        snprintf(out, cap, "%d saved %s", s->count, s->count == 1 ? "song" : "songs");
+        return out;
+    default:
+        chord_key_name(chord_edit_key(u->chords), key);
+        snprintf(out, cap, "%.40s:  %s %s", s->name, key, chord_mode_name(u->chords->now.key_mode));
+        return out;
+    }
+}
+
+static void draw_sheet(ui_state *u, const layout *l)
+{
+    song_view v;
+    if (u->sheet.song >= u->songs->count) /* the last one was deleted */
+        u->sheet.song = u->songs->count ? u->songs->count - 1 : 0;
+    memset(&v, 0, sizeof v);
+    v.w = l->out_w;
+    v.h = l->out_h;
+    v.now = now_ms(u);
+    v.motion = u->motion;
+    v.songs = u->songs;
+    v.key = chord_edit_key(u->chords);
+    v.source = chord_edit_as_loaded(u->chords) ? u->chords->now.source : CHORD_SOURCE_EMPTY - 1;
+    song_sheet_draw(&u->g, &u->sheet, &v);
+    if (v.now - u->t_note < NOTE_MS)
+        note_draw(&u->g, v.w / 2, v.h - HINT_BAR_H - 34, u->note);
 }
 
 static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band *band, int dark,
@@ -1095,12 +1193,22 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
         const stage_pose live = { 0, -1, u->motion };
         draw_stage(u, l, band, &live);
     }
+    if (with_band(screen) && u->sheet.kind)
+        draw_sheet(u, l);
     int ctx = with_band(screen) ? context(u) : screen;
     if (u->help)
         help_draw(&u->g, l->out_w, l->out_h, ctx);
-    else if (with_band(screen) && (u->printing || press_layer_open(&u->press, BTN_L1, u->now_us)))
+    else if (ctx == CTX_TITLE) {
+        char about[96];
+        title_layout tl;
+        title_pose tq;
+        title_layout_compute(&tl, l->out_w, l->out_h);
+        title_pose_at(&u->title, &tl, now_ms(u), &tq);
+        title_draw_menu(&u->g, &u->title, &tl, &tq, title_about(u, about, sizeof about));
+        u->t_note = u->note[0] ? now_ms(u) : -1e9; /* it is said again on the Stage */
+    } else if (with_band(screen) && !u->sheet.kind && (u->printing || press_layer_open(&u->press, BTN_L1, u->now_us)))
         return; /* the screen itself says what to press */
-    else if (with_band(screen) && !u->print.open && press_layer_open(&u->press, BTN_R1, u->now_us))
+    else if (with_band(screen) && !u->print.open && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
         hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing, band->style >= 0);
     else
         hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing, band->style >= 0);
@@ -1231,15 +1339,21 @@ static void picker_service(ui_state *u, const ui_band *band)
         else
             label_slide_go(&u->pick.crate, band->style, u->style_dir, t);
     }
-    if (shown && !u->help && u->pick.row == ROW_STYLE) { /* flipping through on a held direction */
+    if (shown && !u->help && !u->sheet.kind && u->pick.row == ROW_STYLE) { /* flipping through on a held direction */
         int b = press_repeat(&u->press, (1u << BTN_LEFT) | (1u << BTN_RIGHT), u->now_us);
         if (b >= 0 && !(u->eaten & (1u << b))) /* not the press that closed the help page */
             do_action(u, b == BTN_RIGHT ? ACT_NEXT : ACT_PREV);
     }
-    if (shown && !u->help && u->pick.row == ROW_PLAYERS && /* and through the sounds */
+    if (shown && !u->help && !u->sheet.kind && u->pick.row == ROW_PLAYERS && /* and through the sounds */
         !((u->press.held >> BTN_SELECT) & 1u) && /* with Select it was the way back */
         press_repeat(&u->press, 1u << BTN_WEST, u->now_us) == BTN_WEST && !(u->eaten & (1u << BTN_WEST)))
         do_action(u, ACT_SOUND);
+    if (u->sheet.kind && with_band(u->screen) && !u->help) { /* down a list, through the letters */
+        const int b = press_repeat(&u->press, 1u << BTN_UP | 1u << BTN_DOWN | 1u << BTN_LEFT | 1u << BTN_RIGHT, u->now_us);
+        const ui_binding *go = b >= 0 && !(u->eaten & (1u << b)) ? binding_find(context(u), b, -1) : NULL;
+        if (go)
+            do_action(u, go->action);
+    }
     if (press_long(&u->press, BTN_L2, u->now_us) && !hidden && !u->help && !u->printing &&
         !(u->eaten & (1u << BTN_L2))) {
         const ui_binding *b = binding_find(context(u), KEY_LONG | BTN_L2, -1);

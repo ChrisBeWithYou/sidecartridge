@@ -8,7 +8,11 @@
  *
  * All times are interface milliseconds. The picture is a function of the time since the first
  * frame, of the press and of the moment the band is heard, so a late frame shows what belongs
- * there and nothing runs behind. */
+ * there and nothing runs behind.
+ *
+ * Along the bottom stands what can be done: START plays a ready band, CONTINUE the last song, LOAD
+ * shows the saved ones, NEW is a blank song. The last song is pointed at when there is one, else
+ * START, so any button gets the band playing; only the D-pad does not: it points at another. */
 #ifndef SC_TITLE_SHAPE_H
 #define SC_TITLE_SHAPE_H
 
@@ -75,6 +79,9 @@ int title_letter_light(int i);
 
 typedef enum { TITLE_GONE = 0, TITLE_SHOWN, TITLE_LEAVING } title_phase;
 
+/* In the order they stand on the screen. */
+typedef enum { TITLE_START = 0, TITLE_CONTINUE, TITLE_LOAD, TITLE_NEW, TITLE_CHOICES } title_choice;
+
 typedef struct title_state {
     int      phase;     /* title_phase */
     int      motion;    /* motion_level of stage_model.h */
@@ -88,6 +95,8 @@ typedef struct title_state {
     int      early;     /* pressed before the cartridge sat */
     int      told;      /* title_tick has said that the window opens */
     int      heard;     /* the band's first note has been heard since the press */
+    unsigned offers;    /* a bit per title_choice */
+    int      choice;    /* what every button but the D-pad does */
     uint32_t eaten;     /* buttons whose press was this screen's: their release is, too */
 } title_state;
 
@@ -98,10 +107,17 @@ int  title_tick(title_state *s, double now);
 /* The first beat of the band is heard. */
 void title_beat(title_state *s, double at);
 
-typedef enum { TITLE_PASS = 0, TITLE_ATE, TITLE_BEGIN } title_press;
-/* A button goes down or up. TITLE_BEGIN: this press starts the band. TITLE_ATE: it means nothing
- * to anybody else. held: the buttons that are down; those of this screen are taken out. */
+/* last: there is a song to go on with; saved: there are songs to load. */
+void title_offer(title_state *s, int last, int saved);
+
+typedef enum { TITLE_PASS = 0, TITLE_ATE, TITLE_BEGIN, TITLE_LIST } title_press;
+/* A button goes down or up. TITLE_BEGIN: this press leaves with s->choice. TITLE_LIST: it
+ * asks for the saved songs, and the screen stays. TITLE_ATE: it means nothing to anybody else.
+ * held: the buttons that are down; those of this screen are taken out. */
 title_press title_button(title_state *s, int button, int down, double at, uint32_t *held);
+
+/* A song was picked from the list: the band starts and the window opens, as after a press. */
+void title_leave(title_state *s, double at);
 
 /* How long the last frame took. A few over the budget in a row make the picture plainer. */
 #define TITLE_SLOW_FRAMES 6
@@ -131,5 +147,10 @@ typedef struct title_pose {
 #define TITLE_RISE 8 /* pixels a letter comes up from */
 
 void title_pose_at(const title_state *s, const title_layout *l, double now, title_pose *out);
+
+/* The line of choices takes the hint bar's place, under the plate. i: the i-th of those offered. */
+#define TITLE_MENU_W 100
+#define TITLE_MENU_H 22
+title_rect title_menu_place(const title_state *s, const title_layout *l, int i);
 
 #endif /* SC_TITLE_SHAPE_H */

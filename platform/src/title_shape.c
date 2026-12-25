@@ -1,5 +1,6 @@
 /* The start screen's places, letters and timeline. See title_shape.h. No SDL. */
 #include "title_shape.h"
+#include "app.h"
 #include "motion.h"
 #include "stage_model.h"
 
@@ -150,6 +151,7 @@ void title_init(title_state *s, int on, int motion)
     s->phase = on ? TITLE_SHOWN : TITLE_GONE;
     s->motion = motion;
     s->looks = 1;
+    title_offer(s, 0, 0);
     s->t0 = s->t_press = s->t_go = NEVER;
 }
 
@@ -183,18 +185,46 @@ void title_beat(title_state *s, double at)
         s->t_go = at > s->t_press ? at : s->t_press;
 }
 
+void title_offer(title_state *s, int last, int saved)
+{
+    s->offers = 1u << TITLE_START | 1u << TITLE_NEW | (last ? 1u << TITLE_CONTINUE : 0u) | (saved ? 1u << TITLE_LOAD : 0u);
+    s->choice = last ? TITLE_CONTINUE : TITLE_START;
+}
+
+static void choose(title_state *s, int button)
+{
+    const int by = button == BTN_UP || button == BTN_LEFT ? TITLE_CHOICES - 1 : 1;
+    do
+        s->choice = (s->choice + by) % TITLE_CHOICES;
+    while (!((s->offers >> s->choice) & 1u));
+}
+
+void title_leave(title_state *s, double at)
+{
+    if (s->phase != TITLE_SHOWN)
+        return;
+    s->t_press = at;
+    s->early = s->motion == MOTION_FULL && (s->t0 < 0.0 || at < s->t0 + TITLE_SEAT_MS);
+    if (s->early)
+        s->flower_at = at;
+    s->phase = s->motion == MOTION_OFF ? TITLE_GONE : TITLE_LEAVING;
+}
+
 title_press title_button(title_state *s, int button, int down, double at, uint32_t *held)
 {
     const uint32_t bit = 1u << button;
     title_press what = TITLE_PASS;
     if (down && s->phase == TITLE_SHOWN) {
         s->eaten |= bit;
-        s->t_press = at;
-        s->early = s->motion == MOTION_FULL && (s->t0 < 0.0 || at < s->t0 + TITLE_SEAT_MS);
-        if (s->early)
-            s->flower_at = at;
-        s->phase = s->motion == MOTION_OFF ? TITLE_GONE : TITLE_LEAVING;
-        what = TITLE_BEGIN;
+        if (button <= BTN_RIGHT) {
+            choose(s, button);
+            what = TITLE_ATE;
+        } else if (s->choice == TITLE_LOAD) {
+            what = TITLE_LIST;
+        } else {
+            title_leave(s, at);
+            what = TITLE_BEGIN;
+        }
     } else if (s->eaten & bit) {
         if (!down)
             s->eaten &= ~bit;
@@ -308,4 +338,12 @@ void title_pose_at(const title_state *s, const title_layout *l, double now, titl
     q->name_y = l->name_y + down + fall;
     q->contact_x = l->contact_x;
     q->contact_y = l->contact_y + down + fall;
+}
+
+title_rect title_menu_place(const title_state *s, const title_layout *l, int i)
+{
+    int n = 0;
+    for (int k = 0; k < TITLE_CHOICES; ++k)
+        n += (int)((s->offers >> k) & 1u);
+    return rect(l->w / 2 - n * TITLE_MENU_W / 2 + i * TITLE_MENU_W, l->h - TITLE_MENU_H - 1, TITLE_MENU_W, TITLE_MENU_H);
 }

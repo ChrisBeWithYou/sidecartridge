@@ -9,12 +9,14 @@
 #include <stddef.h>
 
 /* Where a binding holds: the screens in the order of ui_screen, then the rows of the picker
- * in the order of picker_row, then the Print page, then the Chords screen and its detail view, and
- * the start screen last. */
+ * in the order of picker_row, then the Print page, then the Chords screen and its detail view, then
+ * the song sheets, and the start screen last. */
 typedef enum {
     CTX_HUD = 0, CTX_DEMO, CTX_BLOOM, CTX_STAGE,
-    CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
+    CTX_SONG, CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
     CTX_CHORDS, CTX_DETAIL,
+    CTX_SONGS, CTX_LIST, /* the sheets with the saved songs and with the progressions (song_sheet.h) */
+    CTX_DELETE, CTX_NAME, /* and those with the question and with the name */
     CTX_TITLE,
     CTX_COUNT
 } binding_context;
@@ -29,6 +31,9 @@ typedef enum {
     ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
     ACT_OCTAVE,                      /* works while it is held (melody.h) */
     ACT_WRITE,                       /* between the Stage and the Chords screen */
+    ACT_GO_UP, ACT_GO_DOWN, ACT_GO_LEFT, ACT_GO_RIGHT, ACT_ERASE, /* on a song sheet */
+    ACT_ASK_DELETE, ACT_SHEET_BACK,
+    ACT_CHOOSE,                      /* on the start screen (title_shape.h) */
     /* main.c's: they change the band, the transport or the sound output */
     ACT_FOR_MAIN,
     ACT_PLAY = ACT_FOR_MAIN, ACT_NOTE, ACT_TEMPO_UP, ACT_TEMPO_DOWN,
@@ -41,7 +46,10 @@ typedef enum {
     ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
     ACT_PRINT_STOP,                  /* any button during a live print; not in the table */
-    ACT_BEGIN,                       /* leaves the start screen: the band plays */
+    ACT_SONG,                        /* what the SONG row points at */
+    ACT_SHEET_GO,                    /* what the open sheet points at */
+    ACT_UNDELETE,
+    ACT_BEGIN,                       /* what the start screen points at (title_shape.h) */
     ACT_QUIT                         /* shown only: main.c watches the function button itself */
 } binding_action;
 
@@ -61,7 +69,7 @@ typedef enum {
 typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND } binding_alt;
 
 typedef struct ui_binding {
-    uint16_t    where;   /* a bit per binding_context */
+    uint32_t    where;   /* a bit per binding_context */
     int8_t      hold;    /* the button it is pressed with, or HOLD_DPAD; -1 = none */
     uint8_t     key;     /* app_button, perhaps with KEY_TAP or KEY_LONG */
     uint8_t     action;

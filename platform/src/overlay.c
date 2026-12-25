@@ -2,9 +2,11 @@
 #include "overlay.h"
 #include "bindings.h"
 #include "fx_art.h"
+#include "chord_edit.h"
 #include "keys.h"
 #include "material.h"
 #include "motion.h"
+#include "song_view.h"
 #include "stage.h"
 #include "theme.h"
 
@@ -25,7 +27,7 @@
 #define CONTACTS_H  16
 
 static const char *const density_name[3] = { "SPARSE", "GROOVE", "FULL" };
-static const char *const row_name[ROW_COUNT] = { "CHIP", "STYLE", "BUSY", "PLAYERS", "EFFECTS" };
+static const char *const row_name[ROW_COUNT] = { "SONG", "CHIP", "STYLE", "BUSY", "PLAYERS", "EFFECTS" };
 
 /* ---- Words ------------------------------------------------------------------------- */
 
@@ -175,7 +177,7 @@ int overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
 {
     SDL_Rect r[ROW_COUNT];
     int a, b;
-    if (!p->open || p->row == ROW_PLAYERS || p->row == ROW_EFFECTS || !rows_now(p, v, r))
+    if (!p->open || p->row == ROW_SONG || p->row == ROW_PLAYERS || p->row == ROW_EFFECTS || !rows_now(p, v, r))
         return 0;
     SDL_Rect in = inside(&r[p->row]);
     if (in.h < 60)
@@ -395,6 +397,62 @@ static void smooth_era(gfx *g, int x, int cy, int max_w, uint32_t ink, uint32_t 
     big_name(g, x, cy - 8, max_w, tint, *cut == ' ' ? cut + 1 : cut);
 }
 
+/* What the arrows point at stands on the line about it: a tab w wide around cx from `top` down to
+ * the line, which runs along the row. */
+static void tab_on_line(gfx *g, const SDL_Rect *in, int cx, int w, int top, int line)
+{
+    const uint32_t c = theme_dark.focus;
+    gfx_rect(g, cx - w / 2, top, w, line - top, SC_ALPHA(c, 26));
+    gfx_rect(g, cx - w / 2, top, w, 3, c);
+    gfx_rect(g, cx - w / 2, top, 3, line - top, c);
+    gfx_rect(g, cx + w / 2 - 3, top, 3, line - top, c);
+    gfx_rect(g, in->x, line - 3, cx - w / 2 + 3 - in->x, 3, c);
+    gfx_rect(g, cx + w / 2 - 3, line - 3, in->x + in->w - cx - w / 2 + 3, 3, c);
+}
+
+/* ---- The song -------------------------------------------------------------------------- */
+
+static const char *song_name(const overlay_view *v)
+{
+    return v->songs->name[0] ? v->songs->name : "new song";
+}
+
+/* Name, what is in it, and what can be done with it: the chosen thing stands on the line that
+ * explains it. */
+static void tall_song(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in)
+{
+    const theme *th = &theme_dark;
+    const file_state state = session_state(v->songs);
+    const sc_song *s = v->want;
+    char key[SC_SYMBOL_MAX], style[32], line[96];
+    int n = 0;
+    heading(g, ROW_SONG, in->x, in->y + 9, in->x + in->w, session_word(state));
+
+    const int air = in->h > 260 ? (in->h - 236) / 3 : 0, y = in->y + 34 + air;
+    text_cut(g, FONT_UI_L, in->x, y, in->w, th->ink, song_name(v));
+    for (int i = 0; i < s->chord_count; ++i)
+        n += s->chords[i].length_16ths;
+    chord_key_name((chord_key){ s->key_root, s->key_mode }, key);
+    style_name(v->style, style, sizeof style);
+    snprintf(line, sizeof line, "%s %s   %d BPM   %s", key, chord_mode_name(s->key_mode), (int)(s->tempo_bpm + 0.5f), style);
+    gfx_text(g, FONT_UI_M, in->x, y + 40, th->ink, line);
+    if (n % 16)
+        snprintf(line, sizeof line, "%d chords in %.2f bars", s->chord_count, (double)n / 16.0);
+    else
+        snprintf(line, sizeof line, "%d %s in %d %s", s->chord_count, s->chord_count == 1 ? "chord" : "chords", n / 16,
+                 n == 16 ? "bar" : "bars");
+    gfx_text(g, FONT_UI_M, in->x, y + 60, th->sec, s->chord_count ? line : "no chords yet");
+
+    const int pitch = in->w / SONG_ACTS, top = y + 92 + air, foot = top + 40;
+    for (int i = 0; i < SONG_ACTS; ++i)
+        gfx_text_center(g, FONT_UI_M, in->x + i * pitch + pitch / 2, top + 12, i == p->act ? th->ink : th->sec,
+                        song_act_name(i));
+    tab_on_line(g, in, in->x + p->act * pitch + pitch / 2, pitch, top, foot);
+    gfx_rect(g, in->x, foot, in->w, 52, SC_ALPHA(th->focus, 26));
+    keys_draw(g, 1u << BTN_SOUTH, in->x + 12, foot + 12, 28, th->focus, th->sec);
+    gfx_text(g, FONT_UI_M, in->x + 54, foot + 17, th->ink, song_act_about(p->act));
+}
+
 static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int engine, int dx)
 {
     const theme *th = &theme_dark;
@@ -569,19 +627,6 @@ static void chair(gfx *g, const overlay_view *v, int i, int cx, int feet, int si
     stage_draw_figure(g, (int)stage_player_for_role((uint8_t)role), s->patch.engine, (float)cx,
                       (float)feet - (float)size * 0.12f * (float)hit, (float)size * (1.0f + 0.12f * (float)hit),
                       muted, hit);
-}
-
-/* What the arrows point at stands on the line about it: a tab w wide around cx from `top` down to
- * the line, which runs along the row. */
-static void tab_on_line(gfx *g, const SDL_Rect *in, int cx, int w, int top, int line)
-{
-    const uint32_t c = theme_dark.focus;
-    gfx_rect(g, cx - w / 2, top, w, line - top, SC_ALPHA(c, 26));
-    gfx_rect(g, cx - w / 2, top, w, 3, c);
-    gfx_rect(g, cx - w / 2, top, 3, line - top, c);
-    gfx_rect(g, cx + w / 2 - 3, top, 3, line - top, c);
-    gfx_rect(g, in->x, line - 3, cx - w / 2 + 3 - in->x, 3, c);
-    gfx_rect(g, cx + w / 2 - 3, line - 3, in->x + in->w - cx - w / 2 + 3, 3, c);
 }
 
 /* One of the two lines about the chosen chair: its name, its button, and a value that slides
@@ -829,9 +874,17 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
     char buf[32];
     gfx_text(g, FONT_UI_M, r->x + LABEL_X, cy - 10, th->ink, row_name[row]);
     switch (row) {
+    case ROW_SONG: {
+        const char *state = session_word(session_state(v->songs));
+        gfx_rect_outline(g, ax - 13, cy - 11, 26, 22, 2, th->sec); /* a cartridge on its side */
+        gfx_rect(g, ax - 8, cy - 6, 16, 7, th->ink);
+        text_cut(g, FONT_UI_L, vx, cy - 19, right - vx - 12 - font_measure(FONT_UI_M, state), th->ink, song_name(v));
+        gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, state);
+        break;
+    }
     case ROW_CHIP: {
         const int engines = SC_ENGINE_COUNT;
-        stage_draw_emblem(g, p->cart.to, (float)ax, (float)cy, 19.0f, 0.39f);
+        stage_draw_emblem(g, p->cart.to, (float)ax, (float)cy, 17.0f, 0.35f);
         if (is_smooth(p->cart.to))
             gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, sc_engine_label((uint8_t)p->cart.to));
         else
@@ -841,7 +894,7 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
         break;
     }
     case ROW_STYLE:
-        record(g, v, p->crate.to, (float)ax, (float)cy, 19.0f, 1);
+        record(g, v, p->crate.to, (float)ax, (float)cy, 17.0f, 1);
         style_name(p->crate.to, buf, sizeof buf);
         gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
         snprintf(buf, sizeof buf, "%d OF %d", p->crate.to + 1, sc_style_count());
@@ -885,6 +938,8 @@ static void tall(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect 
         tall_style(g, p, v, &in, front);
     else if (p->row == ROW_BUSY)
         tall_busy(g, v, &in, front);
+    else if (front && p->row == ROW_SONG)
+        tall_song(g, p, v, &in);
     else if (front && p->row == ROW_PLAYERS)
         tall_players(g, p, v, &in);
     else if (front)

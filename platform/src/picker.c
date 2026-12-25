@@ -39,6 +39,7 @@ int label_slide_at(const label_slide *s, double now, double span, double *old_dx
 void picker_init(picker *p)
 {
     memset(p, 0, sizeof *p);
+    p->row = p->from = ROW_CHIP;
     p->t_open = p->t_row = p->t_nudge = -1e9;
     label_slide_reset(&p->cart, 0);
     label_slide_reset(&p->crate, 0);
@@ -74,10 +75,14 @@ static void ask(picker_request *out, int type, int dir, int seat)
 
 int picker_change(picker *p, int dir, double now, picker_request *out)
 {
-    static const uint8_t type[ROW_COUNT] = { REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE, REQ_NONE };
+    static const uint8_t type[ROW_COUNT] = { REQ_NONE, REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE, REQ_NONE };
     dir = dir < 0 ? -1 : 1;
     p->nudge = dir;
     p->t_nudge = now;
+    if (p->row == ROW_SONG) {
+        p->act = (p->act + SONG_ACTS + dir) % SONG_ACTS;
+        return 0;
+    }
     if (p->row == ROW_PLAYERS) {
         p->chair = (p->chair + SC_MAX_SEATS + dir) % SC_MAX_SEATS;
         label_slide_reset(&p->who, 0);
@@ -137,15 +142,32 @@ void picker_effect_refused(picker *p)
     label_slide_reset(&p->amount, 0);
 }
 
+/* ---- The song --------------------------------------------------------------------- */
+
+const char *song_act_name(int act)
+{
+    static const char *const name[SONG_ACTS] = { "OPEN", "SAVE", "COPY", "NEW", "CHORDS", "NAME" };
+    return name[act < 0 || act >= SONG_ACTS ? 0 : act];
+}
+
+const char *song_act_about(int act)
+{
+    static const char *const about[SONG_ACTS] = {
+        "another song you have saved", "into this song's file, now", "go on in a copy, keep this one",
+        "a blank song, to write chords in", "take over a known progression", "give this song another name"
+    };
+    return about[act < 0 || act >= SONG_ACTS ? 0 : act];
+}
+
 /* ---- Layout --------------------------------------------------------------------- */
 
 #define EDGE    16  /* to the sides of the screen */
 #define TOP     8
-#define GAP     6
+#define GAP     4
 #define BAR     24  /* the hint bar and a gap */
 #define TALL    720 /* from here on the players stand below the rows */
 #define ROOM    140 /* for them, numbers and hint bar included */
-#define STRIP   44
+#define STRIP   36  /* a line of the large face and no more: six rows, and the tall one needs 248 */
 
 int picker_shows_players(int h)
 {
@@ -155,7 +177,7 @@ int picker_shows_players(int h)
 void picker_layout(const picker *p, int w, int h, double now, int still, picker_box out[ROW_COUNT])
 {
     int bottom = h - (picker_shows_players(h) ? ROOM : BAR);
-    int strip = picker_shows_players(h) ? STRIP + 6 : STRIP;
+    int strip = picker_shows_players(h) ? STRIP + 8 : STRIP;
     int spare = bottom - TOP - (ROW_COUNT - 1) * GAP - ROW_COUNT * strip; /* the tall row's */
     double u = still ? 1.0 : ease_out(motion_progress(now, p->t_row, T_M));
     int grown = p->row == p->from ? spare : (int)((double)spare * u);

@@ -48,6 +48,8 @@ typedef struct app_options {
     int    bench;                      /* 1 = run the kitchen-sink benchmark and exit */
     int    capture_prints;             /* 1 = also keep every live print as a WAV file */
     char   captures_dir[APP_PATH_MAX]; /* for those; empty = captures/ beside the program */
+    char   songs_dir[APP_PATH_MAX];    /* for songs; empty = songs/ beside the program, and none in tests */
+    int    fresh;                      /* the command line says what to begin with: not the last song */
     char   script[APP_PATH_MAX];       /* button and screenshot script for --script */
 } app_options;
 

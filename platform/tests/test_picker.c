@@ -245,15 +245,24 @@ static void test_rows(void)
     picker_toggle(&p, 10.0);
     CHECK(p.open && p.t_open == 10.0 && p.row == ROW_CHIP);
 
-    /* down through all five and round to the first, and up the other way */
-    static const int down[6] = { ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_CHIP, ROW_STYLE };
-    for (int i = 0; i < 6; ++i) {
+    /* down through all six and round to the first, and up the other way */
+    static const int down[7] = { ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_SONG, ROW_CHIP, ROW_STYLE };
+    for (int i = 0; i < 7; ++i) {
         int was = p.row;
         picker_move_row(&p, 1, 20.0 + i);
         CHECK(p.row == down[i] && p.from == was && p.t_row == 20.0 + i);
     }
     picker_move_row(&p, -1, 30.0);
     picker_move_row(&p, -1, 31.0);
+    CHECK(p.row == ROW_SONG); /* the song on top of the chip */
+    /* there Left and Right only choose what South would do */
+    r.type = REQ_NONE;
+    CHECK(p.act == SONG_OPEN && picker_change(&p, -1, 32.0, &r) == 0 && p.act == SONG_ACTS - 1);
+    for (int i = 0; i < SONG_ACTS; ++i) {
+        CHECK(picker_change(&p, 1, 33.0, &r) == 0 && p.act == i && r.type == REQ_NONE);
+        CHECK(font_measure(FONT_UI_M, song_act_name(i)) + 8 <= (640 - 32 - 32) / SONG_ACTS && song_act_about(i)[0]);
+    }
+    picker_move_row(&p, -1, 34.0);
     CHECK(p.row == ROW_EFFECTS); /* one step up from the top */
 
     /* each row changes its own thing, in the direction pressed; the request does not move it */
@@ -348,7 +357,7 @@ static void test_row_layout(void)
                 picker_layout(&p, w, h, t, 0, q);
                 int ok = q[0].y >= 8, small = 0;
                 for (int i = 0; i < ROW_COUNT; ++i) {
-                    ok &= q[i].x == 16 && q[i].w == w - 32 && q[i].h >= 44; /* always readable */
+                    ok &= q[i].x == 16 && q[i].w == w - 32 && q[i].h >= 36; /* a line of the large face */
                     ok &= i == 0 || q[i].y >= q[i - 1].y + q[i - 1].h + 4;
                     small += i != row && 3 * q[i].h < q[row].h;
                 }
@@ -359,6 +368,7 @@ static void test_row_layout(void)
                     CHECK(small == ROW_COUNT - 1); /* one row stands out */
                 picker_box s[ROW_COUNT];
                 picker_layout(&p, w, h, t, 1, s);
+                CHECK(s[row].h >= 248); /* all eight chairs with their words */
                 CHECK(s[row].h > 200); /* without motion it is there at once */
             }
 }
@@ -381,12 +391,13 @@ static void test_bindings(void)
     CHECK(binding_find(CTX_STAGE, KEY_TAP | BTN_SELECT, -1)->action == ACT_SCREEN);
     CHECK(binding_find(CTX_HUD, KEY_TAP | BTN_SELECT, -1)->action == ACT_SCREEN);
 
-    /* the start screen: any button begins, and there is nothing else but the way out */
+    /* the start screen: the D-pad chooses, any other button goes, and the way out */
     CHECK(binding_find(CTX_TITLE, KEY_ANY, -1)->action == ACT_BEGIN && binding_place(CTX_TITLE)[0]);
-    CHECK(binding_hint(CTX_TITLE, 1)->action == ACT_BEGIN && !binding_hint(CTX_TITLE, 2));
+    CHECK(binding_hint(CTX_TITLE, 1)->action == ACT_CHOOSE && binding_hint(CTX_TITLE, 2)->action == ACT_BEGIN);
+    CHECK(!binding_hint(CTX_TITLE, 3));
     CHECK(binding_find(CTX_TITLE, BTN_START, BTN_MENU)->action == ACT_QUIT);
     for (int b = 0; b < BTN_COUNT; ++b)
-        CHECK(!binding_find(CTX_TITLE, b, -1) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
+        CHECK(!binding_find(CTX_TITLE, b, -1) == (b > BTN_RIGHT) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
 
     for (int c = 0; c < CTX_TITLE; ++c) {
         /* whatever does something is on the help page: with its own picture, or with that of
@@ -478,13 +489,13 @@ static void test_bindings(void)
     CHECK(binding_find(CTX_PRINT, KEY_TAP | BTN_R1, -1)->action == ACT_PRINT);
     CHECK(binding_find(CTX_PRINT, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
     CHECK(!binding_find(CTX_PRINT, BTN_SOUTH, BTN_R1) && !binding_find(CTX_PRINT, BTN_SOUTH, BTN_L1));
-    for (int c = CTX_CHIP; c <= CTX_EFFECTS; ++c) {
+    for (int c = CTX_SONG; c <= CTX_EFFECTS; ++c) {
         CHECK(binding_find(c, BTN_UP, -1)->action == ACT_ROW_PREV);
         CHECK(binding_find(c, BTN_DOWN, -1)->action == ACT_ROW_NEXT);
         CHECK(binding_find(c, BTN_LEFT, -1)->action == ACT_PREV);
         CHECK(binding_find(c, BTN_RIGHT, -1)->action == ACT_NEXT);
         CHECK(binding_find(c, BTN_EAST, -1)->action == ACT_PICKER);
-        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c != CTX_PLAYERS && c != CTX_EFFECTS));
+        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c != CTX_PLAYERS && c != CTX_EFFECTS && c != CTX_SONG));
     }
     CHECK(binding_find(CTX_EFFECTS, BTN_SOUTH, -1)->action == ACT_FX_MORE);
     CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
