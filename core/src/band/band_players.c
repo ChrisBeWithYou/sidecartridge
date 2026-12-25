@@ -284,12 +284,12 @@ static int8_t ms_from_us(int us) { return (int8_t)(us / 1000); }
 
 /* The drummer's lean lives in the seat's timing_ms. A style leans its snare and its cross
  * stick separately, but no groove uses both with different values: take the one it plays. */
-static int backbeat_us(uint8_t groove, const sc_band_lean *lean)
+static int backbeat_us(uint8_t groove, int tier, const sc_band_lean *lean)
 {
     const sc_band_drum_groove *g = &sc_band_drum_grooves[groove];
     for (int i = 0; i < g->lane_count; ++i)
         if (sc_band_drum_lanes[g->lane_offset + i].voice == SC_BAND_DV_SNARE &&
-            sc_band_drum_lane_plays(g->lane_offset + i, SC_BAND_TIER_GROOVE))
+            sc_band_drum_lane_plays(g->lane_offset + i, tier))
             return lean->snare_us;
     return lean->xstick_us;
 }
@@ -359,7 +359,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         switch_on(seat, LEVEL_DRUMS);
         seat->print = 0;
         seat->feel.pattern = (uint8_t)(r->drums + 1);
-        seat->feel.timing_ms = ms_from_us(backbeat_us(r->drums, &lean));
+        seat->feel.timing_ms = ms_from_us(backbeat_us(r->drums, tier, &lean));
         seat->feel.loose_ms = LOOSE_DRUMS;
         seat->feel.accent_depth = 100;
         seat->feel.busy = busy[tier];
@@ -510,6 +510,7 @@ bool sc_style_rhythm(int style, int tier, sc_rhythm *out)
     static const uint8_t of_hit[SC_BAND_HIT_COUNT] = { 0, 3, 2, 1, 1 };
     if (!out)
         return false;
+    tier = tier < 0 ? 0 : tier >= SC_BAND_TIER_COUNT ? SC_BAND_TIER_COUNT - 1 : tier;
     memset(out, 0, sizeof *out);
     const sc_band_recipe *r = style >= 0 && style < SC_BAND_STYLE_COUNT
                                   ? find_recipe(style, SC_BAND_FEEL_default, tier) : NULL;
@@ -525,7 +526,7 @@ bool sc_style_rhythm(int style, int tier, sc_rhythm *out)
                         ? SC_RHYTHM_MID : SC_RHYTHM_HIGH;
             int bar = l->div * 4; /* the first bar stands for the groove */
             for (int k = 0; k < bar && k < l->steps; ++k) {
-                uint8_t v = of_hit[sc_band_drum_lane_hit(g->lane_offset + i, k, SC_BAND_TIER_GROOVE)];
+                uint8_t v = of_hit[sc_band_drum_lane_hit(g->lane_offset + i, k, tier)];
                 int at = (k * SC_RHYTHM_STEPS + bar / 2) / bar % SC_RHYTHM_STEPS;
                 if (v > out->hit[row][at])
                     out->hit[row][at] = v;

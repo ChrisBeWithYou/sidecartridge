@@ -477,11 +477,55 @@ static bool overlaps(const move *a, const move *b)
     return false;
 }
 
+/* A drummer in a density tier other than the groove one. */
+typedef struct drum_tier { const sc_band_drum_groove *g; int tier; } drum_tier;
+
+/* A move is written against the groove tier. In another one it brings in no voice the tier leaves
+ * out (a hat while the hand is on the ride), no ghost note of the hands for a drummer who plays few
+ * notes, and no third kick in a row. */
+static bool fits_tier(const drum_tier *t, int bar, const edit *e)
+{
+    if (e->what == SC_BAND_HIT_REST)
+        return true;
+    if (t->tier == SC_BAND_TIER_SPARSE && e->what == SC_BAND_HIT_GHOST &&
+        e->arg != SC_BAND_DV_KICK)
+        return false;
+    const uint8_t limb = e->arg == OH ? HH : e->arg;
+    if (!sc_band_drum_voice_plays(t->g, t->tier, limb) &&
+        sc_band_drum_voice_plays(t->g, SC_BAND_TIER_GROOVE, limb))
+        return false;
+    if (e->arg == SC_BAND_DV_KICK && e->at % 3 == 0) {
+        const int all = 48 * t->g->bars, at = bar % t->g->bars * 48 + e->at;
+        bool k[5]; /* the 16ths around it */
+        for (int i = 0; i < 5; ++i)
+            k[i] = i != 2 && sc_band_drum_voice_hit(t->g, t->tier, SC_BAND_DV_KICK,
+                                                    (at + 3 * (i - 2) + all) % all) != 0;
+        return !(k[0] && k[1]) && !(k[1] && k[3]) && !(k[3] && k[4]);
+    }
+    return true;
+}
+
+/* True if the move changes what the tier plays in every bar of the groove. */
+static bool changes_tier(const drum_tier *t, const move *m)
+{
+    for (int bar = 0; bar < t->g->bars; ++bar) {
+        bool here = false;
+        for (int k = 0; k < m->n; ++k)
+            here = here || (fits_tier(t, bar, &m->e[k]) &&
+                            sc_band_drum_voice_hit(t->g, t->tier, m->e[k].arg,
+                                                   bar * 48 + m->e[k].at) != m->e[k].what);
+        if (!here)
+            return false;
+    }
+    return true;
+}
+
 /* A move of pattern `id` whose edits all lie before `limit`; `not` and moves that touch the
  * same hits are left out. At the end of a phrase one of its END moves three times in four.
  * `bar` is what the draw is for: bars that pass the same number get the same move. */
 static const move *pick(const move *tab, int count, uint8_t id, int where, int limit,
-                        uint32_t seed, uint8_t seat, int bar, uint8_t stream, const move *not)
+                        uint32_t seed, uint8_t seat, int bar, uint8_t stream, const move *not,
+                        const drum_tier *tier)
 {
     const move *fit[MOVES_MAX];
     for (int pass = 0; pass < 2; ++pass) {
@@ -495,7 +539,7 @@ static const move *pick(const move *tab, int count, uint8_t id, int where, int l
             bool ok = true;
             for (int k = 0; k < m->n; ++k)
                 ok = ok && (m->e[k].at < limit || (tab == k_bass && m->e[k].what == APPR));
-            if (ok)
+            if (ok && (!tier || changes_tier(tier, m)))
                 fit[n++] = m;
         }
         if (n)
@@ -603,9 +647,9 @@ void sc_band_take_comp(sc_band_comp_edits *out, uint8_t pattern, uint32_t seed, 
         const int count = (int)(sizeof k_comp / sizeof k_comp[0]);
         const move *own = part == SC_BAND_FORM_ANSWER /* the answer is not what A does */
                               ? pick(k_comp, count, pattern, ANY, room[bar], seed, seat,
-                                     SC_BAND_FORM_A, STREAM_MOVE, NULL) : NULL;
+                                     SC_BAND_FORM_A, STREAM_MOVE, NULL, NULL) : NULL;
         const move *m = pick(k_comp, count, pattern, part == SC_BAND_FORM_TURN ? END : ANY,
-                             room[bar], seed, seat, part, STREAM_MOVE, own);
+                             room[bar], seed, seat, part, STREAM_MOVE, own, NULL);
         for (int k = 0; m && k < m->n; ++k) {
             out->bar[bar][k].at = (uint8_t)(m->e[k].at + 1);
             out->bar[bar][k].step = m->e[k].what;
@@ -812,9 +856,9 @@ void sc_band_take_bass(sc_band_bass_plan *plan, const sc_band_timeline *tl,
         const int room = (s->end - s->grid + SC_TICKS_PER_16 - 1) / SC_TICKS_PER_16;
         const move *own = part == SC_BAND_FORM_ANSWER
                               ? pick(k_bass, count, figure, ANY, room, seed, BASS_SEAT,
-                                     SC_BAND_FORM_A, STREAM_MOVE, NULL) : NULL;
+                                     SC_BAND_FORM_A, STREAM_MOVE, NULL, NULL) : NULL;
         const move *m = pick(k_bass, count, figure, part == SC_BAND_FORM_TURN ? END : ANY, room,
-                             seed, BASS_SEAT, part, STREAM_MOVE, own);
+                             seed, BASS_SEAT, part, STREAM_MOVE, own, NULL);
         const sc_harmony_frame *f = &frames[tl->win[sc_band_window_at(tl, s->grid)].slot];
         const sc_harmony_frame *nx =
             &frames[tl->win[sc_band_window_at(tl, seg[(i + 1) % segs].grid)].slot];
@@ -867,12 +911,15 @@ void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d)
     const int bars = loop_bars((int32_t)d->loop_ticks);
     const int count = (int)(sizeof k_drums / sizeof k_drums[0]);
     const bool home = sc_band_is_home_take(d->seed), full = d->loop_ticks % BAR == 0;
-    const int tier = SC_BAND_TIER_GROOVE;
+    const int tier = sc_band_drummer_tier(d);
     int hits = 0;
     for (int i = g->lane_offset; i < g->lane_offset + g->lane_count; ++i)
         for (int k = 0; k < sc_band_drum_lanes[i].steps; ++k)
             hits += sc_band_drum_lane_hit(i, k, tier) != SC_BAND_HIT_REST;
     const bool busy = hits >= 10 * g->bars;
+    const drum_tier in = { g, tier };
+    const drum_tier *other = tier != SC_BAND_TIER_GROOVE &&
+                             (sc_band_drum_infos[d->groove].flags & SC_BAND_INFO_TIERED) ? &in : NULL;
     out->phrased = 1;
     for (int bar = 0; bar < bars; ++bar) {
         const sc_band_form_part part = sc_band_form(bar, bars);
@@ -888,7 +935,7 @@ void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d)
         if (sc_band_drums_is_fill(d, bar)) {
             if (!home)
                 m[0] = pick(k_drums, count, g->fill, FILL, 48, d->seed, d->seat, bar, STREAM_MOVE,
-                            NULL);
+                            NULL, NULL);
         } else if (part == SC_BAND_FORM_TURN) {
             if (bars > 2 && (full || bar < bars - 1) && sc_band_drums_turns(d->groove))
                 out->turn[bar] = (uint8_t)(1u + (sc_note_hash(d->seed, d->seat, 0, 0,
@@ -896,18 +943,20 @@ void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d)
                                                     SC_BAND_DRUM_TURNS);
             else
                 m[0] = pick(k_drums, count, d->groove, END, 48, d->seed, d->seat, part,
-                            STREAM_MOVE, NULL);
+                            STREAM_MOVE, NULL, other);
         } else {
             const move *own = home ? NULL : pick(k_drums, count, d->groove, ANY, 48, d->seed,
-                                                 d->seat, SC_BAND_FORM_A, STREAM_MOVE, NULL);
+                                                 d->seat, SC_BAND_FORM_A, STREAM_MOVE, NULL,
+                                                 other);
             if (part == SC_BAND_FORM_ANSWER)
                 m[0] = pick(k_drums, count, d->groove, ANY, 48, d->seed, d->seat, part,
-                            STREAM_MOVE, own);
+                            STREAM_MOVE, own, other);
             if (part == SC_BAND_FORM_A || busy)
                 m[1] = own;
         }
         for (int j = 0; j < 2; ++j)
             for (int k = 0; m[j] && k < m[j]->n; ++k)
-                add(&list, m[j]->e[k].at, m[j]->e[k].what, m[j]->e[k].arg);
+                if (!other || fits_tier(other, bar, &m[j]->e[k]))
+                    add(&list, m[j]->e[k].at, m[j]->e[k].what, m[j]->e[k].arg);
     }
 }

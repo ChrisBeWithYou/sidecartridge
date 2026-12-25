@@ -88,8 +88,9 @@ void sc_band_touch_build(sc_band_touch *t, const sc_song *song, int seat)
         const int32_t less = clamp((t->bpm_milli - 150000) * 3 / 5000, 0, 30);
         t->accent_pct = (uint8_t)(t->accent_pct * (100 - less) / 100);
     }
-    t->hat_grid = lane_grid(g, SC_BAND_TIER_GROOVE, SC_BAND_DV_HH_CLOSED);
-    t->ride_grid = lane_grid(g, SC_BAND_TIER_GROOVE, SC_BAND_DV_RIDE);
+    const int tier = sc_band_tier_of_busy(st->feel.busy);
+    t->hat_grid = lane_grid(g, tier, SC_BAND_DV_HH_CLOSED);
+    t->ride_grid = lane_grid(g, tier, SC_BAND_DV_RIDE);
     t->clave = g->bars == 2;
 }
 

@@ -17,6 +17,7 @@ set(SC_TESTS
   test_band_bass
   test_band_voicing
   test_band_drums
+  test_band_density
   test_band_comp
   test_band_play
   test_band_takes

@@ -535,12 +535,18 @@ static void build_drummer(sc_band_drummer *d, const sc_seat *st, int seat, int32
     d->seat = (uint8_t)seat;
     d->human_pct = (uint8_t)(st->feel.loose_ms >= 8 ? 100 : st->feel.loose_ms * 100 / 8);
     d->flags = SC_BAND_DRUMS_CRASH_WRAP; /* the loop is circular */
+    d->density = (uint8_t)(1 + sc_band_tier_of_busy(st->feel.busy));
 }
+
+/* A drummer who leaves strokes out or adds some is loud or soft enough by that. */
+static const uint8_t k_tiered_vel_pct[SC_BAND_TIER_COUNT] = { 94, 100, 104 };
 
 static uint8_t tier_vel_pct(const sc_seat *st)
 {
-    return sc_band_tier_vel_pct[st->feel.busy < 34 ? SC_BAND_TIER_SPARSE
-                                : st->feel.busy < 67 ? SC_BAND_TIER_GROOVE : SC_BAND_TIER_FULL];
+    const int tier = sc_band_tier_of_busy(st->feel.busy), groove = st->feel.pattern - 1;
+    const bool tiered = st->role == SC_SEAT_DRUMS && groove >= 0 && groove < SC_BAND_DRUM_COUNT &&
+                        (sc_band_drum_infos[groove].flags & SC_BAND_INFO_TIERED);
+    return tiered ? k_tiered_vel_pct[tier] : sc_band_tier_vel_pct[tier];
 }
 
 void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)

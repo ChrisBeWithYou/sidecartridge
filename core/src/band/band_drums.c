@@ -136,6 +136,28 @@ bool sc_band_drum_lane_plays(int lane, int tier)
     return false;
 }
 
+bool sc_band_drum_voice_plays(const sc_band_drum_groove *g, int tier, uint8_t voice)
+{
+    for (int i = g->lane_offset; i < g->lane_offset + g->lane_count; ++i)
+        if (sc_band_drum_lanes[i].voice == voice && sc_band_drum_lane_plays(i, tier))
+            return true;
+    return false;
+}
+
+uint8_t sc_band_drum_voice_hit(const sc_band_drum_groove *g, int tier, uint8_t voice, int slot)
+{
+    for (int i = g->lane_offset; i < g->lane_offset + g->lane_count; ++i) {
+        const sc_band_drum_lane *l = &sc_band_drum_lanes[i];
+        const int step = 12 / l->div; /* slots */
+        if (l->voice != voice || slot % step != 0)
+            continue;
+        const uint8_t hit = sc_band_drum_lane_hit(i, slot / step % l->steps, tier);
+        if (hit != SC_BAND_HIT_REST)
+            return hit;
+    }
+    return SC_BAND_HIT_REST;
+}
+
 static int64_t loop_ticks(const sc_band_drummer *d)
 {
     int64_t cap = SC_MAX_LOOP_BARS * BAR;
@@ -378,7 +400,7 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
     if (!g || from >= to || max <= 0)
         return 0;
 
-    writer w = { d, NULL, out, 0, max, SC_BAND_TIER_GROOVE };
+    writer w = { d, NULL, out, 0, max, sc_band_drummer_tier(d) };
     int64_t tick = (from + SLOT - 1) / SLOT * SLOT;
     while (tick < to && w.count < max) {
         int bar = (int)(tick / BAR);
@@ -390,7 +412,7 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
         const bool phrased = edits && edits->phrased;
         const uint8_t turn = edits ? edits->turn[bar] : 0;
         w.edit = edits ? edits->bar[bar] : NULL;
-        if (!fill && g->overlay_count)
+        if (!fill && g->overlay_count && w.tier >= sc_band_drum_infos[d->groove].overlays_from)
             ov = &sc_band_drum_overlays[g->overlay_offset +
                                         sc_band_drums_overlay(d, phrased ? edits->like[bar] : bar)];
 
@@ -453,7 +475,7 @@ int sc_band_drums_live_fill(const sc_band_drummer *d, int64_t from, int64_t firs
     const fill_lane *lanes = k_live_fills[fill_kind(d, bar) - 1][size][h % FILL_CHOICES];
     const int64_t origin = end - ((int64_t)SC_PPQ << size); /* where the whole fill starts */
 
-    writer w = { d, NULL, out, 0, max, SC_BAND_TIER_GROOVE };
+    writer w = { d, NULL, out, 0, max, sc_band_drummer_tier(d) };
     int64_t tick = (from + SLOT - 1) / SLOT * SLOT;
     if (tick < origin)
         tick = origin;
@@ -480,7 +502,7 @@ int sc_band_drums_landing(const sc_band_drummer *d, int64_t tick, bool bar_line,
                           sc_note *out)
 {
     energy = clamp_energy(energy);
-    writer w = { d, NULL, out, 0, 2, SC_BAND_TIER_GROOVE };
+    writer w = { d, NULL, out, 0, 2, sc_band_drummer_tier(d) };
     if (energy == 2 || (energy == 1 && bar_line))
         put(&w, tick, SC_BAND_DV_CRASH, SC_BAND_HIT_ACCENT, 100, nominal_length(SC_BAND_DV_CRASH));
     if (energy != 1 || !bar_line)
