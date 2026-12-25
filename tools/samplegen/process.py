@@ -774,8 +774,14 @@ def without_dates(node):
 
 def check_against(files: dict[str, bytes], root: Path) -> int:
     """Compare a fresh build with the files under `root`. Data, tables and licence
-    texts must match byte for byte; the manifest must match apart from dates."""
+    texts must match byte for byte; the manifest must match apart from dates. A file
+    left over where the write path clears first (main) counts as a difference."""
     bad = 0
+    there = [*(root / sg.DATA_DIR).glob("sc_smp_*"), *(root / sg.LICENCES_DIR).rglob("*")]
+    for rel in sorted(p.relative_to(root).as_posix() for p in there if p.is_file()):
+        if rel not in files:
+            print(f"left over: {rel}")
+            bad += 1
     man_rel = sg.MANIFEST_JSON.as_posix()
     md_rel = sg.MANIFEST_MD.as_posix()
     dates_only = False

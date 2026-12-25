@@ -19,6 +19,7 @@ The format of the data is in `FORMAT.md`.
 | `verify.py` | checks the shipped data against the manifest, the notices and the format |
 | `listen.py` | renders listening files from the shipped data |
 | `test_codec.py` | tests of the codec, the loop rule and the interpolation table |
+| `test_process.py` | tests of `process.py --check`, the loop search and `listen.py` |
 | `sgcodec.py` | reference encoder, decoder and interpolation (the format's implementation) |
 | `sgaudio.py` | reading, pitch and loop finding, resampling |
 | `sgbank.py` | reads the generated C sources back |
@@ -45,7 +46,7 @@ by courtesy.
 
 - Python 3.11 or later (for `tomllib`).
 - `verify.py` and `sgbank.py`: the standard library only.
-- `process.py`, `listen.py`, `probe.py`, `test_codec.py`: numpy.
+- `process.py`, `listen.py`, `probe.py`, `test_codec.py`, `test_process.py`: numpy.
 - Originals in FLAC (six of the ten sources): the `soundfile` package, which brings
   libsndfile. WAV originals are read with the standard `wave` module. Without `soundfile`
   the tools stop with a message; they never run an external program to decode audio.
@@ -75,6 +76,7 @@ default, or `--cache DIR`, or the `SC_SAMPLE_CACHE` environment variable. Run Py
     python -I tools/samplegen/verify.py
     python -I tools/samplegen/verify.py --rebuild       # also remake everything and compare
     python -I tools/samplegen/test_codec.py
+    python -I tools/samplegen/test_process.py
 
     # 4. the C side: compile the generated tables and a decoder written from FORMAT.md
     cmake -S tools/samplegen/ccheck -B build/samplegen-ccheck
