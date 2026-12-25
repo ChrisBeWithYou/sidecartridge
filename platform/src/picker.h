@@ -6,7 +6,7 @@
  *   STYLE    what kind of band it is
  *   BUSY     how much it plays
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
- *            change who is in it, West the player's sound
+ *            change who is in it, West the player's sound, L2 the family of sounds
  *
  * Nothing here changes the song. The page asks for changes with a picker_request; main.c
  * applies it to its working copy and posts a new snapshot. */
@@ -25,7 +25,9 @@ typedef enum {
     REQ_ENGINE,  /* dir: next or previous cartridge */
     REQ_DENSITY, /* dir: steps through sparse, groove, full and round again */
     REQ_PLAYER,  /* seat, dir: somebody else sits there */
-    REQ_SOUND,   /* seat, dir: another sound for whoever sits there */
+    REQ_SOUND,   /* seat: the next sound of the family for whoever sits there */
+    REQ_FAMILY,  /* seat: the next family of sounds */
+    REQ_STYLE_SOUND, /* seat: back to the sound the style gives */
     REQ_STYLE    /* dir: next or previous sleeve */
 } picker_request_type;
 
@@ -75,8 +77,9 @@ void picker_move_row(picker *p, int dir, double now_ms);
 int  picker_change(picker *p, int dir, double now_ms, picker_request *out);
 /* Somebody else in the chosen chair. Returns 0 on the other rows. */
 int  picker_sit(picker *p, int dir, double now_ms, picker_request *out);
-/* Another sound for the chosen chair. Returns 0 on the other rows. */
-int  picker_sound(picker *p, int dir, double now_ms, picker_request *out);
+/* Another sound for the chosen chair: REQ_SOUND, REQ_FAMILY or REQ_STYLE_SOUND. Returns 0 on the
+ * other rows. */
+int  picker_sound(picker *p, int type, double now_ms, picker_request *out);
 
 /* Where the rows are: the highlighted one is tall, the others are strips; between two rows
  * the heights glide. still: no gliding. */
@@ -98,24 +101,40 @@ int  picker_home_role(int seat);
  * the other roles in order, and round again. `now` is the role sitting there or -1. */
 int  picker_next_role(int now, int suggested, int dir);
 
-/* A player's sound is a chip and one of its voices, each named after the role it is made for.
- * The sounds of a chair are the voices of the first chip, then those of the next. Drummers
- * have one per chip, the kit. */
-typedef struct picker_tone { int engine, voice; } picker_tone; /* sc_engine_id, sc_seat_role */
-int  picker_sound_count(int role);
-int  picker_sound_index(int role, picker_tone t);
-picker_tone picker_sound_step(int role, picker_tone now, int dir);
+/* The shelf: what a player can sound like on the band's chip, in families. The style's own sound
+ * comes first, then the rest of its family, then the other families in the core's order. A drummer
+ * has one family, the kits. A sound is what sc_seat_voice() gives and sc_voice_name() names, and
+ * only what the chip has is on the shelf. */
+#define SHELF_MAX  (SC_SEAT_DRUMS + SC_VOICE_BANK_COUNT)
+#define SHELF_KITS (-1) /* the family of the kits */
+typedef struct shelf {
+    int     count, families;
+    uint8_t voice[SHELF_MAX];
+    uint8_t start[SC_FAMILY_COUNT + 1]; /* where each family begins; one more, the end */
+    int8_t  family[SC_FAMILY_COUNT];    /* sc_voice_family, or SHELF_KITS */
+} shelf;
+void shelf_make(shelf *s, int engine, int role, int style); /* style -1: the role's own first */
+int  shelf_find(const shelf *s, int voice);                 /* its place, 0 when it is not there */
+int  shelf_family(const shelf *s, int at);                  /* which of the families holds a place */
+int  shelf_next(const shelf *s, int at);                    /* the next one in the family, round */
+int  shelf_next_family(const shelf *s, int at);             /* the first one of the next, round */
+const char *shelf_family_name(int family);
 
-/* A sound picked by hand. It belongs to a chair and to the kind of player in it, so a drummer
- * who takes the lead's chair does not inherit it, and it is there again when the lead is back.
- * On the band's own chip it goes along when the chip is swapped; on another one it stays. */
-#define PICK_NONE   0xFF
-#define PICK_FOLLOW 0xFF
-typedef struct sound_pick { uint8_t role, engine, voice; } sound_pick; /* role PICK_NONE: none */
-picker_tone sound_pick_get(const sound_pick *p, int role, int band_engine);
-void sound_pick_set(sound_pick *p, int role, int band_engine, picker_tone t);
-/* Puts the picked sound, or else the role's own on the band's chip, on a seat. */
-void sound_pick_apply(const sound_pick *p, sc_seat *seat, int band_engine);
+/* A sound picked by hand, over the one the style gives. It belongs to a chair, to the kind of
+ * player in it and to the style: another style plays with its own sounds, and a drummer who takes
+ * the lead's chair does not inherit the lead's. Back at that style and player, it is there again.
+ * Another chip keeps it: the core plays the nearest thing that chip has. */
+#define PICK_NONE 0xFF
+typedef struct sound_pick {
+    uint8_t role;  /* PICK_NONE: none */
+    int8_t  style;
+    uint8_t voice; /* for sc_seat_set_voice() */
+} sound_pick;
+/* Carries out REQ_SOUND, REQ_FAMILY or REQ_STYLE_SOUND for a seat as it sounds now. Coming round
+ * to the style's own sound takes the pick away. Returns 0 when there is nothing else to pick. */
+int  sound_pick_change(sound_pick *p, const sc_seat *seat, int style, int type);
+/* The whole rule for a seat's sound: the band's chip, the style's sound, then the pick. */
+void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style);
 
 /* A held fill button: whether to ask for one more whole bar of fill now. Call every frame.
  * `asked` is the caller's, 0 when the button goes down. A short press never gets here, and a

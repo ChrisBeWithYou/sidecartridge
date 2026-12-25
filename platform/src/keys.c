@@ -120,7 +120,7 @@ static int same_button(const ui_binding *a, const ui_binding *b)
 
 void hint_bar_draw(gfx *g, int w, int h, int ctx, int playing, int band)
 {
-    const int gap = 11, y = h - HINT_BAR_H + 1;
+    const int gap = 9, y = h - HINT_BAR_H + 1;
     const ui_binding *b;
     int n = 99;
     gfx_rect(g, 0, h - HINT_BAR_H, w, HINT_BAR_H, SC_ALPHA(0x08090C, 224));

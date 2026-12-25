@@ -1,0 +1,78 @@
+100 Start
+400 L1
+500 Right
+700 Down
+900 Right
+1100 Down
+1200 Down
+4600 shot shelf-01-style-sound.bmp
+4700 West
+4850 shot shelf-02-next-waiting.bmp
+8000 West
+8200 West
+8300 West
+11600 shot shelf-03-in-family.bmp
+11700 L2
+11900 L2
+15200 shot shelf-04-other-family.bmp
+15300 Select+
+15400 West
+15500 Select-
+18800 shot shelf-05-back.bmp
+18900 Right
+19000 L2
+19100 L2
+22400 shot shelf-06-second-chair.bmp
+22500 Right
+22800 shot shelf-07-drums.bmp
+22900 West
+23000 West
+26100 shot shelf-08-drums-kit.bmp
+26200 L2
+26300 shot shelf-09-drums-one-family.bmp
+26400 Right
+26500 L2
+26600 L2
+26700 L2
+26900 shot shelf-10-lead.bmp
+27000 Left
+27100 Left
+27200 Left
+27300 West
+27400 West
+27500 West
+27600 West
+31000 Up
+31100 Up
+31200 Up
+31300 Right
+31400 Up
+34700 shot shelf-11-next-chip-stand-in.bmp
+34800 Select+
+35600 Select-
+35800 shot shelf-12-help.bmp
+35900 East
+36000 Down
+36100 Right
+36200 Up
+39500 shot shelf-13-8bit.bmp
+39600 Down
+39700 Down
+39800 Select+
+40600 Select-
+40800 shot shelf-14-help-style.bmp
+40900 East
+41000 Up
+41100 Up
+41200 Right
+41300 Right
+41400 West
+41500 East
+41700 shot shelf-15-stage-waiting-a.bmp
+41900 shot shelf-16-stage-waiting-b.bmp
+42700 shot shelf-17-stage-c.bmp
+43300 shot shelf-18-stage-d.bmp
+43900 shot shelf-19-stage-e.bmp
+44500 R1+
+45000 shot shelf-20-melody.bmp
+45100 R1-

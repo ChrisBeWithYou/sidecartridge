@@ -2,6 +2,7 @@
  * files: named, never replaced, and the same bytes as sc_render makes. Plain C, no SDL.
  *
  * usage: test_print_page [path to sc_render]   (without it the byte comparison is left out) */
+#include "picker.h"
 #include "print_page.h"
 
 #include <stdio.h>
@@ -322,14 +323,55 @@ static void test_same_as_render(const char *render)
     }
 }
 
+/* The style's sounds and those picked on the band page are in the file: the same bytes as the
+ * renderer makes when it is told the same sounds. */
+static void test_sounds_printed(const char *render)
+{
+    static sc_song s;
+    static save_job a;
+    char pa[PRINT_PATH_MAX], cmd[1024];
+    sound_pick pick[SC_MAX_SEATS];
+    print_page p;
+    int soul = 0;
+    while (strcmp(sc_style_id(soul), "soul"))
+        ++soul;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        pick[i].role = PICK_NONE;
+    const sound_pick bass = { SC_SEAT_BASS, (int8_t)soul, SC_VOICE_SLAP };
+    const sound_pick kit = { SC_SEAT_DRUMS, (int8_t)soul, SC_VOICE_KIT + SC_KIT_HAND };
+    for (int picked = 0; picked < 2; ++picked) {
+        if (picked) {
+            pick[SC_SEAT_BASS] = bass;
+            pick[DRUMMER] = kit;
+        }
+        band(&s, "soul", SC_ENGINE_FM);
+        for (int i = 0; i < SC_MAX_SEATS; ++i)
+            sound_pick_apply(&pick[i], &s.seats[i], SC_ENGINE_FM, soul);
+        sc_song_compile(&s);
+        print_page_init(&p);
+        p.to_file = 1;
+        save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+        CHECK(save_job_run(&a) == SAVE_OK);
+        path_of(&a, pa, sizeof pa);
+        snprintf(cmd, sizeof cmd, "\"%s\" --style soul --print loop --loops 2 --drums --engine fm --sounds %s "
+                 "-o %s/other.wav", render, picked ? "--voice bass=slap-bass --voice drums=hand-kit" : "", DIR_OUT);
+        CHECK(system(cmd) == 0);
+        CHECK(same_file(pa, DIR_OUT "/other.wav"));
+        remove(pa);
+        remove(DIR_OUT "/other.wav");
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_rows();
     test_summary();
     test_live();
     test_files();
-    if (argc > 1)
+    if (argc > 1) {
         test_same_as_render(argv[1]);
+        test_sounds_printed(argv[1]);
+    }
     printf("test_print_page: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

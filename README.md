@@ -37,7 +37,8 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   look; on the wavetable one the landscape is a table of waves that moves with the chords and
   the bass.
 - **The band page.** Chip, style, how busy the band is, who plays and the sound each player
-  has, all on one page.
+  has, all on one page. Every style brings its own instruments, and each player has a shelf of
+  others to pick from, sorted into families; a drummer has five kits.
 - **Melody.** Hold R1 and the D-pad and the face buttons play eight notes that fit the chord
   you hear, over three octaves. A strip on the screen shows which button is which note.
 - **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
@@ -173,17 +174,20 @@ the app instead.
 |---|---|
 | Up / Down | Go to another row |
 | CHIP: Left / Right | Swap the chip for the whole band |
-| STYLE: Left / Right | Flip through the styles; hold to keep flipping |
+| STYLE: Left / Right | Flip through the styles and their sounds; hold to keep flipping |
 | BUSY: Left / Right | Sparse, groove or full |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
-| PLAYERS: West | Another sound for that player; hold to go through them |
+| PLAYERS: West | The next sound of the family for that player; hold to go through them |
+| PLAYERS: L2 | The next family of sounds |
+| PLAYERS: Select + West | Back to the sound the style gives that player |
 | East, or L1 (tap) | Close the page |
 
 The music keeps playing while the band page is open. Changes are heard from the next bar.
-Mutes, the melody and fills work there too. A sound from the band's own chip changes along
-with the chip; one from another chip stays. To change the melody's sound, pick the lead's
-chair.
+Mutes, the melody and fills work there too. A picked sound stays when you swap the chip: the
+new chip plays the same instrument, or the nearest one it has. Another style plays with its own
+sounds; go back to the first one and your pick is there again. To change the melody's sound,
+pick the lead's chair.
 
 | On the Print page | What it does |
 |---|---|

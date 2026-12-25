@@ -223,7 +223,7 @@ static void test_rows(void)
             CHECK(r.type == want[i].type && r.dir == dir);
             CHECK(p.row == want[i].row && p.nudge == dir && p.t_nudge == 50.0);
             CHECK(picker_sit(&p, dir, 50.0, &r) == 0); /* the face buttons are the players row's */
-            CHECK(picker_sound(&p, dir, 50.0, &r) == 0);
+            CHECK(picker_sound(&p, REQ_SOUND, 50.0, &r) == 0);
         }
 
     /* on the players row Left and Right only point, round at both ends */
@@ -236,8 +236,11 @@ static void test_rows(void)
         CHECK(picker_sit(&p, i & 1 ? 1 : -1, 70.0, &r) == 1);
         CHECK(r.type == REQ_PLAYER && r.dir == (i & 1 ? 1 : -1) && r.seat == stage_chair_seat(i));
         CHECK(p.chair == i && p.who.len <= T_S); /* the chair stays put, the wheel turns */
-        CHECK(picker_sound(&p, 1, 70.5, &r) == 1);
-        CHECK(r.type == REQ_SOUND && r.dir == 1 && r.seat == stage_chair_seat(i) && p.chair == i);
+        for (int type = REQ_SOUND; type <= REQ_STYLE_SOUND; ++type) {
+            CHECK(picker_sound(&p, type, 70.5, &r) == 1);
+            CHECK(r.type == type && r.seat == stage_chair_seat(i) && p.chair == i);
+            CHECK(r.dir == (type == REQ_STYLE_SOUND ? -1 : 1) && p.sound.dir == r.dir);
+        }
         picker_change(&p, 1, 71.0, &r);
     }
 }
@@ -372,7 +375,10 @@ static void test_bindings(void)
         CHECK(binding_find(c, BTN_R2, BTN_L1)->action == ACT_FILL);
         CHECK(binding_find(c, BTN_R2, BTN_R1)->action == ACT_FILL);
         CHECK(binding_find(c, BTN_L1, BTN_SELECT)->action == ACT_HOME);
-        CHECK(!binding_find(c, BTN_L2, -1)); /* free */
+        /* L2 and Select with West belong to the sounds, on the players row alone */
+        const ui_binding *family = binding_find(c, BTN_L2, -1), *back = binding_find(c, BTN_WEST, BTN_SELECT);
+        CHECK(c == CTX_PLAYERS ? family && family->action == ACT_FAMILY : !family);
+        CHECK(c == CTX_PLAYERS ? back && back->action == ACT_STYLE_SOUND : !back);
         /* a spent shoulder does nothing at all */
         for (int k = 0; k < BTN_COUNT; ++k)
             CHECK(!binding_find(c, k, PRESS_SPENT));
@@ -491,54 +497,146 @@ static void test_post_window(void)
     CHECK(in >= 4);
 }
 
-/* The sounds of a chair: fifteen for a player, three kits for a drummer, each reached and named. */
-static void test_sounds(void)
-{
-    for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role) {
-        const int n = picker_sound_count(role);
-        CHECK(n == (role == SC_SEAT_DRUMS ? SC_ENGINE_COUNT : SC_ENGINE_COUNT * SC_SEAT_DRUMS));
-        picker_tone t = { SC_ENGINE_CHIP, role };
-        uint32_t seen = 0;
-        for (int i = 0; i < n; ++i) {
-            const picker_tone back = picker_sound_step(role, picker_sound_step(role, t, 1), -1);
-            CHECK(back.engine == t.engine && back.voice == t.voice);
-            CHECK(sc_voice_label((uint8_t)t.engine, (uint8_t)t.voice) != NULL);
-            CHECK((t.voice == SC_SEAT_DRUMS) == (role == SC_SEAT_DRUMS));
-            seen |= 1u << picker_sound_index(role, t);
-            t = picker_sound_step(role, t, 1);
-        }
-        CHECK(seen == (1u << n) - 1u && t.engine == SC_ENGINE_CHIP && t.voice == role);
-    }
+/* ---- The shelf -------------------------------------------------------------------------- */
 
-    sound_pick p;
-    memset(&p, 0, sizeof p);
-    p.role = PICK_NONE;
-    picker_tone t = sound_pick_get(&p, SC_SEAT_LEAD, SC_ENGINE_FM);
-    CHECK(t.engine == SC_ENGINE_FM && t.voice == SC_SEAT_LEAD);
-    /* a voice of the band's chip goes along when that is swapped */
-    const picker_tone pluck = { SC_ENGINE_FM, SC_SEAT_ARP };
-    sound_pick_set(&p, SC_SEAT_LEAD, SC_ENGINE_FM, pluck);
-    t = sound_pick_get(&p, SC_SEAT_LEAD, SC_ENGINE_CHIP);
-    CHECK(t.engine == SC_ENGINE_CHIP && t.voice == SC_SEAT_ARP);
-    /* one of the other chip stays */
-    sound_pick_set(&p, SC_SEAT_LEAD, SC_ENGINE_CHIP, pluck);
-    for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
-        t = sound_pick_get(&p, SC_SEAT_LEAD, e);
-        CHECK(t.engine == SC_ENGINE_FM && t.voice == SC_SEAT_ARP);
-    }
-    /* a drummer in the lead's chair does not inherit it, and the lead finds it again */
-    t = sound_pick_get(&p, SC_SEAT_DRUMS, SC_ENGINE_CHIP);
-    CHECK(t.engine == SC_ENGINE_CHIP && t.voice == SC_SEAT_DRUMS);
+/* A seat as main.c dresses it. */
+static sc_seat dressed(const sound_pick *p, int role, int engine, int style)
+{
     sc_seat s;
-    sc_seat_default(&s, SC_SEAT_LEAD);
-    sound_pick_apply(&p, &s, SC_ENGINE_CHIP);
-    CHECK(s.role == SC_SEAT_LEAD && s.patch.engine == SC_ENGINE_FM && sc_seat_voice_role(&s) == SC_SEAT_ARP);
-    /* the role's own voice leaves the macros a style has set */
-    p.role = PICK_NONE;
+    sc_seat_default(&s, (uint8_t)role);
+    sound_pick_apply(p, &s, engine, style);
+    return s;
+}
+
+static const sound_pick no_pick = { PICK_NONE, 0, 0 };
+
+/* What is on it: on every chip, for every player and style. */
+static void test_shelf(void)
+{
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e)
+        for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role)
+            for (int style = -1; style < sc_style_count(); ++style) {
+                shelf sh;
+                uint8_t seen[256] = { 0 };
+                int all = 0, bad = 0;
+                shelf_make(&sh, e, role, style);
+                const sc_seat own = dressed(&no_pick, role, e, style);
+                CHECK(sh.voice[0] == sc_seat_voice(&own)); /* the style's own comes first */
+                CHECK(sh.start[0] == 0 && sh.start[sh.families] == sh.count && sh.count <= SHELF_MAX);
+                CHECK(shelf_find(&sh, 255) == 0);
+                if (role == SC_SEAT_DRUMS)
+                    CHECK(sh.families == 1 && sh.family[0] == SHELF_KITS && sh.count == 1 + SC_KIT_COUNT);
+                else
+                    CHECK(sh.families == SC_FAMILY_COUNT && sh.family[0] == sc_voice_family_of(sh.voice[0]));
+                for (int i = 0; i < sh.count; ++i) { /* each once, named, playable, among its own */
+                    const int v = sh.voice[i], f = shelf_family(&sh, i);
+                    sc_seat s = own;
+                    const uint8_t code = (uint8_t)(v == SC_SEAT_DRUMS ? 0 : v < SC_SEAT_DRUMS ? v + 1 : v);
+                    bad += seen[v]++ || !sc_voice_name((uint8_t)e, (uint8_t)v) || sh.family[f] != sc_voice_family_of((uint8_t)v);
+                    bad += !sc_seat_set_voice(&s, code) || sc_seat_voice(&s) != v || shelf_find(&sh, v) != i;
+                    bad += strlen(shelf_family_name(sh.family[f])) > 7;
+                }
+                CHECK(bad == 0);
+                for (int i = 0; i < sh.count; ++i) { /* and it fits: 372 pixels from name to edge */
+                    const int f = shelf_family(&sh, i), n = sh.start[f + 1] - sh.start[f];
+                    char at[24];
+                    snprintf(at, sizeof at, "%s %d/%d", shelf_family_name(sh.family[f]), n, n);
+                    bad += font_measure(FONT_UI_L, sc_voice_name((uint8_t)e, sh.voice[i])) + 8 + n * 8 > 372;
+                    bad += font_measure(FONT_UI_M, "L2") + 13 + font_measure(FONT_UI_M, at) + 14 +
+                           font_measure(FONT_UI_M, "Select") + 8 + 3 + 16 + 5 + font_measure(FONT_UI_M, "style's") > 372;
+                }
+                CHECK(bad == 0);
+                for (int v = 0; v < 256; ++v) /* and nothing the chip has is missing */
+                    all += sc_voice_name((uint8_t)e, (uint8_t)v) && (sc_voice_family_of((uint8_t)v) < 0) == (role == SC_SEAT_DRUMS);
+                CHECK(all == sh.count);
+            }
+}
+
+/* West and L2, pressed on a seat as main.c does it, from every style's own sound. */
+static void test_shelf_steps(void)
+{
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e)
+        for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role)
+            for (int style = -1; style < sc_style_count(); ++style) {
+                sound_pick p = no_pick;
+                shelf sh;
+                sc_seat s = dressed(&p, role, e, style);
+                int bad = 0;
+                shelf_make(&sh, e, role, style);
+                CHECK(sound_pick_change(&p, &s, style, REQ_STYLE_SOUND) == 0); /* nothing to undo */
+                for (int f = 0; f < sh.families; ++f) {
+                    const int from = sh.start[f], n = sh.start[f + 1] - from;
+                    bad += sc_seat_voice(&s) != sh.voice[from]; /* a family opens on its first */
+                    for (int i = 1; i <= n; ++i) {              /* and goes round */
+                        bad += n > 1 && !sound_pick_change(&p, &s, style, REQ_SOUND);
+                        s = dressed(&p, role, e, style);
+                        bad += sc_seat_voice(&s) != sh.voice[from + i % n];
+                        bad += (p.role == PICK_NONE) != (from + i % n == 0); /* the style's own is no pick */
+                    }
+                    bad += sound_pick_change(&p, &s, style, REQ_FAMILY) != (sh.families > 1);
+                    s = dressed(&p, role, e, style);
+                }
+                CHECK(bad == 0);
+                CHECK(p.role == PICK_NONE && sc_seat_voice(&s) == sh.voice[0]); /* all the way round */
+
+                /* from the middle of another family straight back */
+                (void)sound_pick_change(&p, &s, style, REQ_FAMILY);
+                s = dressed(&p, role, e, style);
+                (void)sound_pick_change(&p, &s, style, REQ_SOUND);
+                CHECK(sound_pick_change(&p, &s, style, REQ_STYLE_SOUND) == 1 && p.role == PICK_NONE);
+                s = dressed(&p, role, e, style);
+                CHECK(sc_seat_voice(&s) == sh.voice[0]);
+            }
+}
+
+static int style_of(const char *id)
+{
+    for (int i = 0; i < sc_style_count(); ++i)
+        if (!strcmp(sc_style_id(i), id))
+            return i;
+    return -1;
+}
+
+/* What a pick outlasts: a chip, not a style or another player. */
+static void test_picks(void)
+{
+    const int soul = style_of("soul"), jazz = style_of("jazz");
+    const sound_pick steel = { SC_SEAT_LEAD, (int8_t)soul, SC_VOICE_STEEL };
+    sc_seat s = dressed(&no_pick, SC_SEAT_BASS, SC_ENGINE_FM, jazz);
+    CHECK(soul >= 0 && jazz >= 0 && sc_seat_voice(&s) == SC_VOICE_UPRIGHT);
+    s = dressed(&no_pick, SC_SEAT_DRUMS, SC_ENGINE_CHIP, jazz);
+    CHECK(sc_seat_voice(&s) == SC_VOICE_KIT + SC_KIT_BRUSH);
+
+    /* the instrument stays through the chips; one that lacks it plays its stand-in */
+    s = dressed(&steel, SC_SEAT_LEAD, SC_ENGINE_FM, soul);
+    CHECK(sc_seat_voice(&s) == SC_VOICE_STEEL && s.patch.engine == SC_ENGINE_FM);
+    s = dressed(&steel, SC_SEAT_LEAD, SC_ENGINE_WAVE, soul);
+    CHECK(s.patch.voice == SC_VOICE_STEEL && sc_seat_voice(&s) == SC_VOICE_NYLON && s.patch.engine == SC_ENGINE_WAVE);
+    /* West goes on from what is heard */
+    sound_pick p = steel;
+    shelf sh;
+    shelf_make(&sh, SC_ENGINE_WAVE, SC_SEAT_LEAD, soul);
+    CHECK(sound_pick_change(&p, &s, soul, REQ_SOUND) == 1);
+    CHECK(p.voice == sh.voice[shelf_next(&sh, shelf_find(&sh, SC_VOICE_NYLON))]);
+
+    /* another style plays its own sound, and the pick is there again on the way back */
+    s = dressed(&steel, SC_SEAT_LEAD, SC_ENGINE_FM, jazz);
+    CHECK(sc_seat_voice(&s) == SC_VOICE_TRUMPET);
+    s = dressed(&steel, SC_SEAT_DRUMS, SC_ENGINE_FM, soul); /* nor does a drummer take it over */
+    CHECK(sc_seat_voice(&s) == SC_SEAT_DRUMS);
+    s = dressed(&steel, SC_SEAT_LEAD, SC_ENGINE_FM, soul);
+    CHECK(sc_seat_voice(&s) == SC_VOICE_STEEL);
+
+    /* the Shape of a style's chord pattern outlasts a pick; without a style nothing is touched */
+    const sound_pick organ = { SC_SEAT_CHORDS, (int8_t)soul, SC_VOICE_ORGAN };
     sc_seat_default(&s, SC_SEAT_CHORDS);
     s.patch.macros[SC_MACRO_SHAPE] = 0.77f;
-    sound_pick_apply(&p, &s, SC_ENGINE_CHIP);
-    CHECK(s.patch.macros[SC_MACRO_SHAPE] == 0.77f && s.patch.voice == 0);
+    sound_pick_apply(&organ, &s, SC_ENGINE_FM, soul);
+    CHECK(s.patch.macros[SC_MACRO_SHAPE] == 0.77f && sc_seat_voice(&s) == SC_VOICE_ORGAN);
+    sc_seat_default(&s, SC_SEAT_CHORDS);
+    s.patch.macros[SC_MACRO_TONE] = 0.66f;
+    sound_pick_apply(&no_pick, &s, SC_ENGINE_CHIP, -1);
+    CHECK(s.patch.macros[SC_MACRO_TONE] == 0.66f && s.patch.voice == 0);
 }
 
 /* A held fill button: plays the presses against a bar of 2 s at 60 frames a second. Returns the
@@ -577,7 +675,9 @@ int main(void)
     test_slide();
     test_roles_and_mutes();
     test_post_window();
-    test_sounds();
+    test_shelf();
+    test_shelf_steps();
+    test_picks();
     test_fill_hold();
     printf("test_picker: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

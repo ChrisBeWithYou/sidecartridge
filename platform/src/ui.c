@@ -234,6 +234,7 @@ static int do_action(ui_state *u, int action)
 {
     double t = now_ms(u);
     picker_request r;
+    int what;
     switch (action) {
     case ACT_SCREEN:
         /* The cartridge demo is on hold and BLOOM has made way for the Stage: Select skips
@@ -270,7 +271,10 @@ static int do_action(ui_state *u, int action)
             request(u, &r);
         break;
     case ACT_SOUND:
-        if (picker_sound(&u->pick, 1, t, &r))
+    case ACT_FAMILY:
+    case ACT_STYLE_SOUND:
+        what = action == ACT_SOUND ? REQ_SOUND : action == ACT_FAMILY ? REQ_FAMILY : REQ_STYLE_SOUND;
+        if (picker_sound(&u->pick, what, t, &r))
             request(u, &r);
         break;
     default:
@@ -371,12 +375,17 @@ static void song_heard(ui_state *u, uint32_t serial, double at)
     if (!serial || p->serial != serial)
         return;
     int first = !u->heard.serial, was = u->heard.engine;
+    const char *sound = NULL; /* a player who stayed has another one */
     uint32_t walk = first ? 0u : u->heard.style_i != p->style_i ? 0xFFu : 0u;
     for (int i = 0; i < SC_MAX_SEATS && !first; ++i) {
         const sc_seat *a = &u->heard.song.seats[i], *b = &p->song.seats[i];
         if (b->enabled && (!a->enabled || a->role != b->role))
             walk |= 1u << i;
+        else if (b->enabled && sc_seat_voice(a) != sc_seat_voice(b))
+            sound = sc_voice_name(b->patch.engine, sc_seat_voice(b));
     }
+    if (sound && !u->pick.open && u->heard.style_i == p->style_i && was == p->engine)
+        ui_say(u, sound); /* the figures show the chip, so the Stage says the name */
     u->heard = *p;
     if (walk && u->pick.open && !picker_shows_players(u->out_h))
         u->walk_later = 1;
@@ -714,7 +723,8 @@ static void pending_seats(const ui_state *u, const ui_band *band, const sc_song 
         if (a->enabled && (want || a->muted))
             *muted |= 1u << i;
         if (a->enabled != b->enabled ||
-            (a->enabled && (a->role != b->role || want != ((u->heard_mutes >> i) & 1u))))
+            (a->enabled && (a->role != b->role || sc_seat_voice(a) != sc_seat_voice(b) ||
+                            want != ((u->heard_mutes >> i) & 1u))))
             *waiting |= 1u << i;
     }
 }
@@ -1068,6 +1078,7 @@ static void picker_service(ui_state *u, const ui_band *band)
             do_action(u, b == BTN_RIGHT ? ACT_NEXT : ACT_PREV);
     }
     if (shown && !u->help && u->pick.row == ROW_PLAYERS && /* and through the sounds */
+        !((u->press.held >> BTN_SELECT) & 1u) && /* with Select it was the way back */
         press_repeat(&u->press, 1u << BTN_WEST, u->now_us) == BTN_WEST && !(u->eaten & (1u << BTN_WEST)))
         do_action(u, ACT_SOUND);
     if (press_long(&u->press, BTN_SELECT, u->now_us) && u->select_armed) {

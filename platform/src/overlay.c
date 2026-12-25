@@ -1,5 +1,6 @@
 /* The picker over the Stage. See overlay.h. */
 #include "overlay.h"
+#include "bindings.h"
 #include "keys.h"
 #include "material.h"
 #include "motion.h"
@@ -565,6 +566,48 @@ static int player_line(gfx *g, const overlay_view *v, const SDL_Rect *r, const c
            gfx_text(g, FONT_UI_L, r->x + VALUE_AT + b, r->y + dy, ink, value);
 }
 
+/* The sound: its name and the family as dots, the style's own with a frame; below, which family
+ * this is with the button for the next one, and how to get back to the style's sound. */
+static void player_sound(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *r,
+                         const sc_seat *s, int waiting)
+{
+    const theme *th = &theme_dark;
+    const int voice = sc_seat_voice(s), right = r->x + r->w - 10, high = r->y + 13, low = r->y + 37;
+    const char *name = sc_voice_name(s->patch.engine, (uint8_t)voice);
+    char buf[32];
+    shelf sh;
+    shelf_make(&sh, s->patch.engine, s->role, v->style);
+    const int at = shelf_find(&sh, voice), f = shelf_family(&sh, at);
+    const int from = sh.start[f], n = sh.start[f + 1] - from;
+    (void)player_line(g, v, r, "SOUND", 1u << BTN_WEST, &p->sound, name ? name : "", 3,
+                      landed(th->ink, !waiting, v->playing));
+
+    int x = r->x + VALUE_AT;
+    if (sh.families > 1)
+        x += keys_draw(g, 1u << BTN_L2, x, low, KEYS_S, th->focus, th->sec) + 5;
+    snprintf(buf, sizeof buf, "%s %d/%d", shelf_family_name(sh.family[f]), at - from + 1, n);
+    x += gfx_text(g, FONT_UI_M, x, low, th->ink, buf) + 14;
+    if (at == 0) {
+        gfx_text(g, FONT_UI_M, x, low, th->sec, v->style < 0 ? "the usual" : "the style's");
+    } else {
+        const ui_binding *back = binding_find(CTX_PLAYERS, BTN_WEST, BTN_SELECT);
+        if (back) {
+            x += keys_draw(g, 1u << back->hold, x, low, KEYS_S, th->focus, th->sec) + 3;
+            x += keys_draw(g, back->show, x, low, KEYS_S, th->focus, th->sec) + 5;
+            gfx_text(g, FONT_UI_M, x, low, th->focus, back->label);
+        }
+    }
+    int dx = right - n * 8;
+    for (int i = from; i < from + n; ++i, dx += 8) {
+        if (i == at)
+            gfx_rect(g, dx, high, 6, 16, th->focus);
+        else if (i == 0)
+            gfx_rect_outline(g, dx, high + 4, 6, 9, 1, th->focus);
+        else
+            gfx_rect(g, dx, high + 4, 5, 9, SC_ALPHA(th->ink, 110));
+    }
+}
+
 static void tall_players(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in)
 {
     const theme *th = &theme_dark;
@@ -579,7 +622,7 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
 
     const int waiting = v->playing && (role != sits(v->heard, seat) ||
                                        (role >= 0 && (s->patch.engine != h->patch.engine ||
-                                                      sc_seat_voice_role(s) != sc_seat_voice_role(h))));
+                                                      sc_seat_voice(s) != sc_seat_voice(h))));
     const int nx = in->x + gfx_text(g, FONT_UI_M, in->x, in->y + 6, th->focus, row_name[ROW_PLAYERS]) + 20;
     keys_draw(g, (1u << BTN_LEFT) | (1u << BTN_RIGHT), nx, in->y + 3, KEYS_L, th->focus, th->sec);
     snprintf(buf, sizeof buf, "CHAIR %d OF %d", p->chair + 1, SC_MAX_SEATS);
@@ -615,32 +658,12 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
         gfx_text(g, FONT_UI_M, cx + KEYS_S + 5, cy - 1, th->sec, name);
     }
 
-    /* the sound: every one there is as a dot, those of one chip side by side */
     if (role < 0) {
         gfx_text(g, FONT_UI_M, snd.x + 10, snd.y + LINE_H / 2 - 9, th->sec, "SOUND");
         gfx_text(g, FONT_UI_M, snd.x + VALUE_AT, snd.y + LINE_H / 2 - 9, th->sec, "nobody sits here");
         return;
     }
-    const picker_tone t = { s->patch.engine, sc_seat_voice_role(s) };
-    const char *name = sc_voice_label((uint8_t)t.engine, (uint8_t)t.voice);
-    (void)player_line(g, v, &snd, "SOUND", 1u << BTN_WEST, &p->sound, name ? name : "", 3,
-                      landed(th->ink, !waiting, v->playing));
-    const int n = picker_sound_count(role), per = n / (int)SC_ENGINE_COUNT, at = picker_sound_index(role, t);
-    const int apart = n > 10 ? 8 : 12, dot = apart - 3; /* clear of the line on the left */
-    int dx = snd.x + snd.w - 10 - n * apart - ((int)SC_ENGINE_COUNT - 1) * 10;
-    for (int i = 0; i < n; ++i, dx += apart) {
-        if (i && i % per == 0)
-            dx += 10;
-        if (i == at)
-            gfx_rect(g, dx - 1, snd.y + 38, dot + 2, 16, th->focus);
-        else
-            gfx_rect(g, dx, snd.y + 42, dot, 9, SC_ALPHA(th->ink, 110));
-    }
-    if (t.engine == v->engine)
-        snprintf(buf, sizeof buf, "goes along with the chip");
-    else
-        snprintf(buf, sizeof buf, "stays %s", sc_engine_label((uint8_t)t.engine));
-    gfx_text(g, FONT_UI_M, snd.x + VALUE_AT, snd.y + 37, t.engine == v->engine ? th->sec : th->focus, buf);
+    player_sound(g, p, v, &snd, s, waiting);
 }
 
 /* ---- The rows, as strips -------------------------------------------------------------- */

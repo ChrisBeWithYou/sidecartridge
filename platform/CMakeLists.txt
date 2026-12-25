@@ -150,9 +150,10 @@ if(SC_BUILD_TESTS)
   target_link_libraries(test_melody PRIVATE sc_core sc_warnings)
   add_test(NAME test_melody COMMAND test_melody)
 
-  # The Print page: rows, summary, progress, and files compared with those of sc_render. That
-  # one is run as a program, so not when it was built for another machine. No SDL.
-  add_executable(test_print_page tests/test_print_page.c src/print_page.c)
+  # The Print page: rows, summary, progress, and files compared with those of sc_render, with
+  # sounds picked as on the band page. That one is run as a program, so not when it was built for another machine. No SDL.
+  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/picker.c
+    src/stage_model.c src/motion.c)
   target_include_directories(test_print_page PRIVATE src)
   target_link_libraries(test_print_page PRIVATE sc_print_file sc_warnings)
   if(NOT WIN32)

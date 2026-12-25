@@ -97,11 +97,12 @@ int picker_sit(picker *p, int dir, double now, picker_request *out)
     return 1;
 }
 
-int picker_sound(picker *p, int dir, double now, picker_request *out)
+int picker_sound(picker *p, int type, double now, picker_request *out)
 {
+    const int dir = type == REQ_STYLE_SOUND ? -1 : 1;
     if (p->row != ROW_PLAYERS)
         return 0;
-    ask(out, REQ_SOUND, dir, stage_chair_seat(p->chair));
+    ask(out, type, dir, stage_chair_seat(p->chair));
     label_slide_go(&p->sound, 0, dir, now);
     p->sound.len = T_S;
     return 1;
@@ -184,54 +185,127 @@ int picker_next_role(int now, int suggested, int dir)
     return list[(at + (dir < 0 ? n - 1 : 1)) % n];
 }
 
-#define VOICES SC_SEAT_DRUMS /* the roles before the drums */
+/* ---- Sounds ---------------------------------------------------------------------- */
 
-int picker_sound_count(int role)
+/* Gives a seat the sound its role has in a style. The core does that for a whole song, so the
+ * seat borrows one. */
+static void style_sound(sc_seat *seat, int style)
 {
-    return role == SC_SEAT_DRUMS ? (int)SC_ENGINE_COUNT : (int)SC_ENGINE_COUNT * (int)VOICES;
+    static sc_song s; /* large; one thread asks */
+    s.seats[0] = *seat;
+    if (sc_song_apply_style_sounds(&s, style))
+        *seat = s.seats[0];
 }
 
-int picker_sound_index(int role, picker_tone t)
+/* Puts the sounds of one family on the shelf, `first` before the others when it is one of them. */
+static void add_family(shelf *s, int engine, int family, int first)
 {
-    return role == SC_SEAT_DRUMS ? t.engine : t.engine * (int)VOICES + t.voice;
-}
-
-picker_tone picker_sound_step(int role, picker_tone now, int dir)
-{
-    int n = picker_sound_count(role), i = picker_sound_index(role, now);
-    i = (i + (dir < 0 ? n - 1 : 1)) % n;
-    picker_tone t = { i, SC_SEAT_DRUMS };
-    if (role != SC_SEAT_DRUMS) {
-        t.engine = i / (int)VOICES;
-        t.voice = i % (int)VOICES;
+    const int from = s->count;
+    if (first >= 0)
+        s->voice[s->count++] = (uint8_t)first;
+    for (int id = 0; id < SC_VOICE_BANK_END; ++id)
+        if (id != first && sc_voice_family_of((uint8_t)id) == family && sc_voice_name((uint8_t)engine, (uint8_t)id))
+            s->voice[s->count++] = (uint8_t)id;
+    if (s->count > from) {
+        s->family[s->families] = (int8_t)family;
+        s->start[s->families++] = (uint8_t)from;
+        s->start[s->families] = (uint8_t)s->count;
     }
-    return t;
 }
 
-picker_tone sound_pick_get(const sound_pick *p, int role, int band_engine)
+void shelf_make(shelf *s, int engine, int role, int style)
 {
-    picker_tone t = { band_engine, role };
-    if (p->role == role && role != PICK_NONE) {
-        if (p->engine != PICK_FOLLOW)
-            t.engine = p->engine;
-        t.voice = p->voice;
+    sc_seat seat;
+    memset(s, 0, sizeof *s);
+    sc_seat_default(&seat, (uint8_t)role);
+    seat.patch.engine = (uint8_t)engine;
+    style_sound(&seat, style);
+    const int first = sc_seat_voice(&seat), own = sc_voice_family_of((uint8_t)first);
+    if (role == SC_SEAT_DRUMS) {
+        s->voice[s->count++] = (uint8_t)first;
+        if (first != SC_SEAT_DRUMS)
+            s->voice[s->count++] = SC_SEAT_DRUMS;
+        for (int id = SC_VOICE_KIT; id < SC_VOICE_KIT + SC_KIT_COUNT; ++id)
+            if (id != first)
+                s->voice[s->count++] = (uint8_t)id;
+        s->family[0] = SHELF_KITS;
+        s->start[1] = (uint8_t)s->count;
+        s->families = 1;
+        return;
     }
-    return t;
+    add_family(s, engine, own, first);
+    for (int f = 0; f < SC_FAMILY_COUNT; ++f)
+        if (f != own)
+            add_family(s, engine, f, -1);
 }
 
-void sound_pick_set(sound_pick *p, int role, int band_engine, picker_tone t)
+int shelf_find(const shelf *s, int voice)
 {
-    p->role = (uint8_t)role;
-    p->engine = (uint8_t)(t.engine == band_engine ? PICK_FOLLOW : t.engine);
-    p->voice = (uint8_t)t.voice;
+    for (int i = 0; i < s->count; ++i)
+        if (s->voice[i] == voice)
+            return i;
+    return 0;
 }
 
-void sound_pick_apply(const sound_pick *p, sc_seat *seat, int band_engine)
+int shelf_family(const shelf *s, int at)
 {
-    const picker_tone t = sound_pick_get(p, seat->role, band_engine);
-    seat->patch.engine = (uint8_t)t.engine;
-    if (t.voice != seat->role) /* its own voice keeps what the style did to it */
-        (void)sc_seat_set_voice(seat, (uint8_t)(1 + t.voice));
+    int f = 0;
+    while (f + 1 < s->families && at >= s->start[f + 1])
+        ++f;
+    return f;
+}
+
+int shelf_next(const shelf *s, int at)
+{
+    const int f = shelf_family(s, at);
+    return at + 1 < s->start[f + 1] ? at + 1 : s->start[f];
+}
+
+int shelf_next_family(const shelf *s, int at)
+{
+    return s->start[(shelf_family(s, at) + 1) % s->families];
+}
+
+const char *shelf_family_name(int family)
+{
+    static const char *const name[SC_FAMILY_COUNT] = {
+        [SC_FAMILY_KEYS] = "KEYS", [SC_FAMILY_MALLET] = "MALLETS", [SC_FAMILY_PLUCK] = "PLUCKED",
+        [SC_FAMILY_STRINGS] = "STRINGS", [SC_FAMILY_WIND] = "WINDS", [SC_FAMILY_BASS] = "BASSES",
+        [SC_FAMILY_LEAD] = "LEADS"
+    };
+    return family >= 0 && family < SC_FAMILY_COUNT ? name[family] : "KITS";
+}
+
+int sound_pick_change(sound_pick *p, const sc_seat *seat, int style, int type)
+{
+    shelf s;
+    shelf_make(&s, seat->patch.engine, seat->role, style);
+    const int now = shelf_find(&s, sc_seat_voice(seat));
+    const int at = type == REQ_SOUND ? shelf_next(&s, now) : type == REQ_FAMILY ? shelf_next_family(&s, now) : 0;
+    const int voice = s.voice[at], picked = p->role == seat->role && p->style == style;
+    if (type == REQ_FAMILY && s.families < 2)
+        return 0;
+    if (at == 0) { /* the style's own: from here on it follows the style again */
+        p->role = PICK_NONE;
+        return picked;
+    }
+    p->role = seat->role;
+    p->style = (int8_t)style;
+    /* a role's voice is stored one up, and the plain kit is a drummer's 0 */
+    p->voice = (uint8_t)(voice == SC_SEAT_DRUMS ? 0 : voice < SC_SEAT_DRUMS ? voice + 1 : voice);
+    return 1;
+}
+
+void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style)
+{
+    seat->patch.engine = (uint8_t)engine;
+    style_sound(seat, style);
+    if (p->role != seat->role || p->style != style)
+        return;
+    const float shape = seat->patch.macros[SC_MACRO_SHAPE];
+    (void)sc_seat_set_voice(seat, p->voice);
+    if (style >= 0 && seat->role == SC_SEAT_CHORDS)
+        seat->patch.macros[SC_MACRO_SHAPE] = shape; /* it belongs to the style's pattern */
 }
 
 int picker_fill_more(int *asked, double held_ms, double since_bar_ms, double to_bar_ms)

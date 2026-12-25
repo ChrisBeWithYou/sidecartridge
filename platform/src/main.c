@@ -115,7 +115,7 @@ typedef struct app {
      * is playing: another style brings its own players, all of them heard. */
     int           band_engine;               /* sc_engine_id for every seat */
     int8_t        chair_role[SC_MAX_SEATS];  /* a role, or one of the two below */
-    sound_pick    sounds[SC_MAX_SEATS];      /* by chair; these outlast a change of style */
+    sound_pick    sounds[SC_MAX_SEATS];      /* by chair, each for one style (picker.h) */
     uint32_t      mute_want;                 /* seats asked to be muted live, a bit each. The
                                                 engine keeps the mutes, not the song */
     int           fill_held, fill_asked;     /* the fill button is down; a further bar is ordered */
@@ -189,29 +189,32 @@ static void lead_find(app *a)
     a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
 }
 
-/* The hidden player of the melody when no lead sits on the Stage: only in the engine's copy of
- * the song. It has the sound picked for the lead's chair. */
-static void lead_hide(const app *a, sc_song *song)
+/* The player of the melody when no lead sits on the Stage. It has the style's lead sound, or the
+ * one picked for the lead's chair. */
+static void lead_make(const app *a, sc_seat *s)
 {
-    sc_seat *s = &song->seats[a->lead];
-    if (!a->lead_hidden || s->enabled) return;
     sc_seat_default(s, SC_SEAT_LEAD);
     s->level = LIVE_LEVEL;
     s->print = 0;
     s->patch.macros[SC_MACRO_TONE] = LIVE_TONE;
-    sound_pick_apply(&a->sounds[LIVE_PART], s, a->band_engine);
+    sound_pick_apply(&a->sounds[LIVE_PART], s, a->band_engine, a->band_style);
+}
+
+/* That player is only in the engine's copy of the song. */
+static void lead_hide(const app *a, sc_song *song)
+{
+    sc_seat *s = &song->seats[a->lead];
+    if (a->lead_hidden && !s->enabled)
+        lead_make(a, s);
 }
 
 /* The name of what the melody sounds like. */
 static const char *lead_sound(const app *a)
 {
-    const sc_seat *s = &a->edit.seats[a->lead];
-    picker_tone t = sound_pick_get(&a->sounds[LIVE_PART], SC_SEAT_LEAD, a->band_engine);
-    if (s->enabled) {
-        t.engine = s->patch.engine;
-        t.voice = sc_seat_voice_role(s);
-    }
-    const char *name = sc_voice_label((uint8_t)t.engine, (uint8_t)t.voice);
+    sc_seat s = a->edit.seats[a->lead];
+    if (!s.enabled)
+        lead_make(a, &s);
+    const char *name = sc_voice_name(s.patch.engine, sc_seat_voice(&s));
     return name ? name : "";
 }
 
@@ -291,7 +294,8 @@ static void lineup_fill(app *a)
     }
 }
 
-/* Seats whoever was picked by hand, then the cartridge and the sounds picked by hand. */
+/* Seats whoever was picked by hand, then gives every player the cartridge, the style's sound for
+ * the role, and last the sound picked by hand. The plain demo keeps the roles' own sounds. */
 static void band_apply_picks(app *a)
 {
     int style = a->band_style;
@@ -311,7 +315,7 @@ static void band_apply_picks(app *a)
     sc_song_set_engine(&a->edit, (uint8_t)a->band_engine);
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (a->edit.seats[i].enabled)
-            sound_pick_apply(&a->sounds[i], &a->edit.seats[i], a->band_engine);
+            sound_pick_apply(&a->sounds[i], &a->edit.seats[i], a->band_engine, a->band_style);
     lead_find(a);
 }
 
@@ -384,7 +388,7 @@ static void unmute_new(app *a, uint32_t seats)
             post_mute(a, i, 0, SC_QUANT_BAR);
 }
 
-/* Another style: its own players, nobody muted. */
+/* Another style: its own players with its own sounds, nobody muted. */
 static void band_set_style(app *a, int style)
 {
     a->band_style = style;
@@ -415,13 +419,14 @@ static void band_requests(app *a)
         case REQ_STYLE:
             band_set_style(a, step_wrap(a->band_style, r.dir, 0, sc_style_count() - 1));
             continue;
-        case REQ_SOUND: {
+        case REQ_SOUND:
+        case REQ_FAMILY:
+        case REQ_STYLE_SOUND: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
-            sound_pick *p = &a->sounds[r.seat % SC_MAX_SEATS];
-            if (!s->enabled) continue;
-            sound_pick_set(p, s->role, a->band_engine,
-                           picker_sound_step(s->role, sound_pick_get(p, s->role, a->band_engine), r.dir));
-            break;
+            if (s->enabled && sound_pick_change(&a->sounds[r.seat % SC_MAX_SEATS], s, a->band_style, r.type))
+                break;
+            label_slide_reset(&a->ui.pick.sound, 0); /* nothing else there: the name stays put */
+            continue;
         }
         default:
             continue;
