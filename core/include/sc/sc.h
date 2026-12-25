@@ -381,6 +381,12 @@ typedef struct sc_song {
     int8_t   space;          /* ask for (sc_seat.tone; echo and room). 0 = as they are, -100 = none,
                                 100 = as much as suits each role, also on seats that have none.
                                 sc_song_set_tone() and sc_song_set_space() take plain amounts */
+    uint8_t  tape;           /* 0..100: the whole mix as if it came off a cassette: rounder, duller, a
+                                little out of tune now and then, with hiss in the upper third. 0 =
+                                off, and higher values count as 100 (sc_tape.c) */
+    uint8_t  vinyl;          /* the same for a record: crackle, a little duller, the lows in the
+                                centre. With both on the tape comes first. No style asks for either;
+                                sc_song_apply_style() sets both to 0 (sc_vinyl.c) */
     uint8_t  drums_next;     /* 1 = where a feel has newer parts than the ones older songs play
                                 (grooves of its own style, in a few styles chords and bass too),
                                 it gets them. Set it before sc_song_apply_style() or
@@ -754,7 +760,7 @@ uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
 uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
                           uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user);
 
-/* One-shots: one hit per slice, all slices equally long, without echo, room, tone or ensemble. Every slice starts from
+/* One-shots: one hit per slice, all slices equally long, without echo, room, tone, ensemble, tape or vinyl. Every slice starts from
  * rest on its hit and has faded to true zeros by its end. Both channels are the same. One gain for the whole set brings its loudest
  * sample to about -4.4 dBFS, so it is rendered twice, the first time to measure. */
 typedef enum {

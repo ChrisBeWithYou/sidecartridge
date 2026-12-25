@@ -172,6 +172,7 @@ void sc__style_effects(sc_song *song, int style)
     const style_tone *t = &k_style_tone[style];
     const style_room *r = &k_style_room[style];
     song->tone = song->space = 0;
+    song->tape = song->vinyl = 0; /* no style is a recording of itself */
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         sc_seat *st = &song->seats[i];
         st->tone = st->sweep = st->room = 0;

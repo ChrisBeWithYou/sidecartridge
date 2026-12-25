@@ -216,6 +216,7 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
         s.seats[i].tone = s.seats[i].sweep = 0;
     }
     s.tone = s.space = 0;
+    s.tape = s.vinyl = 0; /* crackle in a hit would pile up with every hit */
     s.width = 0; /* and in the centre: the sampler places it */
     load(e, &s);
     if (kind == SC_SHOTS_CHORDS) { /* after the plan: the voicings are the band's */
