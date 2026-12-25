@@ -59,6 +59,8 @@ static void usage(void)
             "  --width N   0 to 1. 0 = mono, both channels the same; more = the band spreads out over the\n"
             "              stereo field. In mono it always sounds the same (default: what the style uses,\n"
             "              0 without a style). One-shots are always mono\n"
+            "%s",
+            /* in two parts: a compiler need not take more than 4095 characters in one */
             "  --tone N    0 to 1. 0 = as it is; more = every seat but the drums gets darker and dirtier in\n"
             "              the manner of its engine (default: what the style uses)\n"
             "  --sweep N   that filter opens and closes about once every N bars; 0 = it stands still\n"
