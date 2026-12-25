@@ -1,0 +1,261 @@
+/* The start screen: places, letters, timeline and what buttons do on it. Plain C, no SDL. */
+#include "title_shape.h"
+#include "app.h"
+#include "stage_model.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int checks, failures;
+
+#define CHECK(c)                                                                  \
+    do {                                                                          \
+        ++checks;                                                                 \
+        if (!(c)) {                                                               \
+            ++failures;                                                           \
+            printf("%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #c);          \
+        }                                                                         \
+    } while (0)
+
+static const int sizes[][2] = { { 640, 480 }, { 720, 480 }, { 720, 720 }, { 1280, 720 }, { 1024, 768 } };
+#define SIZES ((int)(sizeof sizes / sizeof sizes[0]))
+
+static int inside(const title_rect *a, const title_rect *b)
+{
+    return a->x >= b->x && a->y >= b->y && a->x + a->w <= b->x + b->w && a->y + a->h <= b->y + b->h;
+}
+
+static void test_layout(void)
+{
+    title_layout l;
+    title_layout_compute(&l, 640, 480);
+    CHECK(l.plate.x == 64 && l.plate.y == 32 && l.window.x == 176 && l.window.y == 64 && l.window.w == 288);
+    CHECK(l.name_x == 100 && l.name_y == 360 && l.contact_y == 436 && l.chip_x == 80 && l.chip_y == 40);
+    title_layout_compute(&l, 720, 480);
+    CHECK(l.plate.x == 104 && l.plate.y == 32 && l.name_x == 140);
+    title_layout_compute(&l, 720, 720);
+    CHECK(l.window.x == 144 && l.window.y == 112 && l.window.w == 432 && l.name_x == 30 && l.name_y == 552);
+    CHECK(l.contact_y == 676 && l.unit == 12);
+    for (int z = 0; z < SIZES; ++z) {
+        const int w = sizes[z][0], h = sizes[z][1];
+        stage_layout s;
+        title_layout_compute(&l, w, h);
+        stage_layout_compute(&s, w, h, 6);
+        const title_rect screen = { 0, 0, w, h - 18 }; /* clear of the hint bar */
+        const title_rect name = { l.name_x, l.name_y, TITLE_UNITS_W * l.unit, TITLE_UNITS_H * l.unit };
+        const title_rect row = { l.contact_x, l.contact_y, (TITLE_CONTACTS - 1) * l.contact_pitch + l.contact_w, l.contact_h };
+        CHECK(inside(&l.plate, &screen) && inside(&l.window, &l.plate) && inside(&name, &l.plate) && inside(&row, &l.plate));
+        CHECK(l.window.y + l.window.h + TITLE_FRAME <= name.y && name.y + name.h <= row.y);
+        CHECK(l.chip_y + 14 <= l.window.y - TITLE_FRAME);
+        /* the window is around the Stage's flower, and all of it fits, seeds included */
+        CHECK(2 * l.window.x + l.window.w == (int)(2.0f * s.cx) && 2 * l.window.y + l.window.h == (int)(2.0f * s.cy));
+        CHECK(0.9f * s.scale * 1.03f * 152.0f <= 0.5f * (float)l.window.w);
+    }
+}
+
+static void test_letters(void)
+{
+    int rects = 0, edges = 0, lights = 0, cells = 0;
+    for (int i = 0; i < TITLE_LETTERS; ++i) {
+        title_rect r[TITLE_RECTS_MAX];
+        title_edge e[TITLE_EDGES_MAX];
+        uint8_t on[TITLE_UNITS_H + 2][TITLE_UNITS_W + 2]; /* with an empty rim */
+        const int n = title_letter_rects(i, r), m = title_letter_edges(i, e);
+        memset(on, 0, sizeof on);
+        CHECK(n > 0 && n < TITLE_RECTS_MAX && m >= 4 && m < TITLE_EDGES_MAX);
+        for (int k = 0; k < n; ++k)
+            for (int y = 0; y < r[k].h; ++y)
+                for (int x = 0; x < r[k].w; ++x) {
+                    CHECK(r[k].x >= 0 && r[k].x + x < TITLE_UNITS_W && r[k].y + y < TITLE_UNITS_H);
+                    CHECK(!on[r[k].y + y + 1][r[k].x + x + 1]); /* covered once */
+                    on[r[k].y + y + 1][r[k].x + x + 1] = 1;
+                    ++cells;
+                }
+        if (title_letter_light(i)) {
+            ++lights;
+            CHECK(n == 2 && r[0].y == 0 && r[0].w == 1 && r[0].h == 1 && r[1].h == 5);
+            on[1][r[0].x + 1] = 0;
+        }
+        /* the outline is as long as the border of the cells, and closed: four more turns away than in */
+        int length = 0, want = 0, turns = 0;
+        for (int k = 0; k < m; ++k) {
+            length += e[k].x1 - e[k].x0 + e[k].y1 - e[k].y0;
+            turns += e[k].turn0 + e[k].turn1;
+        }
+        for (int y = 1; y <= TITLE_UNITS_H; ++y)
+            for (int x = 1; x <= TITLE_UNITS_W; ++x)
+                if (on[y][x])
+                    want += !on[y - 1][x] + !on[y + 1][x] + !on[y][x - 1] + !on[y][x + 1];
+        CHECK(length == want && length > 0 && turns >= 0);
+        rects += n;
+        edges += m;
+    }
+    CHECK(lights == 2 && title_letter_light(1) && title_letter_light(9) && cells == 134);
+    CHECK(rects <= 90 && edges <= 180); /* what the budget was reckoned with */
+    printf("letters: %d rectangles, %d edges, %d units\n", rects, edges, cells);
+    CHECK(title_letter_rects(-1, NULL) == 0 && title_letter_edges(TITLE_LETTERS, NULL) == 0);
+}
+
+static title_state begun(int motion, int looks)
+{
+    title_state s;
+    title_init(&s, 1, motion);
+    s.looks = looks;
+    CHECK(!title_tick(&s, 1000.0));
+    return s;
+}
+
+static title_pose at(const title_state *s, int z, double t)
+{
+    title_layout l;
+    title_pose q;
+    title_layout_compute(&l, sizes[z][0], sizes[z][1]);
+    title_pose_at(s, &l, 1000.0 + t, &q);
+    return q;
+}
+
+static int complete(const title_pose *q)
+{
+    int ok = q->cover && q->flower && q->contacts == TITLE_CONTACTS && q->lights && !q->flash;
+    for (int i = 0; i < TITLE_LETTERS; ++i)
+        ok &= q->letter[i] == 1.0;
+    return ok;
+}
+
+static void test_arrival(void)
+{
+    title_state s = begun(MOTION_FULL, 3);
+    for (int z = 0; z < SIZES; ++z) {
+        title_layout l;
+        title_layout_compute(&l, sizes[z][0], sizes[z][1]);
+        title_pose q = at(&s, z, 0.0);
+        CHECK(q.plate.y + q.plate.h == 0 && q.look == 0 && !q.flower && !q.contacts); /* above the screen */
+        int was = q.plate.y;
+        for (double t = 0.0; t <= 250.0; t += 10.0) { /* falls and never rises */
+            q = at(&s, z, t);
+            CHECK(q.plate.y >= was && q.window.y - q.plate.y == l.window.y - l.plate.y);
+            was = q.plate.y;
+        }
+        CHECK(at(&s, z, 265.0).plate.y == l.plate.y + 4 && at(&s, z, 282.0).plate.y == l.plate.y);
+        q = at(&s, z, TITLE_DONE_MS);
+        CHECK(complete(&q) && q.look == 2 && !memcmp(&q.plate, &l.plate, sizeof q.plate));
+        CHECK(!memcmp(&q.window, &l.window, sizeof q.window));
+    }
+    CHECK(!at(&s, 0, 281.0).flower && at(&s, 0, 282.0).flower && s.flower_at == 1282.0);
+    CHECK(at(&s, 0, 283.0).contacts == 1 && at(&s, 0, 346.0).contacts == 9 && !at(&s, 0, 409.0).lights);
+    CHECK(at(&s, 0, 410.0).contacts == 16 && at(&s, 0, 410.0).lights);
+    const title_pose q = at(&s, 0, 400.0);
+    for (int i = 1; i < TITLE_LETTERS; ++i)
+        CHECK(q.letter[i] <= q.letter[i - 1]);
+    const title_pose rising = at(&s, 0, 621.0), risen = at(&s, 0, 622.0);
+    CHECK(rising.letter[12] < 1.0 && risen.letter[12] == 1.0);
+    /* the looks on the way to the loaded chip's */
+    CHECK(at(&s, 0, 601.0).look == 0 && at(&s, 0, 601.0).wave_at < 0.0);
+    CHECK(at(&s, 0, 602.0).look == 1 && at(&s, 0, 602.0).wave_at == 1602.0);
+    CHECK(at(&s, 0, 762.0).look == 2 && at(&s, 0, 762.0).wave_at == 1762.0);
+    s.looks = 2;
+    CHECK(at(&s, 0, 900.0).look == 1 && at(&s, 0, 900.0).wave_at == 1602.0);
+    s.looks = 1;
+    CHECK(at(&s, 0, 900.0).look == 0 && at(&s, 0, 900.0).wave_at < 0.0);
+    /* calm and off: finished at once, in the loaded chip's look */
+    for (int m = MOTION_OFF; m <= MOTION_CALM; ++m) {
+        title_state c = begun(m, 3);
+        const title_pose first = at(&c, 0, 0.0), late = at(&c, 0, 5000.0);
+        CHECK(complete(&first) && first.look == 2 && first.wave_at < 0.0 && !memcmp(&first, &late, sizeof first));
+    }
+}
+
+static void test_press(void)
+{
+    /* the band is heard after 20 ms */
+    title_state s = begun(MOTION_FULL, 2);
+    uint32_t held = 1u << BTN_SOUTH;
+    title_tick(&s, 3000.0);
+    CHECK(title_button(&s, BTN_SOUTH, 1, 3000.0, &held) == TITLE_BEGIN && held == 0 && s.phase == TITLE_LEAVING);
+    CHECK(!title_tick(&s, 3010.0) && at(&s, 0, 2010.0).flash && at(&s, 0, 2010.0).grow < 0.91f);
+    title_beat(&s, 3020.0);
+    CHECK(title_tick(&s, 3024.0) && !title_tick(&s, 3040.0) && s.t_go == 3020.0); /* said once */
+    for (int z = 0; z < SIZES; ++z) {
+        title_layout l;
+        title_layout_compute(&l, sizes[z][0], sizes[z][1]);
+        title_rect was = l.window;
+        for (double t = 2020.0; t <= 2270.0; t += 10.0) {
+            const title_pose q = at(&s, z, t);
+            CHECK(inside(&was, &q.window) && q.look == 1);
+            CHECK(q.name_y - l.name_y == q.window.y + q.window.h - l.window.y - l.window.h);
+            CHECK(q.contact_y - l.contact_y == q.name_y - l.name_y && q.chip_y - l.chip_y == q.window.y - l.window.y);
+            was = q.window;
+        }
+        /* at the end nothing of the cartridge is left, and the flower is the Stage's own */
+        const title_pose q = at(&s, z, 2270.0);
+        CHECK(q.window.x == 0 && q.window.y == 0 && q.window.w == l.w && q.window.h == l.h && q.grow == 1.0f);
+        CHECK(q.name_y >= l.h && q.contact_y >= l.h && q.chip_y + 14 <= 0);
+    }
+    CHECK(!title_tick(&s, 3269.0) && s.phase == TITLE_LEAVING && !title_tick(&s, 3270.0) && s.phase == TITLE_GONE);
+    /* the press belonged to the start screen, so its release does too; the next one is the Stage's */
+    held = 1u << BTN_SOUTH | 1u << BTN_L1;
+    CHECK(title_button(&s, BTN_L1, 1, 3300.0, &held) == TITLE_PASS && held == 1u << BTN_L1);
+    held = 0;
+    CHECK(title_button(&s, BTN_SOUTH, 0, 3400.0, &held) == TITLE_ATE);
+    CHECK(title_button(&s, BTN_SOUTH, 1, 3500.0, &held) == TITLE_PASS && title_button(&s, BTN_SOUTH, 0, 3600.0, &held) == TITLE_PASS);
+
+    /* nobody is heard: the window opens all the same */
+    s = begun(MOTION_CALM, 1);
+    title_button(&s, BTN_START, 1, 1005.0, &held);
+    CHECK(!s.early && !title_tick(&s, 1104.0) && title_tick(&s, 1105.0) && s.t_go == 1105.0);
+
+    /* before it sat: the cartridge drops on from where it was, over the bare Stage */
+    for (double t = 0.0; t < 282.0; t += 40.0) {
+        s = begun(MOTION_FULL, 3);
+        const title_pose before = at(&s, 0, t);
+        CHECK(title_button(&s, BTN_L2, 1, 1000.0 + t, &held) == TITLE_BEGIN && s.early);
+        title_pose q = at(&s, 0, t);
+        CHECK(q.plate.y == before.plate.y && !q.cover && q.flower && q.look == 2 && q.grow == 1.0f && q.wave_at < 0.0);
+        CHECK(s.flower_at == 1000.0 + t);
+        q = at(&s, 0, t + 100.0);
+        CHECK(q.plate.y >= 480);
+        CHECK(title_tick(&s, 1100.0 + t) && !title_tick(&s, 1101.0 + t) && s.phase == TITLE_GONE);
+    }
+
+    /* no motion: a cut; no start screen: nothing is taken */
+    s = begun(MOTION_OFF, 1);
+    CHECK(title_button(&s, BTN_UP, 1, 1500.0, &held) == TITLE_BEGIN && s.phase == TITLE_GONE);
+    title_init(&s, 0, MOTION_FULL);
+    CHECK(title_button(&s, BTN_UP, 1, 1500.0, &held) == TITLE_PASS && !title_tick(&s, 1500.0));
+
+    /* a second button while the window opens is the Stage's */
+    s = begun(MOTION_FULL, 1);
+    held = 1u << BTN_SELECT;
+    CHECK(title_button(&s, BTN_SELECT, 1, 2500.0, &held) == TITLE_BEGIN);
+    held = 1u << BTN_SELECT | 1u << BTN_START;
+    CHECK(title_button(&s, BTN_START, 1, 2550.0, &held) == TITLE_PASS && held == 1u << BTN_START);
+}
+
+static void test_rest(void)
+{
+    title_state s = begun(MOTION_FULL, 3);
+    uint32_t held = 0;
+    CHECK(title_notes(&s, 1281.0) == 0 && title_notes(&s, 1282.0) == 1 && title_notes(&s, 1350.0) == 3);
+    CHECK(title_notes(&s, 1470.0) == 12 && title_notes(&s, 1583.0) == 0);
+    title_button(&s, BTN_UP, 1, 1350.0, &held);
+    CHECK(title_notes(&s, 1350.0) == 0);
+
+    s = begun(MOTION_FULL, 3);
+    for (int i = 0; i < 40; ++i)
+        title_cost(&s, i % TITLE_SLOW_FRAMES == 0 ? 3.0 : 20.0, 14.0);
+    CHECK(!s.slow);
+    for (int i = 0; i < TITLE_SLOW_FRAMES; ++i)
+        title_cost(&s, 20.0, 14.0);
+    CHECK(s.slow && at(&s, 0, 700.0).look == 1 && at(&s, 0, 700.0).wave_at < 0.0);
+}
+
+int main(void)
+{
+    test_layout();
+    test_letters();
+    test_arrival();
+    test_press();
+    test_rest();
+    printf("test_title: %d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}
