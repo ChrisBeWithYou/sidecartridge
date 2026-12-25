@@ -271,11 +271,14 @@ static bool sink(void *user, const float *s, uint32_t n)
     return true;
 }
 
-/* Every feel, the tiers in turn, on every engine in turn: the loop comes round exactly, and a print
- * is what is heard. Two bars at 240 BPM each: this runs under emulation too. */
+/* Every feel, the tiers in turn, on every engine in turn: the loop comes round exactly. One feel of
+ * each style is printed as well, and that is what is heard: a print starts with four seconds that
+ * nobody hears, so it costs more than the loop does. Two bars at 240 BPM each: this runs under
+ * emulation too. */
 static void test_exact(void)
 {
     int at = 0;
+    unsigned engines = 0, tiers = 0; /* printed */
     for (int k = 0; k < sc_style_count(); ++k)
         for (int f = 0; f < sc_style_feel_count(k); ++f, ++at) {
             sc_song s;
@@ -294,6 +297,12 @@ static void test_exact(void)
             te_free(&t);
             CHECK_MSG(!memcmp(x + 2 * loop, x + 4 * loop, 2 * loop * sizeof(float)),
                       "%s feel %d: the loop changes", sc_style_id(k), f);
+            if (f != k % sc_style_feel_count(k)) {
+                free(x);
+                continue;
+            }
+            engines |= 1u << s.seats[SC_SEAT_CHORDS].patch.engine;
+            tiers |= 1u << at % 3;
             sc_print_default(&p);
             p.loops = 1;
             p.keep_tempo = 1;
@@ -306,6 +315,7 @@ static void test_exact(void)
             free(b.x);
             free(x);
         }
+    CHECK(engines == (1u << SC_ENGINE_COUNT) - 1 && tiers == 7u);
 }
 
 int main(void)
