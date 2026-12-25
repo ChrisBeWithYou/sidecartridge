@@ -10,6 +10,7 @@
 #ifndef SC_BAND_PLAN_H
 #define SC_BAND_PLAN_H
 
+#include "band_bare.h"
 #include "band_bass.h"
 #include "band_comp.h"
 #include "band_drums.h"
@@ -26,7 +27,10 @@ typedef enum {
     SC_BAND_PLAY_COMP,
     SC_BAND_PLAY_BASS,
     SC_BAND_PLAY_DRUMS,
-    SC_BAND_PLAY_PAD
+    SC_BAND_PLAY_PAD,
+    SC_BAND_PLAY_BARE_DRUMS,
+    SC_BAND_PLAY_HOLD, /* chords of the bare band: struck once each */
+    SC_BAND_PLAY_REST
 } sc_band_play;
 
 typedef struct sc_band_seat_plan {
@@ -42,6 +46,7 @@ typedef struct sc_band_seat_plan {
     union {
         sc_band_comp_edits comp;
         sc_band_drum_edits drums;
+        sc_band_bare_drums bare;
     } take;                                 /* the form of the loop and what this take changes */
     sc_band_touch touch;
 } sc_band_seat_plan;
@@ -53,6 +58,7 @@ typedef struct sc_band_plan {
     sc_band_bass_plan bass[SC_BAND_MAX_BASS_PLANS];
     uint32_t bass_seed[SC_BAND_MAX_BASS_PLANS];
     uint8_t  bass_figure[SC_BAND_MAX_BASS_PLANS];
+    uint8_t  bass_bare[SC_BAND_MAX_BASS_PLANS];
     uint8_t  bass_count;
     uint8_t  lift;        /* a bass seat plays: chords stay clear of its register */
     int32_t  min_length;  /* shortest comp hit in ticks: 60 ms at the song's tempo */

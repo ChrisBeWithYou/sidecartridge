@@ -44,10 +44,12 @@ typedef struct sc_band_drummer {
     uint8_t  density;      /* 0 = the groove as written, k >= 1 = sc_band_tier k - 1 */
 } sc_band_drummer;
 
-/* The density tier a seat's sc_feel.busy stands for. */
+/* The density tier a seat's sc_feel.busy stands for. A bare seat starts from the sparse one
+ * (band_bare.h). */
 static inline int sc_band_tier_of_busy(uint8_t busy)
 {
-    return busy < 34 ? SC_BAND_TIER_SPARSE : busy < 67 ? SC_BAND_TIER_GROOVE : SC_BAND_TIER_FULL;
+    return busy < 34 || busy == SC_BUSY_BARE ? SC_BAND_TIER_SPARSE
+         : busy < 34 ? SC_BAND_TIER_SPARSE : busy < 67 ? SC_BAND_TIER_GROOVE : SC_BAND_TIER_FULL;
 }
 static inline int sc_band_drummer_tier(const sc_band_drummer *d)
 {
@@ -96,6 +98,10 @@ int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_n
 /* The same with edits (NULL: the groove as written); edited hits come last on their tick. */
 int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edits *edits,
                                int64_t from, int64_t to, sc_note *out, int max);
+
+/* One hit as this drummer plays it: the level of the hit and of its lane, and his variation. */
+void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, uint8_t hit,
+                        uint8_t lane_pct, sc_note *out);
 
 /* A fill on demand, to `end` (a beat, a bar line or the loop end), its first 16th at `first`.
  * Writes the hits whose tick lies in [from, end), unswung. The drummer picks among fills of

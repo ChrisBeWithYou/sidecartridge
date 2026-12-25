@@ -218,6 +218,7 @@ enum {
 };
 
 #define SC_RICHNESS_LEVELS 5     /* 0 plain .. 4 lush */
+#define SC_BUSY_BARE 0xFF        /* sc_feel.busy: the bare tier, below 0 */
 #define SC_RICHNESS_FOLLOW 0xFF  /* sc_seat.richness: use the first enabled chords seat's level */
 
 /* One compiled slot. Built on the control thread by sc_song_compile(); the audio
@@ -291,8 +292,8 @@ typedef struct sc_feel {
                                 1 spread  2 spread, lifted  3 triad  4 triad, lifted
                                 5 low  6 rootless two-hand keys; others = default.
                                 1..6 are played as they are, bass seat or not */
-    uint8_t  busy;           /* 0 sparse .. 100 busy: 0..33, 34..66 and 67..100 are the
-                                density tiers. They scale velocity by 85, 100, 112 %; most
+    uint8_t  busy;           /* SC_BUSY_BARE, or 0 sparse .. 100 busy: 0..33, 34..66 and
+                                67..100 are the density tiers. They scale velocity by 85, 100, 112 %; most
                                 drummers play other notes in each as well, at 94, 100, 104 % */
     uint8_t  anticipate;     /* 0 or 1 */
     int8_t   ghost_ms;       /* drums seat: timing_ms for the ghost notes */
@@ -783,6 +784,18 @@ void sc_print_seat_name(char out[8], const sc_song *song, int seat);
 
 /* ---- Styles and progressions --------------------------------------------- */
 
+/* How much the band plays. Songs and callers keep these numbers, so the bare level came last though
+ * it is the lowest: sc_tier_at() has them in musical order. Bare is the breakdown before the band
+ * comes back: kick on the anchors, one timekeeper on the pulse and one pickup at the end of the
+ * loop, bass on the roots, each chord struck once and held; the arp and a second chords seat rest.
+ * It is made by rule from the sparse tier of the feel, and takes move only the pickup. */
+typedef enum { SC_TIER_SPARSE = 0, SC_TIER_GROOVE, SC_TIER_FULL, SC_TIER_BARE, SC_TIER_COUNT } sc_tier;
+/* The tier at a place in the order bare, sparse, groove, full (0..3, clamped), and the place of a
+ * tier. A step up or down is sc_tier_at(sc_tier_place(tier) + 1 or - 1). */
+int         sc_tier_at(int place);
+int         sc_tier_place(int tier);
+const char *sc_tier_id(int tier); /* "sparse", ...; NULL out of range */
+
 /* Sets up the band for a style: comp pattern, bass figure and drum groove on the first
  * chords, bass and drums seats, section on or off, swing (on 8ths), timing lean, voice
  * caps, `busy`, starting levels and the chords seat's Shape (short stabs decay, held
@@ -802,8 +815,8 @@ void sc_print_seat_name(char out[8], const sc_song *song, int seat);
  * `feel`: another way for the whole band to play the style, 0 .. sc_style_feel_count() - 1;
  * 0 = the one older songs play, which one it does not have falls back to; -1 = the one the style
  * starts with (sc_style_default_feel). It sets every seat's pattern, the
- * leans and the swing, on 8ths or 16ths. `tier`:
- * 0 sparse, 1 groove, 2 full; clamped, and the nearest one the style has is used.
+ * leans and the swing, on 8ths or 16ths. `tier`: an sc_tier, below them
+ * sparse and above them full; the nearest one the style has is used.
  * `use_default_key` also moves the song to the style's usual key (and recompiles).
  * False (song untouched) for an unknown style. Control thread. */
 bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_default_key);

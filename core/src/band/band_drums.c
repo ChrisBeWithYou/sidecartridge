@@ -280,23 +280,36 @@ typedef struct writer {
     int tier;
 } writer;
 
+static int32_t nominal_length(uint8_t voice)
+{
+    return voice == SC_BAND_DV_CRASH ? SC_TICKS_PER_BAR_44
+         : voice == SC_BAND_DV_RIDE ? SC_PPQ : SC_TICKS_PER_16;
+}
+
+void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, uint8_t hit,
+                        uint8_t lane_pct, sc_note *n)
+{
+    n->tick = tick;
+    n->offset_frames = 0;
+    n->length_ticks = nominal_length(voice);
+    n->velocity = hit_velocity(d, tick, voice, hit, lane_pct);
+    n->pitch = voice;
+    n->seat = d->seat;
+    n->voice_index = 0;
+    n->voice_count = 1;
+    n->accent = hit == SC_BAND_HIT_ACCENT ? 2 : hit == SC_BAND_HIT_NORMAL ? 1 : 0;
+    n->flags = (uint8_t)((hit == SC_BAND_HIT_GHOST ? SC_NOTE_GHOST : 0) |
+                         (tick == 0 ? SC_NOTE_ANCHOR : 0));
+}
+
 static void put(writer *w, int64_t tick, uint8_t voice, uint8_t hit, uint8_t lane_pct,
                 int32_t length)
 {
     if (w->count >= w->max)
         return;
     sc_note *n = &w->out[w->count++];
-    n->tick = tick;
-    n->offset_frames = 0;
+    sc_band_drums_note(w->d, tick, voice, hit, lane_pct, n);
     n->length_ticks = length;
-    n->velocity = hit_velocity(w->d, tick, voice, hit, lane_pct);
-    n->pitch = voice;
-    n->seat = w->d->seat;
-    n->voice_index = 0;
-    n->voice_count = 1;
-    n->accent = hit == SC_BAND_HIT_ACCENT ? 2 : hit == SC_BAND_HIT_NORMAL ? 1 : 0;
-    n->flags = (uint8_t)((hit == SC_BAND_HIT_GHOST ? SC_NOTE_GHOST : 0) |
-                         (tick == 0 ? SC_NOTE_ANCHOR : 0));
 }
 
 /* True if the take changes this voice at `slot` of the bar. */
@@ -306,12 +319,6 @@ static bool edited(const writer *w, int slot, uint8_t voice)
         if (w->edit[i].at == slot + 1 && w->edit[i].voice == voice)
             return true;
     return false;
-}
-
-static int32_t nominal_length(uint8_t voice)
-{
-    return voice == SC_BAND_DV_CRASH ? SC_TICKS_PER_BAR_44
-         : voice == SC_BAND_DV_RIDE ? SC_PPQ : SC_TICKS_PER_16;
 }
 
 /* Lanes from the tables at `at` ticks into their pattern. `choke` is the groove whose hats

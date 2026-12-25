@@ -41,7 +41,7 @@ static void usage(void)
             "  --take N    start from take N instead of take 0\n"
             "  --kit       render the drum kit instead: every hit, then a short pattern\n"
             "  --style ID  let a band play in this style (the demo's arp sits out)\n"
-            "  --tier T    sparse, groove (default) or full; needs --style\n"
+            "  --tier T    bare, sparse, groove (default) or full; needs --style\n"
             "  --feel N    another feel of the style for the whole band, 0 up; see --list. Without it the\n"
             "              style's own first feel; from 1 on at that feel's tempo unless --bpm says another\n"
             "  --drums-next  give a feel its newer grooves and parts where it has some (marked + in --list)\n"
@@ -254,7 +254,10 @@ static void list_ids(void)
     for (int i = 0; i < SC_ENGINE_COUNT; ++i)
         printf("  %-16s %s\n", engine_id(i), sc_engine_label((uint8_t)i));
     list_sounds();
-    printf("styles:\n");
+    printf("tiers:");
+    for (int i = 0; i < SC_TIER_COUNT; ++i)
+        printf(" %s", sc_tier_id(sc_tier_at(i)));
+    printf("\nstyles:\n");
     for (int i = 0; i < sc_style_count(); ++i) {
         sc_song s;
         sc_song_demo(&s);
@@ -671,9 +674,11 @@ int main(int argc, char **argv)
             if (engine < 0) return 2;
         } else if (!strcmp(argv[i], "--tier") && i + 1 < argc) {
             const char *t = argv[++i];
-            tier = !strcmp(t, "sparse") ? 0 : !strcmp(t, "groove") ? 1 : !strcmp(t, "full") ? 2 : -1;
+            tier = SC_TIER_COUNT - 1;
+            while (tier >= 0 && strcmp(t, sc_tier_id(tier)))
+                --tier;
             if (tier < 0) {
-                fprintf(stderr, "sc_render: tier must be sparse, groove or full\n");
+                fprintf(stderr, "sc_render: tier must be bare, sparse, groove or full\n");
                 return 2;
             }
         } else if (!strcmp(argv[i], "--drums-next")) {

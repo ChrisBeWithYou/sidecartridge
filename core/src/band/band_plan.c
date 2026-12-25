@@ -500,16 +500,32 @@ static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan 
         fold_walk(line);
 }
 
-static uint8_t bass_line(sc_band_plan *plan, const sc_song *song, uint8_t figure, uint32_t seed)
+static void build_drummer(sc_band_drummer *d, const sc_seat *st, int seat, int32_t loop_ticks)
 {
+    d->loop_ticks = loop_ticks;
+    d->seed = st->take_seed;
+    d->groove = (uint8_t)(st->feel.pattern - 1);
+    d->seat = (uint8_t)seat;
+    d->human_pct = (uint8_t)(st->feel.loose_ms >= 8 ? 100 : st->feel.loose_ms * 100 / 8);
+    d->flags = SC_BAND_DRUMS_CRASH_WRAP; /* the loop is circular */
+    d->density = (uint8_t)(1 + sc_band_tier_of_busy(st->feel.busy));
+}
+
+static uint8_t bass_line(sc_band_plan *plan, const sc_song *song, uint8_t figure, uint32_t seed,
+                         bool bare)
+{
+    if (bare) /* takes leave the bare line alone */
+        seed = SC_BAND_HOME_SEED + SC_SEAT_BASS;
     for (uint8_t i = 0; i < plan->bass_count; ++i)
-        if (plan->bass_figure[i] == figure && plan->bass_seed[i] == seed)
+        if (plan->bass_figure[i] == figure && plan->bass_seed[i] == seed &&
+            plan->bass_bare[i] == bare)
             return i;
     if (plan->bass_count >= SC_BAND_MAX_BASS_PLANS)
         return 0;
     uint8_t i = plan->bass_count++;
     plan->bass_figure[i] = figure;
     plan->bass_seed[i] = seed;
+    plan->bass_bare[i] = bare;
     const bool walk_again = sc_band_bass_figures[figure].generator == SC_BAND_GEN_WALKING &&
                             !sc_band_is_home_take(seed);
     sc_band_bass_plan_build(&plan->bass[i], &plan->tl, song->frames, figure,
@@ -522,31 +538,33 @@ static uint8_t bass_line(sc_band_plan *plan, const sc_song *song, uint8_t figure
         fit_bass(plan, song, &again, figure);
         sc_band_take_walk(&plan->bass[i], &again, &plan->tl, song->frames, seed);
     }
+    if (bare) {
+        const int seat = sc_song_find_seat(song, SC_SEAT_DRUMS);
+        sc_band_bare_drums kit;
+        sc_band_drummer d;
+        memset(&d, 0, sizeof d);
+        d.groove = SC_BAND_NONE;
+        if (seat >= 0 && song->seats[seat].enabled && song->seats[seat].feel.pattern > 0)
+            build_drummer(&d, &song->seats[seat], seat, plan->tl.total_ticks);
+        sc_band_bare_drums_build(&kit, &d);
+        sc_band_bare_bass(&plan->bass[i], &plan->tl, song->frames, &kit);
+    }
     return i;
 }
 
 /* ---- Build ---------------------------------------------------------------------------- */
 
-static void build_drummer(sc_band_drummer *d, const sc_seat *st, int seat, int32_t loop_ticks)
-{
-    d->loop_ticks = loop_ticks;
-    d->seed = st->take_seed;
-    d->groove = (uint8_t)(st->feel.pattern - 1);
-    d->seat = (uint8_t)seat;
-    d->human_pct = (uint8_t)(st->feel.loose_ms >= 8 ? 100 : st->feel.loose_ms * 100 / 8);
-    d->flags = SC_BAND_DRUMS_CRASH_WRAP; /* the loop is circular */
-    d->density = (uint8_t)(1 + sc_band_tier_of_busy(st->feel.busy));
-}
-
 /* A drummer who leaves strokes out or adds some is loud or soft enough by that. */
 static const uint8_t k_tiered_vel_pct[SC_BAND_TIER_COUNT] = { 94, 100, 104 };
+#define BARE_LESS 4 /* percent under the sparse tier */
 
 static uint8_t tier_vel_pct(const sc_seat *st)
 {
     const int tier = sc_band_tier_of_busy(st->feel.busy), groove = st->feel.pattern - 1;
     const bool tiered = st->role == SC_SEAT_DRUMS && groove >= 0 && groove < SC_BAND_DRUM_COUNT &&
                         (sc_band_drum_infos[groove].flags & SC_BAND_INFO_TIERED);
-    return tiered ? k_tiered_vel_pct[tier] : sc_band_tier_vel_pct[tier];
+    const int pct = tiered ? k_tiered_vel_pct[tier] : sc_band_tier_vel_pct[tier];
+    return (uint8_t)(st->feel.busy == SC_BUSY_BARE ? pct - BARE_LESS : pct);
 }
 
 static bool eases(const sc_song *song)
@@ -577,10 +595,18 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
     plan->swing = song_swing(song);
     plan->min_length = (int32_t)(MIN_HIT_S * sc__song_bpm(song) / 60.0 * SC_PPQ + 0.5);
 
+    const int keys = sc_song_find_seat(song, SC_SEAT_CHORDS); /* the first chords seat */
+    const bool bare_band = keys >= 0 && song->seats[keys].enabled &&
+                           song->seats[keys].feel.busy == SC_BUSY_BARE;
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
         const sc_seat *st = &song->seats[p];
         sc_band_seat_plan *sp = &plan->seat[p];
         int entry = st->feel.pattern - 1;
+        const bool bare = st->feel.busy == SC_BUSY_BARE;
+        if (bare_band && p != keys && (st->role == SC_SEAT_CHORDS || st->role == SC_SEAT_ARP)) {
+            sp->play = SC_BAND_PLAY_REST;
+            continue;
+        }
         if (!st->enabled || entry < 0)
             continue;
         sp->varied = !sc_band_is_home_take(st->take_seed);
@@ -590,6 +616,11 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
             sp->play = SC_BAND_PLAY_COMP;
             sp->index = (uint8_t)entry;
             sp->keys = st->feel.voicing == VOICING_KEYS;
+            if (bare) {
+                sp->play = SC_BAND_PLAY_HOLD;
+                build_voicings(plan, song, p);
+                continue;
+            }
             sc_band_take_variants(sp->index, st->take_seed, (uint8_t)p, plan->tl.total_ticks,
                                   sp->variant);
             const int bars = (plan->tl.total_ticks + SC_TICKS_PER_BAR - 1) / SC_TICKS_PER_BAR;
@@ -602,10 +633,15 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
                 turn_voicings(plan, song, p);
         } else if (st->role == SC_SEAT_BASS && entry < SC_BAND_BASS_COUNT) {
             sp->play = SC_BAND_PLAY_BASS;
-            sp->index = bass_line(plan, song, (uint8_t)entry, st->take_seed);
+            sp->index = bass_line(plan, song, (uint8_t)entry, st->take_seed, bare);
         } else if (st->role == SC_SEAT_DRUMS && entry < SC_BAND_DRUM_COUNT) {
             sp->play = SC_BAND_PLAY_DRUMS;
             build_drummer(&sp->drummer, st, p, plan->tl.total_ticks);
+            if (bare) {
+                sp->play = SC_BAND_PLAY_BARE_DRUMS;
+                sc_band_bare_drums_build(&sp->take.bare, &sp->drummer);
+                continue;
+            }
             sc_band_take_drums(&sp->take.drums, &sp->drummer);
         } else if (st->role == SC_SEAT_SECTION) {
             sp->play = SC_BAND_PLAY_PAD;
@@ -614,7 +650,7 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
     for (int p = 0; p < SC_MAX_SEATS; ++p) /* pads sit above the chords, so they come last */
         if (plan->seat[p].play == SC_BAND_PLAY_PAD) {
             build_pad(plan, song, p);
-            if (plan->seat[p].varied)
+            if (plan->seat[p].varied && song->seats[p].feel.busy != SC_BUSY_BARE)
                 turn_voicings(plan, song, p);
         }
 }
@@ -768,6 +804,13 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         scale_velocity(out, n, sp->vel_pct);
         swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), out, n);
         return n;
+    case SC_BAND_PLAY_BARE_DRUMS:
+        n = sc_band_bare_drums_notes(&sp->take.bare, &sp->drummer, from, to, out, max);
+        sc_band_touch_accents(&sp->touch, out, n);
+        sc_band_touch_drums(&sp->touch, &sp->drummer, NULL, false, out, n, sample_rate);
+        scale_velocity(out, n, sp->vel_pct);
+        swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), out, n);
+        return n;
     case SC_BAND_PLAY_COMP:
         n = comp_notes(plan, song, seat, from, to, out, max);
         swings = !(sc_band_comp_patterns[sp->index].flags & SC_BAND_PAT_NO_SWING);
@@ -781,6 +824,7 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         triplets = sc_band_bass_figures[plan->bass_figure[sp->index]].div == 3;
         break;
     case SC_BAND_PLAY_PAD:
+    case SC_BAND_PLAY_HOLD:
         n = pad_notes(plan, seat, from, to, out, max);
         break;
     default:

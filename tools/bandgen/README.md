@@ -25,7 +25,13 @@ Always pass `--feels` when you regenerate the committed tables: without it the t
 first stage only. What the second stage adds goes after the older entries, because songs store
 indexes. `drum_feels.py` expands the limb cells and refuses what a drummer cannot play (two hands,
 two feet, hat or ride, 16ths at the feel's highest tempo, kicks in a row, anchors without a bass
-note, moves and fills that break a rule).
+note, moves and fills that break a rule). It also lists feels of one style that share both chords and
+bass: without the drummer they are the same music.
+
+In `feels.json`, `"default"` in a style names the feel it starts with, and `"defaultNext"` the one it
+starts with when `sc_song.drums_next` is on: changing a style's default is that one entry and a run
+of the tool. Fields that end in `Next` are parts for that switch and change nothing while it is off.
+`"hold": true` keeps a style's last feel out of the tables' feel list. The bare tier needs no data.
 
 `--check` validates and prints the summary without writing, with `--feels` also what every limb
 plays per groove and tier. After regenerating,

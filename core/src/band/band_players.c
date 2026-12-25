@@ -1,5 +1,6 @@
 /* Styles and progressions: the band tables applied to a song. Control thread only. */
 #include "../sc_internal.h"
+#include "band_bare.h"
 #include "band_drums.h"
 #include "band_tables.h"
 
@@ -65,6 +66,11 @@ static float comp_loud(uint8_t comp, uint8_t richness)
     float loud = (float)k_comp_loud[comp];
     return richness == 2 && hits > 0 ? loud * (1.0f - 0.11f * (float)shells / (float)hits) : loud;
 }
+
+/* The bare band: a chord held for its bar, and its root under it. */
+#define HELD_LOUD      215.0f
+#define HELD_BASS_LOUD 170
+#define HELD_SHAPE     0.25f
 
 static float chords_level(float loud)
 {
@@ -194,6 +200,38 @@ const char *sc_style_label(int style)
 const char *sc_progression_id(int prog)
 {
     return prog >= 0 && prog < SC_BAND_PROG_COUNT ? sc_band_progressions[prog].id : NULL;
+}
+
+/* ---- Tiers ----------------------------------------------------------------------- */
+
+static const uint8_t k_tier_order[SC_TIER_COUNT] = { SC_TIER_BARE, SC_TIER_SPARSE, SC_TIER_GROOVE,
+                                                     SC_TIER_FULL };
+
+int sc_tier_at(int place)
+{
+    return k_tier_order[place < 0 ? 0 : place >= SC_TIER_COUNT ? SC_TIER_COUNT - 1 : place];
+}
+
+int sc_tier_place(int tier)
+{
+    for (int i = 0; i < SC_TIER_COUNT; ++i)
+        if (k_tier_order[i] == tier)
+            return i;
+    return tier < 0 ? 1 : SC_TIER_COUNT - 1; /* as a tier out of range is played */
+}
+
+const char *sc_tier_id(int tier)
+{
+    static const char *const id[SC_TIER_COUNT] = { "sparse", "groove", "full", "bare" };
+    return tier >= 0 && tier < SC_TIER_COUNT ? id[tier] : NULL;
+}
+
+/* The tier a band is set up from, and whether it is then made bare. */
+static int base_tier(int tier, bool *bare)
+{
+    *bare = tier == SC_TIER_BARE;
+    return *bare || tier < 0 ? SC_BAND_TIER_SPARSE
+         : tier >= SC_BAND_TIER_COUNT ? SC_BAND_TIER_COUNT - 1 : tier;
 }
 
 /* Recipe of this style and feel with the nearest tier (the sparser one on a tie). */
@@ -366,11 +404,12 @@ static int kit_pct(const sc_band_style_feel *f, uint8_t groove)
 
 bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_default_key)
 {
-    static const uint8_t busy[SC_BAND_TIER_COUNT] = { 17, 50, 84 };
+    static const uint8_t k_busy[SC_BAND_TIER_COUNT] = { 17, 50, 84 };
     if (!song || style < 0 || style >= SC_BAND_STYLE_COUNT)
         return false;
-    if (tier < 0) tier = 0;
-    if (tier >= SC_BAND_TIER_COUNT) tier = SC_BAND_TIER_COUNT - 1;
+    bool bare;
+    tier = base_tier(tier, &bare);
+    const uint8_t busy = bare ? SC_BUSY_BARE : k_busy[tier];
     if (feel < 0)
         feel = sc_style_default_feel(style, song->drums_next != 0);
     if (feel >= sc_style_feel_count(style))
@@ -403,28 +442,28 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     uint8_t comp = r->comp;
     if ((sc_band_comp_patterns[comp].flags & SC_BAND_PAT_DROP) && r->lane_comp != SC_BAND_NONE)
         comp = r->lane_comp;
-    float loud = comp_loud(comp, k_style_richness[style]);
+    float loud = bare ? HELD_LOUD : comp_loud(comp, k_style_richness[style]);
     sc_seat *seat = seat_for(song, SC_SEAT_CHORDS);
     if (seat) {
         switch_on(seat, chords_level(loud));
-        seat->patch.macros[SC_MACRO_SHAPE] = chords_shape(comp);
+        seat->patch.macros[SC_MACRO_SHAPE] = bare ? HELD_SHAPE : chords_shape(comp);
         seat->feel.pattern = (uint8_t)(comp + 1);
         seat->feel.timing_ms = ms_from_us(lean.comp_us);
         chords_touch(&seat->feel, comp);
         seat->feel.loose_ms = ms_or(loose[0], LOOSE_CHORDS);
         seat->feel.strum_ms = ms_or(next ? next->strum_ms : row->strum_ms, seat->feel.strum_ms);
-        seat->feel.busy = busy[tier];
+        seat->feel.busy = busy;
         seat->voice_cap = 8;
     }
     seat = seat_for(song, SC_SEAT_BASS);
     if (seat && (r->ensemble & SC_BAND_ENS_BASS)) {
-        switch_on(seat, level_against(loud, BASS_OVER, k_bass_loud[r->bass]));
+        switch_on(seat, level_against(loud, BASS_OVER, bare ? HELD_BASS_LOUD : k_bass_loud[r->bass]));
         seat->feel.pattern = (uint8_t)(r->bass + 1);
         seat->feel.timing_ms = ms_from_us(lean.bass_us);
         if (seat->feel.timing_ms < -BASS_LEAN_MS) seat->feel.timing_ms = -BASS_LEAN_MS;
         if (seat->feel.timing_ms > BASS_LEAN_MS)  seat->feel.timing_ms = BASS_LEAN_MS;
         seat->feel.loose_ms = ms_or(loose[1], LOOSE_BASS);
-        seat->feel.busy = busy[tier];
+        seat->feel.busy = busy;
         seat->voice_cap = 2;
     } else if (seat) {
         seat->enabled = 0;
@@ -435,7 +474,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         seat->feel.pattern = 1;
         seat->feel.timing_ms = 0;
         seat->feel.loose_ms = ms_or(loose[2], LOOSE_SECTION);
-        seat->feel.busy = busy[tier];
+        seat->feel.busy = busy;
         seat->voice_cap = 4;
     } else if (seat) {
         seat->enabled = 0;
@@ -450,7 +489,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         seat->feel.timing_ms = ms_from_us(backbeat_us(r->drums, tier, &lean));
         seat->feel.loose_ms = ms_or(loose[3], LOOSE_DRUMS);
         seat->feel.accent_depth = 100;
-        seat->feel.busy = busy[tier];
+        seat->feel.busy = busy;
         seat->voice_cap = 8;
     } else if (seat) {
         seat->enabled = 0;
@@ -515,15 +554,16 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
     if (!song || seat < 0 || seat >= SC_MAX_SEATS || role >= SC_SEAT_ROLE_COUNT || style < 0 ||
         style >= SC_BAND_STYLE_COUNT)
         return false;
-    if (tier < 0) tier = 0;
-    if (tier >= SC_BAND_TIER_COUNT) tier = SC_BAND_TIER_COUNT - 1;
+    bool bare;
+    const int asked = tier;
+    tier = base_tier(tier, &bare);
 
     /* Let the style set up a demo band of its own and take the player from there, so a chair
      * filled by hand plays exactly what the style's own lineup would. */
     sc_song band;
     sc_song_demo(&band);
     band.drums_next = song->drums_next;
-    if (!sc_song_apply_style(&band, style, song->feel, tier, false))
+    if (!sc_song_apply_style(&band, style, song->feel, asked, false))
         return false;
     sc_band_recipe parts;
     const sc_band_style_feel *row = feel_row(style, band.feel);
@@ -532,7 +572,7 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
     float loud = 0.0f;
     if (r) {
         uint8_t comp = band.seats[SC_SEAT_CHORDS].feel.pattern;
-        loud = comp ? comp_loud((uint8_t)(comp - 1), k_style_richness[style]) : 0.0f;
+        loud = bare ? HELD_LOUD : comp ? comp_loud((uint8_t)(comp - 1), k_style_richness[style]) : 0.0f;
     }
     sc_seat *from = NULL;
     for (int i = 0; i < SC_MAX_SEATS && !from; ++i)
@@ -606,13 +646,31 @@ bool sc_style_rhythm(int style, int tier, sc_rhythm *out)
     static const uint8_t of_hit[SC_BAND_HIT_COUNT] = { 0, 3, 2, 1, 1 };
     if (!out)
         return false;
-    tier = tier < 0 ? 0 : tier >= SC_BAND_TIER_COUNT ? SC_BAND_TIER_COUNT - 1 : tier;
+    bool bare;
+    tier = base_tier(tier, &bare);
     memset(out, 0, sizeof *out);
     const sc_band_recipe *r = style >= 0 && style < SC_BAND_STYLE_COUNT
                                   ? find_recipe(style, SC_BAND_FEEL_default, tier) : NULL;
     if (!r)
         return false;
 
+    if (bare) {
+        out->hit[SC_RHYTHM_LOW][0] = out->hit[SC_RHYTHM_MID][0] = 2; /* the chord and its root */
+        sc_band_bare_drums kit;
+        sc_band_drummer d;
+        memset(&d, 0, sizeof d);
+        d.groove = r->drums;
+        d.density = 1 + SC_BAND_TIER_SPARSE;
+        sc_band_bare_drums_build(&kit, &d);
+        for (int k = 0; k < 48 && kit.bars; ++k) {
+            const int at = (k + 1) / 3 % SC_RHYTHM_STEPS;
+            if (kit.kick[0] >> k & 1)
+                out->hit[SC_RHYTHM_LOW][at] = 2;
+            if (kit.time[0] >> k & 1)
+                out->hit[SC_RHYTHM_HIGH][at] = 2;
+        }
+        return true;
+    }
     if (r->drums != SC_BAND_NONE) {
         const sc_band_drum_groove *g = &sc_band_drum_grooves[r->drums];
         for (int i = 0; i < g->lane_count; ++i) {
