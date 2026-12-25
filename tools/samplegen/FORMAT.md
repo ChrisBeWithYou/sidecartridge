@@ -179,10 +179,11 @@ extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];
 - `credit_index`: which entry of `sc_smp_credits` is this instrument's credit line, or
   `SC_SMP_NO_CREDIT` (255) when `credit` is `SC_SMP_CREDIT_NONE`. Several instruments may
   share a line. `sc_smp_credits` (in `sc_smp_credits.c`) has `SC_SMP_CREDIT_COUNT` strings
-  of plain ASCII, one per credited source: title, creator, where the material is, the
-  licence and a link to it, and what was changed. The same text is in
-  `third_party/samples/CREDITS.md`. Playback never reads these; they are for showing and
-  for writing beside a print.
+  of plain ASCII, one per credited source, all on one pattern: `Samples by <creator>.
+  Licence: <name> (<link>). Full credit: CREDITS.md, shipped with the app.` The full
+  credit (title, where the material is, what was changed) is in
+  `third_party/samples/CREDITS.md` only; no title of a source is in the generated C.
+  Playback never reads these; they are for showing and for writing beside a print.
 
 `sc_smp_instrument_id` and `sc_smp_zone_id` enumerate both tables in order. New instruments
 are added at the end, so an id keeps its number.

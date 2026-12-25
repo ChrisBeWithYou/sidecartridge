@@ -218,8 +218,9 @@ typedef enum {
 extern const sc_smp_zone sc_smp_zones[SC_SMP_ZONE_COUNT];
 extern const sc_smp_instrument sc_smp_instruments[SC_SMP_INSTRUMENT_COUNT];
 
-/* Credit lines, one per credited source (third_party/samples/CREDITS.md has the
- * same text). An instrument with credit != SC_SMP_CREDIT_NONE points at its line. */
+/* Credit lines, one per credited source: the creator, the licence, and the name
+ * of the file with the full credit (third_party/samples/CREDITS.md, which ships
+ * with the app). An instrument with credit != SC_SMP_CREDIT_NONE points at its line. */
 extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];
 
 /* Interpolation weights at a distance of j/256 samples, j = 0..512. */

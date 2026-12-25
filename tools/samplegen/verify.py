@@ -14,6 +14,12 @@ sources back, so it checks the bytes a build would compile:
   3a. credits: every instrument from an attribution source carries a credit line, every
      credit line's source has its licence text saved, and CREDITS.md and the credit
      strings in the bank are exactly what the generator writes;
+  3b. titles: a source's title is its owner's wording and may name a maker or a model,
+     so it stands only in CREDITS.md and in the source's own texts under licenses/.
+     It is taken from the saved text by file, line number and line hash (a changed
+     text fails here). Neither a title nor any word of one that is not a word of our
+     own names may be in the generated C under core/src/samples, nor in any other
+     file of tools/samplegen or third_party/samples;
   4. the SHA-256 of every array is the manifest's, and the sizes add up;
   5. every zone decodes: flags, shifts, a loop that decodes the same on every pass
      (three passes are compared), no clipping, and a seam no rougher than allowed;
@@ -86,6 +92,9 @@ class Report:
     def ok(self, text: str) -> None:
         self.done.append(text)
         print(f"ok    {text}")
+
+    def note(self, text: str) -> None:
+        print(f"note  {text}")
 
 
 def flat(data: bytes) -> str:
@@ -283,7 +292,8 @@ def check_credits(bank: dict, man: dict, texts: dict, root: Path, rep: Report) -
     before = len(rep.errors)
     try:
         credits = sgcredits.load_credits(root / sg.CREDITS_FILE)
-        lines = sgcredits.credit_lines(man, credits)
+        lines = sgcredits.app_lines(man, credits)
+        names = sgcredits.titles(man, credits, texts)
         want_md = sgcredits.markdown(man, credits, texts)
         want_c = sgcredits.c_source(man, credits)
     except ValueError as e:
@@ -328,11 +338,47 @@ def check_credits(bank: dict, man: dict, texts: dict, root: Path, rep: Report) -
         rep.fail("credits: CREDITS.md is missing")
     elif md.read_bytes() != want_md.encode("utf-8"):
         rep.fail("credits: CREDITS.md is not what the generator writes")
+    for sid, cred in credits.items():
+        if "title" in cred and sid in names:
+            rep.note(f"credits: the title of {sid} is written in credits.toml, not taken from its saved text")
+    scanned = check_titles(man, names, root, rep)
     if len(rep.errors) == before:
         req = sum(1 for mi in man["instruments"] if mi["credit"] == "required")
         cour = sum(1 for mi in man["instruments"] if mi["credit"] == "courtesy")
+        guards = sum(len(g) for g in sgcredits.guarded_words(man, names).values())
         rep.ok(f"credits: {len(lines)} credit lines; {req} instruments with credit required and {cour} by "
                f"courtesy all point at theirs; CREDITS.md and the bank's strings are the generator's")
+        rep.ok(f"titles: {len(names)} titles and {guards} words of theirs that are not ours are in none of "
+               f"{scanned[0]} generated C files nor {scanned[1]} other files of ours; only CREDITS.md and "
+               f"licenses/ hold them")
+
+
+def our_files(root: Path) -> tuple[list[Path], list[Path]]:
+    """(the generated C, our other files of the sample work), without the two places a
+    title may stand: CREDITS.md and the sources' own texts under licenses/."""
+    generated = sorted(p for p in (root / sg.DATA_DIR).iterdir() if p.is_file())
+    others = []
+    for top in (root / sg.TOOL_DIR, root / sg.NOTICES_DIR):
+        for p in sorted(top.rglob("*")):
+            rel = p.relative_to(root)
+            if not p.is_file() or "__pycache__" in rel.parts:
+                continue
+            if rel == sg.CREDITS_MD or sg.LICENCES_DIR in rel.parents:
+                continue
+            others.append(p)
+    return generated, others
+
+
+def check_titles(man: dict, names: dict, root: Path, rep: Report) -> tuple[int, int]:
+    """No credit title, and no word a title brings in from outside, in the generated C
+    under core/src/samples or in any other file of the sample work."""
+    generated, others = our_files(root)
+    for p in generated + others:
+        text = p.read_bytes().decode("utf-8", errors="replace")
+        for hit in sgcredits.title_hits(text, man, names):
+            rep.fail(f"titles: {p.relative_to(root).as_posix()} holds {hit}; it belongs in CREDITS.md "
+                     f"and licenses/ only")
+    return len(generated), len(others)
 
 
 def check_hashes(bank: dict, rows: dict, rep: Report) -> None:

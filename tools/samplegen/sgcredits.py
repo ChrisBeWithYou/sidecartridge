@@ -5,21 +5,38 @@ CREDITS.md and the credit strings in the bank are never written by hand.
 
 Inputs:
   the manifest (which sources ship, their class, what was done to their samples),
-  third_party/samples/credits.toml (the title, the creator and the links of each
-    credited source, exactly as its owner writes them), and
-  the source's own texts in licenses/<id>/ (what it asks, quoted from the file).
+  third_party/samples/credits.toml (the creator and the links of each credited source,
+    exactly as its owner writes them, and where its title stands in its own text), and
+  the source's own texts in licenses/<id>/ (its title and what it asks, taken from
+    the file, never typed).
 
-A credit says what the attribution licences ask for: the title, the creator, where the
-material is, the licence and a link to it, and what was changed.
+Two texts come out, and they differ on purpose:
+
+  the full credit (CREDITS.md only) says what the attribution licences ask for: the
+    title, the creator, where the material is, the licence and a link to it, and what
+    was changed;
+  the program's string (sc_smp_credits.c) names the creator and the licence and points
+    at CREDITS.md. It never holds a title: a title is its owner's wording and may name
+    a maker or a model, and those words belong in the notices and nowhere else.
+
+A title is taken from the source's saved text by reference: the file, the line number
+and the SHA-256 of that line. If the saved text ever changes, the hash no longer fits
+and the build stops instead of printing something its owner did not write.
 """
 
 from __future__ import annotations
+
+import hashlib
+import re
 
 import sgcommon as sg
 
 CREDIT_FLAGS = ("none", "courtesy", "required")
 NO_CREDIT = 0xFF
-KEYS = ("title", "creator", "source_link")
+KEYS = ("creator", "source_link")
+TITLE_REF = ("title_file", "title_line", "title_sha256")
+CREDITS_NAME = "CREDITS.md"     # the file the program's strings point at
+GUARD_MIN = 4                   # shortest word of a title that is guarded on its own
 
 
 def load_credits(path) -> dict:
@@ -30,7 +47,107 @@ def load_credits(path) -> dict:
         for key in KEYS:
             if not c.get(key):
                 raise ValueError(f"credits: {sid}: missing {key}")
+        ref = [key for key in TITLE_REF if key in c]
+        if "title" in c and ref:
+            raise ValueError(f"credits: {sid}: a title and a reference to one; give one of them")
+        if "title" not in c and len(ref) != len(TITLE_REF):
+            raise ValueError(f"credits: {sid}: needs {', '.join(TITLE_REF)} (or a title, if the "
+                             f"source's saved texts do not hold it)")
+        if "title" in c and not c["title"]:
+            raise ValueError(f"credits: {sid}: empty title")
     return data
+
+
+def title(sid: str, cred: dict, texts: dict[str, bytes]) -> str:
+    """The source's title as its owner writes it.
+
+    texts: {file name: bytes} of the source's saved licence texts. With a reference the
+    title is the named line of the named file, after the hash of the line is checked,
+    less the leading mark in title_strip (a list or heading mark)."""
+    if "title" in cred:
+        return cred["title"]
+    name, number = cred["title_file"], cred["title_line"]
+    body = texts.get(name)
+    if body is None:
+        raise ValueError(f"credits: {sid}: {name} is not among the saved licence texts")
+    lines = body.replace(b"\r\n", b"\n").split(b"\n")
+    if not isinstance(number, int) or not 1 <= number <= len(lines):
+        raise ValueError(f"credits: {sid}: {name} has no line {number}")
+    line = lines[number - 1]
+    if hashlib.sha256(line).hexdigest() != cred["title_sha256"]:
+        raise ValueError(f"credits: {sid}: line {number} of {name} is not the line the title was "
+                         f"taken from (the saved text changed; read it again and renew the reference)")
+    text = line.decode("utf-8")
+    mark = cred.get("title_strip", "")
+    if not text.startswith(mark) or not text[len(mark):].strip():
+        raise ValueError(f"credits: {sid}: line {number} of {name} does not start with {mark!r} "
+                         f"followed by a title")
+    return text[len(mark):]
+
+
+def titles(man: dict, credits: dict, licence_texts: dict[str, dict[str, bytes]]) -> dict[str, str]:
+    """Source id -> title, for every credited source."""
+    out = {}
+    for sid in credited_sources(man):
+        if sid not in credits:
+            raise ValueError(f"credits: source {sid} carries a credit and has no entry in credits.toml")
+        out[sid] = title(sid, credits[sid], licence_texts.get(sid, {}))
+    return out
+
+
+def words(text: str) -> list[str]:
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def own_words(man: dict) -> set[str]:
+    """Words of our own names: instrument names and ids, source ids."""
+    out: set[str] = set()
+    for ins in man["instruments"]:
+        out.update(words(ins["name"]))
+        out.update(words(ins.get("id", "")))
+    for sid in man["sources"]:
+        out.update(words(sid))
+    return out
+
+
+def guarded_words(man: dict, the_titles: dict[str, str]) -> dict[str, list[str]]:
+    """Source id -> the words of its title that are not words of ours.
+
+    A word counts when it has GUARD_MIN characters or more and a letter in it. What is
+    left is what a title brings in from outside: a maker, a model, a product."""
+    own = own_words(man)
+    out = {}
+    for sid, text in the_titles.items():
+        seen = []
+        for w in words(text):
+            if len(w) >= GUARD_MIN and re.search(r"[a-z]", w) and w not in own and w not in seen:
+                seen.append(w)
+        out[sid] = seen
+    return out
+
+
+def flatten(text: str) -> str:
+    """Text as the title check reads it: adjacent C string pieces joined, lower case,
+    runs of white space as one space."""
+    text = re.sub(r'"[ \t]*\r?\n[ \t]*"', "", text)
+    return re.sub(r"\s+", " ", text.lower())
+
+
+def title_hits(text: str, man: dict, the_titles: dict[str, str]) -> list[str]:
+    """What of the credit titles a text of ours holds: whole titles and guarded words.
+
+    Returns descriptions that do not repeat the words themselves, so a report of a
+    failure can be pasted anywhere."""
+    flat = flatten(text)
+    guards = guarded_words(man, the_titles)
+    hits = []
+    for sid, name in the_titles.items():
+        if flatten(name) in flat:
+            hits.append(f"the title of {sid}")
+        for n, w in enumerate(guards[sid]):
+            if re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", flat):
+                hits.append(f"word {n + 1} of {len(guards[sid])} guarded from the title of {sid}")
+    return hits
 
 
 def credited_sources(man: dict) -> list[str]:
@@ -57,13 +174,13 @@ def used_in(man: dict, sid: str) -> list[str]:
     return [i["name"] for i in man["instruments"] if i["source"] == sid]
 
 
-def credit_line(man: dict, sid: str, cred: dict) -> str:
-    """The one-line credit: the same text in CREDITS.md and in the bank."""
+def credit_line(man: dict, sid: str, cred: dict, name: str) -> str:
+    """The full one-line credit, for CREDITS.md only. name is the source's title."""
     src = man["sources"][sid]
     who = cred["creator"]
     if cred.get("creator_link"):
         who += f" ({cred['creator_link']})"
-    text = f"\"{cred['title']}\" by {who}"
+    text = f"\"{name}\" by {who}"
     if cred.get("via"):
         text += f", {cred['via']}"
     text += f". Source: {cred['source_link']}."
@@ -97,25 +214,44 @@ def asked_text(cred: dict, texts: dict[str, bytes]) -> str | None:
     return "\n".join(ln.rstrip() for ln in lines[first: last + 1])
 
 
-def credit_lines(man: dict, credits: dict) -> list[str]:
+def credit_lines(man: dict, credits: dict, licence_texts: dict[str, dict[str, bytes]]) -> list[str]:
+    """The full credits, in the order of credited_sources()."""
+    names = titles(man, credits, licence_texts)
+    return [credit_line(man, sid, credits[sid], names[sid]) for sid in credited_sources(man)]
+
+
+def app_line(man: dict, sid: str, cred: dict) -> str:
+    """The program's string for one source: creator, licence, and where the full credit
+    is. One pattern for every source, and no title in it."""
+    src = man["sources"][sid]
+    return (f"Samples by {cred['creator']}. Licence: {src['license_name']} ({src['license_url']}). "
+            f"Full credit: {CREDITS_NAME}, shipped with the app.")
+
+
+def app_lines(man: dict, credits: dict) -> list[str]:
+    """The program's strings, in the order of credited_sources()."""
     out = []
     for sid in credited_sources(man):
         if sid not in credits:
             raise ValueError(f"credits: source {sid} carries a credit and has no entry in credits.toml")
-        out.append(credit_line(man, sid, credits[sid]))
+        out.append(app_line(man, sid, credits[sid]))
     return out
 
 
 def markdown(man: dict, credits: dict, licence_texts: dict[str, dict[str, bytes]]) -> str:
     """CREDITS.md. licence_texts: source id -> {file name: bytes} of the saved texts."""
     ids = credited_sources(man)
+    names = titles(man, credits, licence_texts)
     lines = ["# Credits for the bundled samples\n\n",
              "Generated by `tools/samplegen/process.py` from `manifest.json`, `credits.toml` and the\n"
              "saved licence texts. Do not edit by hand.\n\n",
              "The sounds listed here are built from recordings whose makers require credit, or ask\n"
              "for it. Titles, names and links are given as their owners write them. Every other\n"
              "bundled sample comes from a public-domain dedication (CC0 1.0) that asks for nothing;\n"
-             "`MANIFEST.md` lists them all.\n"]
+             "`MANIFEST.md` lists them all.\n\n",
+             "This file is the legal notice and ships with the app. The program itself carries a\n"
+             "short line per source (creator, licence, and the name of this file); the titles\n"
+             "stand here and in the sources' own texts under `licenses/`, and nowhere else.\n"]
     for flag, head, lead in (
             ("required", "Credit required",
              "Under an attribution licence, which allows any use, commercial too, and changes, as\n"
@@ -130,7 +266,7 @@ def markdown(man: dict, credits: dict, licence_texts: dict[str, dict[str, bytes]
         for sid in these:
             src, cred = man["sources"][sid], credits[sid]
             lines.append(f"\n### {', '.join(used_in(man, sid))}\n\n")
-            lines.append(f"- Title: {cred['title']}\n")
+            lines.append(f"- Title: {names[sid]}\n")
             who = cred["creator"] + (f", {cred['creator_link']}" if cred.get("creator_link") else "")
             lines.append(f"- Creator: {who}\n")
             if cred.get("via"):
@@ -142,7 +278,8 @@ def markdown(man: dict, credits: dict, licence_texts: dict[str, dict[str, bytes]
                          f"gives it, with its disclaimer of warranties, is in `licenses/{sid}/`.\n")
             lines.append(f"- Changes made: {changes(man, sid)}.\n")
             lines.append(f"- Our source id: `{sid}`\n")
-            lines.append(f"\nCredit line:\n\n> {credit_line(man, sid, cred)}\n")
+            lines.append(f"\nCredit line:\n\n> {credit_line(man, sid, cred, names[sid])}\n")
+            lines.append(f"\nIn the program:\n\n> {app_line(man, sid, cred)}\n")
             asked = asked_text(cred, licence_texts.get(sid, {}))
             if asked is not None:
                 lines.append(f"\nWhat the source says, from `licenses/{sid}/{cred['asked_file']}`, unmodified:\n\n")
@@ -163,11 +300,12 @@ def c_string(text: str, width: int = 88) -> str:
 
 
 def c_source(man: dict, credits: dict) -> str:
-    strings = credit_lines(man, credits)
+    strings = app_lines(man, credits)
     lines = ["/* Generated by tools/samplegen/process.py. Do not edit by hand. */\n",
-             "/* Credits for the sampled sounds, one string per credited source: the same text\n"
-             " * as third_party/samples/CREDITS.md. These are third-party notices; the titles and\n"
-             " * names are written as their owners write them. */\n",
+             "/* Credits for the sampled sounds, one string per credited source: who made the\n"
+             " * recordings, under which licence, and the file that holds the full credit\n"
+             f" * (third_party/samples/{CREDITS_NAME}, which ships with the app). The creators' names\n"
+             " * are written as they write them. No title of a source is in this file. */\n",
              '#include "sc_smp_bank.h"\n\n',
              "const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT] = {\n"]
     for sid, s in zip(credited_sources(man), strings):

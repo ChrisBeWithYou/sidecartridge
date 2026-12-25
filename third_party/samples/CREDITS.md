@@ -8,6 +8,10 @@ for it. Titles, names and links are given as their owners write them. Every othe
 bundled sample comes from a public-domain dedication (CC0 1.0) that asks for nothing;
 `MANIFEST.md` lists them all.
 
+This file is the legal notice and ships with the app. The program itself carries a
+short line per source (creator, licence, and the name of this file); the titles
+stand here and in the sources' own texts under `licenses/`, and nowhere else.
+
 ## Credit required
 
 Under an attribution licence, which allows any use, commercial too, and changes, as
@@ -28,6 +32,10 @@ Credit line:
 
 > "Wurlitzer EP200 Electric Piano v1.1 (16-May-1999)" by Greg Sullivan (http://www.sullivang.net/), mapped and converted to FLAC by kinwie. Source: https://github.com/sfzinstruments/GregSullivan.E-Pianos. Licensed under Creative Commons Attribution 3.0 Unported (https://creativecommons.org/licenses/by/3.0/), without warranty. Changes made: 8 samples taken; reduced to one channel, trimmed, resampled to 16 to 28 kHz and tuned, looped with a crossfade, levelled and re-encoded as 4-bit blocks. Used in: Reed piano.
 
+In the program:
+
+> Samples by Greg Sullivan. Licence: Creative Commons Attribution 3.0 Unported (https://creativecommons.org/licenses/by/3.0/). Full credit: CREDITS.md, shipped with the app.
+
 What the source says, from `licenses/reed-piano-set/README.md`, unmodified:
 
 ```
@@ -41,7 +49,7 @@ Public domain: nothing is required. The maker asks for credit and we give it.
 
 ### String section, Violin, Trumpet, Trombone, Horn, Flute, Clarinet
 
-- Title: VSCO 2: Community Edition
+- Title: VS Chamber Orchestra: Community Edition
 - Creator: Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell
 - Source: https://github.com/sgossner/VSCO-2-CE at revision `440300901dfe9275fd84e0b7763af1f8443ae62e`
 - Homepage: https://versilian-studios.com/vsco-community/
@@ -51,7 +59,11 @@ Public domain: nothing is required. The maker asks for credit and we give it.
 
 Credit line:
 
-> "VSCO 2: Community Edition" by Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell. Source: https://github.com/sgossner/VSCO-2-CE. Homepage: https://versilian-studios.com/vsco-community/. Dedicated to the public domain under Creative Commons CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/); credited at the maker's request. Changes made: 36 samples taken; reduced to one channel, trimmed, resampled to 16 to 32 kHz and tuned, looped with a crossfade, levelled and re-encoded as 4-bit blocks. Used in: String section, Violin, Trumpet, Trombone, Horn, Flute, Clarinet.
+> "VS Chamber Orchestra: Community Edition" by Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell. Source: https://github.com/sgossner/VSCO-2-CE. Homepage: https://versilian-studios.com/vsco-community/. Dedicated to the public domain under Creative Commons CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/); credited at the maker's request. Changes made: 36 samples taken; reduced to one channel, trimmed, resampled to 16 to 32 kHz and tuned, looped with a crossfade, levelled and re-encoded as 4-bit blocks. Used in: String section, Violin, Trumpet, Trombone, Horn, Flute, Clarinet.
+
+In the program:
+
+> Samples by Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell. Licence: Creative Commons CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/). Full credit: CREDITS.md, shipped with the app.
 
 What the source says, from `licenses/chamber-orchestra/Readme.txt`, unmodified:
 

@@ -27,16 +27,18 @@ The format of the data is in `FORMAT.md`.
 | `ccheck/` | a C decoder written from `FORMAT.md`, to prove the page is enough |
 | `third_party/samples/sources.toml` | the sources: our ids, class, credit duty, pinned revisions, the sentences required |
 | `third_party/samples/recipe.toml` | every parameter of every zone; originals by SHA-256 |
-| `third_party/samples/credits.toml` | title, creator and links of each credited source, as its owner writes them |
+| `third_party/samples/credits.toml` | creator and links of each credited source, as its owner writes them, and where its title stands in its saved text |
 | `third_party/samples/manifest.json`, `MANIFEST.md` | generated: one row per shipped sample |
 | `third_party/samples/CREDITS.md` | generated: the credits |
 | `third_party/samples/licenses/` | generated: each used source's licence texts, byte for byte |
 | `core/src/samples/` | generated: the data, its tables and the credit strings |
 
 No file of ours names a maker or a product: a source is an id of ours and a pinned
-revision, an original is a SHA-256 and a size. The names are in three kinds of
-third-party notice only: the unmodified licence texts, the credits (`credits.toml`,
-`CREDITS.md`) and the credit strings generated from them (`sc_smp_credits.c`).
+revision, an original is a SHA-256 and a size. A source's title, as its owner writes it,
+stands in two places only, both legal notices: the unmodified licence texts under
+`licenses/` and the generated `CREDITS.md`. The creators' own names, which a credit has to
+give, are also in `credits.toml` and in the short credit strings of the program
+(`sc_smp_credits.c`); no title is.
 
 ## Requirements
 
@@ -86,14 +88,14 @@ default, or `--cache DIR`, or the `SC_SAMPLE_CACHE` environment variable. Run Py
 `core/src/samples/sc_smp_check.h` and every instrument that carries a credit points at a
 credit line that is there.
 
-`verify.py` is not wired into ctest: `tests/CMakeLists.txt` does not look for Python, so it
-would take more than a line. The lines, should it be wanted:
+`verify.py` runs in ctest as `samples_verify` (the end of `tests/CMakeLists.txt`): with
+the standard library alone, without the cache and without the network, so it passes from a
+clean checkout. It takes a few seconds. The test is added only when CMake finds Python
+3.11 or later, and never in a cross build: the handheld job runs its tests under an
+emulator and must not depend on an interpreter of the build machine. The checks that need
+the originals (`--cache`, `--rebuild`) and the C check stay commands to run by hand.
 
-    find_package(Python3 COMPONENTS Interpreter)
-    if(Python3_FOUND)
-      add_test(NAME samples_verify COMMAND ${Python3_EXECUTABLE} -I
-               ${CMAKE_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
-    endif()
+    ctest --test-dir build/win -C Release -R samples_verify --output-on-failure
 
 ### The private map
 
@@ -164,15 +166,30 @@ it contradicts the class.
 `process.py` writes the credits; nobody types them. For each source whose `credit` is
 `required` (an attribution licence) or `courtesy` (public domain, but the maker asks):
 
-- `third_party/samples/CREDITS.md`: title, creator, where the material is, the licence and
-  a link to it, what was changed (worked out from the manifest rows), and the source's own
-  words asking for credit, cut from its saved text;
-- `core/src/samples/sc_smp_credits.c`: one string per credited source, the same credit
-  line, and in the instrument table a `credit` flag and a `credit_index` for each
-  instrument.
+- `third_party/samples/CREDITS.md`, the legal notice: title, creator, where the material
+  is, the licence and a link to it, what was changed (worked out from the manifest rows),
+  and the source's own words asking for credit, cut from its saved text;
+- `core/src/samples/sc_smp_credits.c`: one short string per credited source, on one
+  pattern: `Samples by <creator>. Licence: <name> (<link>). Full credit: CREDITS.md,
+  shipped with the app.` In the instrument table each instrument has a `credit` flag and a
+  `credit_index`.
 
-The titles, names and links come from `third_party/samples/credits.toml`, copied from the
-sources. `verify.py` regenerates both outputs and compares.
+The names and links come from `third_party/samples/credits.toml`, copied from the sources.
+
+**Titles.** A source's title is its owner's wording and may name a maker or a model, which
+no file of ours may. So a title is never typed: `credits.toml` says where it stands in the
+source's saved text (`title_file`, `title_line`, the SHA-256 of that line in
+`title_sha256`, and a leading list or heading mark to drop in `title_strip`), and the
+generator copies it from there into `CREDITS.md` and nowhere else. If the saved text
+changes, the hash no longer fits and the build stops. `title = "..."` in `credits.toml` is
+accepted only for a source whose saved texts do not hold its title on one line; none needs
+it today, and `verify.py` prints a note when one does.
+
+`verify.py` regenerates both outputs and compares. It also fails when a title, or any word
+of a title that is not a word of our own names (instrument names and ids, source ids), is
+found in the generated C under `core/src/samples` or in any other file of
+`tools/samplegen` and `third_party/samples` outside `CREDITS.md` and `licenses/`. Its
+messages say which file and which word by number, never the word.
 
 ### What process.py does to one zone
 
@@ -257,7 +274,8 @@ Generated C tables under `core/src/samples/`, committed:
 
 - `sc_smp_bank.h`: the zone and instrument types, the ids, the sizes.
 - `sc_smp_bank.c`: the zone table, the instrument table and the interpolation table.
-- `sc_smp_credits.c`: the credit lines, one string per credited source.
+- `sc_smp_credits.c`: the program's credit strings, one per credited source (creator,
+  licence, and the name of the file with the full credit; no title).
 - `sc_smp_data.h` and one `sc_smp_<instrument>.c` per instrument: the bytes, one block per
   line.
 - `sc_smp_check.h`: what a correct decoder gets for every zone, for a test.
@@ -354,10 +372,15 @@ The engine does nothing with them while playing. They are there so that the app 
 which sounds of a band carry a credit, and so that a print can be given the credit lines
 of the sounds in it (a text file beside the WAV, say): for `_REQUIRED` the licence asks
 that the credit travel with the recording, for `_COURTESY` it is good manners. Several
-instruments can share one line. The strings are ASCII, a few hundred characters each.
+instruments can share one line. The strings are ASCII, under 200 characters each: the
+creator, the licence with its link, and "Full credit: CREDITS.md, shipped with the app."
+They hold no title, on purpose (see Credits above). That sentence is a promise the
+packaging has to keep: **the app's package must carry `third_party/samples/CREDITS.md` as
+`CREDITS.md`, and the `licenses/` folder beside it**, from the first build that links the
+bank. Nothing packages them yet.
 
 **Memory and CPU.** 1,139,688 bytes of constant data, about 4 KB of tables, 1 KB of
-interpolation table and 1 KB of credit strings; no RAM beyond the voice state. A voice costs a handful of integer
+interpolation table and under 1 KB of credit strings; no RAM beyond the voice state. A voice costs a handful of integer
 operations per decoded sample and four multiplies per output frame, well under an FM voice.
 
 **What this set does not have.** One velocity layer, no round robins, no release samples,

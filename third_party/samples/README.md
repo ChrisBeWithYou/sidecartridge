@@ -37,12 +37,19 @@ asks that its samples not be sold on their own.
 
 ## Credits
 
-`CREDITS.md` has a credit for every source that requires one or asks for one: title,
-creator, where it is, the licence and a link to it, and what we changed. It is generated,
-together with the credit strings in `core/src/samples/sc_smp_credits.c`, from the manifest
-and from `credits.toml`. Each instrument in the bank says whether its sound carries a
-credit (`none`, `courtesy` or `required`) and which one, so a print can be given the credit
-lines of the sounds in it.
+`CREDITS.md` is the legal notice and ships with the app. It has a credit for every source
+that requires one or asks for one: title, creator, where it is, the licence and a link to
+it, and what we changed. It is generated from the manifest, from `credits.toml` and from
+the saved licence texts. The program carries a short string per credited source
+(`core/src/samples/sc_smp_credits.c`, generated too): the creator, the licence, and the
+name of this file. Each instrument in the bank says whether its sound carries a credit
+(`none`, `courtesy` or `required`) and which one, so a print can be given the credit lines
+of the sounds in it.
+
+A source's title is written by its owner and may name a maker or a model. It stands in
+`CREDITS.md` and in the source's own text under `licenses/`, and in no other file: not in
+`credits.toml`, which only says on which line of the saved text the title is (with that
+line's SHA-256, so a changed text stops the build), and not in the program.
 
 ## Names
 
@@ -51,15 +58,16 @@ Our files name no maker and no product. A source is an id of ours (`community-li
 of the file. That is enough to find it again, and it keeps other people's names out of our
 code and data.
 
-Three kinds of file do carry names, because the law or good manners want them to, and
-they are third-party notices: do not tidy them.
+Some files do carry names, because the law or good manners want them to, and they are
+third-party notices: do not tidy them.
 
 - `licenses/<source>/`: each source's licence file and readme, byte for byte as fetched
   (`.gitattributes` keeps line endings out of it). The readme says what the source is
   called and who made it.
-- `credits.toml` and the generated `CREDITS.md`: titles, creators and links exactly as
-  their owners write them.
-- `core/src/samples/sc_smp_credits.c`: the same credit lines, for the program to show.
+- The generated `CREDITS.md`: titles, creators and links exactly as their owners write
+  them. Titles are here and in `licenses/` only.
+- `credits.toml` and `core/src/samples/sc_smp_credits.c`: the creators' names (and, in
+  `credits.toml`, the links), which a credit has to give. No title.
 
 ## What is here
 
@@ -67,10 +75,10 @@ they are third-party notices: do not tidy them.
 |---|---|
 | `sources.toml` | the sources: our id, the class, the credit duty, the pinned revision, the sentences the licence texts must contain |
 | `recipe.toml` | how each sample is made from its original, parameter by parameter |
-| `credits.toml` | title, creator and links of each credited source, as its owner writes them |
+| `credits.toml` | creator and links of each credited source, as its owner writes them, and where its title stands in its saved text |
 | `manifest.json` | generated: one row per shipped sample, every field |
 | `MANIFEST.md` | generated: the same as tables |
-| `CREDITS.md` | generated: the credits |
+| `CREDITS.md` | generated: the credits. The legal notice; ships with the app |
 | `licenses/<source>/` | generated: that source's licence file and readme, unmodified |
 
 A manifest row holds: the shipped sample's id and place, its instrument, key range and
@@ -115,8 +123,11 @@ and from each hash to a path (`tools/samplegen/README.md`, "The private map"). W
 7. **Add zones to `recipe.toml`**, each with `orig = "<SHA-256>"`. Our ids and names stay
    generic: an instrument and a note or a slot (`upright_piano_c3`, `dry_kit_snare`,
    `reed_piano_c2`), never a maker's or a product's name. One source per instrument.
-8. **If the source carries a credit, add it to `credits.toml`**: title, creator and links
-   as the owner writes them, and the lines of its text that ask for credit.
+8. **If the source carries a credit, add it to `credits.toml`**: creator and links as the
+   owner writes them, and the lines of its text that ask for credit. Do not type the
+   title: give the saved file and the line it stands on, with the SHA-256 of that line
+   (`title_file`, `title_line`, `title_sha256`, and `title_strip` for a list or heading
+   mark in front of it).
 9. **Measure.** `python -I tools/samplegen/process.py --only ZONE`. Read the warnings; a
    loop whose ends do not match, a level step across the loop or a tuning far from the key
    wants another loop point or another original.
@@ -143,6 +154,9 @@ source whose class is not one of the three; if a licence text is missing, is not
 that was fetched, lacks the quoted sentence or carries a condition the rule refuses; if an
 instrument from an attribution source has no credit line, or a credit line's source has
 no licence text; if `CREDITS.md` or the credit strings are not what the generator writes;
+if the line a title is taken from has changed; if a title, or a word of one that is not a
+word of our own names, is in the generated C or in any file here or in `tools/samplegen`
+other than `CREDITS.md` and `licenses/`;
 or if any shipped byte differs from its manifest hash. With the cache present it also
 checks every original against its hash and size.
 

@@ -385,8 +385,9 @@ def c_bank_header(instruments: list, zones: list, total: int, credit_count: int)
     lines.append("    SC_SMP_ZONE_COUNT\n} sc_smp_zone_id;\n\n")
     lines.append("extern const sc_smp_zone sc_smp_zones[SC_SMP_ZONE_COUNT];\n"
                  "extern const sc_smp_instrument sc_smp_instruments[SC_SMP_INSTRUMENT_COUNT];\n\n"
-                 "/* Credit lines, one per credited source (third_party/samples/CREDITS.md has the\n"
-                 " * same text). An instrument with credit != SC_SMP_CREDIT_NONE points at its line. */\n"
+                 "/* Credit lines, one per credited source: the creator, the licence, and the name\n"
+                 " * of the file with the full credit (third_party/samples/CREDITS.md, which ships\n"
+                 " * with the app). An instrument with credit != SC_SMP_CREDIT_NONE points at its line. */\n"
                  "extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];\n\n"
                  "/* Interpolation weights at a distance of j/256 samples, j = 0..512. */\n"
                  "extern const int16_t sc_smp_kernel[513];\n\n"

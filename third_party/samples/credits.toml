@@ -1,14 +1,29 @@
-# Credits: what each credited source is called, who made it and where it is.
+# Credits: who made each credited source, where it is, and where its title stands.
 #
-# A third-party notice. Titles, names and links are copied from the sources and stay
-# exactly as their owners write them; nothing here is our wording except `via`
-# and `note`. tools/samplegen/process.py turns this and the manifest into CREDITS.md
-# and into the credit strings of the sample bank; verify.py checks both.
+# This file is the source of the legal notice (CREDITS.md). Names and links are copied
+# from the sources and stay exactly as their owners write them; nothing here is our
+# wording except `via` and `note`. tools/samplegen/process.py turns this, the manifest
+# and the saved licence texts into CREDITS.md and into the short credit strings of the
+# sample bank; verify.py checks both.
+#
+# No title of a source is written here. A title is its owner's wording and may name a
+# maker or a model, so it is taken from the source's own saved text by reference and
+# printed only in CREDITS.md:
+#
+# title_file     the saved file in licenses/<id>/ that holds the title on a line
+# title_line     the number of that line, counted from 1
+# title_sha256   SHA-256 of that line's bytes without the line ending. If the saved
+#                text changes, the hash no longer fits and the build stops.
+# title_strip    a mark at the start of the line that is not part of the title
+#                (a heading or list mark), when there is one
+#
+# Only when none of a source's saved texts holds its title on one line may `title`
+# be written here instead, exactly as its owner writes it. None needs that today.
 #
 # One table per source that requires credit (an attribution licence) or asks for it
 # (a public-domain source with a request). The key is our source id.
 #
-# title, creator, source_link   required
+# creator, source_link          required
 # creator_link, homepage        when the source gives them
 # via                           others the source names for the files we take
 # asked_file, asked_from, asked_to
@@ -17,7 +32,10 @@
 # note                          a sentence of ours printed under the entry
 
 [credit.chamber-orchestra]
-title = "VSCO 2: Community Edition"
+title_file = "README.md"
+title_line = 1
+title_sha256 = "7e3ad0a6dd248811de43a9e805e41e95c4d10a9903f458b53544bfba96241ff6"
+title_strip = "# "
 creator = "Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell"
 source_link = "https://github.com/sgossner/VSCO-2-CE"
 homepage = "https://versilian-studios.com/vsco-community/"
@@ -27,7 +45,10 @@ asked_to = "CE homepage."
 note = "The samples are not sold: they are part of a free, open-source instrument."
 
 [credit.reed-piano-set]
-title = "Wurlitzer EP200 Electric Piano v1.1 (16-May-1999)"
+title_file = "README.md"
+title_line = 10
+title_sha256 = "d863e64192597af598c881021b02745af14cfe21701e68c6ea41fea963c61354"
+title_strip = "- "
 creator = "Greg Sullivan"
 creator_link = "http://www.sullivang.net/"
 source_link = "https://github.com/sfzinstruments/GregSullivan.E-Pianos"

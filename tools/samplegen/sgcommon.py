@@ -15,6 +15,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 
+TOOL_DIR = Path("tools") / "samplegen"
 NOTICES_DIR = Path("third_party") / "samples"
 DATA_DIR = Path("core") / "src" / "samples"
 SOURCES_FILE = NOTICES_DIR / "sources.toml"
