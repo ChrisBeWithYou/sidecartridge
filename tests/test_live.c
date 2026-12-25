@@ -769,9 +769,129 @@ static void check_latency(void)
     }
 }
 
+/* Notes that wait for the beat: on its exact frame, whatever the block, for as long as asked. */
+static move note_at(int64_t at, uint8_t type, int pitch, int quantize, int length)
+{
+    move m = post_at(at, type);
+    m.cmd.u.live.seat = SC_SEAT_CHORDS;
+    m.cmd.u.live.pitch = (uint8_t)pitch;
+    m.cmd.u.live.velocity = type == SC_CMD_NOTE_ON ? 50000 : 0;
+    m.cmd.u.live.quantize = (uint8_t)quantize;
+    m.cmd.u.live.length_16ths = (uint8_t)length;
+    return m;
+}
+
+static int live_events(const run *r, int type, const sc_ui_event **last)
+{
+    int n = 0;
+    for (int i = 0; i < r->n; ++i)
+        if (r->ev[i].type == type && (r->ev[i].flags & SC_UI_FLAG_LIVE)) {
+            *last = &r->ev[i];
+            ++n;
+        }
+    return n;
+}
+
+static void check_waiting_notes(void)
+{
+    sc_song s;
+    band(&s, "soul", SC_ENGINE_CHIP);
+    s.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_SHAPE] = 0.0f; /* notes that last */
+    const size_t frames = loop_of(&s);
+    const int64_t beat = frame_of(&s, 8), bar = frame_of(&s, 16), next = frame_of(&s, 12);
+    const sc_ui_event *e = NULL;
+    run *plain = play(&s, NULL, 0, frames, 256);
+    static const struct { int quantize; int step; } q[] = { { SC_QUANT_16TH, 6 }, { SC_QUANT_BEAT, 8 },
+                                                            { SC_QUANT_BAR, 16 } };
+    for (int i = 0; i < 3; ++i) { /* asked a moment after the fifth 16th */
+        const int64_t at = frame_of(&s, 5) + 7, due = frame_of(&s, q[i].step);
+        const move m = note_at(at, SC_CMD_NOTE_ON, 90, q[i].quantize, 4);
+        run *a = play(&s, &m, 1, frames, 256), *b = play(&s, &m, 1, frames, 61);
+        CHECK(live_events(a, SC_UI_NOTE_ON, &e) == 1 && e->frame == due && e->pitch == 90);
+        CHECK(live_events(a, SC_UI_NOTE_OFF, &e) == 1 &&
+              llabs(e->frame - frame_of(&s, q[i].step + 4)) <= 1);
+        CHECK(first_diff(a->x, plain->x, 0, frames) >= (size_t)due);
+        CHECK(first_diff(a->x, plain->x, 0, frames) < (size_t)due + 200);
+        CHECK(first_diff(a->x, b->x, 0, frames) == (size_t)-1);
+        CHECK(same_ons(a, plain, SC_SEAT_BASS, -1, 0, (int64_t)frames, -1, 0));
+        drop(a);
+        drop(b);
+    }
+
+    /* on the line itself, that one; now is still now */
+    const move on = note_at(beat, SC_CMD_NOTE_ON, 90, SC_QUANT_BEAT, 4);
+    run *r = play(&s, &on, 1, frames, 256);
+    CHECK(live_events(r, SC_UI_NOTE_ON, &e) == 1 && e->frame == beat);
+    drop(r);
+    const move now = note_at(beat + 5, SC_CMD_NOTE_ON, 90, SC_QUANT_NOW, 0);
+    r = play(&s, &now, 1, frames, 256);
+    CHECK(live_events(r, SC_UI_NOTE_ON, &e) == 1 && e->frame == beat + 5 &&
+          live_events(r, SC_UI_NOTE_OFF, &e) == 0);
+    drop(r);
+
+    /* taken back, asked for twice, and gone with the stop, the start and the print */
+    sc_cmd print;
+    memset(&print, 0, sizeof print);
+    print.type = SC_CMD_PRINT;
+    print.u.print.loops = 1;
+    move ends[5] = { note_at(beat + 50, SC_CMD_NOTE_OFF, 90, 0, 0), post_at(beat + 50, SC_CMD_ALL_NOTES_OFF),
+                     post_at(beat + 50, SC_CMD_STOP), post_at(beat + 50, SC_CMD_PLAY), { beat + 50, print } };
+    for (int i = 0; i < 5; ++i) {
+        const move m[2] = { note_at(beat + 5, SC_CMD_NOTE_ON, 90, SC_QUANT_BEAT, 4), ends[i] };
+        r = play(&s, m, 2, frames, 256);
+        CHECK(live_events(r, SC_UI_NOTE_ON, &e) == 0);
+        run *without = play(&s, m + 1, 1, frames, 256); /* and nothing of it is heard, or printed */
+        CHECK(first_diff(r->x, without->x, 0, frames) == (size_t)-1);
+        drop(r);
+        drop(without);
+    }
+    const move twice[2] = { note_at(beat + 5, SC_CMD_NOTE_ON, 90, SC_QUANT_BEAT, 4),
+                            note_at(beat + 9, SC_CMD_NOTE_ON, 90, SC_QUANT_BEAT, 4) };
+    r = play(&s, twice, 2, frames, 256);
+    CHECK(live_events(r, SC_UI_NOTE_ON, &e) == 1 && e->frame == next);
+    drop(r);
+
+    /* more than can wait: the first ones are kept; and a new song on the same line changes nothing */
+    move many[SC_LIVE_NOTES + 5];
+    sc_song other = s;
+    other.tempo_bpm = 140.0f;
+    many[0] = song_at(bar - 9000, &other);
+    for (int i = 0; i < SC_LIVE_NOTES + 4; ++i)
+        many[i + 1] = note_at(bar - 3000, SC_CMD_NOTE_ON, 60 + i, SC_QUANT_BEAT, 1);
+    r = play(&s, many, 9, frames, 256);
+    CHECK(live_events(r, SC_UI_NOTE_ON, &e) == 8 && e->frame == bar);
+    drop(r);
+    test_engine t = te_make(RATE, 256u);
+    te_post_song(&t, &s);
+    te_post(&t, SC_CMD_PLAY);
+    free(te_render(&t, 512, 256));
+    for (int i = 0; i < SC_LIVE_NOTES + 4; ++i)
+        CHECK(sc_engine_post(t.e, &many[i + 1].cmd));
+    free(te_render(&t, 256, 256));
+    CHECK(t.e->live.notes == SC_LIVE_NOTES);
+    te_free(&t);
+    drop(plain);
+
+    /* stopped: at once, and it still ends by itself */
+    t = te_make(RATE, 256u);
+    te_post_song(&t, &s);
+    free(te_render(&t, 256, 256));
+    const move m = note_at(0, SC_CMD_NOTE_ON, 72, SC_QUANT_BEAT, 4);
+    CHECK(sc_engine_post(t.e, &m.cmd));
+    free(te_render(&t, 256, 256));
+    sc_stats st;
+    sc_engine_stats(t.e, &st);
+    CHECK(st.voices_active == 1);
+    free(te_render(&t, 3 * RATE, 256));
+    sc_engine_stats(t.e, &st);
+    CHECK(st.voices_active == 0);
+    te_free(&t);
+}
+
 int main(void)
 {
     check_notes();
+    check_waiting_notes();
     check_mute_now(SC_ENGINE_CHIP);
     check_mute_now(SC_ENGINE_FM);
     check_unmute();
