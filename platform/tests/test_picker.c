@@ -393,11 +393,12 @@ static void test_bindings(void)
 
     /* the start screen: the D-pad chooses, any other button goes, and the way out */
     CHECK(binding_find(CTX_TITLE, KEY_ANY, -1)->action == ACT_BEGIN && binding_place(CTX_TITLE)[0]);
-    CHECK(binding_hint(CTX_TITLE, 1)->action == ACT_CHOOSE && binding_hint(CTX_TITLE, 2)->action == ACT_BEGIN);
-    CHECK(!binding_hint(CTX_TITLE, 3));
+    CHECK(binding_hint(CTX_TITLE, 1)->action == ACT_CHOOSE && binding_hint(CTX_TITLE, 3)->action == ACT_BEGIN);
+    CHECK(binding_hint(CTX_TITLE, 2)->action == ACT_PLUG_PREV && !binding_hint(CTX_TITLE, 4));
+    CHECK(binding_find(CTX_TITLE, BTN_R1, -1)->action == ACT_PLUG_NEXT);
     CHECK(binding_find(CTX_TITLE, BTN_START, BTN_MENU)->action == ACT_QUIT);
     for (int b = 0; b < BTN_COUNT; ++b)
-        CHECK(!binding_find(CTX_TITLE, b, -1) == (b > BTN_RIGHT) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
+        CHECK(!binding_find(CTX_TITLE, b, -1) == (b > BTN_RIGHT && b != BTN_L1 && b != BTN_R1) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
 
     for (int c = 0; c < CTX_TITLE; ++c) {
         /* whatever does something is on the help page: with its own picture, or with that of

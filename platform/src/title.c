@@ -319,7 +319,7 @@ void title_draw_menu(gfx *g, const title_state *s, const title_layout *l, const 
 {
     static const char *const word[TITLE_CHOICES] = { "START", "CONTINUE", "LOAD", "NEW" };
     const theme *th = &theme_dark;
-    const ui_binding *pick = binding_hint(CTX_TITLE, 1), *go = binding_hint(CTX_TITLE, 2);
+    const ui_binding *go = binding_find(CTX_TITLE, KEY_ANY, -1);
     const int y = l->h - TITLE_MENU_H - 1;
     int n = 0;
     gfx_rect(g, 0, y - 1, l->w, TITLE_MENU_H + 2, SC_RGB(0x08090C));
@@ -332,9 +332,12 @@ void title_draw_menu(gfx *g, const title_state *s, const title_layout *l, const 
             gfx_rect(g, q.x, q.y, q.w, q.h, th->focus);
         gfx_text_center(g, FONT_UI_M, q.x + q.w / 2, q.y + 2, on ? th->label_ink : th->ink, word[i]);
     }
-    if (pick) {
-        const int x = 8 + keys_draw(g, pick->show, 8, y + 3, KEYS_S, th->ink, th->sec) + 5;
-        gfx_text(g, FONT_UI_S, x, y + 4, th->ink, pick->label);
+    for (int k = 1, x = 8; k <= 2; ++k) { /* what the other two do */
+        const ui_binding *b = binding_hint(CTX_TITLE, k);
+        if (!b)
+            break;
+        x += keys_draw(g, b->show, x, y + 3, KEYS_S, th->ink, th->sec) + 4;
+        x += gfx_text(g, FONT_UI_S, x, y + 4, th->ink, b->label) + 10;
     }
     if (go)
         gfx_text_right(g, FONT_UI_S, l->w - 8, y + 4, th->ink, go->label);

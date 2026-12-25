@@ -628,11 +628,11 @@ static void song_take_over(app *a, const song_doc *d)
 }
 
 /* A new song: the ready band with its progression, or the same band and no chords. */
-static void song_begin(app *a, int blank)
+static void song_begin(app *a, int blank, int engine)
 {
     const app_options *o = &a->opt;
     hear_end(a);
-    band_init(&a->band, o->engine);
+    band_init(&a->band, engine);
     for (int i = 0; o->style[0] && i < sc_style_count(); ++i)
         if (!strcmp(o->style, sc_style_id(i)))
             a->band.style = i;
@@ -655,9 +655,9 @@ static void song_begin(app *a, int blank)
 }
 
 /* A blank song is for writing, so the Chords screen comes with it. */
-static void song_begin_blank(app *a)
+static void song_begin_blank(app *a, int engine)
 {
-    song_begin(a, 1);
+    song_begin(a, 1, engine);
     ui_show(&a->ui, SCREEN_CHORDS);
 }
 
@@ -738,7 +738,8 @@ static void songs_done(app *a)
         song_take_over(a, &j->doc);
         ui_show(&a->ui, SCREEN_STAGE);
         if (ui_title(&a->ui)) { /* picked over the start screen: go */
-            title_leave(&a->ui.title, (double)(clock_us() - a->ui.t0_us) / 1000.0);
+            title_leave(&a->ui.title, (double)(clock_us() - a->ui.t0_us) / 1000.0,
+                        a->band.engine); /* its own cartridge comes in */
             play_begin(a);
         }
     }
@@ -758,7 +759,7 @@ static void songs_service(app *a)
     const int task = session_next(&a->songs, songs_now(), a->live_print != LIVE_OFF, a->edit.key_root,
                                   a->edit.key_mode, &o);
     if (task == TASK_NEW) {
-        song_begin_blank(a);
+        song_begin_blank(a, a->opt.engine);
     } else if (task != TASK_NONE) {
         songs_job_fill(a, &o);
         song_worker_start(&a->worker);
@@ -794,7 +795,7 @@ static last_song songs_open(app *a, int *saved)
         song_take_over(a, &j->doc);
         a->last_open = 1;
     } else {
-        song_begin(a, 0);
+        song_begin(a, 0, a->opt.engine);
     }
     if (a->songs.on)
         printf("songs: in %s, last song %s\n", j->dir,
@@ -1188,11 +1189,12 @@ static void on_button(app *a, const input_event *e)
             ui_sheet(&a->ui, SHEET_SONGS);
             break;
         case TITLE_NEW: /* nothing to play yet: the window opens on the Chords screen */
-            song_begin_blank(a);
+            song_begin_blank(a, a->ui.title.chip);
             break;
         case TITLE_START:
-            if (a->last_open) /* the last song lies under the start screen; it stays as it is */
-                song_begin(a, 0);
+            /* the last song lies under the start screen; it stays as it is */
+            if (a->last_open || a->ui.title.chip != a->band.engine)
+                song_begin(a, 0, a->ui.title.chip);
             play_begin(a);
             break;
         default:
@@ -1893,6 +1895,7 @@ int main(int argc, char **argv)
 
     a.ui.chords = &a.chords;
     a.ui.songs = &a.songs;
+    title_chips(&a.ui.title, a.band.engine, SC_ENGINE_COUNT); /* the last song's, or the setting's */
     title_offer(&a.ui.title, a.songs.file[0] != 0, saved > 0);
     if (last == LAST_BROKEN)
         ui_say(&a.ui, "YOUR LAST SONG CANNOT BE READ");

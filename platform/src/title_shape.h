@@ -12,7 +12,11 @@
  *
  * Along the bottom stands what can be done: START plays a ready band, CONTINUE the last song, LOAD
  * shows the saved ones, NEW is a blank song. The last song is pointed at when there is one, else
- * START, so any button gets the band playing; only the D-pad does not: it points at another. */
+ * START, so any button gets the band playing; only the D-pad does not: it points at another.
+ *
+ * Every few seconds another cartridge is plugged in, through all the chips. L1 and R1 do it by hand,
+ * and from then on it stays. START and NEW take the chip that is shown; a saved song brings its
+ * own: its cartridge takes the place of the one shown before the window opens. */
 #ifndef SC_TITLE_SHAPE_H
 #define SC_TITLE_SHAPE_H
 
@@ -73,6 +77,10 @@ int title_letter_light(int i);
 #define TITLE_WAVE1_MS  602.0
 #define TITLE_WAVE2_MS  762.0
 #define TITLE_DONE_MS   1162.0 /* nothing but the flower's breathing moves from here on */
+#define TITLE_CYCLE_MS  5500.0 /* a cartridge stays this long, counted from TITLE_DONE_MS */
+#define TITLE_OUT_MS    90.0   /* a swap: the old one is pulled out at the top, */
+#define TITLE_IN_MS     110.0  /* the new one falls into its place, */
+#define TITLE_SWAP_MS   220.0  /* and sits; then its contacts light, 8 each */
 #define TITLE_WAIT_MS   100.0 /* for the band after a press, then the window opens anyway */
 #define TITLE_OPEN_MS   250.0
 #define TITLE_DROP_MS   100.0 /* pressed before it sat: the cartridge falls off the screen */
@@ -85,7 +93,14 @@ typedef enum { TITLE_START = 0, TITLE_CONTINUE, TITLE_LOAD, TITLE_NEW, TITLE_CHO
 typedef struct title_state {
     int      phase;     /* title_phase */
     int      motion;    /* motion_level of stage_model.h */
-    int      looks;     /* 1 to TITLE_LOOKS */
+    int      looks;     /* 1 to TITLE_LOOKS: the way to the first chip's look, as it arrives */
+    int      chips;     /* how many there are */
+    int      home;      /* the first chip shown, and that of the last song */
+    int      chip;      /* plugged in; the timer's steps come on top until it stops */
+    int      from;      /* the one before it */
+    double   t_swap;    /* when the swap between them began; below 0 = none */
+    int      stopped;   /* the timer: by hand, or as the screen was left */
+    int      stepped;   /* L1 or R1 has been used */
     int      slow;      /* frames take too long: draw it plainly */
     int      over;      /* slow frames in a row so far */
     double   t0;        /* the first frame; below 0 before it */
@@ -107,17 +122,23 @@ int  title_tick(title_state *s, double now);
 /* The first beat of the band is heard. */
 void title_beat(title_state *s, double at);
 
+/* The chips there are, and the one to begin with: that of the last song when there is one. */
+void title_chips(title_state *s, int first, int count);
+/* The chip that is plugged in, or just being plugged in. After the screen was left: the one the
+ * band plays on. */
+int  title_chip(const title_state *s, double now);
+
 /* last: there is a song to go on with; saved: there are songs to load. */
 void title_offer(title_state *s, int last, int saved);
 
 typedef enum { TITLE_PASS = 0, TITLE_ATE, TITLE_BEGIN, TITLE_LIST } title_press;
-/* A button goes down or up. TITLE_BEGIN: this press leaves with s->choice. TITLE_LIST: it
+/* A button goes down or up. L1 and R1 plug in another chip. TITLE_BEGIN: this press leaves with s->choice. TITLE_LIST: it
  * asks for the saved songs, and the screen stays. TITLE_ATE: it means nothing to anybody else.
  * held: the buttons that are down; those of this screen are taken out. */
 title_press title_button(title_state *s, int button, int down, double at, uint32_t *held);
 
-/* A song was picked from the list: the band starts and the window opens, as after a press. */
-void title_leave(title_state *s, double at);
+/* The band starts and the window opens, as after a press: with this chip, or the one shown (-1). */
+void title_leave(title_state *s, double at, int chip);
 
 /* How long the last frame took. A few over the budget in a row make the picture plainer. */
 #define TITLE_SLOW_FRAMES 6
@@ -131,6 +152,7 @@ unsigned title_notes(const title_state *s, double now);
 
 typedef struct title_pose {
     int        look;           /* 0 to looks - 1 */
+    int        chip;           /* the cartridge to draw; -1: the look above, on the way to `home` */
     int        cover;          /* 1: the ground hides the Stage around the plate */
     title_rect plate, window;  /* where they are now */
     int        chip_x, chip_y;
@@ -148,8 +170,8 @@ typedef struct title_pose {
 
 void title_pose_at(const title_state *s, const title_layout *l, double now, title_pose *out);
 
-/* The line of choices takes the hint bar's place, under the plate. i: the i-th of those offered. */
-#define TITLE_MENU_W 100
+/* The line of choices, with a hint at either side, takes the hint bar's place, under the plate. i: the i-th of those offered. */
+#define TITLE_HINT_W 176
 #define TITLE_MENU_H 22
 title_rect title_menu_place(const title_state *s, const title_layout *l, int i);
 

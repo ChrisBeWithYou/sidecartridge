@@ -954,13 +954,13 @@ static void title_under(ui_state *u, stage_view *v, double now, title_layout *tl
 {
     int looks[TITLE_LOOKS];
     stage_layout sl;
-    u->title.looks = title_looks(v->engine, looks);
+    u->title.looks = title_looks(u->title.home, looks);
     if (title_tick(&u->title, now)) /* the window opens: the band walks on behind it */
         stage_walk_on(&u->stage, seats_on(v->song), u->title.t_go);
     title_layout_compute(tl, v->w, v->h);
     title_pose_at(&u->title, tl, now, q);
-    *look = v->engine = looks[q->look];
-    if (u->title.t_go < 0.0)
+    *look = v->engine = q->chip >= 0 ? q->chip : looks[q->look];
+    if (u->title.t_go < 0.0 || now < u->title.t_go)
         v->show = STAGE_SHOW_FLOWER | STAGE_SHOW_WAVES;
     if (!q->flower)
         v->show &= ~STAGE_SHOW_FLOWER;
@@ -1085,8 +1085,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     if (u->printing) /* the words belong to the print now, the band dances on behind it */
         v.show = STAGE_SHOW_FLOWER | STAGE_SHOW_PLAYERS | STAGE_SHOW_WAVES;
     title_layout tl;
-    title_pose tq;
-    const int title = u->title.phase != TITLE_GONE, loaded = v.engine;
+    title_pose tq = { 0 };
+    const int title = u->title.phase != TITLE_GONE;
     int look = 0;
     const int chords = writing(u) && !u->printing && !pose->stopped;
     if (title)
@@ -1096,7 +1096,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     else
         stage_draw(model, &u->g, &v, tnow);
     if (title)
-        title_draw(&u->g, &tl, &tq, look, sc_engine_label((uint8_t)loaded), u->title.slow || u->degrade);
+        title_draw(&u->g, &tl, &tq, look, sc_engine_label((uint8_t)(tq.chip >= 0 ? tq.chip : u->title.home)), u->title.slow || u->degrade);
     if (!chords && overlay_visible(pk, &o)) {
         overlay_window win;
         overlay_draw_back(&u->g, pk, &o);

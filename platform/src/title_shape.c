@@ -150,7 +150,8 @@ void title_init(title_state *s, int on, int motion)
     memset(s, 0, sizeof *s);
     s->phase = on ? TITLE_SHOWN : TITLE_GONE;
     s->motion = motion;
-    s->looks = 1;
+    s->looks = s->chips = 1;
+    s->t_swap = NEVER;
     title_offer(s, 0, 0);
     s->t0 = s->t_press = s->t_go = NEVER;
 }
@@ -181,8 +182,83 @@ int title_tick(title_state *s, double now)
 
 void title_beat(title_state *s, double at)
 {
-    if (s->phase == TITLE_LEAVING && s->t_go < 0.0)
-        s->t_go = at > s->t_press ? at : s->t_press;
+    if (s->phase != TITLE_LEAVING || s->t_go >= 0.0)
+        return;
+    s->t_go = at > s->t_press ? at : s->t_press;
+    if (s->t_swap >= 0.0 && s->t_go < s->t_swap + TITLE_SWAP_MS) /* the cartridge sits first */
+        s->t_go = s->t_swap + TITLE_SWAP_MS;
+}
+
+/* ---- Chips ------------------------------------------------------------------------ */
+
+void title_chips(title_state *s, int first, int count)
+{
+    s->chips = count > 0 ? count : 1;
+    s->home = s->chip = s->from = first >= 0 && first < s->chips ? first : 0;
+}
+
+/* How often the timer has changed the chip, and when it began to count. */
+static int cycles(const title_state *s, double now, double *since)
+{
+    *since = s->t0 + (s->motion == MOTION_FULL ? TITLE_DONE_MS : 0.0);
+    return s->stopped || s->t0 < 0.0 || now < *since ? 0 : (int)((now - *since) / TITLE_CYCLE_MS);
+}
+
+/* The swap that was last, under way or over. */
+typedef struct swap { int from, to; double at; } swap;
+
+static swap last_swap(const title_state *s, double now)
+{
+    double since;
+    const int n = cycles(s, now, &since);
+    swap w = { s->from, s->chip, s->t_swap };
+    if (n) {
+        w.from = (s->chip + n - 1) % s->chips;
+        w.to = (s->chip + n) % s->chips;
+        w.at = s->motion == MOTION_FULL ? since + n * TITLE_CYCLE_MS : NEVER;
+    }
+    return w;
+}
+
+int title_chip(const title_state *s, double now)
+{
+    return last_swap(s, now).to;
+}
+
+/* How far the cartridge is out, t ms into a swap: 0 in its place .. 1 above the screen. */
+static double lift(double t)
+{
+    return t < TITLE_OUT_MS ? ease_in(t / TITLE_OUT_MS)
+         : t < TITLE_OUT_MS + TITLE_IN_MS ? 1.0 - ease_in((t - TITLE_OUT_MS) / TITLE_IN_MS) : 0.0;
+}
+
+/* Another chip from now on. One that is still on its way in turns back from where it is. */
+static void plug(title_state *s, int chip, double at)
+{
+    const swap w = last_swap(s, at);
+    const double t = at - w.at;
+    s->from = w.from;
+    s->chip = w.to;
+    s->t_swap = w.at;
+    s->stopped = 1;
+    if (chip == s->chip)
+        return;
+    if (s->motion != MOTION_FULL || s->t0 < 0.0 || at < s->t0 + TITLE_SEAT_MS) {
+        s->t_swap = NEVER; /* nothing sits there yet, or nothing moves */
+    } else if (w.at >= 0.0 && t < TITLE_OUT_MS) {
+        s->chip = chip; /* the old one is on its way out as it is */
+        return;
+    } else {
+        double a = 0.0, b = TITLE_OUT_MS;
+        const double up = w.at >= 0.0 ? lift(t) : 0.0;
+        for (int i = 0; i < 24; ++i) { /* where on its way out it would be just there */
+            const double m = 0.5 * (a + b);
+            if (lift(m) < up) a = m; else b = m;
+        }
+        s->t_swap = at - (up > 0.0 ? a : 0.0);
+        s->from = s->chip;
+    }
+    s->chip = chip;
 }
 
 void title_offer(title_state *s, int last, int saved)
@@ -199,10 +275,11 @@ static void choose(title_state *s, int button)
     while (!((s->offers >> s->choice) & 1u));
 }
 
-void title_leave(title_state *s, double at)
+void title_leave(title_state *s, double at, int chip)
 {
     if (s->phase != TITLE_SHOWN)
         return;
+    plug(s, chip >= 0 && chip < s->chips ? chip : title_chip(s, at), at);
     s->t_press = at;
     s->early = s->motion == MOTION_FULL && (s->t0 < 0.0 || at < s->t0 + TITLE_SEAT_MS);
     if (s->early)
@@ -219,10 +296,14 @@ title_press title_button(title_state *s, int button, int down, double at, uint32
         if (button <= BTN_RIGHT) {
             choose(s, button);
             what = TITLE_ATE;
+        } else if (button == BTN_L1 || button == BTN_R1) {
+            plug(s, (title_chip(s, at) + (button == BTN_R1 ? 1 : s->chips - 1)) % s->chips, at);
+            s->stepped = 1;
+            what = TITLE_ATE;
         } else if (s->choice == TITLE_LOAD) {
             what = TITLE_LIST;
         } else {
-            title_leave(s, at);
+            title_leave(s, at, s->choice == TITLE_CONTINUE ? s->home : -1);
             what = TITLE_BEGIN;
         }
     } else if (s->eaten & bit) {
@@ -294,12 +375,26 @@ void title_pose_at(const title_state *s, const title_layout *l, double now, titl
     q->wave_at = NEVER;
     arrive(s, t, q);
     q->flower = now >= s->flower_at;
+    q->chip = s->motion == MOTION_FULL && s->phase == TITLE_SHOWN && !s->stepped && t < TITLE_DONE_MS ? -1 : title_chip(s, now);
 
     int left = 0, up = 0, right = 0, down = 0; /* how far each edge of the window has gone */
     int fall = 0;
     if (s->phase != TITLE_GONE && s->motion == MOTION_FULL && (!s->early || s->phase == TITLE_SHOWN) && t < TITLE_SEAT_MS)
         fall = t < TITLE_FALL_MS
                    ? -to_pixel((double)(l->plate.y + l->plate.h) * (1.0 - ease_in(t / TITLE_FALL_MS))) : 4;
+    const swap w = last_swap(s, now);
+    const double in = w.at >= 0.0 && now >= w.at && s->phase != TITLE_GONE ? now - w.at : 1e9; /* into a swap */
+    if (in < TITLE_SWAP_MS)
+        fall = in < TITLE_OUT_MS + TITLE_IN_MS ? -to_pixel((double)(l->plate.y + l->plate.h) * lift(in)) : 4;
+    if (in < TITLE_OUT_MS)
+        q->chip = w.from;
+    if (in < TITLE_SWAP_MS + 8.0 * TITLE_CONTACTS) {
+        const int lit = in < TITLE_SWAP_MS ? 0 : 1 + (int)((in - TITLE_SWAP_MS) / 8.0);
+        q->contacts = in < TITLE_OUT_MS ? 0 : lit < TITLE_CONTACTS ? lit : TITLE_CONTACTS;
+        q->lights = 0;
+    }
+    if (in < TITLE_CYCLE_MS && in >= TITLE_SWAP_MS && !s->slow)
+        q->wave_at = w.at + TITLE_SWAP_MS;
     if (s->phase == TITLE_GONE) { /* its last frame: wide open, nothing of the cartridge left */
         q->look = s->looks - 1;
         q->cover = 0;
@@ -311,7 +406,7 @@ void title_pose_at(const title_state *s, const title_layout *l, double now, titl
         down = l->h - l->window.y - l->window.h;
     } else if (s->phase == TITLE_LEAVING) {
         q->look = s->looks - 1; /* from here on it is the Stage */
-        q->flash = now - s->t_press < T_S;
+        q->flash = now - s->t_press < T_S && in >= TITLE_SWAP_MS;
         if (s->early) {
             const double was = s->t0 < 0.0 ? 0.0 : s->t_press - s->t0;
             const double at = was < TITLE_FALL_MS ? (double)(l->plate.y + l->plate.h) * (ease_in(was / TITLE_FALL_MS) - 1.0) : 4.0;
@@ -342,8 +437,16 @@ void title_pose_at(const title_state *s, const title_layout *l, double now, titl
 
 title_rect title_menu_place(const title_state *s, const title_layout *l, int i)
 {
-    int n = 0;
-    for (int k = 0; k < TITLE_CHOICES; ++k)
-        n += (int)((s->offers >> k) & 1u);
-    return rect(l->w / 2 - n * TITLE_MENU_W / 2 + i * TITLE_MENU_W, l->h - TITLE_MENU_H - 1, TITLE_MENU_W, TITLE_MENU_H);
+    static const uint8_t wide[TITLE_CHOICES] = { 72, 100, 62, 54 }; /* the word and a little air */
+    int all = 0, x = 0, w = 0;
+    for (int k = 0, n = 0; k < TITLE_CHOICES; ++k) {
+        if (!((s->offers >> k) & 1u))
+            continue;
+        if (n < i)
+            x += wide[k];
+        if (n++ == i)
+            w = wide[k];
+        all += wide[k];
+    }
+    return rect((l->w - all) / 2 + x, l->h - TITLE_MENU_H - 1, w, TITLE_MENU_H);
 }

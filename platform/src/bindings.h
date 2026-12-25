@@ -33,7 +33,7 @@ typedef enum {
     ACT_WRITE,                       /* between the Stage and the Chords screen */
     ACT_GO_UP, ACT_GO_DOWN, ACT_GO_LEFT, ACT_GO_RIGHT, ACT_ERASE, /* on a song sheet */
     ACT_ASK_DELETE, ACT_SHEET_BACK,
-    ACT_CHOOSE,                      /* on the start screen (title_shape.h) */
+    ACT_CHOOSE, ACT_PLUG_PREV, ACT_PLUG_NEXT, /* on the start screen (title_shape.h) */
     /* main.c's: they change the band, the transport or the sound output */
     ACT_FOR_MAIN,
     ACT_PLAY = ACT_FOR_MAIN, ACT_NOTE, ACT_TEMPO_UP, ACT_TEMPO_DOWN,

@@ -234,7 +234,10 @@ const ui_binding ui_bindings[] = {
     { TITLE, -1, BTN_DOWN,  ACT_CHOOSE, SAME },
     { TITLE, -1, BTN_LEFT,  ACT_CHOOSE, SAME },
     { TITLE, -1, BTN_RIGHT, ACT_CHOOSE, SAME },
-    { TITLE, -1, KEY_ANY, ACT_BEGIN, 0, 2, "ANY OTHER: GO", "Go", 0, NULL },
+    { TITLE, -1, KEY_ANY, ACT_BEGIN, 0, 3, "ANY OTHER: GO", "Go", 0, NULL },
+    { TITLE, -1, BTN_L1, ACT_PLUG_PREV, B(BTN_L1) | B(BTN_R1), 2, "chip",
+      "Plug in another chip", 0, NULL },
+    { TITLE, -1, BTN_R1, ACT_PLUG_NEXT, SAME },
     { EVERY | TITLE, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
 };
 
