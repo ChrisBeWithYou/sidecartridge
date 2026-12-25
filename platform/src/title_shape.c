@@ -159,7 +159,8 @@ int title_tick(title_state *s, double now)
         return 0;
     if (s->t0 < 0.0) {
         s->t0 = now;
-        s->flower_at = s->motion == MOTION_FULL ? now + TITLE_SEAT_MS : now;
+        if (!s->early) /* else the press has shown it already */
+            s->flower_at = s->motion == MOTION_FULL ? now + TITLE_SEAT_MS : now;
     }
     if (s->phase != TITLE_LEAVING)
         return 0;

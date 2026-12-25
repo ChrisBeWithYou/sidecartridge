@@ -234,6 +234,13 @@ static void test_press(void)
         CHECK(whole(&s, t + 101.0));
     }
 
+    /* before even the first frame, which must not put the flower off */
+    title_init(&s, 1, MOTION_FULL);
+    CHECK(title_button(&s, BTN_L2, 1, 1010.0, &held) == TITLE_BEGIN && s.early);
+    CHECK(!title_tick(&s, 1020.0) && s.flower_at == 1010.0);
+    CHECK(at(&s, 0, 20.0).flower && !at(&s, 0, 20.0).cover);
+    CHECK(title_tick(&s, 1110.0) && !title_tick(&s, 1111.0) && s.phase == TITLE_GONE);
+
     /* no motion: a cut; no start screen: nothing is taken */
     s = begun(MOTION_OFF, 1);
     CHECK(title_button(&s, BTN_UP, 1, 1500.0, &held) == TITLE_BEGIN && s.phase == TITLE_GONE);
