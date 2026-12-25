@@ -22,6 +22,7 @@
 #define CHORDS  B(CTX_CHORDS)
 #define DETAIL  B(CTX_DETAIL)
 #define WRITE   (CHORDS | DETAIL)
+#define TITLE   B(CTX_TITLE)
 #define PICKER  (CHIP | STYLE | BUSY | PLAYERS | EFFECTS)
 #define LIVE    (STAGE | PICKER)
 #define PLAYED  (LIVE | WRITE) /* the band can be played along with */
@@ -200,7 +201,8 @@ const ui_binding ui_bindings[] = {
 
     { ALL, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
       "Stage or test readout", 0, NULL },
-    { EVERY, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
+    { TITLE, -1, KEY_ANY, ACT_BEGIN, 0, 1, "PRESS ANY BUTTON", "Start the band", 0, NULL },
+    { EVERY | TITLE, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
 };
 
 int binding_count(void)
@@ -208,8 +210,17 @@ int binding_count(void)
     return (int)(sizeof ui_bindings / sizeof ui_bindings[0]);
 }
 
+static int s_debug;
+
+void bindings_debug(int on)
+{
+    s_debug = on;
+}
+
 static int in(const ui_binding *b, int ctx)
 {
+    if (b->action == ACT_SCREEN && !s_debug)
+        return 0;
     return ctx >= 0 && ctx < CTX_COUNT && ((b->where >> ctx) & 1u);
 }
 
@@ -316,7 +327,8 @@ const char *binding_place(int ctx)
     static const char *const place[CTX_COUNT] = {
         "TEST READOUT", "GRAPHICS DEMO", "BLOOM", "STAGE",
         "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, BUSY ROW", "BAND, PLAYERS ROW", "BAND, EFFECTS ROW", "PRINT",
-        "CHORDS", "CHORD DETAIL"
+        "CHORDS", "CHORD DETAIL",
+        "START"
     };
     return ctx >= 0 && ctx < CTX_COUNT ? place[ctx] : "";
 }
