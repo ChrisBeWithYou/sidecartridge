@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -75,6 +76,28 @@ class CheckAgainst(unittest.TestCase):
         self.assertIn(count, text(man))
         self.put(md_rel, text(man).replace(count, b"999 samples"))
         self.assertEqual(self.bad(), 1)
+
+
+
+
+class HeldSources(unittest.TestCase):
+    def run_main(self, out_root: Path) -> str:
+        """What process.py --allow-held stops with; the empty cache stops it at the latest."""
+        with tempfile.TemporaryDirectory() as cache:
+            argv = ["process.py", "--allow-held", "--cache", cache, "--out-root", str(out_root)]
+            err = io.StringIO()
+            with mock.patch.object(sys, "argv", argv), contextlib.redirect_stderr(err), \
+                    self.assertRaises(SystemExit):
+                process.main()
+            return err.getvalue()
+
+    def test_no_output_root_inside_the_repository(self):
+        for root in (sg.ROOT, sg.ROOT / "held-preview", sg.ROOT / "build" / "x", sg.ROOT / "tools" / ".."):
+            self.assertIn("outside the repository", self.run_main(root))
+
+    def test_an_output_root_elsewhere_is_accepted(self):
+        for root in (Path(tempfile.gettempdir()) / "held-preview", sg.ROOT.parent / (sg.ROOT.name + "-held")):
+            self.assertIn("has not passed the licence gate", self.run_main(root))
 
 
 if __name__ == "__main__":

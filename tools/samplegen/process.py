@@ -817,7 +817,7 @@ def main() -> int:
     ap.add_argument("--allow-held", action="store_true")
     args = ap.parse_args()
 
-    if args.allow_held and args.out_root.resolve() == sg.ROOT.resolve():
+    if args.allow_held and args.out_root.resolve().is_relative_to(sg.ROOT.resolve()):
         sg.die("--allow-held needs an --out-root outside the repository")
     sources = sg.load_sources(args.sources)
     recipe = sg.load_recipe(args.recipe)
