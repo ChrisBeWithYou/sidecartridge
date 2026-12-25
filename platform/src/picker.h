@@ -1,4 +1,4 @@
-/* The band picker's state: one page over the Stage with four rows, which row is highlighted,
+/* The band picker's state: one page over the Stage with five rows, which row is highlighted,
  * and where its sliding labels are. No drawing, no SDL, unit tested.
  *
  * Up and Down move between the rows, Left and Right change the highlighted one:
@@ -8,6 +8,8 @@
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
  *            change who is in it, West the player's sound, L2 the family of sounds; L2 held gives
  *            this one player another chip
+ *   EFFECTS  what the whole band goes through: Left and Right pick an effect, South and North
+ *            turn it up and down, West leaves it to the style
  *
  * Nothing here changes the song. The page asks for changes with a picker_request; main.c
  * applies it to its working copy and posts a new snapshot. */
@@ -15,9 +17,10 @@
 #define SC_PICKER_H
 
 #include "app.h"
+#include "fx_shape.h"
 #include "sc/sc.h"
 
-typedef enum { ROW_CHIP = 0, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_COUNT } picker_row;
+typedef enum { ROW_CHIP = 0, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
 
 /* ---- Requests to the band ------------------------------------------------------ */
 
@@ -30,7 +33,8 @@ typedef enum {
     REQ_FAMILY,  /* seat: the next family of sounds */
     REQ_CHIP,    /* seat: the next chip for this player alone */
     REQ_STYLE_SOUND, /* seat: back to the sound the style gives, on the band's chip */
-    REQ_STYLE    /* dir: next or previous sleeve */
+    REQ_STYLE,   /* dir: next or previous sleeve */
+    REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it */
 } picker_request_type;
 
 typedef struct picker_request {
@@ -67,6 +71,11 @@ typedef struct picker {
     double      t_nudge;
     label_slide cart, crate;  /* of engine numbers and of style numbers */
     label_slide who, sound;   /* the chosen chair's two lines */
+    int         fx;           /* fx_id the EFFECTS row points at */
+    label_slide amount;       /* its word */
+    double      t_amount;     /* when its amount was changed, and whether up (1) or down (-1) */
+    int         fx_dir;
+    double      t_end;        /* when it was asked for more than there is */
 } picker;
 
 void picker_init(picker *p);
@@ -82,6 +91,11 @@ int  picker_sit(picker *p, int dir, double now_ms, picker_request *out);
 /* Another sound for the chosen chair, one of REQ_SOUND to REQ_STYLE_SOUND. Returns 0 on the
  * other rows. */
 int  picker_sound(picker *p, int type, double now_ms, picker_request *out);
+
+/* The chosen effect: dir 1 more, -1 less, 0 as the style has it. Returns 0 on the other rows. */
+int  picker_effect(picker *p, int dir, double now_ms, picker_request *out);
+/* Nothing came of that: it was at its end, or as the style has it already. */
+void picker_effect_refused(picker *p);
 
 /* Where the rows are: the highlighted one is tall, the others are strips; between two rows
  * the heights glide. still: no gliding. */
@@ -146,6 +160,24 @@ void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style)
 /* The band has changed its chip: everybody goes along, whatever chip was picked for them in any
  * style. Sounds picked by hand stay. */
 void sound_picks_join(sound_pick *p, int count);
+
+/* ---- Effects ---------------------------------------------------------------------- */
+
+/* An amount is a step, off to FX_STEPS, over the song's 0..100. An effect nobody has touched goes
+ * along with the style, at the style's exact amount and not the nearest step. One set by hand
+ * stays through every style, also when it is the same as the style's, until it is given back. */
+#define FX_FOLLOW 0xFF
+int         fx_step_of(int amount);  /* the nearest step; 0 only for 0 */
+int         fx_amount_of(int step);  /* 0..100 */
+const char *fx_word(int step);
+/* What a song has now, and what its style gives it: 0..100. */
+int         fx_now(const sc_song *song, int which);
+int         fx_home(const sc_song *song, int which);
+/* Carries out REQ_FX on a pick for each effect. Stops at both ends. Returns 0 when nothing
+ * changed. `home` is the style's amount. */
+int         fx_change(uint8_t pick[FX_COUNT], int which, int dir, int home);
+/* Puts the picks into a song that has its style's own amounts. */
+void        fx_apply(const uint8_t pick[FX_COUNT], sc_song *song);
 
 /* A held fill button: whether to ask for one more whole bar of fill now. Call every frame.
  * `asked` is the caller's, 0 when the button goes down. A short press never gets here, and a

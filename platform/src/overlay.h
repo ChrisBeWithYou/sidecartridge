@@ -1,7 +1,8 @@
-/* The picker over the Stage: four rows on one page, all of them readable at once. The
+/* The picker over the Stage: five rows on one page, all of them readable at once. The
  * highlighted row is tall and shows its thing in full: the chip a label with a window, the
  * style a sleeve with its rhythm pressed into it, the busyness its three patterns, the
- * players their chairs with who sits there and which sound that player has. Window and sleeve are cut around the living picture: the flower goes
+ * players their chairs with who sits there and which sound that player has, the effects
+ * their pictures. Window and sleeve are cut around the living picture: the flower goes
  * on dancing inside. Every other row is a strip with its name and value. */
 #ifndef SC_OVERLAY_H
 #define SC_OVERLAY_H
@@ -14,6 +15,7 @@ typedef struct overlay_view {
     int    w, h;
     double now;
     int    motion;          /* motion_level */
+    int    degrade;         /* over the frame budget: draw the effects simpler and still */
     int    playing;
     double step;            /* position in the bar in 16ths, 0..16 */
     double beat_ms;
@@ -24,6 +26,7 @@ typedef struct overlay_view {
     uint32_t muted;               /* seats muted live */
     int    style, style_heard;    /* -1 = none */
     int    density, density_heard;
+    uint32_t fx_set;              /* effects set by hand, a bit per fx_id */
 } overlay_view;
 
 /* 1 while the picker is open or still closing. */

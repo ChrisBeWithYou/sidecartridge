@@ -16,7 +16,8 @@ static int checks, failures;
         ++checks;                                                                 \
         if (!(c)) {                                                               \
             ++failures;                                                           \
-                }                                                                         \
+            printf("%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #c);          \
+        }                                                                         \
     } while (0)
 
 #define DIR_OUT "print_page_out"
@@ -407,6 +408,45 @@ static void test_stray_printed(void)
     }
 }
 
+/* SPACE and TONE as the band page sets them are in the song a print gets, and the file is the one
+ * sc_render makes when it is told the same amounts. */
+static void test_effects_printed(const char *render)
+{
+    static sc_song s, live;
+    static save_job a;
+    char pa[PRINT_PATH_MAX], cmd[1024];
+    uint32_t dry = 0;
+    for (int k = 0; k < 3; ++k) {
+        static const uint8_t picks[3][FX_COUNT] = { { FX_FOLLOW, FX_FOLLOW }, { 5, 2 }, { 0, 6 } };
+        print_page p;
+        band(&s, "synthwave", SC_ENGINE_FM);
+        fx_apply(picks[k], &s);
+        sc_song_compile(&s);
+        print_page_init(&p);
+        p.to_file = 1;
+        p.loops = 0;
+        save_job_set(&a, &p, &s, 0, "synthwave", DIR_OUT);
+        print_page_song(&s, 0, &live);
+        CHECK(a.song.space == s.space && a.song.tone == s.tone && live.space == s.space && live.tone == s.tone);
+        CHECK((s.space != 0 && s.tone != 0) == (k > 0));
+        CHECK(save_job_run(&a) == SAVE_OK);
+        path_of(&a, pa, sizeof pa);
+        if (k == 0)
+            dry = sum_of(pa);
+        else
+            CHECK(sum_of(pa) != dry);
+        int n = snprintf(cmd, sizeof cmd, "\"%s\" --style synthwave --print loop --loops 1 --drums --engine fm -o %s/other.wav",
+                         render, DIR_OUT);
+        if (k)
+            snprintf(cmd + n, sizeof cmd - (size_t)n, " --space %.2f --song-tone %.2f",
+                     fx_amount_of(picks[k][FX_SPACE]) / 100.0, fx_amount_of(picks[k][FX_TONE]) / 100.0);
+        CHECK(system(cmd) == 0);
+        CHECK(same_file(pa, DIR_OUT "/other.wav"));
+        remove(pa);
+        remove(DIR_OUT "/other.wav");
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_rows();
@@ -417,6 +457,7 @@ int main(int argc, char **argv)
     if (argc > 1) {
         test_same_as_render(argv[1]);
         test_sounds_printed(argv[1]);
+        test_effects_printed(argv[1]);
     }
     printf("test_print_page: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

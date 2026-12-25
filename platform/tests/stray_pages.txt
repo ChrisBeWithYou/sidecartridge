@@ -1,6 +1,7 @@
 100 Start
 400 L1
 700 Up
+750 Up
 1200 Right
 4600 shot stray-01-with-the-band.bmp
 4700 L2+
@@ -30,15 +31,18 @@
 22300 Select-
 25500 shot stray-10-drums-back.bmp
 25600 Down
+25650 Down
 26000 Right
 29200 shot stray-11-band-swapped.bmp
 29300 Up
+29350 Up
 29800 shot stray-12-everybody-along.bmp
 29900 Select+
 30700 Select-
 30900 shot stray-13-help.bmp
 31000 East
 31200 Down
+31250 Down
 31300 L2+
 32000 L2-
 35000 shot stray-14-hold-on-chip-row.bmp

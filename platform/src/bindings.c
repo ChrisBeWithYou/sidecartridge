@@ -17,8 +17,9 @@
 #define STYLE   B(CTX_STYLE)
 #define BUSY    B(CTX_BUSY)
 #define PLAYERS B(CTX_PLAYERS)
+#define EFFECTS B(CTX_EFFECTS)
 #define PRINT   B(CTX_PRINT)
-#define PICKER  (CHIP | STYLE | BUSY | PLAYERS)
+#define PICKER  (CHIP | STYLE | BUSY | PLAYERS | EFFECTS)
 #define LIVE    (STAGE | PICKER)
 #define PAGES   (PICKER | PRINT)
 #define ART     (DEMO | BLOOM)
@@ -46,6 +47,7 @@ const ui_binding ui_bindings[] = {
     { BUSY,   -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "how busy",
       "How much the band plays", 0, NULL },
     { PLAYERS, -1, BTN_LEFT, ACT_PREV, SIDES, 3, "chair", "Pick a chair", 0, NULL },
+    { EFFECTS, -1, BTN_LEFT, ACT_PREV, SIDES, 3, "effect", "Pick an effect", 0, NULL },
     { PRINT,  -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "change", "Change this row", 0, NULL },
     { PAGES,  -1, BTN_RIGHT, ACT_NEXT, SAME },
     { PLAYERS, -1, BTN_SOUTH, ACT_SIT_NEXT, B(BTN_SOUTH) | B(BTN_NORTH), 4, "who",
@@ -58,6 +60,11 @@ const ui_binding ui_bindings[] = {
       "Another chip for this player", 0, NULL },
     { PLAYERS, BTN_SELECT, BTN_WEST, ACT_STYLE_SOUND, B(BTN_WEST), 0, "back",
       "Style's sound, band's chip", 0, NULL },
+    { EFFECTS, -1, BTN_SOUTH, ACT_FX_MORE, B(BTN_SOUTH) | B(BTN_NORTH), 4, "amount",
+      "More (lower), less (upper)", 0, NULL },
+    { EFFECTS, -1, BTN_NORTH, ACT_FX_LESS, SAME },
+    { EFFECTS, -1, BTN_WEST, ACT_FX_STYLE, B(BTN_WEST), 5, "style's",
+      "As the style has it", 0, NULL },
     { PRINT,  -1, BTN_SOUTH, ACT_PRINT_GO, B(BTN_SOUTH), 4, "print", "Start the print", 0, NULL },
     { PRINT,  -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 6, "close", "Back to the Stage", 0, NULL },
     { PICKER, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 7, "close", "Back to the Stage", 0, NULL },
@@ -252,7 +259,7 @@ const char *binding_place(int ctx)
 {
     static const char *const place[CTX_COUNT] = {
         "TEST READOUT", "GRAPHICS DEMO", "BLOOM", "STAGE",
-        "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, BUSY ROW", "BAND, PLAYERS ROW", "PRINT"
+        "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, BUSY ROW", "BAND, PLAYERS ROW", "BAND, EFFECTS ROW", "PRINT"
     };
     return ctx >= 0 && ctx < CTX_COUNT ? place[ctx] : "";
 }

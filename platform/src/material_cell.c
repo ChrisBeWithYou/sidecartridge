@@ -8,6 +8,7 @@
  * material.h. */
 #include "material.h"
 #include "cell_shape.h"
+#include "theme.h"
 
 #include <math.h>
 #include <string.h>
@@ -339,7 +340,95 @@ static void cell_shadow(gfx *g, float cx, float feet, float size, float lift)
     weave(g, (int)cx - cells * CELL / 2, (int)feet - CELL + 2, cells, 2, pal(CELL_NIGHT));
 }
 
+/* ---- Effects ------------------------------------------------------------------------- */
+
+/* A block of fat pixels with its corners off, s units each way, light at its head: whole colours
+ * of a ramp and two of them woven, like the figures. */
+static void cell_block(gfx *g, int x, int y, int s, int u, const uint8_t *ramp, double hit, int dim)
+{
+    const int px = u, bands = (s + CELL_TEXELS - 1) / CELL_TEXELS;
+    gfx_rect(g, x - px, y, (s + 2) * px, s * px, pal(CELL_NIGHT));
+    gfx_rect(g, x, y - px, s * px, (s + 2) * px, pal(CELL_NIGHT));
+    for (int b = 0; b < bands; ++b) {
+        const int top = b * CELL_TEXELS, rows = s - top < CELL_TEXELS ? s - top : CELL_TEXELS;
+        int l = cell_level(((double)b + 0.5) / (double)bands, hit) - dim;
+        if (l < 0) l = 0;
+        gfx_rect(g, x, y + top * px, s * px, rows * px, pal(ramp[l / 2]));
+        if (l & 1)
+            gfx_sprite_part(g, &art.weave, 0, 0, s, rows, x, y + top * px, px, pal(ramp[l / 2 + 1]));
+    }
+    for (int k = 0; s >= 6 && k < 4; ++k)
+        gfx_rect(g, k & 1 ? x + (s - 1) * px : x, k & 2 ? y + (s - 1) * px : y, px, px, pal(CELL_NIGHT));
+}
+
+/* Rooms as fields inside a border, the further the darker. */
+static void cell_space(gfx *g, const mat_effect *e)
+{
+    const int u = e->unit, rooms = fx_space_rooms(e->n);
+    for (int i = 0; i < rooms; ++i) {
+        const fx_square *q = &fx_space_room[i];
+        const int x = e->x + q->x * u, y = e->y + q->y * u, s = q->size * u;
+        if (i == 1)
+            for (int r = 0; r < q->size; r += CELL_TEXELS)
+                gfx_sprite_part(g, &art.weave, 0, 0, q->size, CELL_TEXELS, x, y + r * u, u, pal(CELL_NIGHT));
+        else if (i == 2)
+            gfx_rect(g, x, y, s, s, pal(CELL_NIGHT));
+        gfx_rect_outline(g, x, y, s, s, i ? u : 2 * u, pal(CELL_LAVENDER));
+    }
+    for (int k = e->n; k >= 0; --k) {
+        const fx_square *q = &fx_space_shape[k];
+        const int up = k ? 0 : (int)(2.0 * e->jump + 0.5) * 2 * u;
+        const uint8_t *ramp = cell_ramp(k ? cell_palette[CELL_SKY] : theme_dark.ink);
+        /* one that sounds is lit; between the beats the far ones sink back */
+        cell_block(g, e->x + q->x * u, e->y + q->y * u - up, q->size, u, ramp, e->light[k] > 0.6 ? 1.0 : 0.0, k > 3);
+    }
+}
+
+/* The hill in cells of four units, banded like a raster bar from its top line down. */
+static void cell_tone(gfx *g, const mat_effect *e)
+{
+    static const uint8_t body[6][2] = { /* a colour and what is woven into it, from the level down */
+        { CELL_SILVER, CELL_WHITE }, { CELL_SILVER, CELL_SILVER }, { CELL_LAVENDER, CELL_SILVER },
+        { CELL_LAVENDER, CELL_LAVENDER }, { CELL_LAVENDER, CELL_NIGHT }, { CELL_NIGHT, CELL_NIGHT }
+    };
+    int high[FX_COLUMNS];
+    const int u = e->unit, foot = e->y + FX_UNITS * u;
+    const int gone = fx_tone_heights(e->n, (int)(e->lift + 0.5) * 2, high);
+    for (int i = 0; i < FX_COLUMNS;) {
+        const int h = (high[i] + 1) / 2 * 2, x = e->x + 2 * i * u;
+        int run = 1;
+        while (i + run < FX_COLUMNS && (high[i + run] + 1) / 2 * 2 == h)
+            ++run;
+        for (int b = 0; b < FX_LEVEL / CELL_TEXELS; ++b) { /* bands lie at fixed heights */
+            const int top = FX_LEVEL - b * CELL_TEXELS, from = h < top ? h : top, rows = from - (top - CELL_TEXELS);
+            if (rows <= 0)
+                continue;
+            gfx_rect(g, x, foot - from * u, 2 * run * u, rows * u, pal(body[b][0]));
+            if (body[b][1] != body[b][0])
+                gfx_sprite_part(g, &art.weave, 2 * i, 0, 2 * run, rows, x, foot - from * u, u, pal(body[b][1]));
+        }
+        if (h > FX_LEVEL) { /* the peak: orange coming through */
+            gfx_rect(g, x, foot - h * u, 2 * run * u, (h - FX_LEVEL) * u, pal(CELL_ORANGE));
+            for (int r = FX_LEVEL; r < h; r += CELL_TEXELS)
+                gfx_sprite_part(g, &art.weave, 2 * i, 0, 2 * run, h - r < CELL_TEXELS ? h - r : CELL_TEXELS, x,
+                                foot - (h - r + FX_LEVEL) * u, u, pal(CELL_YELLOW));
+        }
+        gfx_rect(g, x, foot - h * u, 2 * run * u, u, pal(CELL_WHITE));
+        i += run;
+    }
+    for (int i = gone; i < FX_COLUMNS; i += 2)
+        gfx_rect(g, e->x + 2 * i * u, foot - FX_LEVEL * u, 2 * u, u, pal(CELL_LAVENDER));
+}
+
+static void cell_effect(gfx *g, const mat_effect *e)
+{
+    if (e->which == FX_SPACE)
+        cell_space(g, e);
+    else
+        cell_tone(g, e);
+}
+
 const material material_cell = {
     "cell", cell_pose, cell_fill, cell_edge, cell_ring, cell_burst, cell_back, cell_shadow,
-    cell_chosen, cell_ray, cell_dot, cell_window, LETTERS_WIDE, PLATE_CELLS, CELL_GROUND, CELL_ACCENT
+    cell_chosen, cell_ray, cell_dot, cell_window, cell_effect, NULL, LETTERS_WIDE, PLATE_CELLS, CELL_GROUND, CELL_ACCENT
 };

@@ -1,6 +1,7 @@
 /* Interface screens: Stage, graphics demo, BLOOM, bindings, audio clock, timing log and
  * screenshots. See ui.h. */
 #include "ui.h"
+#include "fx_art.h"
 #include "keys.h"
 #include "material.h"
 #include "motion.h"
@@ -18,8 +19,8 @@
 #define BUDGET_MS 14.0   /* a frame over this for 30 frames in a row degrades effects */
 
 typedef char screens_are_contexts[SCREEN_STAGE + 0 == CTX_STAGE + 0 ? 1 : -1];
-typedef char print_is_a_context[CTX_PRINT == CTX_PLAYERS + 1 ? 1 : -1];
-typedef char rows_are_contexts[CTX_PLAYERS - CTX_CHIP == ROW_PLAYERS + 0 ? 1 : -1];
+typedef char print_is_a_context[CTX_PRINT == CTX_EFFECTS + 1 ? 1 : -1];
+typedef char rows_are_contexts[CTX_EFFECTS - CTX_CHIP == ROW_EFFECTS + 0 ? 1 : -1];
 
 /* Which part of the binding table holds now. */
 static int context(const ui_state *u)
@@ -86,7 +87,7 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
         return -1;
     if (cart_build(&u->art, &u->g) != 0)
         return -1;
-    if (material_build(&u->g) != 0)
+    if (material_build(&u->g) != 0 || fx_art_build(&u->g) != 0)
         return -1;
     if (gfx_upload(&u->g) != 0)
         return -1;
@@ -277,6 +278,12 @@ static int do_action(ui_state *u, int action)
         what = action == ACT_SOUND ? REQ_SOUND : action == ACT_FAMILY ? REQ_FAMILY
              : action == ACT_CHIP ? REQ_CHIP : REQ_STYLE_SOUND;
         if (picker_sound(&u->pick, what, t, &r))
+            request(u, &r);
+        break;
+    case ACT_FX_LESS:
+    case ACT_FX_MORE:
+    case ACT_FX_STYLE:
+        if (picker_effect(&u->pick, action == ACT_FX_MORE ? 1 : action == ACT_FX_LESS ? -1 : 0, t, &r))
             request(u, &r);
         break;
     default:
@@ -845,6 +852,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.h = v.h;
     o.now = tnow;
     o.motion = v.motion;
+    o.degrade = v.degrade;
     o.playing = v.playing;
     double bar = tick / (double)SC_TICKS_PER_BAR_44;
     o.step = 16.0 * (bar - floor(bar));
@@ -859,6 +867,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.style_heard = u->heard.serial ? u->heard.style_i : band->style;
     o.density = band->density;
     o.density_heard = v.density;
+    o.fx_set = band->fx_set;
 
     /* the players row shows all eight chairs; otherwise as few as hold the band */
     stage_chair chairs[STAGE_MAX_CHAIRS];

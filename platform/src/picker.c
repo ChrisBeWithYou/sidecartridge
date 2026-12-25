@@ -44,6 +44,8 @@ void picker_init(picker *p)
     label_slide_reset(&p->crate, 0);
     label_slide_reset(&p->who, 0);
     label_slide_reset(&p->sound, 0);
+    label_slide_reset(&p->amount, 0);
+    p->t_amount = p->t_end = -1e9;
 }
 
 void picker_toggle(picker *p, double now)
@@ -72,7 +74,7 @@ static void ask(picker_request *out, int type, int dir, int seat)
 
 int picker_change(picker *p, int dir, double now, picker_request *out)
 {
-    static const uint8_t type[ROW_COUNT] = { REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE };
+    static const uint8_t type[ROW_COUNT] = { REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE, REQ_NONE };
     dir = dir < 0 ? -1 : 1;
     p->nudge = dir;
     p->t_nudge = now;
@@ -80,6 +82,12 @@ int picker_change(picker *p, int dir, double now, picker_request *out)
         p->chair = (p->chair + SC_MAX_SEATS + dir) % SC_MAX_SEATS;
         label_slide_reset(&p->who, 0);
         label_slide_reset(&p->sound, 0);
+        return 0;
+    }
+    if (p->row == ROW_EFFECTS) {
+        p->fx = (p->fx + FX_COUNT + dir) % FX_COUNT;
+        label_slide_reset(&p->amount, 0);
+        p->t_amount = p->t_end = -1e9;
         return 0;
     }
     ask(out, type[p->row], dir, 0);
@@ -108,6 +116,27 @@ int picker_sound(picker *p, int type, double now, picker_request *out)
     return 1;
 }
 
+int picker_effect(picker *p, int dir, double now, picker_request *out)
+{
+    if (p->row != ROW_EFFECTS)
+        return 0;
+    ask(out, REQ_FX, dir, p->fx);
+    out->dir = (int8_t)(dir > 0 ? 1 : dir < 0 ? -1 : 0); /* here none is an answer too */
+    label_slide_go(&p->amount, 0, dir, now);
+    p->amount.len = T_S;
+    p->t_amount = now;
+    p->fx_dir = out->dir;
+    p->t_end = -1e9;
+    return 1;
+}
+
+void picker_effect_refused(picker *p)
+{
+    p->t_end = p->t_amount;
+    p->t_amount = -1e9;
+    label_slide_reset(&p->amount, 0);
+}
+
 /* ---- Layout --------------------------------------------------------------------- */
 
 #define EDGE    16  /* to the sides of the screen */
@@ -116,7 +145,7 @@ int picker_sound(picker *p, int type, double now, picker_request *out)
 #define BAR     24  /* the hint bar and a gap */
 #define TALL    720 /* from here on the players stand below the rows */
 #define ROOM    140 /* for them, numbers and hint bar included */
-#define STRIP   50
+#define STRIP   44
 
 int picker_shows_players(int h)
 {
@@ -359,6 +388,58 @@ void sound_picks_join(sound_pick *p, int count)
         if (p[i].voice == PICK_NONE) /* nothing else was picked */
             p[i].role = PICK_NONE;
     }
+}
+
+/* ---- Effects ---------------------------------------------------------------------- */
+
+int fx_step_of(int amount)
+{
+    const int step = (FX_STEPS * amount + 50) / 100;
+    return amount <= 0 ? 0 : step < 1 ? 1 : step > FX_STEPS ? FX_STEPS : step;
+}
+
+int fx_amount_of(int step)
+{
+    return step <= 0 ? 0 : step >= FX_STEPS ? 100 : (100 * step + FX_STEPS / 2) / FX_STEPS;
+}
+
+const char *fx_word(int step)
+{
+    static const char *const word[FX_STEPS + 1] = { "OFF", "HINT", "LIGHT", "HALF", "RICH", "HEAVY", "MAX" };
+    return word[step < 0 ? 0 : step > FX_STEPS ? FX_STEPS : step];
+}
+
+int fx_home(const sc_song *song, int which)
+{
+    return which == FX_SPACE ? sc_song_space_home(song) : sc_song_tone_home(song);
+}
+
+int fx_now(const sc_song *song, int which)
+{
+    const int home = fx_home(song, which), by = which == FX_SPACE ? song->space : song->tone;
+    return by < 0 ? (home * (100 + by) + 50) / 100 : home + ((100 - home) * by + 50) / 100;
+}
+
+int fx_change(uint8_t pick[FX_COUNT], int which, int dir, int home)
+{
+    const uint8_t was = pick[which];
+    if (dir == 0) {
+        pick[which] = FX_FOLLOW;
+        return was != FX_FOLLOW;
+    }
+    const int now = was == FX_FOLLOW ? fx_step_of(home) : was, next = now + (dir < 0 ? -1 : 1);
+    if (next < 0 || next > FX_STEPS)
+        return 0;
+    pick[which] = (uint8_t)next;
+    return 1;
+}
+
+void fx_apply(const uint8_t pick[FX_COUNT], sc_song *song)
+{
+    if (pick[FX_SPACE] != FX_FOLLOW)
+        sc_song_set_space(song, (uint8_t)fx_amount_of(pick[FX_SPACE]));
+    if (pick[FX_TONE] != FX_FOLLOW)
+        sc_song_set_tone(song, (uint8_t)fx_amount_of(pick[FX_TONE]));
 }
 
 int picker_fill_more(int *asked, double held_ms, double since_bar_ms, double to_bar_ms)
