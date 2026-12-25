@@ -80,6 +80,7 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         st->spread = 100;
     }
     song->width = 100;
+    song->tape = song->vinyl = 100;
     song->tempo_bpm = BENCH_TEMPO;
     sc_song_compile(song);
 }

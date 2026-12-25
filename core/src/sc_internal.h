@@ -16,7 +16,9 @@
 #include "sc_rng.h"
 #include "sc_room.h"
 #include "sc_stereo.h"
+#include "sc_tape.h"
 #include "sc_tone.h"
+#include "sc_vinyl.h"
 
 #define SC_VERSION_STRING "0.1.0"
 
@@ -243,6 +245,8 @@ struct sc_engine {
     sc_ens_rack    ens;     /* and its lines follow those */
     sc_room        room;    /* and so on */
     sc_tone_rack   tone;
+    sc_tape        tape;    /* on the whole mix; its lines come last */
+    sc_vinyl       vinyl;
     sc_side_bus    side[2]; /* low cut of the side: the mix, the stem of a print */
     float          width;   /* smoothed */
 
@@ -268,6 +272,7 @@ struct sc_engine {
     float    side_buf[SC_MAX_SEATS][SC_CHUNK]; /* the seats' own width, before spread and pan */
     float    kit_buf[SC_CHUNK]; /* the drums again, each piece as loud as the room gets it */
     float    mid_out[2][SC_CHUNK], side_out[2][SC_CHUNK]; /* the mix, the stem */
+    float    noise[SC_NOISE_LEN]; /* what tape and vinyl read theirs from */
 };
 
 #define SC_ENGINE_MAGIC 0x53434531u

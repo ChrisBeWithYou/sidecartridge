@@ -25,7 +25,7 @@ size_t sc_engine_size(const sc_config *cfg)
     /* sizeof(sc_engine) is a multiple of its alignment, so the floats behind it are aligned */
     return sizeof(sc_engine) + ENGINE_ALIGN +
            (sc__echo_floats(cfg->sample_rate) + sc__ens_floats(cfg->sample_rate) +
-            sc__room_floats(cfg->sample_rate)) * sizeof(float);
+            sc__room_floats(cfg->sample_rate) + sc__tape_floats(cfg->sample_rate)) * sizeof(float);
 }
 
 sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
@@ -56,6 +56,10 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc__ens_init(&e->ens, lines, cfg->sample_rate);
     lines += sc__ens_floats(cfg->sample_rate);
     sc__room_init(&e->room, lines, cfg->sample_rate);
+    lines += sc__room_floats(cfg->sample_rate);
+    sc__noise_make(e->noise);
+    sc__tape_init(&e->tape, lines, e->noise, cfg->sample_rate);
+    sc__vinyl_init(&e->vinyl, e->noise, cfg->sample_rate);
     sc__tone_init(&e->tone, cfg->sample_rate);
     e->print.mix_mask = 0xFFu;
     e->print.base_slot = 0xFFu;
@@ -185,8 +189,11 @@ static void snap_idle_gains(sc_engine *e)
             busy[v->seat] = 1;
         any = any || v->active;
     }
-    if (!any && !sc__echo_ringing(&e->echo) && !sc__room_ringing(&e->room))
+    if (!any && !sc__echo_ringing(&e->echo) && !sc__room_ringing(&e->room)) {
         e->width = target_width(e);
+        sc__medium_idle(&e->tape.m);
+        sc__medium_idle(&e->vinyl.m);
+    }
     for (int p = 0; p < SC_MAX_SEATS; ++p)
         if (!busy[p]) {
             e->mix[p].gain = seat_target_gain(e, p);
@@ -224,6 +231,8 @@ void sc__engine_cut(sc_engine *e)
     sc__ens_clear(&e->ens);
     sc__room_clear(&e->room);
     sc__tone_clear(&e->tone);
+    sc__tape_clear(&e->tape);
+    sc__vinyl_clear(&e->vinyl);
     sc_queue_clear(&e->queue);
 }
 
@@ -604,6 +613,39 @@ static void reflect(sc_engine *e, uint32_t len, bool fed, bool wide, int kit)
     }
 }
 
+/* The whole mix through tape and record, in this order: behind the low cut of the side. */
+static void play_back(sc_engine *e, int64_t at, uint32_t len, bool wide)
+{
+    if (!e->has_song)
+        return;
+    const sc_song *song = &e->songs[e->play_slot];
+    if (!song->tape && !song->vinyl && !e->tape.m.on && !e->vinyl.m.on) {
+        e->tape.m.rest = e->vinyl.m.rest = 0; /* something may sound now */
+        return;
+    }
+    const uint8_t solo = e->print.solo;
+    const int noisy = solo ? sc__medium_noise_seat(song, e->print.mix_mask) : -1;
+    const int64_t loop = loop_frames(e, song);
+    sc_medium_job job;
+    memset(&job, 0, sizeof job);
+    job.lane[SC_LANE_MID] = e->mid_out[0];
+    job.lane[SC_LANE_SIDE] = wide ? e->side_out[0] : NULL;
+    job.lane[SC_LANE_STEM] = solo ? e->mid_out[1] : NULL;
+    job.lane[SC_LANE_STEM_SIDE] = solo && wide ? e->side_out[1] : NULL;
+    job.at = at;
+    job.len = len;
+    job.loop = (int32_t)loop;
+    job.anchor = (int32_t)(((e->play_origin % loop) + loop) % loop);
+    job.seed = (uint32_t)song->seed;
+    job.engine = sc__medium_engine(song);
+    job.turning = e->gen.running;
+    job.stem_noise = noisy >= 0 && ((solo >> noisy) & 1u);
+    job.amount = (float)(song->tape < 100u ? song->tape : 100u) / 100.0f;
+    sc__tape_process(&e->tape, &job);
+    job.amount = (float)(song->vinyl < 100u ? song->vinyl : 100u) / 100.0f;
+    sc__vinyl_process(&e->vinyl, &job);
+}
+
 /* `pos`: absolute frame of the first one. */
 static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, float peak[SC_CHANNELS])
 {
@@ -818,6 +860,7 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
         else
             sc__side_clear(&e->side[k]);
     }
+    play_back(e, pos, len, wide);
     master(e, out, len, wide, solo != 0, peak);
 }
 

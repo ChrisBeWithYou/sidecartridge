@@ -14,7 +14,7 @@
  * looks back milliseconds and reads its sway off the loop, whose start is the same modulo the
  * loop in the pre-roll and after it. The room is like the echo, but shorter: a bar,
  * a second for that bar's notes to fade, and as long as the room rings. The seats' filters
- * forget within milliseconds and read their sweep off the loop. */
+ * forget within milliseconds and read their sweep off the loop, and so do tape and vinyl. */
 #include "sc_internal.h"
 
 #include <string.h>
@@ -207,7 +207,8 @@ bool sc_print_plan_make(const sc_song *song, const sc_print *p, uint32_t rate, s
 static bool still_sounds(const sc_engine *e)
 {
     return sc_voice_count_active(&e->pool) > 0 || sc__echo_ringing(&e->echo) ||
-           sc__ens_ringing(&e->ens) || sc__room_ringing(&e->room);
+           sc__ens_ringing(&e->ens) || sc__room_ringing(&e->room) ||
+           sc__tape_ringing(&e->tape) || sc__vinyl_ringing(&e->vinyl);
 }
 
 static void begin(sc_engine *e)

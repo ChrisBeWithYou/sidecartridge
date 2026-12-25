@@ -19,6 +19,9 @@ add_library(sc_core STATIC
   src/sc_amounts.c
   src/sc_tone.c
   src/sc_room.c
+  src/sc_medium.c
+  src/sc_tape.c
+  src/sc_vinyl.c
   src/sc_registry.c
   src/sc_song.c
   src/sc_voices.c
