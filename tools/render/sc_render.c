@@ -7,6 +7,8 @@
  *             [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
+ *   sc_render --song FILE [the options above that change a song]
+ *   sc_render --save-song FILE [--replace] ...
  *   sc_render --list
  *
  * Uses only the public engine API, exactly as the application does, so a print
@@ -14,6 +16,7 @@
  */
 #include "print_file.h"
 #include "sc/sc.h"
+#include "song_file.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -31,6 +34,8 @@ static void usage(void)
             "                 [--space N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
             "                 [--feel N] [--drums-next]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
+            "       sc_render --song FILE [options]\n"
+            "       sc_render --save-song FILE [--replace] [the options above]\n"
             "       sc_render --list\n"
             "  --live LIST performance moves, comma separated, each MOVE@bar.beat.16th counted from\n"
             "              1.1.1 through all loops. MOVE is mute:SEAT, unmute:SEAT, fill or reset.\n"
@@ -74,6 +79,16 @@ static void usage(void)
             "  --list      print the engine, instrument, style (with its effects) and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
             "  -o PATH     output file (default: sc_demo.wav)\n");
+    fprintf(stderr,
+            "saved songs:\n"
+            "  --song FILE  render this song instead of the demo. Options given with it change it, whatever\n"
+            "              their order: --engine --bpm --prog --comp --richness --echo --ensemble --width\n"
+            "              --tone --sweep --room --song-tone --space --voice --drums --take. Those that would\n"
+            "              put another band in its place do not go with it: --style --tier --feel\n"
+            "              --drums-next --sounds --kit\n"
+            "  --save-song FILE  write the song all other options describe. Nothing is rendered unless -o,\n"
+            "              --print or --session is there too\n"
+            "  --replace   let --save-song write over a file that is there\n");
     fprintf(stderr,
             "print kinds (named files, 44100 Hz and 24 bits unless told otherwise):\n"
             "  loop        the loop, bar-exact, from the downbeat (--loops N, default 1)\n"
@@ -199,15 +214,7 @@ static int find_id(const char *id, int count, const char *(*id_of)(int))
 
 #define SESSION_MAX 16
 
-static const char *const k_engine_id[SC_ENGINE_COUNT] = {
-    [SC_ENGINE_CHIP] = "chip",
-    [SC_ENGINE_FM] = "fm",
-    [SC_ENGINE_WAVE] = "wave",
-    [SC_ENGINE_SID] = "sid",
-    [SC_ENGINE_QUAD] = "quad"
-};
-
-static const char *engine_id(int engine) { return k_engine_id[engine]; }
+static const char *engine_id(int engine) { return song_engine_ids[engine]; }
 
 /* "STRING BAND" as "string-band"; empty when the engine does not have the id. */
 static void voice_slug(uint8_t engine, int id, char *out, size_t cap)
@@ -242,9 +249,6 @@ static void list_sounds(void)
     }
 }
 
-static const char *const k_seat_id[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp", "lead",
-                                                           "section", "drums" };
-
 static void list_stage(void)
 {
     printf("places at width 1 (-1 left, 1 right; spread: how wide the seat itself is):\n");
@@ -253,7 +257,7 @@ static void list_stage(void)
         sc_song_demo(&s);
         sc_seat_default(&s.seats[0], (uint8_t)r);
         sc_song_set_stage(&s);
-        printf("  %-16s pan %.2f, spread %.2f\n", k_seat_id[r], s.seats[0].pan / 100.0,
+        printf("  %-16s pan %.2f, spread %.2f\n", song_role_ids[r], s.seats[0].pan / 100.0,
                s.seats[0].spread / 100.0);
     }
 }
@@ -293,7 +297,7 @@ static void list_ids(void)
             printf(" (tone %.2f:", sc_song_tone_home(&s) / 100.0);
             for (int p = 0; p < SC_MAX_SEATS; ++p)
                 if (s.seats[p].tone && role_seat(&s, s.seats[p].role) == p)
-                    printf(" %s %.2f%s", k_seat_id[s.seats[p].role], s.seats[p].tone / 100.0,
+                    printf(" %s %.2f%s", song_role_ids[s.seats[p].role], s.seats[p].tone / 100.0,
                            s.seats[p].sweep ? " sweeping" : "");
             printf(")");
         }
@@ -301,7 +305,7 @@ static void list_ids(void)
             printf(" (space %.2f, room:", sc_song_space_home(&s) / 100.0);
             for (int p = 0; p < SC_MAX_SEATS; ++p)
                 if (s.seats[p].room && role_seat(&s, s.seats[p].role) == p)
-                    printf(" %s %.2f", k_seat_id[s.seats[p].role], s.seats[p].room / 100.0);
+                    printf(" %s %.2f", song_role_ids[s.seats[p].role], s.seats[p].room / 100.0);
             printf(")");
         }
         printf(" (width %.2f; feels:", s.width / 100.0);
@@ -333,7 +337,7 @@ static bool parse_voice(const char *arg, seat_voice *v)
     v->sound = eq + 1;
     const size_t n = (size_t)(eq - arg);
     for (int r = 0; r < SC_SEAT_ROLE_COUNT; ++r)
-        if (strlen(k_seat_id[r]) == n && !strncmp(arg, k_seat_id[r], n))
+        if (strlen(song_role_ids[r]) == n && !strncmp(arg, song_role_ids[r], n))
             v->role = r;
     if (n == 1 && arg[0] >= '0' && arg[0] < '0' + SC_MAX_SEATS)
         v->seat = arg[0] - '0';
@@ -365,7 +369,7 @@ static bool set_voice(sc_song *song, int seat, const seat_voice *v, bool keep_sh
     const int id = voice_id(s->patch.engine, v->sound);
     if (id < 0 || !sc_seat_set_voice(s, (uint8_t)id)) {
         fprintf(stderr, "sc_render: the %s seat cannot play '%s' on this engine (see --list)\n",
-                k_seat_id[s->role], v->sound);
+                song_role_ids[s->role], v->sound);
         return false;
     }
     if (keep_shape && s->role == SC_SEAT_CHORDS)
@@ -436,7 +440,7 @@ static bool parse_move(const char **s, const sc_song *song, unsigned rate, live_
         if (c != ':')
             return false;
         c = field(s, ":@,", f);
-        const int role = pick(f, k_seat_id, SC_SEAT_ROLE_COUNT);
+        const int role = pick(f, song_role_ids, SC_SEAT_ROLE_COUNT);
         const int seat = role >= 0 ? sc_song_find_seat(song, (uint8_t)role)
                          : f[0] >= '0' && f[0] < '0' + SC_MAX_SEATS && !f[1] ? f[0] - '0' : -1;
         int q = 0;
@@ -639,16 +643,48 @@ static bool parse_share(const char *arg, const char *what, double *out)
     return false;
 }
 
+/* The song in a file, with what there is to say about it on the way. */
+static bool load_song(const char *path, song_doc *doc)
+{
+    song_report rep;
+    const song_result res = song_load(path, doc, &rep);
+    if (res == SONG_CANNOT_OPEN) {
+        fprintf(stderr, "sc_render: cannot read %s\n", path);
+    } else if (res != SONG_OK) {
+        fprintf(stderr, "sc_render: %s", path);
+        if (rep.error.line)
+            fprintf(stderr, ", line %d", rep.error.line);
+        fprintf(stderr, ": %s\n", rep.error.text);
+    }
+    for (int i = 0; i < rep.warnings && i < SONG_WARNINGS_MAX; ++i)
+        fprintf(stderr, "sc_render: %s, line %d: %s\n", path, rep.warning[i].line, rep.warning[i].text);
+    if (rep.warnings > SONG_WARNINGS_MAX)
+        fprintf(stderr, "sc_render: and %d more\n", rep.warnings - SONG_WARNINGS_MAX);
+    return res == SONG_OK;
+}
+
+static bool save_song(const char *path, const song_doc *doc, bool replace)
+{
+    const song_result res = song_save(path, doc, replace);
+    if (res == SONG_OK)
+        printf("saved %s\n", path);
+    else
+        fprintf(stderr, "sc_render: %s %s\n", res == SONG_EXISTS ? "there is a file already (--replace writes over it):"
+                                             : res == SONG_CANNOT_OPEN ? "cannot write" : "could not save", path);
+    return res == SONG_OK;
+}
+
 static uint8_t percent(double share) { return (uint8_t)(share * 100.0 + 0.5); }
 
 int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1, sweep = -1;
-    int kit_only = 0, drums = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
+    int kit_only = 0, drums = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
     unsigned rate = 0;
-    const char *path = NULL, *live_list = NULL;
+    const char *path = NULL, *live_list = NULL, *song_path = NULL, *save_path = NULL;
+    bool replace = false, take_given = false;
     seat_voice voice[SC_MAX_SEATS];
     render_job job;
     long regions = 16;
@@ -666,6 +702,13 @@ int main(int argc, char **argv)
             session = strtol(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--take") && i + 1 < argc) {
             take = strtol(argv[++i], NULL, 10);
+            take_given = true;
+        } else if (!strcmp(argv[i], "--song") && i + 1 < argc) {
+            song_path = argv[++i];
+        } else if (!strcmp(argv[i], "--save-song") && i + 1 < argc) {
+            save_path = argv[++i];
+        } else if (!strcmp(argv[i], "--replace")) {
+            replace = true;
         } else if (!strcmp(argv[i], "--print") && i + 1 < argc) {
             const int kind = find_id(argv[++i], PRINT_KINDS, print_id);
             if (kind < 0) return 2;
@@ -803,7 +846,16 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: give only one of --bars, --loops and --kit\n");
         return 2;
     }
-    if (style < 0 && (tier >= 0 || feel >= 0 || drums || sounds || next)) {
+    if (song_path && (style >= 0 || tier >= 0 || feel >= 0 || next || sounds || kit_only)) {
+        fprintf(stderr, "sc_render: --song brings its own band: no --style, --tier, --feel, --drums-next, "
+                        "--sounds or --kit with it\n");
+        return 2;
+    }
+    if (save_path && (kit_only || take > 999999999)) {
+        fprintf(stderr, "sc_render: --save-song takes no --kit, and takes up to 999999999\n");
+        return 2;
+    }
+    if (style < 0 && !song_path && (tier >= 0 || feel >= 0 || drums || sounds || next)) {
         fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next and --sounds need --style\n");
         return 2;
     }
@@ -831,11 +883,28 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: a print never has performance moves in it: no --live there\n");
         return 2;
     }
+    const bool only_save = save_path && !path && !job.on && session == 0;
     if (bars == 0 && loops == 0 && session == 0 && !job.on)
         loops = 2;
 
     sc_song demo, song;
+    song_doc doc;
+    song_doc_init(&doc);
     sc_song_demo(&demo);
+    if (song_path) {
+        if (!load_song(song_path, &doc))
+            return 1;
+        demo = doc.song;
+        sc_song_set_take(&demo, doc.band.take); /* the same step takes it back to take 0 */
+        if (!take_given)
+            take = (long)doc.band.take;
+    } else {
+        doc.band.style = (int16_t)style;
+        doc.band.tier = (uint8_t)(tier < 0 ? SC_TIER_GROOVE : tier);
+        if (engine < 0)
+            engine = SC_ENGINE_CHIP;
+    }
+    const int band_style = doc.band.style, band_tier = doc.band.tier; /* asked for, or the song's */
     if (prog >= 0)
         sc_song_apply_progression(&demo, prog);
     if (style >= 0) {
@@ -852,7 +921,7 @@ int main(int argc, char **argv)
     if (bpm > 0.0)
         demo.tempo_bpm = (float)bpm;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
-        if (richness >= 0 || style < 0) /* a style brings its own level */
+        if (richness >= 0 || (style < 0 && !song_path)) /* a style brings its own level */
             demo.seats[i].richness = (uint8_t)(richness < 0 ? 0 : richness);
         if (echo >= 0.0 && demo.seats[i].role != SC_SEAT_BASS && demo.seats[i].role != SC_SEAT_DRUMS)
             demo.seats[i].echo = percent(echo);
@@ -863,14 +932,18 @@ int main(int argc, char **argv)
     }
     if (width >= 0.0) {
         demo.width = percent(width);
-        if (style < 0 && demo.width) /* a style has put everybody in place already */
+        bool placed = style >= 0; /* a style has put everybody in place already, and so may a song */
+        for (int i = 0; i < SC_MAX_SEATS && song_path; ++i)
+            placed = placed || demo.seats[i].pan || demo.seats[i].spread;
+        if (!placed && demo.width)
             sc_song_set_stage(&demo);
     }
-    sc_song_set_engine(&demo, (uint8_t)engine);
+    if (engine >= 0)
+        sc_song_set_engine(&demo, (uint8_t)engine);
     if (sounds)
         sc_song_apply_style_sounds(&demo, style);
     for (int i = 0; i < voices && !kit_only; ++i)
-        if (!seat_sound(&demo, &voice[i], style, tier < 0 ? 1 : tier))
+        if (!seat_sound(&demo, &voice[i], band_style, band_tier))
             return 2;
     for (int i = 0; i < SC_MAX_SEATS; ++i) { /* after --voice, which may bring a player in */
         if (tone >= 0.0 && (tone == 0.0 || demo.seats[i].role != SC_SEAT_DRUMS))
@@ -884,6 +957,20 @@ int main(int argc, char **argv)
         sc_song_set_tone(&demo, percent(song_tone));
     if (space >= 0.0)
         sc_song_set_space(&demo, percent(space));
+    if (save_path) {
+        doc.song = demo;
+        sc_song_set_take(&doc.song, (uint32_t)take);
+        doc.band.take = (uint32_t)take;
+        if (prog >= 0) doc.band.progression = (int16_t)prog;
+        if (engine >= 0) doc.band.engine = (uint8_t)engine;
+        if (richness >= 0) doc.band.richness = (uint8_t)richness;
+        if (song_tone >= 0.0) doc.band.set_tone = percent(song_tone);
+        if (space >= 0.0) doc.band.set_space = percent(space);
+        if (!save_song(save_path, &doc, replace))
+            return 1;
+        if (only_save)
+            return 0;
+    }
     if (session > 0) { /* the older way to ask for a session print */
         job.on = 1;
         job.job.kind = PRINT_SESSION;
@@ -900,7 +987,7 @@ int main(int argc, char **argv)
         }
         job.take = take;
         job.rate = rate;
-        job.job.style = style >= 0 ? sc_style_id(style) : NULL;
+        job.job.style = sc_style_id(band_style);
         job.path = path;
         return run_print(&job, &demo);
     }
