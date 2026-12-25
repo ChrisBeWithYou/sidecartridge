@@ -118,6 +118,8 @@ static void bring_back(song_job *j)
     }
     const char *a = strrchr(to, '/');
     song_info_make(&j->info, a ? a + 1 : to, read ? &j->doc : NULL);
+    if (j->result == SONG_OK && read && j->order.current)
+        last_write(j, j->info.file);
 }
 
 void song_job_run(song_job *j)

@@ -55,7 +55,7 @@ typedef struct song_order {
     int  task;
     char file[SONG_FILE_MAX];
     char name[SONG_NAME_MAX];
-    int  current;  /* TASK_DELETE: it is the song that is open */
+    int  current;  /* TASK_DELETE, TASK_RESTORE: it is the song that is open */
 } song_order;
 
 /* What there is to tell after a task. */

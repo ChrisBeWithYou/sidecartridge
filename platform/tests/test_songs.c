@@ -983,6 +983,18 @@ static void test_files(const char *render)
     remove(p1);
     remove(p2);
 
+    /* deleted and brought back: the next start finds the song that is open again, and only that one */
+    session_ask(&s, ASK_DELETE, "long.song");
+    CHECK(work(&k, 9003.0) == SAY_DELETED && !s.file[0]);
+    session_ask(&s, ASK_RESTORE, NULL);
+    CHECK(work(&k, 9004.0) == SAY_RESTORED && !strcmp(s.file, "long.song") && !session_dirty(&s));
+    CHECK(song_job_last(&job) == LAST_FOUND && !strcmp(job.info.file, "long.song"));
+    session_ask(&s, ASK_DELETE, "c-major-1.song");
+    CHECK(work(&k, 9005.0) == SAY_DELETED);
+    session_ask(&s, ASK_RESTORE, NULL);
+    CHECK(work(&k, 9006.0) == SAY_RESTORED && !strcmp(s.file, "long.song"));
+    CHECK(song_job_last(&job) == LAST_FOUND && !strcmp(job.info.file, "long.song"));
+
     /* no folder can be made: told, and nothing is lost */
     session_init(&s, 1);
     work(&k, 0.0);

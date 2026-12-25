@@ -282,6 +282,12 @@ static int save(song_session *s, song_order *o, int copy, int told, int root, in
     return begin(s, o, task, s->file, name, told);
 }
 
+/* The song that is open is the one deleted last. */
+static int orphan(const song_session *s)
+{
+    return s->orphan && !s->file[0] && !s->name[0];
+}
+
 int session_next(song_session *s, double now, int hold, int root, int mode, song_order *o)
 {
     const int ask = s->ask;
@@ -315,7 +321,11 @@ int session_next(song_session *s, double now, int hold, int root, int mode, song
         return o->task;
     case ASK_RESTORE:
         s->ask = ASK_NONE;
-        return s->deleted[0] ? begin(s, o, TASK_RESTORE, s->deleted, "", 1) : TASK_NONE;
+        if (!s->deleted[0])
+            return TASK_NONE;
+        begin(s, o, TASK_RESTORE, s->deleted, "", 1);
+        o->current = orphan(s);
+        return o->task;
     default: /* save, copy */
         s->ask = ASK_NONE;
         return save(s, o, ask == ASK_COPY, 1, root, mode);
@@ -399,7 +409,7 @@ session_say session_done(song_session *s, song_result result, const song_info *i
             return SAY_NOT_RESTORED;
         list_put(s, info);
         s->deleted[0] = '\0';
-        if (s->orphan && !s->file[0] && !s->name[0]) { /* the open song has its file again */
+        if (orphan(s)) { /* the open song has its file again */
             put(s->file, sizeof s->file, info->file);
             put(s->name, sizeof s->name, info->name);
             if (!s->adopt)
