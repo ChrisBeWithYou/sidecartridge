@@ -792,6 +792,8 @@ int chord_edit_as_loaded(const chord_edit *e)
     chord_song s;
     memset(&s, 0, sizeof s);
     take_source(&s, e->now.source);
+    if (s.count && s.key_mode != e->now.key_mode) /* the same degrees, other chords */
+        return 0;
     return s.count == e->now.count && !memcmp(s.chord, e->now.chord, s.count * sizeof s.chord[0]);
 }
 

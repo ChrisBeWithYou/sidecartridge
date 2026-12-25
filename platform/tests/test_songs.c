@@ -610,6 +610,15 @@ static void test_band(void)
     chord_edit_open(&e, &now, 11);
     chord_load(&e, CHORD_SOURCE_EMPTY);
     CHECK(chord_edit_as_loaded(&e));
+    e.detail = e.on_key = 1; /* another key is the same progression, another mode is not */
+    e.column = KEY_ROOT;
+    CHECK(chord_undo(&e) && chord_edit_as_loaded(&e) && chord_detail_change(&e, 1) == CHORD_DONE && chord_edit_as_loaded(&e));
+    e.column = KEY_MODE;
+    CHECK(chord_detail_change(&e, 1) == CHORD_DONE && !chord_edit_as_loaded(&e));
+    CHECK(chord_undo(&e));
+    e.detail = e.on_key = 0;
+    chord_edit_open(&e, &now, 11);
+    chord_load(&e, CHORD_SOURCE_EMPTY);
     CHECK(e.now.count == 0 && e.now.key_root == 9 && chord_undo(&e) && e.now.count == count && e.now.source == 11);
     char line[96];
     chord_source_text((chord_key){ 0, SC_MODE_MAJOR }, CHORD_SOURCE_DEMO, line, sizeof line);
