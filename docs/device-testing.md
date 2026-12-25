@@ -110,7 +110,8 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    long the first note took, the one starting `gfx: run total TITLE` what the frames cost.
    Leave it alone for half a minute: do all five cartridges come round smoothly, at a good pace?
    Then tap R1 in a rhythm: does each tap change the cartridge at once, and does it stay when you
-   stop? Press Start: does the band play on that chip? Quit, start again, go to another chip and
+   stop? With the D-pad go to START and press Start: does the band play on that chip? (CONTINUE would bring
+   your last song's own chip.) Quit, start again, go to another chip and
    choose CONTINUE: does the song's own cartridge going in look intended?
    Result: ____________________
 
