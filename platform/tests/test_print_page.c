@@ -21,7 +21,16 @@ static int checks, failures;
         }                                                                         \
     } while (0)
 
+#ifdef _WIN32
+#include <direct.h>
+#define make_dir(p) (void)_mkdir(p)
+#else
+#include <sys/stat.h>
+#define make_dir(p) (void)mkdir(p, 0777)
+#endif
+
 #define DIR_OUT "print_page_out"
+#define DIR_OTHER DIR_OUT "/render"
 #define BIT(i) (1u << (i))
 #define DRUMMER 7 /* the demo's seat for drums; the others sit in the order of the roles */
 
@@ -148,10 +157,17 @@ static void test_summary(void)
     CHECK(m.moved == (plan.tempo_bpm != 93.0f));
     CHECK(m.fitted == plan.tempo_bpm && m.tempo == 93.0f && plan.regions_equal);
     CHECK(!strcmp(m.name, "soul_93_Cmaj_4bar_32sl"));
+    p.what = WHAT_LOOP; /* the bars of the file, not of one time around */
+    static const char *const loops[4] = { "soul_93_Cmaj_4bar", "soul_93_Cmaj_8bar", "soul_93_Cmaj_16bar", "soul_93_Cmaj_32bar" };
+    for (p.loops = 0; p.loops < 4; ++p.loops) {
+        print_page_summary(&p, &s, 0, "soul", 48000, &m);
+        CHECK(!strcmp(m.name, loops[p.loops]));
+    }
+    p.loops = 1;
 
     p.what = WHAT_SESSION;
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
-    CHECK(m.ok && m.loops == 8 && m.seconds > 8.0 * 10.0);
+    CHECK(m.ok && m.loops == 8 && m.seconds > 8.0 * 10.0 && strstr(m.name, "_32bar_8sl_takes"));
     p.what = WHAT_DRUM_SHOTS;
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
     CHECK(m.ok && m.loops == 16 && m.seconds > 32.0 && m.seat[DRUMMER] == IN_PRINT); /* with its room */
@@ -252,8 +268,72 @@ static int stop_at_half(void *user, double done)
     return done < 0.5;
 }
 
+/* The text of a file, "" when there is none. */
+static const char *text_of(const char *path)
+{
+    static char text[4096];
+    FILE *f = fopen(path, "rb");
+    const size_t n = f ? fread(text, 1, sizeof text - 1, f) : 0;
+    text[n] = '\0';
+    if (f)
+        fclose(f);
+    return text;
+}
+
+#define NOTES DIR_OUT "/" PRINT_NOTES
+
+/* The line about a print, and how it gets into the notes. */
+static void test_notes(void)
+{
+    static sc_song s;
+    print_page p;
+    print_job j;
+    char line[PRINT_NOTE_MAX], small[20];
+    band(&s, "soul", SC_ENGINE_CHIP);
+    print_page_init(&p);
+    static const struct { int what; const char *end; } k[] = {
+        { WHAT_LOOP, " | 8 bars | 2 loops" }, { WHAT_CHOPS, " | 4 bars | 1 loop | 16 slices" },
+        { WHAT_SESSION, " | 32 bars | 8 takes" }, { WHAT_DRUM_SHOTS, " | 16 slices, drum hits" },
+        { WHAT_CHORD_SHOTS, " slices, chord hits" },
+    };
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
+        p.what = k[i].what;
+        print_page_job(&p, &s, 0, "soul", &j);
+        const size_t n = print_job_note(line, sizeof line, &j, &s, PRINT_FILE_RATE, NULL, "a.wav");
+        CHECK(n == strlen(line) && !strncmp(line, "a.wav | Am Fadd9 C G7 | C major | 112 BPM | ", 44));
+        CHECK(n > strlen(k[i].end) && !strcmp(line + n - strlen(k[i].end), k[i].end));
+    }
+    p.what = WHAT_LOOP;
+    print_page_job(&p, &s, 0, "soul", &j);
+    s.key_root = 6;
+    s.key_mode = SC_MODE_DORIAN;
+    s.chords[0].length_16ths = 8;
+    j.take = 3;
+    print_job_note(line, sizeof line, &j, &s, PRINT_FILE_RATE, "bass", "b.wav");
+    CHECK(strstr(line, " dorian | ") && strstr(line, " | 7 bars | 2 loops | take 3 | only bass"));
+    CHECK(print_job_note(small, sizeof small, &j, &s, PRINT_FILE_RATE, NULL, "a-long-name.wav") < sizeof small);
+    s.chord_count = 0;
+    print_job_note(line, sizeof line, &j, &s, PRINT_FILE_RATE, NULL, "c.wav");
+    CHECK(!strncmp(line, "c.wav | no chords | ", 20));
+
+    /* the folder is there by now */
+    remove(NOTES);
+    CHECK(print_note_add(DIR_OUT, "nobody asked", false) && !text_of(NOTES)[0]);
+    CHECK(print_note_add(DIR_OUT, "one", true) && print_note_add(DIR_OUT, "two", false));
+    CHECK(!strcmp(text_of(NOTES), "one\ntwo\n"));
+    FILE *f = fopen(NOTES, "ab"); /* the power went while a line was written */
+    if (f) {
+        fputs("thr", f);
+        fclose(f);
+    }
+    CHECK(print_note_add(DIR_OUT, "four", true) && !strcmp(text_of(NOTES), "one\ntwo\nthr\nfour\n"));
+    CHECK(!print_note_add(DIR_OUT "/no/where", "five", true));
+    remove(NOTES);
+}
+
 static void test_files(void)
 {
+    remove(NOTES);
     static sc_song s;
     static save_job a, b;
     print_page p;
@@ -282,12 +362,21 @@ static void test_files(void)
     remove(pb);
     remove(pa);
 
+    /* a line for each of the three, with the name each got */
+    const char *notes = text_of(NOTES);
+    int lines = 0;
+    for (const char *c = notes; *c; ++c)
+        lines += *c == '\n';
+    CHECK(lines == 3 && !a.no_note && !strncmp(notes, a.name, strlen(a.name)) && strstr(notes, "-2.wav | Am Fadd9 C G7 | C major"));
+    const size_t had = strlen(notes);
+
     /* stopped: nothing is left behind */
     double seen = 0.0;
     save_job_set(&b, &p, &s, 0, "soul", DIR_OUT);
     b.progress = stop_at_half;
     b.user = &seen;
     CHECK(save_job_run(&b) == SAVE_STOPPED && seen >= 0.5 && seen < 0.6);
+    CHECK(strlen(text_of(NOTES)) == had); /* no file, no line */
     path_of(&b, pb, sizeof pb);
     CHECK(size_of(pb) == -1);
 
@@ -298,7 +387,8 @@ static void test_files(void)
         CHECK(save_text((save_result)r)[0]);
 }
 
-/* What the page saves and what sc_render prints, byte for byte. */
+/* What the page saves and what sc_render prints, byte for byte, under the same name and with the same
+ * line in the notes. */
 static void test_same_as_render(const char *render)
 {
     static const struct { int what, drums, engine; const char *args; } k[] = {
@@ -313,6 +403,7 @@ static void test_same_as_render(const char *render)
     };
     static sc_song s;
     static save_job a;
+    remove(NOTES);
     for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
         print_page p;
         char pa[PRINT_PATH_MAX], cmd[1024];
@@ -335,11 +426,21 @@ static void test_same_as_render(const char *render)
         save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
         CHECK(save_job_run(&a) == SAVE_OK);
         path_of(&a, pa, sizeof pa);
-        snprintf(cmd, sizeof cmd, "\"%s\" --style soul %s -o %s/other.wav", render, k[i].args, DIR_OUT);
+        char pb[PRINT_PATH_MAX], note[PRINT_NOTE_MAX];
+        snprintf(note, sizeof note, "%s", text_of(NOTES));
+        remove(NOTES);
+        make_dir(DIR_OTHER);
+        FILE *f = fopen(DIR_OTHER "/" PRINT_NOTES, "wb"); /* there are notes, so it adds to them */
+        if (f)
+            fclose(f);
+        snprintf(cmd, sizeof cmd, "\"%s\" --style soul %s --out-dir %s", render, k[i].args, DIR_OTHER);
         CHECK(system(cmd) == 0);
-        CHECK(same_file(pa, DIR_OUT "/other.wav"));
+        snprintf(pb, sizeof pb, "%s/%s", DIR_OTHER, a.name);
+        CHECK(same_file(pa, pb));
+        CHECK(note[0] && !strcmp(note, text_of(DIR_OTHER "/" PRINT_NOTES)));
         remove(pa);
-        remove(DIR_OUT "/other.wav");
+        remove(pb);
+        remove(DIR_OTHER "/" PRINT_NOTES);
     }
 }
 
@@ -564,6 +665,7 @@ int main(int argc, char **argv)
     test_summary();
     test_live();
     test_files();
+    test_notes();
     test_stray_printed();
     test_written_chords(argc > 1 ? argv[1] : NULL);
     if (argc > 1) {

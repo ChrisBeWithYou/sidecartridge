@@ -50,7 +50,8 @@ int printer_poll(printer *w)
     w->thread = NULL;
     w->running = 0;
     w->has_result = 1;
-    printf("print: %s, %s/%s\n", save_text(w->job.result), w->job.dir, w->job.name);
+    printf("print: %s, %s/%s%s\n", save_text(w->job.result), w->job.dir, w->job.name,
+           w->job.no_note ? ", but no line in " PRINT_NOTES : "");
     return 1;
 }
 
