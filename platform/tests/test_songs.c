@@ -15,7 +15,9 @@
 #include <string.h>
 #ifdef _WIN32
 #include <direct.h>
+#include <process.h>
 #define rmdir _rmdir
+#define getpid _getpid
 #else
 #include <unistd.h>
 #endif
@@ -767,6 +769,52 @@ static void forget(void)
     rmdir(DIR_SONGS);
 }
 
+static void leave(const char *file)
+{
+    char p[256];
+    snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file);
+    FILE *f = fopen(p, "wb");
+    CHECK(f != NULL);
+    if (f)
+        fputs("half a so", f), fclose(f);
+}
+
+static int takes_away(const char *file) /* removes it; whether it was there */
+{
+    char p[256];
+    snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file);
+    return remove(p) == 0;
+}
+
+/* Saves that a power cut broke off: gone after the first list, and never in one. */
+static void test_left_over(void)
+{
+    const unsigned long own = (unsigned long)getpid();
+    char other[64], last[64], mine[64];
+    snprintf(other, sizeof other, "c-major-1.song.%lu.tmp", own + 1);
+    snprintf(last, sizeof last, "last-song.txt.%lu.tmp", own + 10);
+    snprintf(mine, sizeof mine, "c-major-1.song.%lu.tmp", own);
+    forget();
+    CHECK(song_sweep(DIR_SONGS, SONG_LAST_FILE) == 0); /* no folder yet */
+    CHECK(song_folder(DIR_SONGS) && song_folder(DIR_SONGS "/a.song.7.tmp"));
+    leave(other), leave(last), leave(mine), leave("old.song.tmp"), leave("notes.tmp"), leave("a.7.tmp"), leave("b.song");
+
+    static song_job j;
+    memset(&j, 0, sizeof j);
+    snprintf(j.dir, sizeof j.dir, "%s", DIR_SONGS);
+    j.order.task = TASK_LIST;
+    song_job_run(&j);
+    CHECK(j.result == SONG_OK && j.count == 1 && !strcmp(j.list[0].file, "b.song"));
+    CHECK(!takes_away(other) && !takes_away(last) && !takes_away("old.song.tmp"));
+
+    leave(other); /* once is enough: nothing breaks off while the app runs */
+    song_job_run(&j);
+    CHECK(j.count == 1);
+    CHECK(takes_away(other) && takes_away(mine) && takes_away("notes.tmp") && takes_away("a.7.tmp") && takes_away("b.song"));
+    CHECK(rmdir(DIR_SONGS "/a.song.7.tmp") == 0);
+    forget();
+}
+
 static size_t bytes(const char *path, unsigned char **out)
 {
     FILE *f = fopen(path, "rb");
@@ -1049,6 +1097,7 @@ int main(int argc, char **argv)
     test_names();
     test_sheets();
     test_band();
+    test_left_over();
     test_files(argc > 1 ? argv[1] : NULL);
     printf("test_songs: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

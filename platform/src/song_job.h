@@ -25,6 +25,7 @@ typedef struct song_job {
     song_info   list[SONGS_MAX];
     int         count;
     last_song   last;              /* TASK_HOME */
+    int         swept;             /* the first list has removed what broken-off saves left behind */
 } song_job;
 
 void song_job_run(song_job *j);

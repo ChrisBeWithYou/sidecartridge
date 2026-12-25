@@ -59,6 +59,12 @@ static void list(song_job *j)
     song_doc *d = malloc(sizeof *d);
     song_report report;
     char path[PATH_ROOM];
+    if (!j->swept) {
+        const int gone = song_sweep(j->dir, SONG_LAST_FILE);
+        j->swept = 1;
+        if (gone)
+            printf("songs: %d unfinished file%s of an earlier run removed\n", gone, gone == 1 ? "" : "s");
+    }
     j->count = e && d ? song_list_newest(j->dir, e, SONGS_MAX) : 0;
     for (int i = 0; i < j->count; ++i) {
         song_info *o = &j->list[i];

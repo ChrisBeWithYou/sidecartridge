@@ -121,6 +121,10 @@ int song_list(const char *dir, song_entry *out, int max);
  * there are more than `max` the oldest are left out. */
 #define SONG_FILE_SLIP ".song.txt"
 int song_list_newest(const char *dir, song_entry *out, int max);
+/* Removes what a crash or a power cut in the middle of a save left in a folder: "NAME.song.N.tmp",
+ * the same for one other file `also`, and both without a number, as older builds wrote them. Not this
+ * process's own, and nothing else. Returns how many. For a folder that one program writes to. */
+int song_sweep(const char *dir, const char *also);
 /* Whether a file name ends like this, in capitals or not. */
 bool song_file_ends(const char *file, const char *end);
 

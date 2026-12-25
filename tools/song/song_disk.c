@@ -254,6 +254,63 @@ bool song_file_ends(const char *file, const char *end)
     return n > k && same_letters(file + n - k, end) == 0;
 }
 
+/* "NAME.song.N.tmp" of another process, or the same without a number. */
+static bool left_over(const char *file, const char *also)
+{
+    char base[SONG_FILE_MAX + 32], own[24];
+    size_t n = strlen(file);
+    if (n >= sizeof base || !song_file_ends(file, ".tmp"))
+        return false;
+    memcpy(base, file, n + 1);
+    base[n -= 4] = 0;
+    snprintf(own, sizeof own, ".%lu", program_number());
+    if (song_file_ends(base, own))
+        return false;
+    size_t k = n;
+    while (k > 0 && base[k - 1] >= '0' && base[k - 1] <= '9')
+        --k;
+    if (k > 0 && k < n && base[k - 1] == '.')
+        base[k - 1] = 0;
+    return song_file_ends(base, SONG_FILE_EXT) || !strcmp(base, also);
+}
+
+static int sweep_one(const char *dir, const char *file, const char *also)
+{
+    char path[PATH_ROOM];
+    const int k = snprintf(path, sizeof path, "%s/%s", dir, file);
+    return k > 0 && (size_t)k < sizeof path && left_over(file, also) && remove(path) == 0;
+}
+
+int song_sweep(const char *dir, const char *also)
+{
+    int gone = 0;
+#ifdef _WIN32
+    char all[PATH_ROOM];
+    struct _finddata_t found = { 0 };
+    const int k = snprintf(all, sizeof all, "%s/*", dir);
+    const intptr_t h = k < 0 || (size_t)k >= sizeof all ? -1 : _findfirst(all, &found);
+    if (h != -1) {
+        do {
+            if (!(found.attrib & _A_SUBDIR))
+                gone += sweep_one(dir, found.name, also);
+        } while (_findnext(h, &found) == 0);
+        _findclose(h);
+    }
+#else
+    DIR *folder = opendir(dir);
+    for (const struct dirent *e = folder ? readdir(folder) : NULL; e; e = readdir(folder)) {
+        char path[PATH_ROOM];
+        struct stat st;
+        const int k = snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (k > 0 && (size_t)k < sizeof path && lstat(path, &st) == 0 && S_ISREG(st.st_mode))
+            gone += sweep_one(dir, e->d_name, also);
+    }
+    if (folder)
+        closedir(folder);
+#endif
+    return gone;
+}
+
 typedef struct dated { long long time; } dated;
 
 static int insert_dated(song_entry *out, dated *when, int count, int max, const char *file, long long time)

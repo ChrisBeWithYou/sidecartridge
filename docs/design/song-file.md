@@ -236,8 +236,8 @@ stand-in, as always.
 do not write into each other's file: the last one to finish wins, with a whole song. At any moment
 there is either the old song or the new one under the name. If anything fails, the old one is
 untouched. It refuses to write over a file unless told to. A `.tmp` left behind by a crash is never
-listed and never read; it stays until it is deleted by hand or a process with the same number saves
-that song.
+listed and never read. `song_sweep()` removes those of other processes; the app calls it once after it
+starts, before it lists the songs, because nothing else writes to its songs folder.
 
 `song_save_new()` makes a file name from the song's name (lower-case letters, digits and `-`, so it
 is valid on every system) and adds `-2`, `-3` and so on when it is taken. `song_list()` gives the
