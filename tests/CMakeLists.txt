@@ -52,3 +52,16 @@ foreach(t IN LISTS SC_TESTS)
 endforeach()
 
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
+
+# The bundled samples: data, tables, manifest, licence texts and credits, checked by a
+# script that needs the Python standard library alone (3.11 or later), reads only the
+# checkout and uses neither the cache of originals nor the network. Left out when no
+# such Python is found, and in a cross build: there the tests run under an emulator and
+# must not depend on an interpreter of the build machine.
+if(NOT CMAKE_CROSSCOMPILING)
+  find_package(Python3 3.11 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME samples_verify
+      COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
+  endif()
+endif()
