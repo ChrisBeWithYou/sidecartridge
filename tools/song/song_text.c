@@ -28,7 +28,7 @@ const char *const song_role_ids[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp",
 static const char *const k_character[SC_CHAR_COUNT] = { "native", "clean" };
 static const char *const k_strum[] = { "up", "down", "alternate" };
 static const char *const k_push[SC_PUSH_COUNT] = { "none", "16th", "8th", "quarter" };
-static const char *const k_mode[SC_MODE_COUNT] = {
+const char *const song_mode_ids[SC_MODE_COUNT] = {
     "major", "minor", "dorian", "mixolydian", "phrygian", "lydian", "harmonic-minor", "melodic-minor",
     "locrian"
 };
@@ -366,6 +366,13 @@ static const char *style_word(int style)
     return id ? id : "none";
 }
 
+/* Of either list; NULL for the player's own. */
+static const char *progression_word(int prog)
+{
+    sc_style_prog p;
+    return sc_style_prog_info(prog, &p) ? p.id : sc_progression_id(prog);
+}
+
 static void put_seat(writer *w, const song_doc *d, int i)
 {
     const sc_seat *st = &d->song.seats[i];
@@ -409,12 +416,12 @@ size_t song_write(const song_doc *d, char *out, size_t cap)
         return 0;
     (void)clean_name(name, d->name, end ? (size_t)(end - d->name) : sizeof d->name);
     const char *feel = sc_style_feel_id(d->band.style, s->feel);
-    const char *prog = sc_progression_id(d->band.progression), *tier = sc_tier_id(d->band.tier);
+    const char *prog = progression_word(d->band.progression), *tier = sc_tier_id(d->band.tier);
 
     put(&w, "sidecartridge song %d.%d\nname =%s%s\n", SONG_FORMAT_MAJOR, SONG_FORMAT_MINOR, name[0] ? " " : "",
         name);
     put(&w, "key = %s %s\nstyle = %s\n", k_pitch[s->key_root % 12],
-        k_mode[s->key_mode < SC_MODE_COUNT ? s->key_mode : SC_MODE_MAJOR], style_word(d->band.style));
+        song_mode_ids[s->key_mode < SC_MODE_COUNT ? s->key_mode : SC_MODE_MAJOR], style_word(d->band.style));
     if (feel)
         put(&w, "feel = %s\n", feel);
     else
@@ -663,7 +670,7 @@ static bool read_key(reader *r, span v)
         pc = -1;
     if (pc < 0 || mode.n == 0 || trim(v).n)
         return fail(r, "key must be a note and a mode, like Eb minor");
-    int m = find(mode, k_mode, SC_MODE_COUNT);
+    int m = find(mode, song_mode_ids, SC_MODE_COUNT);
     if (m < 0) {
         warn(r, r->line, "unknown mode '%s', using major", shown(mode, s));
         m = SC_MODE_MAJOR;
@@ -683,6 +690,15 @@ static int16_t read_id(reader *r, const char *what, span v, int count, const cha
     if (!is(v, "none"))
         warn(r, r->line, "unknown %s '%s'", what, shown(v, s));
     return -1;
+}
+
+static int16_t read_progression(reader *r, span v)
+{
+    char id[SONG_LINE_MAX + 1];
+    memcpy(id, v.p, v.n); /* never longer than a line */
+    id[v.n] = 0;
+    const int prog = sc_style_prog_find(id);
+    return prog >= 0 ? (int16_t)prog : read_id(r, "progression", v, sc_progression_count(), sc_progression_id);
 }
 
 static bool read_tensions(reader *r, span v, uint8_t *bits)
@@ -886,7 +902,7 @@ static bool read_extra(reader *r, int which, span v)
     }
     if (r->section == IN_BAND) {
         if (which == X_PROGRESSION) {
-            b->progression = read_id(r, "progression", v, sc_progression_count(), sc_progression_id);
+            b->progression = read_progression(r, v);
             return true;
         }
         if (which == X_MUTED)

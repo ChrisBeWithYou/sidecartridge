@@ -16,9 +16,10 @@
 #define SONG_TEXT_MAX     32768  /* no song file is longer; a full one takes less than a third */
 #define SONG_LINE_MAX     255
 
-/* The names engines and roles have in files and on the command line. */
+/* The names engines, roles and modes have in files and on the command line. */
 extern const char *const song_engine_ids[SC_ENGINE_COUNT];
 extern const char *const song_role_ids[SC_SEAT_ROLE_COUNT];
+extern const char *const song_mode_ids[SC_MODE_COUNT];
 
 /* ---- A song and what belongs to it ------------------------------------------------- */
 
@@ -38,7 +39,8 @@ typedef struct song_chair {
  * of this; it is what the application needs to rebuild the band when the player goes on changing it. */
 typedef struct song_band {
     int16_t    style;       /* index, -1 = none */
-    int16_t    progression; /* the table progression the chords came from, -1 = the player's own */
+    int16_t    progression; /* the built-in progression the chords came from, of the general list or
+                               of a style (SC_STYLE_PROG_FIRST up), -1 = the player's own */
     uint8_t    tier;        /* sc_tier */
     uint8_t    engine;      /* the band's; a seat may have another */
     uint8_t    richness;    /* 0..4, or SONG_AS_STYLE */

@@ -50,8 +50,8 @@ typedef struct chord_memory {
     uint8_t has;            /* a bit per part */
 } chord_memory;
 
-/* Where chords can come from besides the built-in progressions 0, 1, 2...: the demo's, and none at
- * all, to write one's own. */
+/* Where chords can come from besides the built-in progressions, 0, 1, 2... for the general ones and
+ * SC_STYLE_PROG_FIRST up for those of the styles: the demo's, and none at all, to write one's own. */
 enum { CHORD_SOURCE_EMPTY = -2, CHORD_SOURCE_DEMO = -1 };
 
 /* What undo puts back, and all that a saved song would have to hold of it (without `was`). */
@@ -60,7 +60,7 @@ typedef struct chord_song {
     chord_memory was[CHORD_SLOTS];
     uint8_t      count;     /* the loop ends with the last filled slot; 0 = nothing yet */
     uint8_t      key_root, key_mode;
-    int8_t       source;    /* built-in progression it began as, or one of the two above */
+    int16_t      source;    /* built-in progression it began as, or one of the two above */
 } chord_song;
 
 /* Columns of the detail view. */
@@ -155,7 +155,7 @@ void chord_load(chord_edit *e, int source);
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode);
 /* 1 while the chords are still those they began as. */
 int  chord_edit_as_loaded(const chord_edit *e);
-int  chord_source_next(int source, int dir); /* all of them round: empty, the demo's, 0, 1... */
+int  chord_source_next(int source, int dir); /* the general ones round: empty, the demo's, 0, 1... */
 const char *chord_source_name(int source);
 /* Its chords as symbols in a key, "C Am F G"; those that do not fit are left out. */
 void chord_source_text(chord_key key, int source, char *out, size_t cap);
