@@ -8,12 +8,15 @@
 #include "sc/sc_engine_api.h"
 #include "band/band_plan.h"
 #include "sc/sc_events.h"
+#include "sc_amounts.h"
 #include "sc_echo.h"
 #include "sc_ensemble.h"
 #include "sc_harmony.h"
 #include "sc_ring.h"
 #include "sc_rng.h"
+#include "sc_room.h"
 #include "sc_stereo.h"
+#include "sc_tone.h"
 
 #define SC_VERSION_STRING "0.1.0"
 
@@ -82,6 +85,7 @@ typedef struct sc_voice {
     float    place, place_to; /* in the seat's own width, -1 left .. 1 right (sc_stereo.h) */
     float    move_step;       /* on the way there for move_left more frames */
     uint32_t move_left;
+    float    room;            /* a drum: how much of it its seat sends to the room (sc_room.h) */
 } sc_voice;
 
 typedef struct sc_voice_pool {
@@ -177,6 +181,7 @@ typedef struct sc_live {
 typedef struct sc_seat_mix {
     float   gain;           /* smoothed */
     float   send;           /* to the echo, 0..1, smoothed */
+    float   room;           /* to the room, the same */
     float   pan, spread;    /* smoothed; only followed while the mix is wide */
     uint8_t character;      /* resolved character currently initialised */
     union {
@@ -236,6 +241,8 @@ struct sc_engine {
     sc_seat_mix    mix[SC_MAX_SEATS];
     sc_echo        echo;    /* its lines follow this struct in the caller's memory */
     sc_ens_rack    ens;     /* and its lines follow those */
+    sc_room        room;    /* and so on */
+    sc_tone_rack   tone;
     sc_side_bus    side[2]; /* low cut of the side: the mix, the stem of a print */
     float          width;   /* smoothed */
 
@@ -259,6 +266,7 @@ struct sc_engine {
     float    part_buf[SC_MAX_SEATS][SC_CHUNK];
     float    fade_buf[SC_CHUNK];
     float    side_buf[SC_MAX_SEATS][SC_CHUNK]; /* the seats' own width, before spread and pan */
+    float    kit_buf[SC_CHUNK]; /* the drums again, each piece as loud as the room gets it */
     float    mid_out[2][SC_CHUNK], side_out[2][SC_CHUNK]; /* the mix, the stem */
 };
 

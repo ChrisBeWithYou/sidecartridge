@@ -47,6 +47,8 @@ typedef struct sc_echo {
 /* Floats of line memory for both banks at this sample rate. */
 size_t  sc__echo_floats(uint32_t sample_rate);
 void    sc__echo_init(sc_echo *ec, float *mem, uint32_t sample_rate);
+/* The low-pass of a repeat, centre first; returns the taps on each side. The room uses it too. */
+int32_t sc__echo_lowpass(float tap[SC_ECHO_MAX_HALF + 1], float cutoff_hz, uint32_t sample_rate);
 /* Empties every line at once. Constant time. */
 void    sc__echo_clear(sc_echo *ec);
 

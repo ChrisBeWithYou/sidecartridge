@@ -86,7 +86,7 @@ static void check_mono(uint8_t engine)
     free(b);
 
     for (int i = 0; i < SC_MAX_SEATS; ++i)
-        flat.seats[i].echo = 0;
+        flat.seats[i].echo = flat.seats[i].room = 0;
     float *dry = play(&flat, RATE, n, 512);
     flat.width = 100;
     b = play(&flat, RATE, n, 512);
