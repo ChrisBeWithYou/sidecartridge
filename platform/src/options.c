@@ -35,7 +35,8 @@ static void usage(FILE *f)
         "  --fast-input             read buttons every millisecond instead of once per\n"
         "                           frame (turns vsync off; may tear on some screens)\n"
         "  --keyboard, --no-keyboard  accept keyboard input and Escape to quit (default on)\n"
-        "  --log-input FILE         log every button event with a microsecond timestamp\n"
+        "  --log-input FILE         log every button event with a microsecond timestamp\n");
+    fprintf(f, /* in two parts: the language promises no longer strings */
         "Testing\n"
         "  --self-test              open audio and video, play the demo for a few\n"
         "                           seconds, print statistics and exit (0 = pass)\n"
