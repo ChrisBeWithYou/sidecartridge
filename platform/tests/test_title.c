@@ -165,6 +165,21 @@ static void test_arrival(void)
     }
 }
 
+/* Only the Stage is to be seen, on every size. */
+static int whole(const title_state *s, double t)
+{
+    int ok = 1;
+    for (int z = 0; z < SIZES; ++z) {
+        const title_pose q = at(s, z, t);
+        const title_rect screen = { 0, 0, sizes[z][0], sizes[z][1] };
+        ok &= !memcmp(&q.window, &screen, sizeof screen) && q.grow == 1.0f && !q.cover && !q.flash;
+        ok &= q.look == s->looks - 1 && q.wave_at < 0.0 && q.name_y >= sizes[z][1] && q.contact_y >= sizes[z][1];
+        ok &= q.chip_y + 14 <= 0 && q.plate.x < 0 && q.plate.y < 0; /* the cut corner is gone to the right */
+        ok &= q.plate.x + q.plate.w - TITLE_NOTCH >= sizes[z][0] && q.plate.y + q.plate.h >= sizes[z][1];
+    }
+    return ok;
+}
+
 static void test_press(void)
 {
     /* the band is heard after 20 ms */
@@ -192,6 +207,7 @@ static void test_press(void)
         CHECK(q.name_y >= l.h && q.contact_y >= l.h && q.chip_y + 14 <= 0);
     }
     CHECK(!title_tick(&s, 3269.0) && s.phase == TITLE_LEAVING && !title_tick(&s, 3270.0) && s.phase == TITLE_GONE);
+    CHECK(whole(&s, 2270.0)); /* the frame on which it ends must not show it again */
     /* the press belonged to the start screen, so its release does too; the next one is the Stage's */
     held = 1u << BTN_SOUTH | 1u << BTN_L1;
     CHECK(title_button(&s, BTN_L1, 1, 3300.0, &held) == TITLE_PASS && held == 1u << BTN_L1);
@@ -215,6 +231,7 @@ static void test_press(void)
         q = at(&s, 0, t + 100.0);
         CHECK(q.plate.y >= 480);
         CHECK(title_tick(&s, 1100.0 + t) && !title_tick(&s, 1101.0 + t) && s.phase == TITLE_GONE);
+        CHECK(whole(&s, t + 101.0));
     }
 
     /* no motion: a cut; no start screen: nothing is taken */

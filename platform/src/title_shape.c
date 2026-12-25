@@ -267,10 +267,19 @@ void title_pose_at(const title_state *s, const title_layout *l, double now, titl
 
     int left = 0, up = 0, right = 0, down = 0; /* how far each edge of the window has gone */
     int fall = 0;
-    if (s->motion == MOTION_FULL && (!s->early || s->phase == TITLE_SHOWN) && t < TITLE_SEAT_MS)
+    if (s->phase != TITLE_GONE && s->motion == MOTION_FULL && (!s->early || s->phase == TITLE_SHOWN) && t < TITLE_SEAT_MS)
         fall = t < TITLE_FALL_MS
                    ? -to_pixel((double)(l->plate.y + l->plate.h) * (1.0 - ease_in(t / TITLE_FALL_MS))) : 4;
-    if (s->phase == TITLE_LEAVING) {
+    if (s->phase == TITLE_GONE) { /* its last frame: wide open, nothing of the cartridge left */
+        q->look = s->looks - 1;
+        q->cover = 0;
+        q->grow = 1.0f;
+        q->wave_at = NEVER;
+        left = l->window.x;
+        up = l->window.y;
+        right = l->w - l->window.x - l->window.w;
+        down = l->h - l->window.y - l->window.h;
+    } else if (s->phase == TITLE_LEAVING) {
         q->look = s->looks - 1; /* from here on it is the Stage */
         q->flash = now - s->t_press < T_S;
         if (s->early) {
