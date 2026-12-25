@@ -7,6 +7,7 @@
 #ifndef SC_MATERIAL_H
 #define SC_MATERIAL_H
 
+#include "fx_shape.h"
 #include "gfx.h"
 #include "stage_model.h"
 
@@ -42,6 +43,15 @@ typedef struct mat_scene {
     stage_levels level;      /* how loud the band is now */
 } mat_scene;
 
+/* One of the effects on the band page as a large picture (fx_shape.h says what is in it; fx_art.h
+ * draws it). The ground lies there already. */
+typedef struct mat_effect {
+    int      which, n;       /* fx_id; its step, 0 = off */
+    int      x, y, unit;     /* top left, and pixels to a unit */
+    double   light[FX_STEPS + 1], jump, lift; /* as in fx_pose, already through `pose` */
+    uint32_t ground, accent; /* of the look, the accent lifted so that it reads on the ground */
+} mat_effect;
+
 /* The letters of a chip's name. */
 typedef enum { LETTERS_THIN = 0, LETTERS_WIDE, LETTERS_SMOOTH } mat_letters;
 /* The window and the cut corner of its label on the band page: stepped, bevelled, a tube of
@@ -70,6 +80,9 @@ typedef struct material {
     void (*dot)(gfx *g, float cx, float cy, float r, uint32_t argb);
     /* What lies behind the flower in the window on the band page. NULL: the plate itself. */
     void (*window)(gfx *g, const SDL_Rect *r, double beats);
+    /* An effect's picture, large, and small in 28 x 28 pixels. NULL: the plain ones of fx_art.c. */
+    void (*effect)(gfx *g, const mat_effect *e);
+    void (*effect_small)(gfx *g, int which, int on, int x, int y);
     uint8_t  letters, plate; /* mat_letters, mat_plate */
     uint32_t ground;         /* behind everything, dark: every player colour reads on it */
     uint32_t accent;         /* the chip's own colour, never used for text or for a player */

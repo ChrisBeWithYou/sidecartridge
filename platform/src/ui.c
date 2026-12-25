@@ -1,6 +1,7 @@
 /* Interface screens: Stage, graphics demo, BLOOM, bindings, audio clock, timing log and
  * screenshots. See ui.h. */
 #include "ui.h"
+#include "fx_art.h"
 #include "keys.h"
 #include "material.h"
 #include "motion.h"
@@ -18,8 +19,8 @@
 #define BUDGET_MS 14.0   /* a frame over this for 30 frames in a row degrades effects */
 
 typedef char screens_are_contexts[SCREEN_STAGE + 0 == CTX_STAGE + 0 ? 1 : -1];
-typedef char print_is_a_context[CTX_PRINT == CTX_PLAYERS + 1 ? 1 : -1];
-typedef char rows_are_contexts[CTX_PLAYERS - CTX_CHIP == ROW_PLAYERS + 0 ? 1 : -1];
+typedef char print_is_a_context[CTX_PRINT == CTX_EFFECTS + 1 ? 1 : -1];
+typedef char rows_are_contexts[CTX_EFFECTS - CTX_CHIP == ROW_EFFECTS + 0 ? 1 : -1];
 
 /* Which part of the binding table holds now. */
 static int context(const ui_state *u)
@@ -86,7 +87,7 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
         return -1;
     if (cart_build(&u->art, &u->g) != 0)
         return -1;
-    if (material_build(&u->g) != 0)
+    if (material_build(&u->g) != 0 || fx_art_build(&u->g) != 0)
         return -1;
     if (gfx_upload(&u->g) != 0)
         return -1;
@@ -272,9 +273,17 @@ static int do_action(ui_state *u, int action)
         break;
     case ACT_SOUND:
     case ACT_FAMILY:
+    case ACT_CHIP:
     case ACT_STYLE_SOUND:
-        what = action == ACT_SOUND ? REQ_SOUND : action == ACT_FAMILY ? REQ_FAMILY : REQ_STYLE_SOUND;
+        what = action == ACT_SOUND ? REQ_SOUND : action == ACT_FAMILY ? REQ_FAMILY
+             : action == ACT_CHIP ? REQ_CHIP : REQ_STYLE_SOUND;
         if (picker_sound(&u->pick, what, t, &r))
+            request(u, &r);
+        break;
+    case ACT_FX_LESS:
+    case ACT_FX_MORE:
+    case ACT_FX_STYLE:
+        if (picker_effect(&u->pick, action == ACT_FX_MORE ? 1 : action == ACT_FX_LESS ? -1 : 0, t, &r))
             request(u, &r);
         break;
     default:
@@ -381,7 +390,7 @@ static void song_heard(ui_state *u, uint32_t serial, double at)
         const sc_seat *a = &u->heard.song.seats[i], *b = &p->song.seats[i];
         if (b->enabled && (!a->enabled || a->role != b->role))
             walk |= 1u << i;
-        else if (b->enabled && sc_seat_voice(a) != sc_seat_voice(b))
+        else if (b->enabled && (sc_seat_voice(a) != sc_seat_voice(b) || a->patch.engine != b->patch.engine))
             sound = sc_voice_name(b->patch.engine, sc_seat_voice(b));
     }
     if (sound && !u->pick.open && u->heard.style_i == p->style_i && was == p->engine)
@@ -717,6 +726,8 @@ static void pending_seats(const ui_state *u, const ui_band *band, const sc_song 
                           uint32_t *muted, uint32_t *waiting)
 {
     *muted = *waiting = 0;
+    /* another chip for one player; when the whole band swaps its own, nobody blinks for that */
+    const int same_chip = !u->heard.serial || band->engine == u->heard.engine;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const sc_seat *a = &band->song->seats[i], *b = &heard->seats[i];
         const uint32_t want = (band->muted >> i) & 1u;
@@ -724,6 +735,7 @@ static void pending_seats(const ui_state *u, const ui_band *band, const sc_song 
             *muted |= 1u << i;
         if (a->enabled != b->enabled ||
             (a->enabled && (a->role != b->role || sc_seat_voice(a) != sc_seat_voice(b) ||
+                            (same_chip && a->patch.engine != b->patch.engine) ||
                             want != ((u->heard_mutes >> i) & 1u))))
             *waiting |= 1u << i;
     }
@@ -840,6 +852,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.h = v.h;
     o.now = tnow;
     o.motion = v.motion;
+    o.degrade = v.degrade;
     o.playing = v.playing;
     double bar = tick / (double)SC_TICKS_PER_BAR_44;
     o.step = 16.0 * (bar - floor(bar));
@@ -854,6 +867,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.style_heard = u->heard.serial ? u->heard.style_i : band->style;
     o.density = band->density;
     o.density_heard = v.density;
+    o.fx_set = band->fx_set;
 
     /* the players row shows all eight chairs; otherwise as few as hold the band */
     stage_chair chairs[STAGE_MAX_CHAIRS];
@@ -1081,6 +1095,12 @@ static void picker_service(ui_state *u, const ui_band *band)
         !((u->press.held >> BTN_SELECT) & 1u) && /* with Select it was the way back */
         press_repeat(&u->press, 1u << BTN_WEST, u->now_us) == BTN_WEST && !(u->eaten & (1u << BTN_WEST)))
         do_action(u, ACT_SOUND);
+    if (press_long(&u->press, BTN_L2, u->now_us) && !hidden && !u->help && !u->printing &&
+        !(u->eaten & (1u << BTN_L2))) {
+        const ui_binding *b = binding_find(context(u), KEY_LONG | BTN_L2, -1);
+        if (b)
+            do_action(u, b->action);
+    }
     if (press_long(&u->press, BTN_SELECT, u->now_us) && u->select_armed) {
         const ui_binding *b = binding_find(context(u), KEY_LONG | BTN_SELECT, -1);
         u->select_armed = 0;
