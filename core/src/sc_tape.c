@@ -12,7 +12,7 @@
  * Wow and flutter are a delay that moves. It is a sum of a (1 - cos), each with whole turns per
  * loop: nothing at the start of the loop, so the downbeat of a print is where it always was (one
  * frame late, for the interpolation), and never early elsewhere. Later in the loop the band can be
- * late by what the wow takes, about three milliseconds at the top step. The depth is given
+ * late by what the wow takes, up to four milliseconds at the top step. The depth is given
  * as a share of the speed, so a short loop with quicker turns is not further out of tune. After a
  * change the delay moves to its new course no faster than SLEW: a tape that catches up.
  *
