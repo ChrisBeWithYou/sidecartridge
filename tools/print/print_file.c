@@ -114,6 +114,23 @@ int print_job_shots(print_kind kind, uint8_t *shots)
     return 1;
 }
 
+/* The one-shots of the job's take, which has chords voiced in its own way. */
+static void shots_song(const print_job *j, const sc_song *song, sc_song *out)
+{
+    *out = *song;
+    sc_song_set_take(out, j->take);
+}
+
+bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate, sc_shots_plan *out)
+{
+    sc_song take;
+    uint8_t kind = 0;
+    if (!print_job_shots(j->kind, &kind))
+        return false;
+    shots_song(j, song, &take);
+    return sc_shots_plan_make(&take, kind, rate, out);
+}
+
 void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song,
                     uint32_t rate, const char *seat)
 {
@@ -129,11 +146,11 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
     name.seat = seat;
     name.take = j->take > 0 ? (int32_t)j->take : -1;
     if (print_job_shots(j->kind, &kind)) {
-        if (sc_shots_plan_make(song, kind, rate, &shots))
+        if (print_job_shots_plan(j, song, rate, &shots))
             name.slices = shots.slices;
         name.seat = kind == SC_SHOTS_DRUMS ? "drum" : "chrd";
-        if (!song->tape && !song->vinyl)
-            name.take = -1; /* every take has the same hits */
+        if (kind == SC_SHOTS_DRUMS && !song->tape && !song->vinyl)
+            name.take = -1; /* every take has the same drums */
     } else {
         if (sc_print_plan_make(song, &j->p, rate, &plan))
             name.bars = plan.loop_16ths % 16u == 0 ? plan.loop_16ths / 16u : 0;
@@ -154,7 +171,7 @@ uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate
     sc_shots_plan shots;
     uint8_t kind = 0;
     if (print_job_shots(j->kind, &kind))
-        return sc_shots_plan_make(song, kind, rate, &shots) ? shots.frames : 0;
+        return print_job_shots_plan(j, song, rate, &shots) ? shots.frames : 0;
     if (!sc_print_plan_make(song, &j->p, rate, &plan))
         return 0;
     return plan.frames * (j->kind == PRINT_SESSION ? j->takes : 1u);
@@ -165,10 +182,8 @@ uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
 {
     uint8_t kind = 0;
     if (print_job_shots(j->kind, &kind)) {
-        /* The hits stay those of the song as it is given, voicings too. Only the noise of tape and
-         * vinyl is the take's: it is drawn from this seed as well, and nothing else is. */
-        sc_song take = *song;
-        take.seed ^= (j->take * 0x9e3779b9u) >> 8; /* as sc_song_set_take() leaves it in the seats */
+        sc_song take;
+        shots_song(j, song, &take);
         return sc_shots_render(e, &take, kind, sink, user);
     }
     return sc_print_session(e, song, &j->p, j->take, j->kind == PRINT_SESSION ? j->takes : 1u, sink,

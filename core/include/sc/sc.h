@@ -770,13 +770,14 @@ uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
 uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
                           uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user);
 
-/* One-shots: one hit per slice, all slices equally long, in the centre and without tone or
- * ensemble. What the band is heard through is printed if it is on: echo and room (each hit has its
- * own tail, and every slice is as much longer as that takes), tape and vinyl (each slice has noise
- * of its own). A spare slice is silent. Every slice starts from rest on its hit and has faded to
- * true zeros by its end. Both channels are the same. One gain for the whole set brings its loudest
- * sample to about -4.4 dBFS, so it is rendered twice, the first time to measure (three times with
- * tape or vinyl). */
+/* One-shots: one hit per slice, all slices equally long. An effect that is on is in the print, as
+ * the seat has it at the start of the loop: tone (a sweep stands still there), ensemble, width,
+ * echo and room (each hit has its own tail, and every slice is as much longer as that takes), tape
+ * and vinyl (each slice has noise of its own). A spare slice is silent. Every slice starts from rest
+ * on its hit and has faded to true zeros by its end. The chords are voiced as the song's take has
+ * them. One gain for the whole set brings the loudest sample of its mono sum to about -4.4 dBFS;
+ * without width both channels are that sum. So it is rendered twice, the first time to measure
+ * (three times with tape or vinyl). */
 typedef enum {
     SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
                            open and pedal hat, ride, crash, low, mid, high and floor tom), then
@@ -793,8 +794,8 @@ typedef struct sc_shots_plan {
     uint32_t slices;        /* 0: nothing to print (no chords seat) */
     uint32_t hits;          /* slices that are not silent */
     uint64_t hit_frames;    /* drums: 2 s; chords: one bar at the song's tempo */
-    uint64_t slice_frames;  /* the same, or longer by the tail if echo or room are on: until nothing is
-                               left of either, for chords in whole beats */
+    uint64_t slice_frames;  /* the same, or longer by the tail if echo, room or ensemble are on: until
+                               nothing is left of them, for chords in whole beats */
     uint64_t frames;        /* slices * slice_frames */
 } sc_shots_plan;
 

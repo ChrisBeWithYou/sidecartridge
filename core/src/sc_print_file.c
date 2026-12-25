@@ -2,6 +2,7 @@
  * caller's thread with an engine of its own; the audio path is the live print's. */
 #include "sc_internal.h"
 
+#include <math.h>
 #include <string.h>
 
 #define BLOCK        256u
@@ -9,6 +10,7 @@
 #define SHOT_FADE_MS 10
 #define DRUM_SLICE_S 2u
 #define SHOT_PEAK    0.6f   /* loudest sample of a one-shot set */
+#define SHOT_CEILING 0.94f /* no channel past this, just under the limiter's */
 #define SHOT_TRIAL   0.25f  /* seat level while measuring: far below the limiter */
 
 /* Puts the engine at rest, whatever it was doing, and loads the song. */
@@ -151,9 +153,10 @@ static int kit_seat(sc_song *s)
     return seat;
 }
 
-/* The song its one-shots are made from, and the seat that plays them; -1 = nobody. A hit for a pad is
- * plain and in the centre: the seat's filter and ensemble stay out, and so does the width. What the
- * band is heard through is printed when it is on: echo, room, tape and record. */
+/* The song its one-shots are made from, and the seat that plays them; -1 = nobody. What is
+ * on is printed: tone, ensemble, width, echo, room, tape and record. Only a sweep stands still: it is a
+ * matter of bars, and a pad is hit at any time. It stays where the loop starts, which is the seat's
+ * plain tone. */
 static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
 {
     *s = *song;
@@ -164,14 +167,12 @@ static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
     if (kind == SC_SHOTS_DRUMS)
         s->seats[seat].muted = 0;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
-        s->seats[i].patch.ensemble = s->seats[i].tone = s->seats[i].sweep = 0;
-    s->tone = 0;
-    s->width = 0;
+        s->seats[i].sweep = 0;
     return seat;
 }
 
-/* How long echo and room go on after the seat's last sound, 0 = it sends to neither. Both end for
- * good, so this is not where they get faint but where nothing is left. */
+/* How long the effects go on after the seat's last sound, 0 = none does. Echo and room are sent what
+ * the ensemble makes, so they come after it. All end for good, so this is not where they get faint but where nothing is left. */
 static int64_t shots_tail(const sc_song *made, int seat, uint32_t rate)
 {
     sc_song s = *made;
@@ -183,6 +184,8 @@ static int64_t shots_tail(const sc_song *made, int seat, uint32_t rate)
                                                        : sc__room_span(&s, mask, rate);
     if (sc__echo_config(&s, mask, rate, &echo) && sc__echo_span(&echo) > tail)
         tail = sc__echo_span(&echo);
+    if (sc__ens_voicing(&s.seats[seat]))
+        tail += (int64_t)rate * SC_ENS_REACH_US / 1000000 + 1;
     return tail;
 }
 
@@ -229,7 +232,8 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
     return true;
 }
 
-static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length)
+static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length,
+                      int8_t place)
 {
     sc_event ev;
     memset(&ev, 0, sizeof ev);
@@ -239,6 +243,7 @@ static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, 
     ev.seat = (uint8_t)seat;
     ev.pitch = pitch;
     ev.velocity = velocity;
+    ev.place = place;
     (void)sc_queue_push(&e->queue, &ev);
 }
 
@@ -266,11 +271,13 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     const int64_t fade = (int64_t)e->sample_rate * SHOT_FADE_MS / 1000;
     float *const level = &e->songs[e->play_slot].seats[seat].level;
     uint64_t delivered = 0;
-    float peak = 0.0f, trim = 1.0f, buf[2 * BLOCK];
+    float peak = 0.0f, loud = 0.0f, trim = 1.0f, keep = 1.0f, buf[2 * BLOCK];
 
     /* Tape and vinyl are off while the hits are measured, so that they are recorded as loud as they
      * always were. A pass with them on then finds what is left of the peak, and the last one brings it
-     * back up. */
+     * back up. The middle sets the gain, so a wide print is the mono one with a side added. Where that
+     * would push a channel past the ceiling, the whole set is made narrower by `keep`: no sample can
+     * pass it, since |m| + k|s| = (1 - k)|m| + k(|m| + |s|). */
     sc_song *const play = &e->songs[e->play_slot];
     const uint8_t tape = play->tape, vinyl = play->vinyl;
     const uint32_t rounds = tape || vinyl ? 3u : 2u;
@@ -285,9 +292,11 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
                 *level = SHOT_TRIAL * SHOT_PEAK / peak;
             play->tape = tape;
             play->vinyl = vinyl;
-            peak = 0.0f;
+            peak = loud = 0.0f;
         } else if (pass == 2u * plan.slices && peak > 0.0f) {
             trim = SHOT_PEAK / peak;
+            if (loud * trim > SHOT_CEILING)
+                keep = (SHOT_CEILING / trim - peak) / (loud - peak);
         }
         sc__engine_cut(e);
         sc__engine_snap_gains(e);
@@ -296,20 +305,28 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
         e->slice.number = k;
         e->slice.turning = kind == SC_SHOTS_DRUMS || k % bank < (uint32_t)chords; /* a spare one is silent */
         if (kind == SC_SHOTS_DRUMS) {
-            push_shot(e, seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0);
+            push_shot(e, seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0, 0); /* a drum knows its place */
         } else if (k % bank < (uint32_t)chords) {
             const sc_band_voicing *v = &chord[k % bank];
             for (int i = 0; i < v->count; ++i) /* held three beats of the bar, or an 8th */
-                push_shot(e, seat, v->midi[i], 56000u, k < bank ? hit * 3 / 4 : hit / 8);
+                push_shot(e, seat, v->midi[i], 56000u, k < bank ? hit * 3 / 4 : hit / 8,
+                          sc__chord_place((uint8_t)i, (uint8_t)v->count));
         }
         for (int64_t at = 0; at < slice;) {
             const uint32_t n = slice - at < (int64_t)BLOCK ? (uint32_t)(slice - at) : BLOCK;
             sc_engine_render(e, buf, n);
             for (uint32_t i = 0; i < n; ++i) {
                 const int64_t left = slice - 1 - at - (int64_t)i;
-                const float a = buf[2 * i] < 0.0f ? -buf[2 * i] : buf[2 * i];
-                if (measuring && a > peak)
-                    peak = a;
+                const float l = buf[2 * i], r = buf[2 * i + 1];
+                const float m = l == r ? l : 0.5f * (l + r), side = l == r ? 0.0f : 0.5f * (l - r);
+                if (measuring) {
+                    peak = fmaxf(peak, fabsf(m));
+                    loud = fmaxf(loud, fmaxf(fabsf(l), fabsf(r)));
+                }
+                if (keep < 1.0f) {
+                    buf[2 * i] = m + keep * side;
+                    buf[2 * i + 1] = m - keep * side;
+                }
                 if (trim != 1.0f) {
                     buf[2 * i] *= trim;
                     buf[2 * i + 1] *= trim;
