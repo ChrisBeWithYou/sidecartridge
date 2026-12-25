@@ -12,8 +12,9 @@
  * why a wrapped start with echo runs for two bars at least. One bar is the longest the echo
  * looks back, the other lets the notes that sounded then begin inside the run. The ensemble
  * looks back milliseconds and reads its sway off the loop, whose start is the same modulo the
- * loop in the pre-roll and after it.
- */
+ * loop in the pre-roll and after it. The room is like the echo, but shorter: a bar,
+ * a second for that bar's notes to fade, and as long as the room rings. The seats' filters
+ * forget within milliseconds and read their sweep off the loop. */
 #include "sc_internal.h"
 
 #include <string.h>
@@ -21,6 +22,7 @@
 #define FADE_MS        5     /* what was playing is faded out this fast */
 #define TAIL_QUIET_MS  100   /* a tail is over this long after its last voice or repeat */
 #define TAIL_STEP      256   /* voices are looked at on this grid, whatever the block size */
+#define RELEASE_MS     1000  /* what a let-go note may still give to the room */
 #define CLICK_MS       30
 #define CLICK_LEVEL    0.2f
 #define NO_CLICK       INT64_MIN
@@ -143,6 +145,13 @@ static int64_t preroll_frames(const sc_song *song, const sc_print *p, uint32_t r
         if (warm > n)
             n = warm;
     }
+    if (n > 0 && p->start != SC_PRINT_START_CLEAN) {
+        const int64_t span = sc__room_span(song, print_seats(song, p), rate);
+        const int64_t warm = span ? sc__tick_frames(song, rate, SC_TICKS_PER_BAR) +
+                                        ms_frames(rate, RELEASE_MS) + span : 0;
+        if (warm > n)
+            n = warm;
+    }
     if (p->count_in) {
         const int64_t count =
             sc__tick_frames(song, rate, (1 + gap_bars(song, rate)) * SC_TICKS_PER_BAR);
@@ -198,7 +207,7 @@ bool sc_print_plan_make(const sc_song *song, const sc_print *p, uint32_t rate, s
 static bool still_sounds(const sc_engine *e)
 {
     return sc_voice_count_active(&e->pool) > 0 || sc__echo_ringing(&e->echo) ||
-           sc__ens_ringing(&e->ens);
+           sc__ens_ringing(&e->ens) || sc__room_ringing(&e->room);
 }
 
 static void begin(sc_engine *e)
