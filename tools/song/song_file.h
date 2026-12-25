@@ -91,7 +91,8 @@ typedef enum {
     SONG_BAD           /* read, but not usable: see the report */
 } song_result;
 
-/* Writes next to `path` first ("path.tmp"), then takes its place in one step. */
+/* Writes next to `path` first ("path.N.tmp", N is this process), then takes its place in one
+ * step. */
 song_result song_save(const char *path, const song_doc *d, bool replace);
 song_result song_load(const char *path, song_doc *d, song_report *report);
 

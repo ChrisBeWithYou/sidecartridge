@@ -50,6 +50,16 @@ static bool onto_card(FILE *f)
 #endif
 }
 
+/* No two running programs share it, so a second one that saves the same song has a file of its own. */
+static unsigned long program_number(void)
+{
+#ifdef _WIN32
+    return (unsigned long)GetCurrentProcessId();
+#else
+    return (unsigned long)getpid();
+#endif
+}
+
 static bool take_place(const char *from, const char *to, bool replace)
 {
 #ifdef _WIN32
@@ -81,7 +91,7 @@ static bool take_place(const char *from, const char *to, bool replace)
 song_result song_put(const char *path, const char *text, size_t len, bool replace)
 {
     char temp[PATH_ROOM];
-    const int k = snprintf(temp, sizeof temp, "%s.tmp", path);
+    const int k = snprintf(temp, sizeof temp, "%s.%lu.tmp", path, program_number());
     if (k < 0 || (size_t)k >= sizeof temp)
         return SONG_CANNOT_OPEN;
     if (!replace && there(path))
@@ -224,8 +234,13 @@ int song_list(const char *dir, song_entry *out, int max)
     DIR *folder = opendir(dir);
     if (!folder)
         return 0;
-    for (const struct dirent *e = readdir(folder); e; e = readdir(folder))
-        count = insert(out, count, max, e->d_name);
+    for (const struct dirent *e = readdir(folder); e; e = readdir(folder)) {
+        char path[PATH_ROOM];
+        struct stat st;
+        const int k = snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (k > 0 && (size_t)k < sizeof path && stat(path, &st) == 0 && !S_ISDIR(st.st_mode))
+            count = insert(out, count, max, e->d_name);
+    }
     closedir(folder);
 #endif
     return count;
