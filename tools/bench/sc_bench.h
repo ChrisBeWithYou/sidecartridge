@@ -12,7 +12,8 @@
 
 /* One engine for every seat, or a different one per seat. */
 typedef enum {
-    SC_BENCH_CHIP = 0, SC_BENCH_FM, SC_BENCH_WAVE, SC_BENCH_SID, SC_BENCH_MIXED,
+    SC_BENCH_CHIP = 0, SC_BENCH_FM, SC_BENCH_WAVE, SC_BENCH_SID, SC_BENCH_QUAD,
+    SC_BENCH_MIXED,
     SC_BENCH_VARIANTS
 } sc_bench_variant;
 

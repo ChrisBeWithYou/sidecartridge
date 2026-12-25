@@ -12,6 +12,7 @@ add_library(sc_core STATIC
   src/sc_fm.c
   src/sc_wave.c
   src/sc_sid.c
+  src/sc_quad.c
   src/sc_echo.c
   src/sc_ensemble.c
   src/sc_stereo.c

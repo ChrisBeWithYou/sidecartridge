@@ -116,7 +116,8 @@ static void check_off(void)
         [SC_ENGINE_CHIP] = { false, false, false, false, true, false },
         [SC_ENGINE_FM] = { true, false, true, true, true, false },
         [SC_ENGINE_WAVE] = { false, false, false, false, true, false },
-        [SC_ENGINE_SID] = { false, false, false, false, true, false }
+        [SC_ENGINE_SID] = { false, false, false, false, true, false },
+        [SC_ENGINE_QUAD] = { false, false, false, false, true, false }
     };
     for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
         for (uint8_t role = 0; role < SC_SEAT_ROLE_COUNT; ++role) {
