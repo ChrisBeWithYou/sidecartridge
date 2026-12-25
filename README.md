@@ -244,6 +244,14 @@ Nothing in this repository names a brand or a commercial product, apart from the
 needed to build and run it and required license notices.
 [tools/brandcheck](tools/brandcheck/README.md) explains the rule and checks for it.
 
+## Credits
+
+The sampled sounds being prepared for the 16-bit sampler chip are made from recordings their
+makers gave to the public domain or released for any use in return for credit. Where credit is
+required, or asked for, it is given in [third_party/samples/CREDITS.md](third_party/samples/CREDITS.md).
+[third_party/samples](third_party/samples/README.md) has the rule for what may be bundled, the
+licence texts and a record of where every sample came from.
+
 ## Status and license
 
 Early development. Expect things to change. Builds are tested on real hardware.
