@@ -1,6 +1,7 @@
 /* The progression being written. See chord_edit.h. No SDL. */
 #include "chord_edit.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -294,12 +295,19 @@ int chord_edit_bars16(const chord_edit *e)
 static void take_source(chord_song *s, int source)
 {
     sc_song song;
+    if (source == CHORD_SOURCE_EMPTY) { /* key and mode are what one starts from */
+        memset(s->chord, 0, sizeof s->chord);
+        memset(s->was, 0, sizeof s->was);
+        s->count = 0;
+        s->source = CHORD_SOURCE_EMPTY;
+        return;
+    }
     memset(&song, 0, sizeof song);
     sc_song_demo(&song);
     if (source >= 0 && sc_song_apply_progression(&song, source))
         s->source = (int8_t)source;
     else
-        s->source = -1;
+        s->source = CHORD_SOURCE_DEMO;
     memset(s->was, 0, sizeof s->was);
     memcpy(s->chord, song.chords, sizeof s->chord);
     s->count = song.chord_count;
@@ -313,7 +321,17 @@ void chord_edit_init(chord_edit *e)
     memset(&song, 0, sizeof song);
     sc_song_demo(&song);
     e->now.key_root = song.key_root;
-    take_source(&e->now, -1);
+    take_source(&e->now, CHORD_SOURCE_DEMO);
+}
+
+void chord_edit_open(chord_edit *e, const sc_song *song, int source)
+{
+    memset(e, 0, sizeof *e);
+    e->now.count = song->chord_count > CHORD_SLOTS ? CHORD_SLOTS : song->chord_count;
+    memcpy(e->now.chord, song->chords, e->now.count * sizeof e->now.chord[0]);
+    e->now.key_root = song->key_root;
+    e->now.key_mode = song->key_mode;
+    e->now.source = (int8_t)(source >= 0 ? source : e->now.count ? CHORD_SOURCE_DEMO : CHORD_SOURCE_EMPTY);
 }
 
 void chord_edit_apply(const chord_edit *e, sc_song *song)
@@ -671,6 +689,43 @@ void chord_lock(chord_edit *e)
 {
     e->bank = !e->bank;
     e->last_written = 0;
+}
+
+int chord_edit_as_loaded(const chord_edit *e)
+{
+    chord_song s;
+    memset(&s, 0, sizeof s);
+    take_source(&s, e->now.source);
+    return s.count == e->now.count && !memcmp(s.chord, e->now.chord, s.count * sizeof s.chord[0]);
+}
+
+int chord_source_next(int source, int dir)
+{
+    const int first = CHORD_SOURCE_EMPTY, n = sc_progression_count() - first;
+    return ((source - first + (dir < 0 ? n - 1 : 1)) % n + n) % n + first;
+}
+
+const char *chord_source_name(int source)
+{
+    const char *id = source >= 0 ? sc_progression_id(source) : NULL;
+    return source == CHORD_SOURCE_EMPTY ? "empty" : id ? id : "starter";
+}
+
+void chord_source_text(chord_key key, int source, char *out, size_t cap)
+{
+    chord_song s;
+    size_t n = 0;
+    memset(&s, 0, sizeof s);
+    s.key_mode = key.mode;
+    take_source(&s, source);
+    out[0] = '\0';
+    for (int i = 0; i < s.count; ++i) {
+        char sym[SC_SYMBOL_MAX];
+        sc_chord_symbol(&s.chord[i], key.root, s.key_mode, SC_SYMBOL_GRID, sym, NULL);
+        if (n + strlen(sym) + 2 > cap)
+            break;
+        n += (size_t)snprintf(out + n, cap - n, "%s%s", i ? " " : "", sym);
+    }
 }
 
 void chord_load(chord_edit *e, int source)

@@ -48,13 +48,17 @@ typedef struct chord_memory {
     uint8_t has;            /* a bit per part */
 } chord_memory;
 
+/* Where chords can come from besides the built-in progressions 0, 1, 2...: the demo's, and none at
+ * all, to write one's own. */
+enum { CHORD_SOURCE_EMPTY = -2, CHORD_SOURCE_DEMO = -1 };
+
 /* What undo puts back, and all that a saved song would have to hold of it (without `was`). */
 typedef struct chord_song {
     sc_chord     chord[CHORD_SLOTS];
     chord_memory was[CHORD_SLOTS];
     uint8_t      count;     /* the loop ends with the last filled slot; 0 = nothing yet */
     uint8_t      key_root, key_mode;
-    int8_t       source;    /* built-in progression it began as, -1 = the demo's chords */
+    int8_t       source;    /* built-in progression it began as, or one of the two above */
 } chord_song;
 
 /* Columns of the detail view. */
@@ -96,6 +100,8 @@ typedef enum {
 
 /* Starts with the demo's chords and nothing to undo. */
 void chord_edit_init(chord_edit *e);
+/* Takes over a song's chords, key and mode, for one that was opened: nothing to undo. */
+void chord_edit_open(chord_edit *e, const sc_song *song, int source);
 chord_key chord_edit_key(const chord_edit *e);
 /* Puts the chords, their number, the key and the mode into a song. Compile it afterwards. */
 void chord_edit_apply(const chord_edit *e, sc_song *song);
@@ -121,9 +127,15 @@ chord_result chord_delete(chord_edit *e);
 int  chord_undo(chord_edit *e);             /* 0 = nothing to undo */
 int  chord_redo(chord_edit *e);
 void chord_lock(chord_edit *e);             /* the other bank from now on; not an edit */
-/* A built-in progression (-1: the demo's chords) in place of what is there. The key stays, the
- * mode is the progression's. Leafing through several is one step to undo. */
+/* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
+ * the mode is the progression's. Leafing through several is one step to undo. */
 void chord_load(chord_edit *e, int source);
+/* 1 while the chords are still those they began as. */
+int  chord_edit_as_loaded(const chord_edit *e);
+int  chord_source_next(int source, int dir); /* all of them round: empty, the demo's, 0, 1... */
+const char *chord_source_name(int source);
+/* Its chords as symbols in a key, "C Am F G"; those that do not fit are left out. */
+void chord_source_text(chord_key key, int source, char *out, size_t cap);
 
 /* The detail view. */
 void chord_detail_toggle(chord_edit *e);
