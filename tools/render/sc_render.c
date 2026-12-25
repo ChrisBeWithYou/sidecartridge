@@ -3,7 +3,8 @@
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
  *             [--feel N] [--engine chip|fm|wave] [--comp N] [--richness N] [--drums] [--echo N]
- *             [--ensemble N] [--width N] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
+ *             [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
+ *             [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
  *   sc_render --list
@@ -26,7 +27,8 @@ static void usage(void)
     fprintf(stderr,
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
             "                 [--engine chip|fm|wave] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
-            "                 [--ensemble N] [--width N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
+            "                 [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N]\n"
+            "                 [--space N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --list\n"
             "  --live LIST performance moves, comma separated, each MOVE@bar.beat.16th counted from\n"
@@ -54,6 +56,13 @@ static void usage(void)
             "  --width N   0 to 1. 0 = mono, both channels the same; more = the band spreads out over the\n"
             "              stereo field. In mono it always sounds the same (default: what the style uses,\n"
             "              0 without a style). One-shots are always mono\n"
+            "  --tone N    0 to 1. 0 = as it is; more = every seat but the drums gets darker and dirtier in\n"
+            "              the manner of its engine (default: what the style uses)\n"
+            "  --sweep N   that filter opens and closes about once every N bars; 0 = it stands still\n"
+            "  --room N    0 to 1. 0 = dry; more = every seat but the bass sends this much to the room of\n"
+            "              the engine; of the drums mostly the snare (default: what the style uses)\n"
+            "  --song-tone N, --space N  0 to 1. TONE and SPACE (echo and room) of the whole song on one\n"
+            "              scale: 0 = none, 1 = all; --list says where a style stands (default: there)\n"
             "  --sounds    give every seat the instrument the style asks for; needs --style\n"
             "  --voice SEAT=SOUND  one seat plays this instrument or kit (after --sounds; repeat for more).\n"
             "              SOUND is a number or a name from --list, 'own' for the role's own. The seat joins\n"
@@ -61,7 +70,8 @@ static void usage(void)
             "  --drums     include the drummer (left out by default, as in a print)\n"
             "  --list      print the engine, instrument, style (with its effects) and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
-            "  -o PATH     output file (default: sc_demo.wav)\n"
+            "  -o PATH     output file (default: sc_demo.wav)\n");
+    fprintf(stderr,
             "print kinds (named files, 44100 Hz and 24 bits unless told otherwise):\n"
             "  loop        the loop, bar-exact, from the downbeat (--loops N, default 1)\n"
             "  live        what a live print puts on the audio output, pre-roll included\n"
@@ -243,6 +253,15 @@ static void list_stage(void)
     }
 }
 
+/* The first seat of a role, playing or not. */
+static int role_seat(const sc_song *s, uint8_t role)
+{
+    int i = 0;
+    while (i < SC_MAX_SEATS - 1 && s->seats[i].role != role)
+        ++i;
+    return i;
+}
+
 static void list_ids(void)
 {
     printf("engines:\n");
@@ -262,6 +281,21 @@ static void list_ids(void)
         if (section->patch.ensemble || chords->patch.ensemble) /* most styles start without a section */
             printf(" (ensemble: section%s %.2f, fm chords %.2f)", section->enabled ? "" : " if seated",
                    section->patch.ensemble / 100.0, chords->patch.ensemble / 100.0);
+        if (sc_song_tone_home(&s)) {
+            printf(" (tone %.2f:", sc_song_tone_home(&s) / 100.0);
+            for (int p = 0; p < SC_MAX_SEATS; ++p)
+                if (s.seats[p].tone && role_seat(&s, s.seats[p].role) == p)
+                    printf(" %s %.2f%s", k_seat_id[s.seats[p].role], s.seats[p].tone / 100.0,
+                           s.seats[p].sweep ? " sweeping" : "");
+            printf(")");
+        }
+        if (sc_song_space_home(&s)) {
+            printf(" (space %.2f, room:", sc_song_space_home(&s) / 100.0);
+            for (int p = 0; p < SC_MAX_SEATS; ++p)
+                if (s.seats[p].room && role_seat(&s, s.seats[p].role) == p)
+                    printf(" %s %.2f", k_seat_id[s.seats[p].role], s.seats[p].room / 100.0);
+            printf(")");
+        }
         printf(" (width %.2f; feels:", s.width / 100.0);
         for (int k = 0; k < sc_style_feel_count(i); ++k)
             printf(" %d %s", k, sc_style_feel_id(i, k));
@@ -582,11 +616,25 @@ static int run_print(const render_job *r, const sc_song *song)
     return status;
 }
 
+/* 0 to 1, for an effect. */
+static bool parse_share(const char *arg, const char *what, double *out)
+{
+    char *end;
+    *out = strtod(arg, &end);
+    if (end != arg && !*end && *out >= 0.0 && *out <= 1.0)
+        return true;
+    fprintf(stderr, "sc_render: %s must be 0 to 1\n", what);
+    return false;
+}
+
+static uint8_t percent(double share) { return (uint8_t)(share * 100.0 + 0.5); }
+
 int main(int argc, char **argv)
 {
-    long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1;
+    long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1, sweep = -1;
     int kit_only = 0, drums = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
+    double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
     unsigned rate = 0;
     const char *path = NULL, *live_list = NULL;
     seat_voice voice[SC_MAX_SEATS];
@@ -681,24 +729,23 @@ int main(int argc, char **argv)
                 return 2;
             }
         } else if (!strcmp(argv[i], "--echo") && i + 1 < argc) {
-            char *end;
-            echo = strtod(argv[++i], &end);
-            if (end == argv[i] || *end || !(echo >= 0.0 && echo <= 1.0)) {
-                fprintf(stderr, "sc_render: echo must be 0 to 1\n");
-                return 2;
-            }
+            if (!parse_share(argv[++i], "echo", &echo)) return 2;
         } else if (!strcmp(argv[i], "--ensemble") && i + 1 < argc) {
-            char *end;
-            ensemble = strtod(argv[++i], &end);
-            if (end == argv[i] || *end || !(ensemble >= 0.0 && ensemble <= 1.0)) {
-                fprintf(stderr, "sc_render: ensemble must be 0 to 1\n");
-                return 2;
-            }
+            if (!parse_share(argv[++i], "ensemble", &ensemble)) return 2;
         } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
-            char *end;
-            width = strtod(argv[++i], &end);
-            if (end == argv[i] || *end || !(width >= 0.0 && width <= 1.0)) {
-                fprintf(stderr, "sc_render: width must be 0 to 1\n");
+            if (!parse_share(argv[++i], "width", &width)) return 2;
+        } else if (!strcmp(argv[i], "--tone") && i + 1 < argc) {
+            if (!parse_share(argv[++i], "tone", &tone)) return 2;
+        } else if (!strcmp(argv[i], "--room") && i + 1 < argc) {
+            if (!parse_share(argv[++i], "room", &room)) return 2;
+        } else if (!strcmp(argv[i], "--song-tone") && i + 1 < argc) {
+            if (!parse_share(argv[++i], "song-tone", &song_tone)) return 2;
+        } else if (!strcmp(argv[i], "--space") && i + 1 < argc) {
+            if (!parse_share(argv[++i], "space", &space)) return 2;
+        } else if (!strcmp(argv[i], "--sweep") && i + 1 < argc) {
+            sweep = strtol(argv[++i], NULL, 10);
+            if (sweep < 0 || sweep > SC_MAX_LOOP_BARS) {
+                fprintf(stderr, "sc_render: sweep must be 0 to %d bars\n", SC_MAX_LOOP_BARS);
                 return 2;
             }
         } else if (!strcmp(argv[i], "--comp") && i + 1 < argc) {
@@ -786,14 +833,14 @@ int main(int argc, char **argv)
         if (richness >= 0 || style < 0) /* a style brings its own level */
             demo.seats[i].richness = (uint8_t)(richness < 0 ? 0 : richness);
         if (echo >= 0.0 && demo.seats[i].role != SC_SEAT_BASS && demo.seats[i].role != SC_SEAT_DRUMS)
-            demo.seats[i].echo = (uint8_t)(echo * 100.0 + 0.5);
+            demo.seats[i].echo = percent(echo);
         if (ensemble >= 0.0 && (demo.seats[i].role == SC_SEAT_SECTION || demo.seats[i].role == SC_SEAT_CHORDS))
-            demo.seats[i].patch.ensemble = (uint8_t)(ensemble * 100.0 + 0.5);
+            demo.seats[i].patch.ensemble = percent(ensemble);
         if (drums && demo.seats[i].role == SC_SEAT_DRUMS)
             demo.seats[i].print = 1;
     }
     if (width >= 0.0) {
-        demo.width = (uint8_t)(width * 100.0 + 0.5);
+        demo.width = percent(width);
         if (style < 0 && demo.width) /* a style has put everybody in place already */
             sc_song_set_stage(&demo);
     }
@@ -803,6 +850,18 @@ int main(int argc, char **argv)
     for (int i = 0; i < voices && !kit_only; ++i)
         if (!seat_sound(&demo, &voice[i], style, tier < 0 ? 1 : tier))
             return 2;
+    for (int i = 0; i < SC_MAX_SEATS; ++i) { /* after --voice, which may bring a player in */
+        if (tone >= 0.0 && (tone == 0.0 || demo.seats[i].role != SC_SEAT_DRUMS))
+            demo.seats[i].tone = percent(tone);
+        if (sweep >= 0 && demo.seats[i].role != SC_SEAT_BASS)
+            demo.seats[i].sweep = (uint8_t)sweep;
+        if (room >= 0.0 && demo.seats[i].role != SC_SEAT_BASS)
+            demo.seats[i].room = percent(room);
+    }
+    if (song_tone >= 0.0)
+        sc_song_set_tone(&demo, percent(song_tone));
+    if (space >= 0.0)
+        sc_song_set_space(&demo, percent(space));
     if (session > 0) { /* the older way to ask for a session print */
         job.on = 1;
         job.job.kind = PRINT_SESSION;
@@ -842,6 +901,8 @@ int main(int argc, char **argv)
         if (song.width)
             sc_song_set_stage(&song);
         sc_song_set_engine(&song, (uint8_t)engine);
+        song.seats[KIT_SEAT].tone = tone > 0.0 ? percent(tone) : 0;
+        song.seats[KIT_SEAT].room = room > 0.0 ? percent(room) : 0;
         if (sounds) /* the style's kit */
             song.seats[KIT_SEAT].patch.voice = demo.seats[SC_SEAT_DRUMS].patch.voice;
         for (int i = 0; i < voices; ++i)
