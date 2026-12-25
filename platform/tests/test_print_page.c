@@ -24,8 +24,10 @@ static int checks, failures;
 #ifdef _WIN32
 #include <direct.h>
 #define make_dir(p) (void)_mkdir(p)
+#define rmdir _rmdir
 #else
 #include <sys/stat.h>
+#include <unistd.h>
 #define make_dir(p) (void)mkdir(p, 0777)
 #endif
 
@@ -359,6 +361,9 @@ static void test_notes(void)
     CHECK(print_note_add(DIR_OUT, "four", true) && !strcmp(text_of(NOTES), "one\ntwo\nthr\nfour\n"));
     CHECK(!print_note_add(DIR_OUT "/no/where", "five", true));
     remove(NOTES);
+    make_dir(NOTES); /* there is something, and it cannot be read: that is not "no notes" */
+    CHECK(!print_note_add(DIR_OUT, "six", false) && !print_note_add(DIR_OUT, "seven", true));
+    rmdir(NOTES);
 }
 
 static void test_files(void)

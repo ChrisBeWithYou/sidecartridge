@@ -292,6 +292,8 @@ bool print_note_add(const char *dir, const char *line, bool create)
         if (fseek(f, -1, SEEK_END) == 0)
             last = fgetc(f);
         fclose(f);
+    } else if (errno != ENOENT) { /* it is there and cannot be read: how its last line ends is not known */
+        return false;
     } else if (!create) {
         return true;
     }
