@@ -140,7 +140,7 @@ For each source in `sources.toml` that the recipe uses:
    - every `require` string of every licence file must be there, and the `quote` sentence
      must be in `quote_file`;
    - a text that travels with the samples (`ship = true`) must name the class's licence;
-   - no such text may carry a word of a condition the rule refuses (non-commercial,
+   - no text read, shipped or not, may carry a word of a condition the rule refuses (non-commercial,
      no-derivatives, share-alike, GPL; the list is `FORBIDDEN` in `sgcommon.py`).
 
    A source that fails gets no audio, and `process.py` refuses a source whose log does not

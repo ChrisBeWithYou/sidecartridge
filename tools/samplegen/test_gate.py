@@ -111,6 +111,25 @@ class Gate(unittest.TestCase):
         page = b"<html><script>var x = 'This set';</script><p>This set is <b>in the public</b> domain.</p></html>"
         self.assertTrue(fetch.gate(src, {"LICENSE": CC0_TEXT, "README": b"-", "page.html": page})["pass"])
 
+    def test_a_page_that_is_not_shipped_is_scanned_too(self):
+        src = source("cc-by-4.0", "required")
+        src["licence_file"].append({"save_as": "page.html", "require": ["CC BY 4.0"]})
+        texts = {"LICENSE": BY4_TEXT, "README": b"This set is in the public domain.\n",
+                 "page.html": b"<p>All sets are CC BY 4.0.</p>"}
+        self.assertTrue(fetch.gate(src, texts)["pass"])
+        texts["page.html"] += b"<p>Attribution-<b>NonCommercial</b></p>"
+        for shipped_only in (False, True):
+            g = fetch.gate(src, texts, shipped_only)
+            self.assertFalse(g["pass"])
+            self.assertIn(("page.html", "refused condition"), [(c["file"], c.get("role")) for c in g["checks"]])
+
+    def test_a_page_that_is_not_shipped_cannot_name_the_licence(self):
+        src = source("cc-by-4.0", "required")
+        src["licence_file"].append({"save_as": "page.html"})
+        self.assertFalse(fetch.gate(src, {"LICENSE": b"Do what you like.\n",
+                                          "README": b"This set is in the public domain.\n",
+                                          "page.html": b"<p>CC BY 4.0</p>"})["pass"])
+
 
     def test_a_checkout_has_no_web_page(self):
         src = source(quote_file="page.html")

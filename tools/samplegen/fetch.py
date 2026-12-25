@@ -114,8 +114,8 @@ def gate(src: dict, texts: dict[str, bytes], shipped_only: bool = False) -> dict
     - the class is one of sgcommon.CLASSES (the loader has refused any other);
     - every `require` string is in its file, and the quoted sentence is in its file;
     - some file that travels with the samples names the class's licence;
-    - no file that travels with the samples (ship = true, or scan = true) has a word
-      of a condition the rule refuses.
+    - no text read has a word of a condition the rule refuses, whether it travels with
+      the samples or not (a maker's web page counts as much as the licence file).
     """
     checks = []
     ok = True
@@ -134,12 +134,12 @@ def gate(src: dict, texts: dict[str, bytes], shipped_only: bool = False) -> dict
             found = sg.squash(need) in flat
             checks.append({"file": lf["save_as"], "text": need, "found": found})
             ok = ok and (found or bool(lf.get("optional")))
-        if lf.get("ship") or lf.get("scan"):
+        if lf.get("ship"):
             named = named or any(n in flat for n in cls["names"])
-            for word in sg.forbidden_in(flat):
-                checks.append({"file": lf["save_as"], "text": word, "found": True,
-                               "role": "refused condition"})
-                ok = False
+        for word in sg.forbidden_in(flat):
+            checks.append({"file": lf["save_as"], "text": word, "found": True,
+                           "role": "refused condition"})
+            ok = False
     checks.append({"file": "(shipped texts)", "text": " / ".join(cls["names"]), "found": named,
                    "role": "licence named"})
     ok = ok and named
