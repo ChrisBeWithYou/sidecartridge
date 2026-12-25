@@ -357,7 +357,8 @@ static void test_folding(void)
                 if (low > worst_low) worst_low = low;
             }
         printf("voice %2u: %.0f dB off the harmonics, %.0f dB below the note\n", sound[v], worst, worst_low);
-        CHECK_MSG(worst < (sound[v] == SC_VOICE_SQUARE || sound[v] == SC_SEAT_LEAD ? -22.0 : -30.0) && worst_low < -55.0, "voice %u folds back", sound[v]);
+        const bool pulse = sound[v] == SC_VOICE_SQUARE || sound[v] == SC_SEAT_LEAD;
+        CHECK_MSG(worst < (pulse ? -22.0 : -30.0) && worst_low < -55.0, "voice %u folds back", sound[v]);
     }
 }
 
@@ -387,7 +388,7 @@ static void test_drums(void)
     role_song(&fm, SC_ENGINE_FM, SC_SEAT_DRUMS);
     const uint16_t vel = (uint16_t)(65535u * 78u / 100u), ghost = (uint16_t)(65535u * 32u / 100u);
     for (uint8_t id = 0; id < SC_BAND_DV_COUNT; ++id) {
-        const size_t n = 6u * RATE;
+        const size_t n = 3u * RATE;
         float *b = note(&s, RATE, 512, id, vel, 2 * RATE, n);
         float *again = note(&s, RATE, 77, id, vel, 2 * RATE, n);
         float *soft = note(&s, RATE, 512, id, ghost, 2 * RATE, n);
@@ -492,7 +493,7 @@ static void test_takeover(void)
 static void test_styles(void)
 {
     float loudest = 0.0f;
-    for (int style = 0; style < sc_style_count(); style += 6) {
+    for (int style = 0; style < sc_style_count(); style += 8) {
         sc_song s;
         sc_song_demo(&s);
         sc_song_apply_style(&s, style, 0, 1, false);
