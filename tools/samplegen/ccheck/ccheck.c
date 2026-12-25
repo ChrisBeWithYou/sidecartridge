@@ -101,11 +101,12 @@ int main(void)
     printf("total %u %u %d\n", (unsigned)total, (unsigned)SC_SMP_DATA_BYTES, (int)SC_SMP_INSTRUMENT_COUNT);
     if (wrong != 0) printf("%d zones differ from sc_smp_check.h\n", wrong);
 
-    /* Credits: an instrument that carries one points at a line that is there. */
+    /* Credits: an instrument whose credit is required points at a line that is there;
+     * any other instrument (no credit, or one by courtesy) points at none. */
     int credited = 0, bad_credit = 0;
     for (int ii = 0; ii < SC_SMP_INSTRUMENT_COUNT; ii++) {
         const sc_smp_instrument *in = &sc_smp_instruments[ii];
-        if (in->credit == SC_SMP_CREDIT_NONE) {
+        if (in->credit != SC_SMP_CREDIT_REQUIRED) {
             if (in->credit_index != SC_SMP_NO_CREDIT) bad_credit++;
             continue;
         }

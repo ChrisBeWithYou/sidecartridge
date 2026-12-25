@@ -320,7 +320,7 @@
    "source": "chamber-orchestra",
    "class": "cc0",
    "credit": "courtesy",
-   "credit_index": 0
+   "credit_index": null
   },
   {
    "id": "violin",
@@ -337,7 +337,7 @@
    "source": "chamber-orchestra",
    "class": "cc0",
    "credit": "courtesy",
-   "credit_index": 0
+   "credit_index": null
   },
   {
    "id": "trumpet",
@@ -354,7 +354,7 @@
    "source": "chamber-orchestra",
    "class": "cc0",
    "credit": "courtesy",
-   "credit_index": 0
+   "credit_index": null
   },
   {
    "id": "trombone",
@@ -371,7 +371,7 @@
    "source": "chamber-orchestra",
    "class": "cc0",
    "credit": "courtesy",
-   "credit_index": 0
+   "credit_index": null
   },
   {
    "id": "horn",
@@ -388,7 +388,7 @@
    "source": "chamber-orchestra",
    "class": "cc0",
    "credit": "courtesy",
-   "credit_index": 0
+   "credit_index": null
   },
   {
    "id": "flute",
@@ -405,7 +405,7 @@
    "source": "chamber-orchestra",
    "class": "cc0",
    "credit": "courtesy",
-   "credit_index": 0
+   "credit_index": null
   },
   {
    "id": "clarinet",
@@ -423,7 +423,7 @@
    "source": "chamber-orchestra",
    "class": "cc0",
    "credit": "courtesy",
-   "credit_index": 0
+   "credit_index": null
   },
   {
    "id": "reed_piano",
@@ -443,11 +443,14 @@
    "source": "reed-piano-set",
    "class": "cc-by-3.0",
    "credit": "required",
-   "credit_index": 1
+   "credit_index": 0
   }
  ],
  "credited_sources": [
   "chamber-orchestra",
+  "reed-piano-set"
+ ],
+ "credit_strings": [
   "reed-piano-set"
  ],
  "sources": {

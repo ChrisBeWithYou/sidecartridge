@@ -36,9 +36,10 @@ The format of the data is in `FORMAT.md`.
 No file of ours names a maker or a product: a source is an id of ours and a pinned
 revision, an original is a SHA-256 and a size. A source's title, as its owner writes it,
 stands in two places only, both legal notices: the unmodified licence texts under
-`licenses/` and the generated `CREDITS.md`. The creators' own names, which a credit has to
-give, are also in `credits.toml` and in the short credit strings of the program
-(`sc_smp_credits.c`); no title is.
+`licenses/` and the generated `CREDITS.md`. The creators' own names are also in
+`credits.toml`, the input of that notice. The program (`sc_smp_credits.c`) names a creator
+only where a licence requires credit; it holds no title, and no name from a credit given
+by courtesy.
 
 ## Requirements
 
@@ -169,10 +170,13 @@ it contradicts the class.
 - `third_party/samples/CREDITS.md`, the legal notice: title, creator, where the material
   is, the licence and a link to it, what was changed (worked out from the manifest rows),
   and the source's own words asking for credit, cut from its saved text;
-- `core/src/samples/sc_smp_credits.c`: one short string per credited source, on one
-  pattern: `Samples by <creator>. Licence: <name> (<link>). Full credit: CREDITS.md,
-  shipped with the app.` In the instrument table each instrument has a `credit` flag and a
-  `credit_index`.
+- `core/src/samples/sc_smp_credits.c`: one short string per source whose licence
+  **requires** credit, on one pattern: `Samples by <creator>. Licence: <name> (<link>).
+  Full credit: CREDITS.md, shipped with the app.` A source credited by courtesy has no
+  string: its credit is in `CREDITS.md` alone, so that no maker's name is in the program
+  without a legal duty. In the instrument table each instrument has a `credit` flag
+  (`none`, `courtesy`, `required`) and a `credit_index`, which is a string's index only
+  when the flag is `required` and `SC_SMP_NO_CREDIT` otherwise.
 
 The names and links come from `third_party/samples/credits.toml`, copied from the sources.
 
@@ -274,8 +278,8 @@ Generated C tables under `core/src/samples/`, committed:
 
 - `sc_smp_bank.h`: the zone and instrument types, the ids, the sizes.
 - `sc_smp_bank.c`: the zone table, the instrument table and the interpolation table.
-- `sc_smp_credits.c`: the program's credit strings, one per credited source (creator,
-  licence, and the name of the file with the full credit; no title).
+- `sc_smp_credits.c`: the program's credit strings, one per source whose licence requires
+  credit (creator, licence, and the name of the file with the full credit; no title).
 - `sc_smp_data.h` and one `sc_smp_<instrument>.c` per instrument: the bytes, one block per
   line.
 - `sc_smp_check.h`: what a correct decoder gets for every zone, for a test.
@@ -367,12 +371,14 @@ aliases a little, as these samplers do. The shared echo and any era filtering ar
 engine's.
 
 **Credits.** Each instrument has `credit` (`SC_SMP_CREDIT_NONE`, `_COURTESY` or
-`_REQUIRED`) and `credit_index`, an index into `sc_smp_credits` (or `SC_SMP_NO_CREDIT`).
-The engine does nothing with them while playing. They are there so that the app can say
-which sounds of a band carry a credit, and so that a print can be given the credit lines
-of the sounds in it (a text file beside the WAV, say): for `_REQUIRED` the licence asks
-that the credit travel with the recording, for `_COURTESY` it is good manners. Several
-instruments can share one line. The strings are ASCII, under 200 characters each: the
+`_REQUIRED`) and `credit_index`. Only `_REQUIRED` has a string: there `credit_index` is an
+index into `sc_smp_credits`; for `_NONE` and `_COURTESY` it is `SC_SMP_NO_CREDIT`, so test
+the index (or the flag) before reading the table. The engine does nothing with them while
+playing. They are there so that the app can say which sounds of a band carry a credit, and
+so that a print can be given the credit lines of the sounds in it (a text file beside the
+WAV, say): for `_REQUIRED` the licence asks that the credit travel with the recording. For
+`_COURTESY` the app has nothing to print but can point at `CREDITS.md`, where that credit
+is. Several instruments can share one line. The strings are ASCII, under 200 characters each: the
 creator, the licence with its link, and "Full credit: CREDITS.md, shipped with the app."
 They hold no title, on purpose (see Credits above). That sentence is a promise the
 packaging has to keep: **the app's package must carry `third_party/samples/CREDITS.md` as

@@ -157,7 +157,8 @@ typedef struct sc_smp_instrument {
     uint8_t  zone_count;
     uint8_t  kind;         /* SC_SMP_SUSTAIN, SC_SMP_DECAY or SC_SMP_KIT */
     uint8_t  credit;       /* SC_SMP_CREDIT_NONE, _COURTESY or _REQUIRED */
-    uint8_t  credit_index; /* index into sc_smp_credits, or SC_SMP_NO_CREDIT */
+    uint8_t  credit_index; /* index into sc_smp_credits when credit is REQUIRED,
+                            * SC_SMP_NO_CREDIT otherwise */
     uint8_t  pad[2];
 } sc_smp_instrument;
 
@@ -176,13 +177,16 @@ extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];
   (1): public domain, the maker asks for credit. `SC_SMP_CREDIT_REQUIRED` (2): an attribution
   licence; the credit must be given. All zones of an instrument come from one source, so
   the flag holds for every note of it.
-- `credit_index`: which entry of `sc_smp_credits` is this instrument's credit line, or
-  `SC_SMP_NO_CREDIT` (255) when `credit` is `SC_SMP_CREDIT_NONE`. Several instruments may
-  share a line. `sc_smp_credits` (in `sc_smp_credits.c`) has `SC_SMP_CREDIT_COUNT` strings
-  of plain ASCII, one per credited source, all on one pattern: `Samples by <creator>.
-  Licence: <name> (<link>). Full credit: CREDITS.md, shipped with the app.` The full
-  credit (title, where the material is, what was changed) is in
-  `third_party/samples/CREDITS.md` only; no title of a source is in the generated C.
+- `credit_index`: which entry of `sc_smp_credits` is this instrument's credit line when
+  `credit` is `SC_SMP_CREDIT_REQUIRED`; `SC_SMP_NO_CREDIT` (255) when it is
+  `SC_SMP_CREDIT_NONE` or `SC_SMP_CREDIT_COURTESY`. Several instruments may share a line.
+  `sc_smp_credits` (in `sc_smp_credits.c`) has `SC_SMP_CREDIT_COUNT` strings of plain
+  ASCII, one per source whose licence requires credit, all on one pattern: `Samples by
+  <creator>. Licence: <name> (<link>). Full credit: CREDITS.md, shipped with the app.`
+  (With no such source the table has one empty string, so the array is never empty.) The
+  full credit (title, where the material is, what was changed) is in
+  `third_party/samples/CREDITS.md` only, and so is every credit given by courtesy; no
+  title of a source and no name from a courtesy credit is in the generated C.
   Playback never reads these; they are for showing and for writing beside a print.
 
 `sc_smp_instrument_id` and `sc_smp_zone_id` enumerate both tables in order. New instruments

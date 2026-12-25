@@ -189,7 +189,8 @@ MAN = {
 }
 TITLE_LINE = b"- Grand Zither Mk2 v1.0"
 CREDITS = {
-    "asked-set": {"title": "An \"Odd\" Opus 7", "creator": "Some One", "source_link": "https://example.org/asked",
+    "asked-set": {"title": "An \"Odd\" Opus 7", "creator": "Quill Works/Ann Example, and/or Bo Sample",
+                  "source_link": "https://example.org/asked",
                   "asked_file": "README", "asked_from": "Please", "asked_to": "thanks."},
     "by-set": {"title_file": "NOTES", "title_line": 3, "title_sha256": hashlib.sha256(TITLE_LINE).hexdigest(),
                "title_strip": "- ", "creator": "An Other", "creator_link": "https://example.org/other",
@@ -216,9 +217,10 @@ class Credits(unittest.TestCase):
             self.assertIn(part, line)
 
     def test_a_credited_source_without_an_entry_is_an_error(self):
-        for call in (lambda c: sgcredits.credit_lines(MAN, c, TEXTS), lambda c: sgcredits.app_lines(MAN, c)):
-            with self.assertRaises(ValueError):
-                call({"by-set": CREDITS["by-set"]})
+        with self.assertRaises(ValueError):
+            sgcredits.credit_lines(MAN, {"by-set": CREDITS["by-set"]}, TEXTS)
+        with self.assertRaises(ValueError):
+            sgcredits.app_lines(MAN, {"asked-set": CREDITS["asked-set"]})
 
     def test_a_title_is_lifted_from_the_saved_text(self):
         self.assertEqual(sgcredits.title("by-set", CREDITS["by-set"], TEXTS["by-set"]), "Grand Zither Mk2 v1.0")
@@ -255,14 +257,36 @@ class Credits(unittest.TestCase):
 
     def test_the_programs_strings_follow_one_pattern_and_hold_no_title(self):
         lines = sgcredits.app_lines(MAN, CREDITS)
-        self.assertEqual(lines[0], "Samples by Some One. Licence: Creative Commons CC0 1.0 Universal "
-                                   "(https://creativecommons.org/publicdomain/zero/1.0/). "
-                                   "Full credit: CREDITS.md, shipped with the app.")
-        self.assertEqual(lines[1], "Samples by An Other. Licence: Creative Commons Attribution 4.0 International "
-                                   "(https://creativecommons.org/licenses/by/4.0/). "
-                                   "Full credit: CREDITS.md, shipped with the app.")
+        self.assertEqual(lines, ["Samples by An Other. Licence: Creative Commons Attribution 4.0 International "
+                                 "(https://creativecommons.org/licenses/by/4.0/). "
+                                 "Full credit: CREDITS.md, shipped with the app."])
         names = sgcredits.titles(MAN, CREDITS, TEXTS)
         self.assertEqual(sgcredits.title_hits(sgcredits.c_source(MAN, CREDITS), MAN, names), [])
+
+    def test_only_a_required_credit_has_a_string_in_the_program(self):
+        self.assertEqual(sgcredits.credited_sources(MAN), ["asked-set", "by-set"])
+        self.assertEqual(sgcredits.string_sources(MAN), ["by-set"])
+        text = sgcredits.c_source(MAN, CREDITS)
+        self.assertIn("/* by-set */", text)
+        self.assertNotIn("asked-set", text)
+        self.assertEqual(sgcredits.creator_hits(text, MAN, CREDITS), [])
+        only_asked = dict(MAN, sources={k: v for k, v in MAN["sources"].items() if k != "by-set"})
+        self.assertEqual(sgcredits.app_lines(only_asked, CREDITS), [])
+        self.assertEqual(sgcredits.parse_c_source(sgcredits.c_source(only_asked, CREDITS)), [""])
+
+    def test_the_creators_of_a_courtesy_credit_are_guarded(self):
+        self.assertEqual(sgcredits.creator_names(CREDITS["asked-set"]),
+                         ["Quill Works", "Ann Example", "Bo Sample"])
+        names, guard = sgcredits.courtesy_guard(MAN, CREDITS)["asked-set"]
+        self.assertEqual(names, ["Quill Works", "Ann Example", "Bo Sample"])
+        self.assertEqual(guard, ["quill", "works", "example", "sample"])
+        self.assertNotIn("by-set", sgcredits.courtesy_guard(MAN, CREDITS))   # a required credit names its creator
+        for text in ('    "Samples by Quill Works."', "/* thanks to ann  EXAMPLE */", '"Bo Sam"\n   "ple"',
+                     "int quill = 0;"):
+            hits = sgcredits.creator_hits(text, MAN, CREDITS)
+            self.assertTrue(hits, text)
+            self.assertFalse(any(w in " ".join(hits).lower() for w in ("quill", "example", "ann", "bo s")))
+        self.assertEqual(sgcredits.creator_hits("Samples by An Other. A workshop of quills.", MAN, CREDITS), [])
 
     def test_the_c_strings_read_back_exactly(self):
         lines = sgcredits.app_lines(MAN, CREDITS)
@@ -303,6 +327,9 @@ class Credits(unittest.TestCase):
         self.assertIn("## Credit given at the maker's request", md)
         self.assertIn("- Title: Grand Zither Mk2 v1.0\n", md)
         self.assertIn("In the program:\n\n> Samples by An Other.", md)
+        self.assertEqual(md.count("In the program:"), 1)
+        self.assertIn("Creator: Quill Works/Ann Example, and/or Bo Sample\n", md)
+        self.assertIn("This credit is given here only; the program carries no line for it.", md)
         self.assertNotIn("Alpha", md)
 
     def test_words_that_are_not_in_the_text_are_an_error(self):

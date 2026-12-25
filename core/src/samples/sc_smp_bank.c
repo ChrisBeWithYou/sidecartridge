@@ -157,14 +157,14 @@ const sc_smp_instrument sc_smp_instruments[SC_SMP_INSTRUMENT_COUNT] = {
     { "Thumb piano", 67, 3, SC_SMP_DECAY, SC_SMP_CREDIT_NONE, SC_SMP_NO_CREDIT, { 0, 0 } },
     { "Dry kit", 70, 10, SC_SMP_KIT, SC_SMP_CREDIT_NONE, SC_SMP_NO_CREDIT, { 0, 0 } },
     { "Hand percussion", 80, 10, SC_SMP_KIT, SC_SMP_CREDIT_NONE, SC_SMP_NO_CREDIT, { 0, 0 } },
-    { "String section", 90, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, 0, { 0, 0 } },
-    { "Violin", 95, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, 0, { 0, 0 } },
-    { "Trumpet", 100, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, 0, { 0, 0 } },
-    { "Trombone", 105, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, 0, { 0, 0 } },
-    { "Horn", 110, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, 0, { 0, 0 } },
-    { "Flute", 115, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, 0, { 0, 0 } },
-    { "Clarinet", 120, 6, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, 0, { 0, 0 } },
-    { "Reed piano", 126, 8, SC_SMP_DECAY, SC_SMP_CREDIT_REQUIRED, 1, { 0, 0 } },
+    { "String section", 90, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, SC_SMP_NO_CREDIT, { 0, 0 } },
+    { "Violin", 95, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, SC_SMP_NO_CREDIT, { 0, 0 } },
+    { "Trumpet", 100, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, SC_SMP_NO_CREDIT, { 0, 0 } },
+    { "Trombone", 105, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, SC_SMP_NO_CREDIT, { 0, 0 } },
+    { "Horn", 110, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, SC_SMP_NO_CREDIT, { 0, 0 } },
+    { "Flute", 115, 5, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, SC_SMP_NO_CREDIT, { 0, 0 } },
+    { "Clarinet", 120, 6, SC_SMP_SUSTAIN, SC_SMP_CREDIT_COURTESY, SC_SMP_NO_CREDIT, { 0, 0 } },
+    { "Reed piano", 126, 8, SC_SMP_DECAY, SC_SMP_CREDIT_REQUIRED, 0, { 0, 0 } },
 };
 
 const int16_t sc_smp_kernel[513] = {

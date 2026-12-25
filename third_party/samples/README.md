@@ -40,11 +40,12 @@ asks that its samples not be sold on their own.
 `CREDITS.md` is the legal notice and ships with the app. It has a credit for every source
 that requires one or asks for one: title, creator, where it is, the licence and a link to
 it, and what we changed. It is generated from the manifest, from `credits.toml` and from
-the saved licence texts. The program carries a short string per credited source
-(`core/src/samples/sc_smp_credits.c`, generated too): the creator, the licence, and the
-name of this file. Each instrument in the bank says whether its sound carries a credit
-(`none`, `courtesy` or `required`) and which one, so a print can be given the credit lines
-of the sounds in it.
+the saved licence texts. For a source whose licence requires credit the program carries a
+short string (`core/src/samples/sc_smp_credits.c`, generated too): the creator, the
+licence, and the name of this file. A credit given by courtesy is in this file alone; the
+program has no string for it and does not name its makers. Each instrument in the bank
+says whether its sound carries a credit (`none`, `courtesy` or `required`), and a required
+one says which string, so a print can be given the credit lines of the sounds in it.
 
 A source's title is written by its owner and may name a maker or a model. It stands in
 `CREDITS.md` and in the source's own text under `licenses/`, and in no other file: not in
@@ -66,8 +67,10 @@ third-party notices: do not tidy them.
   called and who made it.
 - The generated `CREDITS.md`: titles, creators and links exactly as their owners write
   them. Titles are here and in `licenses/` only.
-- `credits.toml` and `core/src/samples/sc_smp_credits.c`: the creators' names (and, in
-  `credits.toml`, the links), which a credit has to give. No title.
+- `credits.toml`: the creators' names and the links, which the notice is made from. No
+  title.
+- `core/src/samples/sc_smp_credits.c`: the creator's name for a required credit only. No
+  title, and nothing of a credit given by courtesy.
 
 ## What is here
 
@@ -156,7 +159,8 @@ instrument from an attribution source has no credit line, or a credit line's sou
 no licence text; if `CREDITS.md` or the credit strings are not what the generator writes;
 if the line a title is taken from has changed; if a title, or a word of one that is not a
 word of our own names, is in the generated C or in any file here or in `tools/samplegen`
-other than `CREDITS.md` and `licenses/`;
+other than `CREDITS.md` and `licenses/`; if an instrument credited by courtesy points at a
+string of the program, or a name of a courtesy source's creators is in the generated C;
 or if any shipped byte differs from its manifest hash. With the cache present it also
 checks every original against its hash and size.
 

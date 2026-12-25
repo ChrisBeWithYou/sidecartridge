@@ -351,7 +351,8 @@ def c_bank_header(instruments: list, zones: list, total: int, credit_count: int)
              "enum { SC_SMP_SUSTAIN = 0, SC_SMP_DECAY = 1, SC_SMP_KIT = 2 };\n\n",
              "/* What an instrument's samples ask of whoever passes them on.\n"
              " * NONE: public domain, nothing asked. COURTESY: public domain, the maker asks for\n"
-             " * credit. REQUIRED: an attribution licence; the credit must travel with the sound. */\n"
+             " * credit; it is given in the credits file and has no string here. REQUIRED: an\n"
+             " * attribution licence; the credit must travel with the sound, and has a string. */\n"
              "enum { SC_SMP_CREDIT_NONE = 0, SC_SMP_CREDIT_COURTESY = 1, SC_SMP_CREDIT_REQUIRED = 2 };\n"
              "#define SC_SMP_NO_CREDIT 0xFFu\n"
              f"#define SC_SMP_CREDIT_COUNT {max(1, credit_count)}\n\n",
@@ -373,7 +374,8 @@ def c_bank_header(instruments: list, zones: list, total: int, credit_count: int)
              "    uint8_t  zone_count;\n"
              "    uint8_t  kind;         /* SC_SMP_SUSTAIN, SC_SMP_DECAY or SC_SMP_KIT */\n"
              "    uint8_t  credit;       /* SC_SMP_CREDIT_NONE, _COURTESY or _REQUIRED */\n"
-             "    uint8_t  credit_index; /* index into sc_smp_credits, or SC_SMP_NO_CREDIT */\n"
+             "    uint8_t  credit_index; /* index into sc_smp_credits when credit is REQUIRED,\n"
+             "                            * SC_SMP_NO_CREDIT otherwise */\n"
              "    uint8_t  pad[2];\n"
              "} sc_smp_instrument;\n\n",
              "typedef enum {\n"]
@@ -385,9 +387,11 @@ def c_bank_header(instruments: list, zones: list, total: int, credit_count: int)
     lines.append("    SC_SMP_ZONE_COUNT\n} sc_smp_zone_id;\n\n")
     lines.append("extern const sc_smp_zone sc_smp_zones[SC_SMP_ZONE_COUNT];\n"
                  "extern const sc_smp_instrument sc_smp_instruments[SC_SMP_INSTRUMENT_COUNT];\n\n"
-                 "/* Credit lines, one per credited source: the creator, the licence, and the name\n"
-                 " * of the file with the full credit (third_party/samples/CREDITS.md, which ships\n"
-                 " * with the app). An instrument with credit != SC_SMP_CREDIT_NONE points at its line. */\n"
+                 "/* Credit lines, one per source whose licence requires credit: the creator, the\n"
+                 " * licence, and the name of the file with the full credit (third_party/samples/\n"
+                 " * CREDITS.md, which ships with the app). Only an instrument with credit ==\n"
+                 " * SC_SMP_CREDIT_REQUIRED points at a line. A credit by courtesy is in that file\n"
+                 " * alone. */\n"
                  "extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];\n\n"
                  "/* Interpolation weights at a distance of j/256 samples, j = 0..512. */\n"
                  "extern const int16_t sc_smp_kernel[513];\n\n"
@@ -420,7 +424,7 @@ CREDIT_ENUM = {"none": "SC_SMP_CREDIT_NONE", "courtesy": "SC_SMP_CREDIT_COURTESY
                "required": "SC_SMP_CREDIT_REQUIRED"}
 
 
-def c_bank_source(instruments: list, per_ins: list, zones: list, sources: dict, credited: list) -> str:
+def c_bank_source(instruments: list, per_ins: list, zones: list, sources: dict, strings: list) -> str:
     kinds = {"sustain": "SC_SMP_SUSTAIN", "decay": "SC_SMP_DECAY", "kit": "SC_SMP_KIT"}
     lines = [HEADER_NOTE, '#include "sc_smp_bank.h"\n#include "sc_smp_data.h"\n\n',
              "const sc_smp_zone sc_smp_zones[SC_SMP_ZONE_COUNT] = {\n"]
@@ -432,7 +436,7 @@ def c_bank_source(instruments: list, per_ins: list, zones: list, sources: dict, 
     first = 0
     for ins, built in zip(instruments, per_ins):
         credit = sources[ins["source"]]["credit"]
-        index = "SC_SMP_NO_CREDIT" if credit == "none" else str(credited.index(ins["source"]))
+        index = str(strings.index(ins["source"])) if credit == "required" else "SC_SMP_NO_CREDIT"
         lines.append(f"    {{ \"{ins['name']}\", {first}, {len(built)}, {kinds[ins['kind']]}, "
                      f"{CREDIT_ENUM[credit]}, {index}, {{ 0, 0 }} }},\n")
         first += len(built)
@@ -701,9 +705,10 @@ def outputs(instruments, per_ins, sources, logs, cache: Path, credits: dict) -> 
         if b["source"] not in used:
             used.append(b["source"])
     credited = [sid for sid in used if sources[sid]["credit"] != "none"]
-    files[f"{d}/sc_smp_bank.h"] = c_bank_header(instruments, zones, total, len(credited)).encode()
+    strings = [sid for sid in used if sources[sid]["credit"] == "required"]
+    files[f"{d}/sc_smp_bank.h"] = c_bank_header(instruments, zones, total, len(strings)).encode()
     files[f"{d}/sc_smp_data.h"] = c_data_header(zones).encode()
-    files[f"{d}/sc_smp_bank.c"] = c_bank_source(instruments, per_ins, zones, sources, credited).encode()
+    files[f"{d}/sc_smp_bank.c"] = c_bank_source(instruments, per_ins, zones, sources, strings).encode()
     files[f"{d}/sc_smp_check.h"] = c_check_header(zones).encode()
     for ins, built in zip(instruments, per_ins):
         files[f"{d}/sc_smp_{ins['id']}.c"] = c_data_file(ins, built).encode()
@@ -722,9 +727,10 @@ def outputs(instruments, per_ins, sources, logs, cache: Path, credits: dict) -> 
                          "source": ins["source"],
                          "class": sources[ins["source"]]["class"],
                          "credit": sources[ins["source"]]["credit"],
-                         "credit_index": credited.index(ins["source"]) if ins["source"] in credited else None}
+                         "credit_index": strings.index(ins["source"]) if ins["source"] in strings else None}
                         for ins, built in zip(instruments, per_ins)],
         "credited_sources": credited,
+        "credit_strings": strings,
         "sources": manifest_sources(used, sources, logs),
         "samples": manifest_rows(instruments, per_ins, sources, logs),
     }

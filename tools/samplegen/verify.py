@@ -13,7 +13,10 @@ sources back, so it checks the bytes a build would compile:
   3. the saved licence texts are the fetched ones (size and SHA-256);
   3a. credits: every instrument from an attribution source carries a credit line, every
      credit line's source has its licence text saved, and CREDITS.md and the credit
-     strings in the bank are exactly what the generator writes;
+     strings in the bank are exactly what the generator writes. The program has a
+     string only for a source whose licence requires credit: an instrument credited by
+     courtesy points at none, and no name of a courtesy source's creators is in the
+     generated C;
   3b. titles: a source's title is its owner's wording and may name a maker or a model,
      so it stands only in CREDITS.md and in the source's own texts under licenses/.
      It is taken from the saved text by file, line number and line hash (a changed
@@ -302,6 +305,12 @@ def check_credits(bank: dict, man: dict, texts: dict, root: Path, rep: Report) -
     credited = sgcredits.credited_sources(man)
     if credited != man.get("credited_sources"):
         rep.fail("credits: the manifest's list of credited sources is not its sources with a credit")
+    stringed = sgcredits.string_sources(man)
+    if stringed != man.get("credit_strings"):
+        rep.fail("credits: the manifest's list of credit strings is not its sources that require credit")
+    for sid in credited:
+        if sid not in credits:
+            rep.fail(f"credits: {sid} carries a credit and has no entry in credits.toml")
     for sid in credits:
         if sid not in man["sources"]:
             rep.fail(f"credits: credits.toml has {sid}, which ships nothing")
@@ -321,12 +330,21 @@ def check_credits(bank: dict, man: dict, texts: dict, root: Path, rep: Report) -
         needs = src["class"] != "cc0"
         if needs and mi["credit"] != "required":
             rep.fail(f"{mi['id']}: an attribution source without credit = required")
-        if mi["credit"] == "none":
+        if mi["credit"] != "required":
             if mi["credit_index"] is not None:
-                rep.fail(f"{mi['id']}: a credit index without a credit")
+                rep.fail(f"{mi['id']}: credit is {mi['credit']} and it points at a string of the program; "
+                         f"only a required credit has one")
         elif mi["credit_index"] is None or not 0 <= mi["credit_index"] < len(lines) \
-                or credited[mi["credit_index"]] != mi["source"] or not lines[mi["credit_index"]].strip():
+                or stringed[mi["credit_index"]] != mi["source"] or not lines[mi["credit_index"]].strip():
             rep.fail(f"{mi['id']}: no credit line for its source {mi['source']}")
+    for bi in bank["instruments"]:
+        if bi["credit"] != "required" and bi["credit_index"] is not None:
+            rep.fail(f"bank: instrument {bi['name']!r} has credit {bi['credit']} and points at a string")
+    generated = sorted(p for p in (root / sg.DATA_DIR).iterdir() if p.is_file())
+    for p in generated:
+        for hit in sgcredits.creator_hits(p.read_bytes().decode("utf-8", errors="replace"), man, credits):
+            rep.fail(f"credits: {p.relative_to(root).as_posix()} holds {hit}, a credit by courtesy; "
+                     f"it belongs in CREDITS.md only")
     if bank["defines"].get("SC_SMP_CREDIT_COUNT") != str(max(1, len(lines))):
         rep.fail("credits: SC_SMP_CREDIT_COUNT is not the number of credit lines")
     if bank["credits_text"] is None:
@@ -346,8 +364,12 @@ def check_credits(bank: dict, man: dict, texts: dict, root: Path, rep: Report) -
         req = sum(1 for mi in man["instruments"] if mi["credit"] == "required")
         cour = sum(1 for mi in man["instruments"] if mi["credit"] == "courtesy")
         guards = sum(len(g) for g in sgcredits.guarded_words(man, names).values())
-        rep.ok(f"credits: {len(lines)} credit lines; {req} instruments with credit required and {cour} by "
-               f"courtesy all point at theirs; CREDITS.md and the bank's strings are the generator's")
+        guard = sgcredits.courtesy_guard(man, credits)
+        rep.ok(f"credits: {len(lines)} credit lines in the program, for the {req} instruments whose credit is "
+               f"required; the {cour} credited by courtesy point at none, and none of the "
+               f"{sum(len(n) for n, _ in guard.values())} names and {sum(len(w) for _, w in guard.values())} "
+               f"words of their creators is in the {len(generated)} generated C files; CREDITS.md and the "
+               f"bank's strings are the generator's")
         rep.ok(f"titles: {len(names)} titles and {guards} words of theirs that are not ours are in none of "
                f"{scanned[0]} generated C files nor {scanned[1]} other files of ours; only CREDITS.md and "
                f"licenses/ hold them")
@@ -575,7 +597,7 @@ def check_c(path: Path, bank: dict, decoded: dict, rep: Report) -> None:
     if total != [str(size), str(size), str(len(bank["instruments"]))]:
         rep.fail("C check: the total line is wrong")
     strings = sgcredits.parse_c_source(bank["credits_text"] or "sc_smp_credits[SC_SMP_CREDIT_COUNT] = {\n")
-    want_credit = [str(len(strings)), str(sum(1 for i in bank["instruments"] if i["credit"] != "none")),
+    want_credit = [str(len(strings)), str(sum(1 for i in bank["instruments"] if i["credit"] == "required")),
                    str(sum(len(s) for s in strings)), "0"]
     if credit_line != want_credit:
         rep.fail(f"C check: the credits line is {credit_line}, expected {want_credit}")

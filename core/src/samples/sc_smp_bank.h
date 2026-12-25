@@ -20,10 +20,11 @@ enum { SC_SMP_SUSTAIN = 0, SC_SMP_DECAY = 1, SC_SMP_KIT = 2 };
 
 /* What an instrument's samples ask of whoever passes them on.
  * NONE: public domain, nothing asked. COURTESY: public domain, the maker asks for
- * credit. REQUIRED: an attribution licence; the credit must travel with the sound. */
+ * credit; it is given in the credits file and has no string here. REQUIRED: an
+ * attribution licence; the credit must travel with the sound, and has a string. */
 enum { SC_SMP_CREDIT_NONE = 0, SC_SMP_CREDIT_COURTESY = 1, SC_SMP_CREDIT_REQUIRED = 2 };
 #define SC_SMP_NO_CREDIT 0xFFu
-#define SC_SMP_CREDIT_COUNT 2
+#define SC_SMP_CREDIT_COUNT 1
 
 typedef struct sc_smp_zone {
     const uint8_t *data;   /* blocks * 9 bytes */
@@ -44,7 +45,8 @@ typedef struct sc_smp_instrument {
     uint8_t  zone_count;
     uint8_t  kind;         /* SC_SMP_SUSTAIN, SC_SMP_DECAY or SC_SMP_KIT */
     uint8_t  credit;       /* SC_SMP_CREDIT_NONE, _COURTESY or _REQUIRED */
-    uint8_t  credit_index; /* index into sc_smp_credits, or SC_SMP_NO_CREDIT */
+    uint8_t  credit_index; /* index into sc_smp_credits when credit is REQUIRED,
+                            * SC_SMP_NO_CREDIT otherwise */
     uint8_t  pad[2];
 } sc_smp_instrument;
 
@@ -218,9 +220,11 @@ typedef enum {
 extern const sc_smp_zone sc_smp_zones[SC_SMP_ZONE_COUNT];
 extern const sc_smp_instrument sc_smp_instruments[SC_SMP_INSTRUMENT_COUNT];
 
-/* Credit lines, one per credited source: the creator, the licence, and the name
- * of the file with the full credit (third_party/samples/CREDITS.md, which ships
- * with the app). An instrument with credit != SC_SMP_CREDIT_NONE points at its line. */
+/* Credit lines, one per source whose licence requires credit: the creator, the
+ * licence, and the name of the file with the full credit (third_party/samples/
+ * CREDITS.md, which ships with the app). Only an instrument with credit ==
+ * SC_SMP_CREDIT_REQUIRED points at a line. A credit by courtesy is in that file
+ * alone. */
 extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];
 
 /* Interpolation weights at a distance of j/256 samples, j = 0..512. */

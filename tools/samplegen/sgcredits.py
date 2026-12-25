@@ -16,8 +16,11 @@ Two texts come out, and they differ on purpose:
     title, the creator, where the material is, the licence and a link to it, and what
     was changed;
   the program's string (sc_smp_credits.c) names the creator and the licence and points
-    at CREDITS.md. It never holds a title: a title is its owner's wording and may name
-    a maker or a model, and those words belong in the notices and nowhere else.
+    at CREDITS.md. Only a source whose licence REQUIRES credit has one. A credit given
+    by courtesy (a public-domain source that asks) is in CREDITS.md alone: its makers'
+    names are no legal duty, so they stay out of the program. A string never holds a
+    title: a title is its owner's wording and may name a maker or a model, and those
+    words belong in the notices and nowhere else.
 
 A title is taken from the source's saved text by reference: the file, the line number
 and the SHA-256 of that line. If the saved text ever changes, the hash no longer fits
@@ -155,6 +158,53 @@ def credited_sources(man: dict) -> list[str]:
     return [sid for sid, s in man["sources"].items() if s["credit"] != "none"]
 
 
+def string_sources(man: dict) -> list[str]:
+    """Source ids with a string in the program: those whose licence requires credit."""
+    return [sid for sid, s in man["sources"].items() if s["credit"] == "required"]
+
+
+def creator_names(cred: dict) -> list[str]:
+    """The names in a creator field, one by one: split at "/", "," and "and" / "or"."""
+    parts = re.split(r"/|,|\band\b|\bor\b", cred["creator"])
+    return [" ".join(p.split()) for p in parts if p.strip()]
+
+
+def courtesy_guard(man: dict, credits: dict) -> dict[str, tuple[list[str], list[str]]]:
+    """Source id -> (names, words) of the creators of each source credited by courtesy.
+
+    Neither may be in the generated C. The words are those of GUARD_MIN characters or
+    more with a letter that are not words of our own names; a shorter given name is
+    caught as part of its full name."""
+    own = own_words(man)
+    out = {}
+    for sid in credited_sources(man):
+        if man["sources"][sid]["credit"] != "courtesy" or sid not in credits:
+            continue
+        names = creator_names(credits[sid])
+        seen: list[str] = []
+        for w in words(credits[sid]["creator"]):
+            if len(w) >= GUARD_MIN and re.search(r"[a-z]", w) and w not in own and w not in seen:
+                seen.append(w)
+        out[sid] = (names, seen)
+    return out
+
+
+def creator_hits(text: str, man: dict, credits: dict) -> list[str]:
+    """What a generated C text holds of the creators credited by courtesy.
+
+    Descriptions by number, never the names themselves."""
+    flat = flatten(text)
+    hits = []
+    for sid, (names, guard) in courtesy_guard(man, credits).items():
+        for n, name in enumerate(names):
+            if re.search(rf"(?<![a-z0-9]){re.escape(flatten(name))}(?![a-z0-9])", flat):
+                hits.append(f"name {n + 1} of {len(names)} of the creators of {sid}")
+        for n, w in enumerate(guard):
+            if re.search(rf"(?<![a-z0-9]){re.escape(w)}(?![a-z0-9])", flat):
+                hits.append(f"word {n + 1} of {len(guard)} of the creators of {sid}")
+    return hits
+
+
 def changes(man: dict, sid: str) -> str:
     """What was done to a source's samples, from the manifest rows."""
     rows = [r for r in man["samples"] if r["source_id"] == sid]
@@ -221,17 +271,17 @@ def credit_lines(man: dict, credits: dict, licence_texts: dict[str, dict[str, by
 
 
 def app_line(man: dict, sid: str, cred: dict) -> str:
-    """The program's string for one source: creator, licence, and where the full credit
-    is. One pattern for every source, and no title in it."""
+    """The program's string for one source whose licence requires credit: creator,
+    licence, and where the full credit is. One pattern, and no title in it."""
     src = man["sources"][sid]
     return (f"Samples by {cred['creator']}. Licence: {src['license_name']} ({src['license_url']}). "
             f"Full credit: {CREDITS_NAME}, shipped with the app.")
 
 
 def app_lines(man: dict, credits: dict) -> list[str]:
-    """The program's strings, in the order of credited_sources()."""
+    """The program's strings, in the order of string_sources(): required credits only."""
     out = []
-    for sid in credited_sources(man):
+    for sid in string_sources(man):
         if sid not in credits:
             raise ValueError(f"credits: source {sid} carries a credit and has no entry in credits.toml")
         out.append(app_line(man, sid, credits[sid]))
@@ -249,8 +299,9 @@ def markdown(man: dict, credits: dict, licence_texts: dict[str, dict[str, bytes]
              "for it. Titles, names and links are given as their owners write them. Every other\n"
              "bundled sample comes from a public-domain dedication (CC0 1.0) that asks for nothing;\n"
              "`MANIFEST.md` lists them all.\n\n",
-             "This file is the legal notice and ships with the app. The program itself carries a\n"
-             "short line per source (creator, licence, and the name of this file); the titles\n"
+             "This file is the legal notice and ships with the app. For a source whose licence\n"
+             "requires credit the program itself carries a short line (creator, licence, and the\n"
+             "name of this file); a credit given at a maker's request is here only. The titles\n"
              "stand here and in the sources' own texts under `licenses/`, and nowhere else.\n"]
     for flag, head, lead in (
             ("required", "Credit required",
@@ -279,7 +330,10 @@ def markdown(man: dict, credits: dict, licence_texts: dict[str, dict[str, bytes]
             lines.append(f"- Changes made: {changes(man, sid)}.\n")
             lines.append(f"- Our source id: `{sid}`\n")
             lines.append(f"\nCredit line:\n\n> {credit_line(man, sid, cred, names[sid])}\n")
-            lines.append(f"\nIn the program:\n\n> {app_line(man, sid, cred)}\n")
+            if flag == "required":
+                lines.append(f"\nIn the program:\n\n> {app_line(man, sid, cred)}\n")
+            else:
+                lines.append("\nThis credit is given here only; the program carries no line for it.\n")
             asked = asked_text(cred, licence_texts.get(sid, {}))
             if asked is not None:
                 lines.append(f"\nWhat the source says, from `licenses/{sid}/{cred['asked_file']}`, unmodified:\n\n")
@@ -302,13 +356,14 @@ def c_string(text: str, width: int = 88) -> str:
 def c_source(man: dict, credits: dict) -> str:
     strings = app_lines(man, credits)
     lines = ["/* Generated by tools/samplegen/process.py. Do not edit by hand. */\n",
-             "/* Credits for the sampled sounds, one string per credited source: who made the\n"
-             " * recordings, under which licence, and the file that holds the full credit\n"
-             f" * (third_party/samples/{CREDITS_NAME}, which ships with the app). The creators' names\n"
-             " * are written as they write them. No title of a source is in this file. */\n",
+             "/* Credits for the sampled sounds, one string per source whose licence requires\n"
+             " * credit: who made the recordings, under which licence, and the file that holds\n"
+             f" * the full credit (third_party/samples/{CREDITS_NAME}, which ships with the app). A\n"
+             " * creator's name is written as its owner writes it. No title of a source is in\n"
+             " * this file, and no credit given by courtesy: those are in that file only. */\n",
              '#include "sc_smp_bank.h"\n\n',
              "const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT] = {\n"]
-    for sid, s in zip(credited_sources(man), strings):
+    for sid, s in zip(string_sources(man), strings):
         lines.append(f"    /* {sid} */\n{c_string(s)},\n")
     if not strings:
         lines.append('    "",\n')
