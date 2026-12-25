@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import fetch  # noqa: E402
 import sgcommon as sg  # noqa: E402
 import sgcredits  # noqa: E402
+import verify  # noqa: E402
 
 CC0_TEXT = b"Creative Commons Legal Code\n\nCC0 1.0 Universal\n\nStatement of Purpose ...\n"
 BY4_TEXT = b"Attribution 4.0 International\n\nCreative Commons Corporation is not a law firm ...\n"
@@ -417,6 +418,24 @@ class Credits(unittest.TestCase):
         self.assertTrue(credits)
         for sid, cred in credits.items():
             self.assertNotIn("title", cred, sid)
+
+
+class Verifier(unittest.TestCase):
+    def test_a_licence_file_dropped_from_the_manifest_is_noticed(self):
+        man = sg.read_json(sg.ROOT / sg.MANIFEST_JSON)
+        rows = {r["id"]: r for r in man["samples"]}
+
+        def errors() -> list[str]:
+            rep = verify.Report()
+            with contextlib.redirect_stdout(io.StringIO()):
+                verify.check_provenance(rows, man, sg.ROOT, rep)
+            return rep.errors
+
+        self.assertEqual(errors(), [])
+        src = man["sources"]["reed-piano-set"]
+        src["license_files"] = [lf for lf in src["license_files"] if lf["name"] != "LICENSE"]
+        self.assertEqual(errors(), ["source reed-piano-set: the licence files kept are not the ones "
+                                    "the source list ships"])
 
 
 if __name__ == "__main__":
