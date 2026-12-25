@@ -62,3 +62,9 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME test_drum_feels
            COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/bandgen/test_drum_feels.py)
 endif()
+
+# --list marks the feel a style starts with under --drums-next where that is not feel 0.
+if(TARGET sc_render)
+  add_test(NAME test_render_list COMMAND sc_render --list)
+  set_tests_properties(test_render_list PROPERTIES PASS_REGULAR_EXPRESSION "3[*] Walk")
+endif()
