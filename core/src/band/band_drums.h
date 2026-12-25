@@ -40,6 +40,17 @@ typedef struct sc_band_drummer {
     uint8_t  flags;        /* SC_BAND_DRUMS_* */
 } sc_band_drummer;
 
+/* The hit of a lane (an index into sc_band_drum_lanes) at a step in a density tier, a rest
+ * where the tier leaves it out. Every reader of the grooves goes through this. */
+static inline uint8_t sc_band_drum_lane_hit(int lane, int step, int tier)
+{
+    const uint8_t s = sc_band_drum_steps[sc_band_drum_lanes[lane].offset + step];
+    return (sc_band_drum_lane_tiers[lane] >> tier & 1) && sc_band_drum_step_from(s) <= tier
+               ? sc_band_drum_step_hit(s) : (uint8_t)SC_BAND_HIT_REST;
+}
+/* True if a lane plays at all in a tier. */
+bool sc_band_drum_lane_plays(int lane, int tier);
+
 /* What the form of the loop and the take change (band_takes.h), per loop bar. All zero: nothing. */
 #define SC_BAND_DRUM_EDITS 6
 typedef struct sc_band_drum_edit {
@@ -98,7 +109,7 @@ bool sc_band_drums_turns(int groove);
 int sc_band_drums_overlay(const sc_band_drummer *d, int bar);
 
 /* Ticks an open hat at `pattern_tick` rings: to the next open, closed or pedal hat of the
- * groove, which wraps on its own length; at most one bar. */
-int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int64_t pattern_tick);
+ * groove in this tier, which wraps on its own length; at most one bar. */
+int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int tier, int64_t pattern_tick);
 
 #endif /* SC_BAND_DRUMS_H */

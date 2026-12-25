@@ -841,13 +841,12 @@ void sc_band_take_bass(sc_band_bass_plan *plan, const sc_band_timeline *tl,
 /* ---- Drums --------------------------------------------------------------------------- */
 
 /* The groove itself has this voice on the first beat of the loop. */
-static bool on_the_one(const sc_band_drum_groove *g, uint8_t voice)
+static bool on_the_one(const sc_band_drum_groove *g, int tier, uint8_t voice)
 {
-    for (int i = 0; i < g->lane_count; ++i) {
-        const sc_band_drum_lane *l = &sc_band_drum_lanes[g->lane_offset + i];
-        if (l->voice == voice && sc_band_drum_steps[l->offset] != SC_BAND_HIT_REST)
+    for (int i = g->lane_offset; i < g->lane_offset + g->lane_count; ++i)
+        if (sc_band_drum_lanes[i].voice == voice &&
+            sc_band_drum_lane_hit(i, 0, tier) != SC_BAND_HIT_REST)
             return true;
-    }
     return false;
 }
 
@@ -868,12 +867,11 @@ void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d)
     const int bars = loop_bars((int32_t)d->loop_ticks);
     const int count = (int)(sizeof k_drums / sizeof k_drums[0]);
     const bool home = sc_band_is_home_take(d->seed), full = d->loop_ticks % BAR == 0;
+    const int tier = SC_BAND_TIER_GROOVE;
     int hits = 0;
-    for (int i = 0; i < g->lane_count; ++i) {
-        const sc_band_drum_lane *l = &sc_band_drum_lanes[g->lane_offset + i];
-        for (int k = 0; k < l->steps; ++k)
-            hits += sc_band_drum_steps[l->offset + k] != SC_BAND_HIT_REST;
-    }
+    for (int i = g->lane_offset; i < g->lane_offset + g->lane_count; ++i)
+        for (int k = 0; k < sc_band_drum_lanes[i].steps; ++k)
+            hits += sc_band_drum_lane_hit(i, k, tier) != SC_BAND_HIT_REST;
     const bool busy = hits >= 10 * g->bars;
     out->phrased = 1;
     for (int bar = 0; bar < bars; ++bar) {
@@ -883,7 +881,7 @@ void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d)
         out->like[bar] = (uint8_t)sc_band_form_like(bar, bars);
         /* A short loop comes round without a crash: an open hat on the one says it. */
         if (bar == 0 && bars > 2 && bars < SC_BAND_DRUM_FILL_EVERY && full &&
-            sc_band_drums_turns(d->groove) && on_the_one(g, HH)) {
+            sc_band_drums_turns(d->groove) && on_the_one(g, tier, HH)) {
             add(&list, 0, 0, HH);
             add(&list, 0, HN, OH);
         }

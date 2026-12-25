@@ -339,8 +339,9 @@ static void test_form(void)
         }
 
     /* the drummer in every one-bar groove without overlays: A twice alike, the answer and the
-     * turnaround not, on every take; takes differ from each other */
-    for (int g = 0; g < SC_BAND_DRUM_COUNT; ++g) {
+     * turnaround not, on every take; takes differ from each other. The grooves after these have
+     * no moves of their own yet */
+    for (int g = 0; g <= SC_BAND_DRUM_afrobeat; ++g) {
         const sc_band_drum_groove *gr = &sc_band_drum_grooves[g];
         uint32_t take[12];
         int distinct = 0;

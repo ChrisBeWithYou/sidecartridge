@@ -243,13 +243,16 @@ static void test_style_api(void)
     for (int k = 0; k < SC_BAND_LEAN_COUNT; ++k) {
         const sc_band_lean *l = &sc_band_leans[k];
         for (int r = 0; r < SC_BAND_RECIPE_COUNT; ++r) {
-            if (sc_band_recipes[r].style != l->style || sc_band_recipes[r].drums == SC_BAND_NONE)
+            if (sc_band_recipes[r].style != l->style || sc_band_recipes[r].drums == SC_BAND_NONE ||
+                sc_band_recipes[r].feel != SC_BAND_FEEL_default)
                 continue;
             const sc_band_drum_groove *g = &sc_band_drum_grooves[sc_band_recipes[r].drums];
             bool snare = false, stick = false;
-            for (int i = 0; i < g->lane_count; ++i) {
-                snare = snare || sc_band_drum_lanes[g->lane_offset + i].voice == SC_BAND_DV_SNARE;
-                stick = stick || sc_band_drum_lanes[g->lane_offset + i].voice == SC_BAND_DV_XSTICK;
+            for (int i = g->lane_offset; i < g->lane_offset + g->lane_count; ++i) {
+                if (!sc_band_drum_lane_plays(i, SC_BAND_TIER_GROOVE))
+                    continue;
+                snare = snare || sc_band_drum_lanes[i].voice == SC_BAND_DV_SNARE;
+                stick = stick || sc_band_drum_lanes[i].voice == SC_BAND_DV_XSTICK;
             }
             CHECK(!(snare && stick) || l->snare_us == l->xstick_us);
         }

@@ -26,11 +26,13 @@ static const uint16_t k_comp_loud[] = { /* sc_band_comp_id order */
     310, 141, 147, 187, 171, 123, 139,  83, 140, 131, /* vamp_half .. metal_chug_stab */
     146,  76, 113, 140, 234, 106, 153,  91, 133, 300, /* funk_chank_16 .. banjo_roll */
      68, 141,  46, 229, 398, 108, 182, 384, 213, 320, /* boom_chuck .. alternating_thumb */
-    186, 131, 355, 375, 188                           /* la_pompe .. punk_down8 */
+    186, 131, 355, 375, 188,                          /* la_pompe .. punk_down8 */
+    150, 150, 150, 150                                /* triplet_8s .. groups_comp: not measured, not played yet */
 };
 static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
     167, 136, 133, 187, 168, 179, 177, 149,  96,      /* sustained_root .. funk_pocket_16 */
-    146, 188, 133, 140, 153, 143, 125, 102            /* reggae_riddim .. tresillo_nola */
+    146, 188, 133, 140, 153, 143, 125, 102,           /* reggae_riddim .. tresillo_nola */
+    150, 150, 150, 150, 150, 150                      /* pocket_low .. groups_bass: the same */
 };
 _Static_assert(sizeof k_comp_loud / sizeof k_comp_loud[0] == SC_BAND_COMP_COUNT, "one per comp");
 _Static_assert(sizeof k_bass_loud / sizeof k_bass_loud[0] == SC_BAND_BASS_COUNT, "one per figure");
@@ -181,12 +183,14 @@ const char *sc_progression_id(int prog)
     return prog >= 0 && prog < SC_BAND_PROG_COUNT ? sc_band_progressions[prog].id : NULL;
 }
 
+#define RECIPES_PLAYED 53 /* the feels after these are in the tables but not played yet */
+
 /* Recipe of this style and feel with the nearest tier (the sparser one on a tie). */
 static const sc_band_recipe *find_recipe(int style, int feel, int tier)
 {
     const sc_band_recipe *best = NULL;
     int best_d = 0;
-    for (int i = 0; i < SC_BAND_RECIPE_COUNT; ++i) {
+    for (int i = 0; i < RECIPES_PLAYED; ++i) {
         const sc_band_recipe *r = &sc_band_recipes[i];
         if (r->style != style || r->feel != feel)
             continue;
@@ -284,7 +288,8 @@ static int backbeat_us(uint8_t groove, const sc_band_lean *lean)
 {
     const sc_band_drum_groove *g = &sc_band_drum_grooves[groove];
     for (int i = 0; i < g->lane_count; ++i)
-        if (sc_band_drum_lanes[g->lane_offset + i].voice == SC_BAND_DV_SNARE)
+        if (sc_band_drum_lanes[g->lane_offset + i].voice == SC_BAND_DV_SNARE &&
+            sc_band_drum_lane_plays(g->lane_offset + i, SC_BAND_TIER_GROOVE))
             return lean->snare_us;
     return lean->xstick_us;
 }
@@ -520,7 +525,7 @@ bool sc_style_rhythm(int style, int tier, sc_rhythm *out)
                         ? SC_RHYTHM_MID : SC_RHYTHM_HIGH;
             int bar = l->div * 4; /* the first bar stands for the groove */
             for (int k = 0; k < bar && k < l->steps; ++k) {
-                uint8_t v = of_hit[sc_band_drum_steps[l->offset + k] % SC_BAND_HIT_COUNT];
+                uint8_t v = of_hit[sc_band_drum_lane_hit(g->lane_offset + i, k, SC_BAND_TIER_GROOVE)];
                 int at = (k * SC_RHYTHM_STEPS + bar / 2) / bar % SC_RHYTHM_STEPS;
                 if (v > out->hit[row][at])
                     out->hit[row][at] = v;

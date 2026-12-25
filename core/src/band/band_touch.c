@@ -38,13 +38,13 @@ int sc_band_touch_engine_pct(uint8_t engine)
 }
 
 /* The finest steps a voice of this groove plays on. */
-static uint8_t lane_grid(const sc_band_drum_groove *g, uint8_t voice)
+static uint8_t lane_grid(const sc_band_drum_groove *g, int tier, uint8_t voice)
 {
     uint8_t grid = 0;
     for (int i = 0; i < g->lane_count; ++i) {
         const sc_band_drum_lane *l = &sc_band_drum_lanes[g->lane_offset + i];
         for (int k = 0; l->voice == voice && k < l->steps; ++k) {
-            if (sc_band_drum_steps[l->offset + k] == SC_BAND_HIT_REST)
+            if (sc_band_drum_lane_hit(g->lane_offset + i, k, tier) == SC_BAND_HIT_REST)
                 continue;
             const int at = k % l->div * (SC_PPQ / l->div);
             const uint8_t here = l->div == 3 ? 3 : at == 0 ? 1 : at == SC_PPQ / 2 ? 2 : 4;
@@ -88,8 +88,8 @@ void sc_band_touch_build(sc_band_touch *t, const sc_song *song, int seat)
         const int32_t less = clamp((t->bpm_milli - 150000) * 3 / 5000, 0, 30);
         t->accent_pct = (uint8_t)(t->accent_pct * (100 - less) / 100);
     }
-    t->hat_grid = lane_grid(g, SC_BAND_DV_HH_CLOSED);
-    t->ride_grid = lane_grid(g, SC_BAND_DV_RIDE);
+    t->hat_grid = lane_grid(g, SC_BAND_TIER_GROOVE, SC_BAND_DV_HH_CLOSED);
+    t->ride_grid = lane_grid(g, SC_BAND_TIER_GROOVE, SC_BAND_DV_RIDE);
     t->clave = g->bars == 2;
 }
 
