@@ -58,7 +58,7 @@ static void usage(void)
             "              the chords on the fm engine, as a chorus (default: what the style uses)\n"
             "  --width N   0 to 1. 0 = mono, both channels the same; more = the band spreads out over the\n"
             "              stereo field. In mono it always sounds the same (default: what the style uses,\n"
-            "              0 without a style). One-shots are always mono\n"
+            "              0 without a style)\n"
             "%s",
             /* in two parts: a compiler need not take more than 4095 characters in one */
             "  --tone N    0 to 1. 0 = as it is; more = every seat but the drums gets darker and dirtier in\n"
@@ -88,7 +88,8 @@ static void usage(void)
             "  session     several takes in one file, each looping by itself\n"
             "  drum-shots  16 drum hits in equal slices of 2 s, longer by the tail if there is a room\n"
             "  chord-shots the song's chords, held and as stabs, in equal slices of a bar, longer by whole\n"
-            "              beats if there is echo or a room (--space 0 for neither)\n"
+            "              beats if there is echo, a room or ensemble (--space 0 --ensemble 0 for none).\n"
+            "              One-shots have every effect that is on; a sweep stands still in them\n"
             "print options:\n"
             "  --out-dir D    folder for the named files (default: the current one)\n"
             "  --bits B       16 or 24\n"
@@ -580,7 +581,7 @@ static int run_print(const render_job *r, const sc_song *song)
     job.takes = (uint32_t)r->takes;
     job.take = (uint32_t)r->take;
     if (print_job_shots(job.kind, &shot)) {
-        (void)sc_shots_plan_make(song, shot, r->rate, &shots);
+        (void)print_job_shots_plan(&job, song, r->rate, &shots);
         printf("%u slices of %llu frames, %u hits\n", (unsigned)shots.slices,
                (unsigned long long)shots.slice_frames, (unsigned)shots.hits);
     } else {
