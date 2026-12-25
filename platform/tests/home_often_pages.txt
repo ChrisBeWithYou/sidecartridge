@@ -1,5 +1,5 @@
 # Ten times back to the start screen and on with CONTINUE. The log counts: every song posted has been taken,
-# and no command was lost. With the folder home_pages.txt leaves:
+# and no command was lost. (It says FAIL at the end: nothing plays any more, the app has left by EXIT.) With the folder home_pages.txt leaves:
 #   sidecartridge --screen title --songs-dir songs-home --script home_often_pages.txt
 600 South
 1700 L1
