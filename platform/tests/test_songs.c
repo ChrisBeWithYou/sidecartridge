@@ -291,7 +291,7 @@ static void test_chord_list(void)
     bars_text(192, t, sizeof t);
     CHECK(!strcmp(t, "12 bars"));
     bars_text(24, t, sizeof t);
-    CHECK(!strcmp(t, "1.5 bars"));
+    CHECK(!strcmp(t, "1 bar 2 beats"));
 }
 
 static void test_names(void)
@@ -824,34 +824,42 @@ static void test_files(const char *render)
     session_ask(&s, ASK_OPEN, "broken.song");
     CHECK(work(&k, 1.0) == SAY_NOT_OPENED && k.chords.now.count == 4);
 
-    /* more chords than the Chords screen holds: the first ones are opened, and the file keeps all.
-     * Once CHORD_SLOTS is SC_MAX_CHORDS all are opened and it saves to its own file. */
-    unsigned char *kept, *now;
+    /* as many chords as there can be: opened whole, saved in place, and printed as before */
     song_doc_init(&job.doc);
     snprintf(job.doc.name, sizeof job.doc.name, "Long");
     job.doc.song.chord_count = SC_MAX_CHORDS;
     for (int i = 0; i < SC_MAX_CHORDS; ++i) {
         const sc_slot slot = { (uint8_t)(i % 7), 0, 0, 0, 0, 0, 0, 0 };
         job.doc.song.chords[i] = chord_make(&slot);
+        job.doc.song.chords[i].length_16ths = (uint16_t)(i % 3 ? 2 : 4); /* short: it is printed three times */
     }
     sc_song_compile(&job.doc.song);
     CHECK(song_save(DIR_SONGS "/long.song", &job.doc, false) == SONG_OK);
-    const size_t size = bytes(DIR_SONGS "/long.song", &kept);
     session_init(&s, 1);
     work(&k, 0.0);
     session_ask(&s, ASK_OPEN, "long.song");
-    CHECK(work(&k, 1.0) == SAY_OPENED && s.foreign);
-    CHECK(k.song.chord_count == CHORD_SLOTS && k.chords.now.count == CHORD_SLOTS && !session_dirty(&s));
+    CHECK(work(&k, 1.0) == SAY_OPENED && !s.foreign && !session_dirty(&s));
+    CHECK(k.song.chord_count == 32 && k.chords.now.count == 32);
     const sc_song opened = k.song;
     band_build(&k.band, &k.chords, 0, &k.song); /* the first press changes no chord */
-    CHECK(k.song.chord_count == CHORD_SLOTS && !memcmp(opened.chords, k.song.chords, sizeof opened.chords) &&
+    CHECK(k.song.chord_count == 32 && !memcmp(opened.chords, k.song.chords, sizeof opened.chords) &&
           !memcmp(opened.frames, k.song.frames, sizeof opened.frames));
-    k.song.tempo_bpm = 91.0f;
+    k.chords.cursor = 30;
+    k.chords.advance = 0;
+    CHECK(chord_place(&k.chords, BTN_NORTH, 0, 0, COLOUR_NINTH, &heard) == CHORD_DONE);
+    band_build(&k.band, &k.chords, 0, &k.song);
     look(&k, 1000.0);
-    CHECK(work(&k, 9000.0) == SAY_KEPT && !strcmp(s.file, "long-2.song")); /* saves itself, to a copy */
-    CHECK(bytes(DIR_SONGS "/long.song", &now) == size && size > 0 && !memcmp(kept, now, size));
-    free(kept);
-    free(now);
+    CHECK(work(&k, 9000.0) == SAY_NOTHING && !strcmp(s.file, "long.song") && !session_dirty(&s)); /* saves itself, to its own file */
+    char p1[PRINT_PATH_MAX], p2[PRINT_PATH_MAX];
+    print_it(&k, p1);
+    session_ask(&s, ASK_OPEN, "c-major-1.song");
+    CHECK(work(&k, 9001.0) == SAY_OPENED && k.song.chord_count == 4);
+    session_ask(&s, ASK_OPEN, "long.song");
+    CHECK(work(&k, 9002.0) == SAY_OPENED && k.song.chord_count == 32 && k.song.chords[30].h[0] == heard.h[0]);
+    print_it(&k, p2);
+    CHECK(same_file(p1, p2));
+    remove(p1);
+    remove(p2);
 
     /* no folder can be made: told, and nothing is lost */
     session_init(&s, 1);

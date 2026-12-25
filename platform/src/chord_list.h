@@ -38,7 +38,4 @@ int  chord_source_group(int source);
 /* Entries of the table that name no progression, or one that another entry has: for the test. */
 int  chord_names_faults(void);
 
-/* "4 bars", "1 bar", "1.5 bars" */
-void bars_text(int sixteenths, char *out, size_t cap);
-
 #endif /* SC_CHORD_LIST_H */

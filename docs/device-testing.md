@@ -188,6 +188,12 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     can miss.
     Result: ____________________
 
+14. **Long progressions.** On the Chords screen put in more than 16 chords: does the page turn when you
+    expect it, and do you always know which half you are in? While it plays, is the beating line on
+    the tab of the other page enough to follow the band? Then Select, tap L2, go right to BARS, hold
+    South and press Up and Down: does the band change at the next bar line, in time?
+    Result: ____________________
+
 ## What has and has not been tested
 
 - **Tested on one device:** an H700-based handheld running Knulli at 640x480. The package

@@ -425,23 +425,17 @@ static void tall_song(gfx *g, const picker *p, const overlay_view *v, const SDL_
     const theme *th = &theme_dark;
     const file_state state = session_state(v->songs);
     const sc_song *s = v->want;
-    char key[SC_SYMBOL_MAX], style[32], line[96];
-    int n = 0;
+    char key[SC_SYMBOL_MAX], style[32], line[96], bars[32];
     heading(g, ROW_SONG, in->x, in->y + 9, in->x + in->w, session_word(state));
 
     const int air = in->h > 260 ? (in->h - 236) / 3 : 0, y = in->y + 34 + air;
     text_cut(g, FONT_UI_L, in->x, y, in->w, th->ink, song_name(v));
-    for (int i = 0; i < s->chord_count; ++i)
-        n += s->chords[i].length_16ths;
     chord_key_name((chord_key){ s->key_root, s->key_mode }, key);
     style_name(v->style, style, sizeof style);
     snprintf(line, sizeof line, "%s %s   %d BPM   %s", key, chord_mode_name(s->key_mode), (int)(s->tempo_bpm + 0.5f), style);
     gfx_text(g, FONT_UI_M, in->x, y + 40, th->ink, line);
-    if (n % 16)
-        snprintf(line, sizeof line, "%d chords in %.2f bars", s->chord_count, (double)n / 16.0);
-    else
-        snprintf(line, sizeof line, "%d %s in %d %s", s->chord_count, s->chord_count == 1 ? "chord" : "chords", n / 16,
-                 n == 16 ? "bar" : "bars");
+    bars_text(chord_loop_16ths(s->chords, s->chord_count), bars, sizeof bars);
+    snprintf(line, sizeof line, "%d %s in %s", s->chord_count, s->chord_count == 1 ? "chord" : "chords", bars);
     gfx_text(g, FONT_UI_M, in->x, y + 60, th->sec, s->chord_count ? line : "no chords yet");
 
     const int pitch = in->w / SONG_ACTS, top = y + 92 + air, foot = top + 40;

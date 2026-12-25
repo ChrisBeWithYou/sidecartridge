@@ -122,7 +122,7 @@ const char *print_row_note(const print_page *p, int row)
 {
     static const char *const what[WHAT_COUNT] = { "bar-exact, ready to loop", "one loop in equal slices",
                                                   "one take after another", "one drum per slice",
-                                                  "held, then as stabs" };
+                                                  "held; up to 8 also as stabs" };
     switch (row) {
     case PROW_WHAT:     return what[p->what];
     case PROW_AMOUNT:   return shots(p) ? "one hit per slice" : p->what == WHAT_CHOPS ? "one per pad"

@@ -26,6 +26,12 @@ song, it saves itself a moment after a change, before you go to another one and 
 delete moves to `songs/deleted`; delete it there to be rid of it. To keep your songs safe, copy
 the `songs` folder; files copied into it are in the list the next time you open it.
 
+On the Chords screen the face buttons put in chords, up to 32 of them and 32 bars. It shows sixteen
+at a time and turns the page as you go on. A new chord is as long as the one before it. A Select tap
+opens the chord detail: every part of a chord and its LENGTH, and on the top line KEY, MODE and BARS.
+Hold South and press Up or Down to change what is lit; on BARS that makes the whole loop twice as
+long or half, every chord with it. R2 undoes anything.
+
 Every song is a progression too: CHORDS on the SONG row takes the chords of another song and keeps
 your band. To bring in chords from a computer, type them into a text file, name it something like
 `harbour.song` and put it into the `songs` folder:

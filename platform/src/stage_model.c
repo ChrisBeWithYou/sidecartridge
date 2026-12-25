@@ -182,6 +182,8 @@ void stage_position_at(const sc_song *song, double tick, stage_position *out)
         start[i] = total;
         total += (int32_t)song->chords[i].length_16ths * SC_TICKS_PER_16;
     }
+    if (total > SC_MAX_LOOP_BARS * 4 * SC_PPQ) /* cut there by the engine too */
+        total = SC_MAX_LOOP_BARS * 4 * SC_PPQ;
     if (n <= 0 || total <= 0)
         return;
     for (int i = 0; i < n; ++i) {

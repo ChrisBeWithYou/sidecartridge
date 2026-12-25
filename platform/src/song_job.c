@@ -53,23 +53,6 @@ static void info_of(song_job *j, const char *path)
     song_info_make(&j->info, a ? a + 1 : path, &j->doc);
 }
 
-/* A song to be opened may have more chords than the Chords screen can hold. It is cut here, before
- * anybody hears it, and not by the first press later on. The warning makes it a song that saves to a
- * copy (session_done), so its file keeps them all. */
-static void fit(song_job *j)
-{
-    sc_song *s = &j->doc.song;
-    if (s->chord_count <= CHORD_SLOTS)
-        return;
-    if (j->report.warnings < SONG_WARNINGS_MAX)
-        snprintf(j->report.warning[j->report.warnings].text, sizeof j->report.warning[0].text,
-                 "%d chords, only the first %d are opened", s->chord_count, CHORD_SLOTS);
-    ++j->report.warnings;
-    s->chord_count = CHORD_SLOTS;
-    memset(&s->chords[CHORD_SLOTS], 0, sizeof s->chords - CHORD_SLOTS * sizeof s->chords[0]);
-    sc_song_compile(s);
-}
-
 static void list(song_job *j)
 {
     song_entry *e = calloc(SONGS_MAX, sizeof *e);
@@ -157,8 +140,6 @@ void song_job_run(song_job *j)
         break;
     case TASK_LOAD:
         j->result = song_load(path, &j->doc, &j->report);
-        if (j->result == SONG_OK)
-            fit(j);
         break;
     case TASK_DELETE:
         set_aside(j);
@@ -188,7 +169,6 @@ last_song song_job_last(song_job *j)
     j->result = song_load(path, &j->doc, &j->report);
     if (j->result != SONG_OK)
         return LAST_BROKEN;
-    fit(j);
     info_of(j, path);
     return LAST_FOUND;
 }

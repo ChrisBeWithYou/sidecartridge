@@ -89,6 +89,7 @@ add_executable(sidecartridge
   src/melody.c
   src/chord_edit.c
   src/chord_keys.c
+  src/chords_shape.c
   src/chords_view.c
   src/band_state.c
   src/song_session.c
@@ -202,6 +203,16 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_chord_edit PRIVATE m)
   endif()
   add_test(NAME test_chord_edit COMMAND test_chord_edit)
+
+  # Where things are on its screen, and that every text fits. No SDL.
+  add_executable(test_chords_shape tests/test_chords_shape.c src/chords_shape.c src/chord_edit.c src/chord_list.c
+    src/font.c src/font_data.c)
+  target_include_directories(test_chords_shape PRIVATE src)
+  target_link_libraries(test_chords_shape PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_chords_shape PRIVATE m)
+  endif()
+  add_test(NAME test_chords_shape COMMAND test_chords_shape)
 
   # The Print page: rows, summary, progress, and files compared with those of sc_render, with
   # sounds picked as on the band page. That one is run as a program, so not when it was built for another machine. No SDL.

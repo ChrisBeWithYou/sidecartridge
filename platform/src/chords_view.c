@@ -2,6 +2,7 @@
  * gets taller rows and wider slots, never larger pixels. */
 #include "chords_view.h"
 #include "bindings.h"
+#include "chords_shape.h"
 #include "keys.h"
 #include "material.h"
 #include "stage_model.h"
@@ -13,26 +14,6 @@
 #define CELL 16
 #define BIT(b) (1u << (b))
 #define FAINT SC_RGB(0x6C6973) /* buttons that change nothing now */
-
-typedef struct places {
-    int head_h, slot_y, slot_w, slot_h, slot_x, big_y, big_h, label_y, tile_y, tile_h, line_y;
-} places;
-
-static void places_make(places *p, int w, int h)
-{
-    const int rows = (h - HINT_BAR_H) / CELL, tall = rows >= 40;
-    p->head_h = (tall ? 3 : 2) * CELL;
-    p->slot_y = p->head_h;
-    p->slot_h = (tall ? 7 : 5) * CELL;
-    p->slot_w = (w - CELL) / CHORD_ROW;
-    p->slot_x = (w - CHORD_ROW * p->slot_w) / 2;
-    p->big_y = p->slot_y + 2 * p->slot_h;
-    p->big_h = (tall ? 6 : 5) * CELL;
-    p->label_y = p->big_y + p->big_h;
-    p->tile_y = p->label_y + CELL + 2;
-    p->tile_h = (tall ? 5 : 3) * CELL;
-    p->line_y = h - HINT_BAR_H - 24;
-}
 
 /* ---- Symbols -------------------------------------------------------------------------------- */
 
@@ -78,21 +59,20 @@ static const char *slot_symbol(const chords_view *v, int slot, int limit, char o
 
 /* ---- Head and slots ------------------------------------------------------------------------------ */
 
-static void head(gfx *g, const chords_view *v, const places *p)
+static void head(gfx *g, const chords_view *v, const chords_places *p)
 {
     const theme *th = &theme_dark;
-    const int y = p->head_h / 2 - 17, n = chord_edit_bars16(v->edit);
-    char key[SC_SYMBOL_MAX], line[64];
+    const int y = p->head_h / 2 - 17;
+    char key[SC_SYMBOL_MAX], line[64], bars[32];
     chord_key_name(chord_edit_key(v->edit), key);
     if (v->edit->detail)
         snprintf(line, sizeof line, "CHORD DETAIL"); /* the key has a line of its own there */
     else
         snprintf(line, sizeof line, "%s %s", key, chord_mode_name(v->edit->now.key_mode));
     gfx_text(g, FONT_UI_L, 12, y, th->ink, line);
-    if (n % 16)
-        snprintf(line, sizeof line, "%d.%02d BARS   %d BPM", n / 16, n % 16 * 100 / 16, (int)(v->song->tempo_bpm + 0.5f));
-    else
-        snprintf(line, sizeof line, "%d %s   %d BPM", n / 16, n == 16 ? "BAR" : "BARS", (int)(v->song->tempo_bpm + 0.5f));
+    bars_text(chord_edit_bars16(v->edit), bars, sizeof bars);
+    text_caps(bars);
+    snprintf(line, sizeof line, "%s   %d BPM", bars, (int)(v->song->tempo_bpm + 0.5f));
     gfx_text_right(g, FONT_UI_M, v->w - 12, p->head_h / 2 - 8, th->ink, line);
 }
 
@@ -122,28 +102,19 @@ static void bar(gfx *g, const chords_view *v, int x, int y, int w, int h, uint32
     m->fill(g, &s);
 }
 
-static const char *length_mark(int sixteenths)
-{
-    switch (sixteenths) {
-    case 4:  return "1/4";
-    case 8:  return "1/2";
-    case 16: return "";
-    case 32: return "x2";
-    default: return "~";
-    }
-}
-
-static void slots(gfx *g, const chords_view *v, const places *p)
+static void slots(gfx *g, const chords_view *v, const chords_places *p)
 {
     const theme *th = &theme_dark;
     const chord_edit *e = v->edit;
     const int target = chord_edit_target(e);
     for (int i = 0; i < CHORD_SLOTS; ++i) {
-        const int x = p->slot_x + i % CHORD_ROW * p->slot_w + 2, y = p->slot_y + i / CHORD_ROW * p->slot_h + 2;
-        const int w = p->slot_w - 4, h = p->slot_h - 4, cx = x + w / 2;
+        chords_box box;
+        if (!chords_slot_box(p, e->now.count, e->cursor, i, &box))
+            continue;
+        const int x = box.x, y = box.y, w = box.w, h = box.h, cx = x + w / 2;
         const int here = i == e->cursor, heard = i == v->sounding && i < e->now.count;
         if (i < e->now.count) {
-            char s[SC_SYMBOL_MAX], root[SC_SYMBOL_MAX], rest[SC_SYMBOL_MAX], bass[SC_SYMBOL_MAX];
+            char s[SC_SYMBOL_MAX], mark[16], root[SC_SYMBOL_MAX], rest[SC_SYMBOL_MAX], bass[SC_SYMBOL_MAX];
             const uint32_t c = slot_colour(v, i);
             gfx_rect(g, x, y, w, h, heard ? material_mix(SC_RGB(0x27272F), c, 0.28 + 0.22 * v->pulse) : th->tint);
             bar(g, v, x, y, w, heard ? 14 : 8, c, heard ? v->pulse : 0.0);
@@ -152,7 +123,10 @@ static void slots(gfx *g, const chords_view *v, const places *p)
                 stage_split_symbol(slot_symbol(v, i, SC_SYMBOL_GRID, s), root, rest, bass);
             const int rest_face = line_face(rest, w - 6) == FONT_UI_M ? FONT_UI_M : FONT_UI_S;
             const int lines = 1 + (rest[0] != 0) + (bass[0] != 0);
+            length_mark(e->now.chord[i].length_16ths, mark, sizeof mark);
             int ty = y + 12 + (h - 12 - 30 - 16 * (lines - 1)) / 2 - (lines == 3 ? 4 : 0);
+            if (mark[0] && lines == 2) /* a little lower, clear of the mark */
+                ty += 5;
             gfx_text_center(g, FONT_UI_L, cx, ty, th->ink, root);
             ty += 31;
             if (rest[0]) {
@@ -161,7 +135,7 @@ static void slots(gfx *g, const chords_view *v, const places *p)
             }
             if (bass[0])
                 gfx_text_center(g, FONT_UI_M, cx, ty, th->ink, bass);
-            gfx_text(g, FONT_UI_S, x + 5, y + 12, th->ink, length_mark(e->now.chord[i].length_16ths));
+            gfx_text(g, FONT_UI_S, x + 5, y + 12, th->ink, mark);
         } else {
             gfx_rect_outline(g, x, y, w, h, 1, i == e->now.count ? th->sec : th->rule);
         }
@@ -179,6 +153,22 @@ static void slots(gfx *g, const chords_view *v, const places *p)
             gfx_rect(g, x + w - 15, y + 19, 10, 5, th->focus);
             gfx_tri(g, ax, ay - 8.0f, ax + 12.0f, ay + 0.5f, ax, ay + 9.0f, th->focus);
         }
+    }
+}
+
+/* Which half of the song the slots are from, once there are two; the one that sounds beats. */
+static void tabs(gfx *g, const chords_view *v, const chords_places *p)
+{
+    const theme *th = &theme_dark;
+    const chord_edit *e = v->edit;
+    chords_box b;
+    for (int page = 0; chords_tab_box(p, e->now.count, page, &b); ++page) {
+        const int here = page == chords_page(e->cursor), heard = v->sounding >= 0 && page == chords_page(v->sounding);
+        gfx_rect(g, b.x, b.y, b.w, b.h, here ? th->focus : th->tint);
+        if (heard)
+            gfx_rect(g, b.x, b.y + b.h - 3, b.w, 3, material_mix(th->sec, here ? th->label_ink : th->ink, v->pulse));
+        gfx_text_center(g, FONT_UI_S, b.x + b.w / 2, b.y + (b.h - 3 - font_faces[FONT_UI_S].line) / 2 + 1,
+                        here ? th->label_ink : th->ink, chords_tab_text(page));
     }
 }
 
@@ -215,7 +205,7 @@ static void big_chord(gfx *g, const chords_view *v, int x, int y, int w, int h)
 static const int8_t k_at[8][2] = { { 1, 0 }, { 1, 2 }, { 0, 1 }, { 2, 1 },   /* up, down, left, right */
                                    { 1, 0 }, { 2, 1 }, { 1, 2 }, { 0, 1 } }; /* north, east, south, west */
 
-static void tile(gfx *g, const places *p, int button, int x, int half, const char *text, int word, int lit, int dim,
+static void tile(gfx *g, const chords_places *p, int button, int x, int half, const char *text, int word, int lit, int dim,
                  uint32_t edge)
 {
     const theme *th = &theme_dark;
@@ -236,7 +226,7 @@ static const char *colour_word(int colour)
     return word[colour];
 }
 
-static void thumbs(gfx *g, const chords_view *v, const places *p)
+static void thumbs(gfx *g, const chords_view *v, const chords_places *p)
 {
     static const char *const with[COLOUR_COUNT] = { "", "WITH ITS SEVENTH", "SUSPENDED", "WITH A NINTH",
                                                     "AS A DOMINANT" };
@@ -306,8 +296,9 @@ static void thumbs(gfx *g, const chords_view *v, const places *p)
         }
     } else if (colour) {
         snprintf(line, sizeof line, "%s", v->moves ? "let go: the cursor moves" : "let go: nothing happens");
-    } else if (chord_edit_target(e) >= CHORD_SLOTS) {
-        snprintf(line, sizeof line, "the loop is full: move the cursor to replace");
+    } else if (chord_edit_room(e) != CHORD_DONE) {
+        snprintf(line, sizeof line, "%s: move the cursor to replace",
+                 chord_edit_room(e) == CHORD_LONG ? "32 bars is the most" : "the loop is full");
     } else {
         const int to = chord_edit_target(e);
         snprintf(line, sizeof line, to < e->now.count ? "the next chord replaces slot %d" : "the next chord goes in slot %d", to + 1);
@@ -325,28 +316,29 @@ static void cell(gfx *g, int x, int y, int w, int h, const char *text, int on, i
     gfx_text_center(g, face, x + w / 2, y + (h - font_faces[face].line) / 2, on ? th->label_ink : th->ink, text);
 }
 
-static void detail(gfx *g, const chords_view *v, const places *p)
+static void detail(gfx *g, const chords_view *v, const chords_places *p)
 {
     const theme *th = &theme_dark;
     const chord_edit *e = v->edit;
-    const int row_h = v->h >= 700 ? 28 : 24, name_w = 132, x0 = 8;
-    const int cw = (v->w - 2 * x0 - name_w) / COL_COUNT, big = 5 * CELL;
+    const int row_h = v->h >= 700 ? 28 : 24, x0 = 8;
+    int cells_x;
+    const int cw = chords_cell_w(p, &cells_x), big = 5 * CELL;
     const int titles = p->head_h + 40, top = titles + 20, bottom = v->h - HINT_BAR_H - big;
     char text[32];
 
     /* the key line in place of the head's own words */
     gfx_rect(g, x0, p->head_h + 2, v->w - 2 * x0, 34, e->on_key ? SC_RGB(0x27272F) : SC_ALPHA(0x27272F, 120));
-    for (int c = 0, x = x0 + 12; c < CHORD_KEY_COLS; ++c) {
+    for (int c = 0; c < CHORD_KEY_COLS; ++c) {
+        chords_box b;
+        int x;
+        chords_key_field(p, c, &x, &b);
         chord_detail_text(e, -1, c, text, sizeof text);
         gfx_text(g, FONT_UI_M, x, p->head_h + 11, th->sec, chord_column_name(-1, c));
-        x += font_measure(FONT_UI_M, chord_column_name(-1, c)) + 8;
-        const int w = c ? 250 : 76;
-        cell(g, x, p->head_h + 2, w, 34, text, e->on_key && e->column == c, FONT_UI_L);
-        x += w + 24;
+        cell(g, b.x, b.y, b.w, b.h, text, e->on_key && e->column == c, chords_face(text, b.w - 6));
     }
 
     for (int c = 0; c < COL_COUNT; ++c)
-        gfx_text_center(g, FONT_UI_M, x0 + name_w + c * cw + cw / 2, titles + 2,
+        gfx_text_center(g, FONT_UI_M, cells_x + c * cw + cw / 2, titles + 2,
                         !e->on_key && c == e->column ? th->focus : th->sec, chord_column_name(0, c));
     const int fit = (bottom - top) / row_h;
     int first = e->cursor - fit / 2;
@@ -363,7 +355,8 @@ static void detail(gfx *g, const chords_view *v, const places *p)
         gfx_text(g, FONT_UI_M, x0 + 42, y + row_h / 2 - 9, th->ink, slot_symbol(v, i, SC_SYMBOL_GRID, s));
         for (int c = 0; c < COL_COUNT; ++c) {
             chord_detail_text(e, i, c, text, sizeof text);
-            cell(g, x0 + name_w + c * cw, y - 1, cw, row_h, text, on && c == e->column, FONT_UI_M);
+            cell(g, cells_x + c * cw, y - 1, cw, row_h, text, on && c == e->column,
+                 font_measure(FONT_UI_M, text) <= cw - 1 ? FONT_UI_M : FONT_UI_S);
         }
     }
     big_chord(g, v, 16, bottom, v->w - 32, big);
@@ -371,8 +364,8 @@ static void detail(gfx *g, const chords_view *v, const places *p)
 
 void chords_draw(gfx *g, const chords_view *v)
 {
-    places p;
-    places_make(&p, v->w, v->h);
+    chords_places p;
+    chords_places_make(&p, v->w, v->h);
     gfx_clear(g, material_of(v->engine)->ground);
     head(g, v, &p);
     if (v->edit->detail) {
@@ -381,5 +374,6 @@ void chords_draw(gfx *g, const chords_view *v)
     }
     slots(g, v, &p);
     big_chord(g, v, 16, p.big_y, v->w - 32, p.big_h);
+    tabs(g, v, &p);
     thumbs(g, v, &p);
 }

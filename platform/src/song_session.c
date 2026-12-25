@@ -1,5 +1,6 @@
 /* The song being worked on and its file. See song_session.h. No SDL, no files. */
 #include "song_session.h"
+#include "chord_edit.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -189,10 +190,9 @@ void song_info_make(song_info *o, const char *file, const song_doc *d)
     o->mode = d->song.key_mode;
     o->chords = d->song.chord_count;
     o->tempo = (int)(d->song.tempo_bpm + 0.5f);
-    for (int i = 0; i < d->song.chord_count && i < SC_MAX_CHORDS; ++i) {
+    for (int i = 0; i < d->song.chord_count && i < SC_MAX_CHORDS; ++i)
         o->chord[i] = d->song.chords[i];
-        o->sixteenths += d->song.chords[i].length_16ths;
-    }
+    o->sixteenths = chord_loop_16ths(d->song.chords, d->song.chord_count);
 }
 
 static void list_remove(song_session *s, const char *file)

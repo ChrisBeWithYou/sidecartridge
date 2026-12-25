@@ -1,7 +1,6 @@
 /* The list of chords to take over. See chord_list.h. No SDL. */
 #include "chord_list.h"
 
-#include <stdio.h>
 #include <string.h>
 
 /* Every built-in progression is here once. Where the id is no name it has one; roman numerals stay. */
@@ -156,12 +155,4 @@ int chord_lines_row(const chord_line *l, int count, int at)
     for (int i = 0; i < count && i <= at; ++i)
         row += l[i].group != GROUP_EMPTY && (i == 0 || l[i].group != l[i - 1].group);
     return row;
-}
-
-void bars_text(int sixteenths, char *out, size_t cap)
-{
-    if (sixteenths % 16)
-        snprintf(out, cap, "%.4g bars", (double)sixteenths / 16.0);
-    else
-        snprintf(out, cap, "%d %s", sixteenths / 16, sixteenths == 16 ? "bar" : "bars");
 }

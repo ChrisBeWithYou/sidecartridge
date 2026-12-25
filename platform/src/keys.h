@@ -4,6 +4,8 @@
 #ifndef SC_KEYS_H
 #define SC_KEYS_H
 
+#include "bindings.h"
+
 #include "gfx.h"
 
 #include <stdint.h>
@@ -19,7 +21,6 @@ int  keys_measure(uint32_t buttons, int size);
 void keys_draw_center(gfx *g, uint32_t buttons, int cx, int cy, int size, uint32_t on,
                       uint32_t off);
 
-#define HINT_BAR_H 18
 /* One row along the bottom edge: the context's hints in order, as many as fit. */
 void hint_bar_draw(gfx *g, int w, int h, int ctx, int playing, int band);
 /* The same for what holds while the button `with` is held. */

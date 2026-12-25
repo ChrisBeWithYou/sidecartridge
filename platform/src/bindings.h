@@ -6,6 +6,8 @@
 
 #include "app.h"
 
+#define HINT_BAR_H 18 /* the hint bar at the foot of every screen, in pixels */
+
 #include <stddef.h>
 
 /* Where a binding holds: the screens in the order of ui_screen, then the rows of the picker

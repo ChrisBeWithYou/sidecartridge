@@ -268,6 +268,36 @@ static int stop_at_half(void *user, double done)
     return done < 0.5;
 }
 
+/* Chord hits: how many slices the page promises for so many different chords. */
+static void test_many_hits(void)
+{
+    static sc_song s;
+    static const struct { int chords, slices; } k[] = { { 4, 8 }, { 8, 16 }, { 9, 16 }, { 16, 16 }, { 17, 32 }, { 24, 32 }, { 32, 32 } };
+    print_page p;
+    print_summary m;
+    print_page_init(&p);
+    p.what = WHAT_CHORD_SHOTS;
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
+        band(&s, "soul", SC_ENGINE_CHIP);
+        s.chord_count = (uint8_t)k[i].chords;
+        for (int c = 0; c < k[i].chords; ++c) { /* twelve roots, major, minor, then with a seventh */
+            static const uint8_t degree[12] = { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 }, flat[12] = { 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0 };
+            sc_slot f;
+            memset(&f, 0, sizeof f);
+            f.degree = degree[c % 12];
+            f.accidental = flat[c % 12] ? SC_ACC_FLAT : SC_ACC_NATURAL;
+            f.triad_explicit = 1;
+            f.triad = c / 12 == 1 ? SC_TRIAD_MIN : SC_TRIAD_MAJ;
+            f.seventh = c / 12 == 2 ? SC_SEV_B7 : SC_SEV_NONE;
+            s.chords[c] = chord_make(&f);
+        }
+        sc_song_compile(&s);
+        print_page_summary(&p, &s, 0, "soul", 48000, &m);
+        CHECK(m.ok && m.loops == k[i].slices);
+        CHECK(strstr(m.name, k[i].slices == 32 ? "_32sl_" : k[i].slices == 16 ? "_16sl_" : "_8sl_"));
+    }
+}
+
 /* The text of a file, "" when there is none. */
 static const char *text_of(const char *path)
 {
@@ -666,6 +696,7 @@ int main(int argc, char **argv)
     test_live();
     test_files();
     test_notes();
+    test_many_hits();
     test_stray_printed();
     test_written_chords(argc > 1 ? argv[1] : NULL);
     if (argc > 1) {

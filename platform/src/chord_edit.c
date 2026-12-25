@@ -284,13 +284,106 @@ int chord_edit_target(const chord_edit *e)
     return e->advance ? e->cursor + 1 : e->cursor;
 }
 
-int chord_edit_bars16(const chord_edit *e)
+/* ---- Lengths ---------------------------------------------------------------------------------- */
+
+static int added_up(const sc_chord *chords, int count)
 {
     int n = 0;
-    for (int i = 0; i < e->now.count; ++i)
-        n += e->now.chord[i].length_16ths;
+    for (int i = 0; i < count; ++i)
+        n += chords[i].length_16ths;
     return n;
 }
+
+int chord_loop_16ths(const sc_chord *chords, int count)
+{
+    const int n = added_up(chords, count);
+    return n > CHORD_LOOP_MAX ? CHORD_LOOP_MAX : n || !count ? n : 16;
+}
+
+int chord_edit_bars16(const chord_edit *e)
+{
+    return chord_loop_16ths(e->now.chord, e->now.count);
+}
+
+/* Whether the loop can get this much longer. One that is too long already, from a file, may still get
+ * shorter. */
+static int fits(const chord_edit *e, int more)
+{
+    return more <= 0 || added_up(e->now.chord, e->now.count) + more <= CHORD_LOOP_MAX;
+}
+
+static int next_length(const chord_edit *e)
+{
+    const int n = e->now.count ? e->now.chord[e->now.count - 1].length_16ths : 0;
+    return n ? n : 16;
+}
+
+chord_result chord_edit_room(const chord_edit *e)
+{
+    const int to = chord_edit_target(e);
+    return to >= CHORD_SLOTS ? CHORD_FULL : to >= e->now.count && !fits(e, next_length(e)) ? CHORD_LONG : CHORD_DONE;
+}
+
+int chord_edit_odd(const chord_edit *e)
+{
+    for (int i = 0; i < e->now.count; ++i)
+        if (e->now.chord[i].length_16ths & 1)
+            return i;
+    return -1;
+}
+
+static void fraction(int sixteenths, char *out, size_t cap)
+{
+    int under = 16;
+    while (sixteenths && sixteenths % 2 == 0 && under > 1)
+        sixteenths /= 2, under /= 2;
+    snprintf(out, cap, "%d/%d", sixteenths, under);
+}
+
+void bars_text(int sixteenths, char *out, size_t cap)
+{
+    const int bars = sixteenths / 16, rest = sixteenths % 16;
+    char more[16] = "";
+    if (rest % 4)
+        fraction(rest, more, sizeof more);
+    else if (rest)
+        snprintf(more, sizeof more, "%d %s", rest / 4, rest == 4 ? "beat" : "beats");
+    if (bars || !rest)
+        snprintf(out, cap, "%d %s%s%s", bars, bars == 1 ? "bar" : "bars", rest ? " " : "", more);
+    else
+        snprintf(out, cap, "%s", more);
+}
+
+void length_text(int sixteenths, char *out, size_t cap)
+{
+    if (sixteenths == 8)
+        snprintf(out, cap, "1/2 bar");
+    else if (sixteenths % 16 == 0 || sixteenths == 4)
+        bars_text(sixteenths, out, cap);
+    else if (sixteenths % 4 == 0)
+        snprintf(out, cap, "%d beats", sixteenths / 4);
+    else
+        fraction(sixteenths, out, cap);
+}
+
+void length_mark(int sixteenths, char *out, size_t cap)
+{
+    if (sixteenths == 16 || sixteenths == 0)
+        snprintf(out, cap, "%s", sixteenths ? "" : "0");
+    else if (sixteenths % 16 == 0)
+        snprintf(out, cap, "x%d", sixteenths / 16);
+    else
+        fraction(sixteenths, out, cap);
+}
+
+void text_caps(char *s)
+{
+    for (; *s; ++s)
+        if (*s >= 'a' && *s <= 'z')
+            *s = (char)(*s - 'a' + 'A');
+}
+
+/* ---- Where chords come from ------------------------------------------------------------------- */
 
 static void take_source(chord_song *s, int source)
 {
@@ -467,12 +560,14 @@ chord_result chord_place(chord_edit *e, int button, int bank, int borrowed, int 
     *heard = chord_make(&f);
     e->last_button = button;
     e->last_bank = bank;
-    if (to >= CHORD_SLOTS) {
+    const chord_result room = chord_edit_room(e);
+    if (room != CHORD_DONE) {
         e->merge = MERGE_NONE;
-        return CHORD_FULL;
+        return room;
     }
     step_begin(e, to, MERGE_NONE);
     if (to >= e->now.count) {
+        heard->length_16ths = (uint16_t)next_length(e);
         e->now.chord[to] = *heard;
         e->now.count = (uint8_t)(to + 1);
     }
@@ -492,8 +587,8 @@ chord_result chord_recolour(chord_edit *e, int colour, sc_chord *heard)
     f = bare;
     colour_on(&f, colour);
     *heard = chord_make(&f);
-    if (!e->last_written)
-        return CHORD_FULL;
+    if (!e->last_written) /* for the reason it was not placed */
+        return chord_edit_room(e) == CHORD_LONG ? CHORD_LONG : CHORD_FULL;
     write_slot(e, e->cursor, &bare, &f);
     return CHORD_DONE;
 }
@@ -506,9 +601,9 @@ void chord_move(chord_edit *e, int button)
     case BTN_LEFT:  to -= 1; break;
     case BTN_RIGHT: to += 1; break;
     case BTN_UP:    to -= CHORD_ROW; break;
-    case BTN_DOWN: /* the other row, as far along as it is filled */
+    case BTN_DOWN: /* the next row, as far along as it is filled */
         to += CHORD_ROW;
-        if (to > last && e->cursor < CHORD_ROW && last >= CHORD_ROW)
+        if (to > last && last / CHORD_ROW > e->cursor / CHORD_ROW)
             to = last;
         break;
     default: return;
@@ -724,12 +819,9 @@ void chord_source_text(chord_key key, int source, char *out, size_t cap)
 int chord_source_16ths(int source)
 {
     chord_song s;
-    int n = 0;
     memset(&s, 0, sizeof s);
     take_source(&s, source);
-    for (int i = 0; i < s.count; ++i)
-        n += s.chord[i].length_16ths;
-    return n;
+    return chord_loop_16ths(s.chord, s.count);
 }
 
 void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, size_t cap)
@@ -780,9 +872,6 @@ static const struct { uint8_t bits; const char *name; } k_tensions[] = {
     { 0, "-" }, { SC_TEN_9, "9" }, { SC_TEN_B9, "b9" }, { SC_TEN_S9, "#9" }, { SC_TEN_11, "11" },
     { SC_TEN_S11, "#11" }, { SC_TEN_13, "13" }, { SC_TEN_B13, "b13" }, { SC_TEN_9 | SC_TEN_13, "9 13" }
 };
-static const struct { uint8_t sixteenths; const char *name; } k_lengths[] = {
-    { 4, "1 beat" }, { 8, "1/2 bar" }, { 16, "1 bar" }, { 32, "2 bars" }
-};
 #define LEN(a) ((int)(sizeof(a) / sizeof(a)[0]))
 
 static int wrap(int v, int n) { return ((v % n) + n) % n; }
@@ -831,8 +920,32 @@ void chord_detail_move(chord_edit *e, int button)
     }
 }
 
+/* The whole loop twice as long or half: exactly, or not at all. Pushes stay as they are, the engine
+ * plays one that does not fit shorter, so the other way gives back what there was. */
+static chord_result bars_change(chord_edit *e, int dir)
+{
+    const int n = added_up(e->now.chord, e->now.count);
+    if (!e->now.count)
+        return CHORD_NO_SLOT;
+    if (dir > 0 && !fits(e, n))
+        return CHORD_LONG;
+    if (dir < 0 && chord_edit_odd(e) >= 0)
+        return CHORD_ODD;
+    if (!n)
+        return CHORD_NOTHING;
+    step_begin(e, -1, MERGE_NONE); /* a press, a step */
+    for (int i = 0; i < e->now.count; ++i) {
+        uint16_t *l = &e->now.chord[i].length_16ths;
+        *l = (uint16_t)(dir > 0 ? *l * 2 : *l / 2);
+    }
+    step_end(e);
+    return CHORD_DONE;
+}
+
 static chord_result key_change(chord_edit *e, int dir)
 {
+    if (e->column == KEY_BARS)
+        return bars_change(e, dir);
     step_begin(e, -1, e->column ? MERGE_MODE : MERGE_KEY);
     if (e->column)
         e->now.key_mode = (uint8_t)wrap(e->now.key_mode + dir, SC_MODE_COUNT);
@@ -889,17 +1002,26 @@ static int cell_change(sc_chord *c, int column, int dir)
     case COL_BASS:
         f.bass_iv = dir ? (uint8_t)wrap(f.bass_iv + dir, 12) : 0;
         break;
-    case COL_LENGTH:
-        for (int k = 0; k < LEN(k_lengths); ++k)
-            if (k_lengths[k].sixteenths == c->length_16ths) i = k;
-        i = dir ? wrap(i + dir, LEN(k_lengths)) : 2;
-        c->length_16ths = k_lengths[i].sixteenths;
-        break;
     default:
         return 0;
     }
     sc_slot_pack(c->h, &f);
     return 1;
+}
+
+/* The next length: a 16th, an 8th, a beat, half a bar, a bar, 2, 4, 8, 16 and 32, and the ends are
+ * ends. `home` is what the chord had before the steps began: an odd length is one more stop. */
+static int length_next(int now, int home, int dir)
+{
+    int best = now;
+    if (!dir)
+        return 16;
+    for (int k = 0; k <= 10; ++k) {
+        const int n = k < 10 ? 1 << k : home;
+        if ((n - now) * dir > 0 && (best == now || (best - n) * dir > 0))
+            best = n;
+    }
+    return best;
 }
 
 static chord_result cell_set(chord_edit *e, int dir)
@@ -908,9 +1030,19 @@ static chord_result cell_set(chord_edit *e, int dir)
     if (slot < 0)
         return CHORD_NO_SLOT;
     sc_chord c = e->now.chord[slot];
-    if (!cell_change(&c, e->column, dir) || !memcmp(&c, &e->now.chord[slot], sizeof c))
+    const int merge = MERGE_CELL + slot * COL_COUNT + e->column;
+    if (e->column == COL_LENGTH) {
+        const int on = merge == e->merge && e->undos && !e->redos;
+        const sc_chord *home = on ? &step_at(e, e->undos - 1)->song.chord[slot] : &c;
+        c.length_16ths = (uint16_t)length_next(c.length_16ths, home->length_16ths, dir);
+        if (!fits(e, c.length_16ths - e->now.chord[slot].length_16ths))
+            return CHORD_LONG;
+    } else if (!cell_change(&c, e->column, dir)) {
         return CHORD_NOTHING;
-    step_begin(e, slot, MERGE_CELL + slot * COL_COUNT + e->column);
+    }
+    if (!memcmp(&c, &e->now.chord[slot], sizeof c))
+        return CHORD_NOTHING;
+    step_begin(e, slot, merge);
     const chord_step *s = step_at(e, e->undos - 1);
     const int back = !memcmp(&c, &s->song.chord[slot], sizeof c);
     e->now.chord[slot] = c;
@@ -964,6 +1096,8 @@ chord_result chord_detail_copy(chord_edit *e)
         return CHORD_NO_SLOT;
     if (s->count >= CHORD_SLOTS)
         return CHORD_FULL;
+    if (!fits(e, s->chord[slot].length_16ths))
+        return CHORD_LONG;
     step_begin(e, slot + 1, MERGE_NONE);
     const size_t rest = (size_t)(s->count - slot);
     memmove(&s->chord[slot + 1], &s->chord[slot], rest * sizeof s->chord[0]);
@@ -979,7 +1113,7 @@ const char *chord_column_name(int row, int column)
 {
     static const char *const name[COL_COUNT] = { "ROOT", "TRIAD", "7TH", "ADD", "5TH", "BASS", "LENGTH" };
     if (row < 0)
-        return column ? "MODE" : "KEY";
+        return column == KEY_BARS ? "BARS" : column ? "MODE" : "KEY";
     return column >= 0 && column < COL_COUNT ? name[column] : "";
 }
 
@@ -992,6 +1126,13 @@ void chord_detail_text(const chord_edit *e, int row, int column, char *out, size
     char name[SC_SYMBOL_MAX];
     const char *text = "";
     sc_slot f;
+    if (row < 0 && column == KEY_BARS) { /* "4", or "4 + 2 beats" */
+        const int n = chord_edit_bars16(e);
+        char more[16];
+        bars_text(n % 16, more, sizeof more);
+        snprintf(out, cap, "%d%s%s", n / 16, n % 16 ? " + " : "", n % 16 ? more : "");
+        return;
+    }
     if (row < 0) {
         chord_key_name(key, name);
         snprintf(out, cap, "%s", column ? chord_mode_name(key.mode) : name);
@@ -1031,9 +1172,8 @@ void chord_detail_text(const chord_edit *e, int row, int column, char *out, size
         break;
     }
     case COL_LENGTH:
-        text = "other";
-        for (int k = 0; k < LEN(k_lengths); ++k)
-            if (k_lengths[k].sixteenths == c->length_16ths) text = k_lengths[k].name;
+        length_text(c->length_16ths, name, sizeof name);
+        text = name;
         break;
     default:
         break;

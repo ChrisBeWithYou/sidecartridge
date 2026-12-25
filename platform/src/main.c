@@ -537,8 +537,11 @@ static void chords_button(app *a, int act, int button)
     const chord_press *p = &a->ui.gesture;
     const int key = KEY_BUTTON(p->key), up = key == BTN_UP ? 1 : -1;
     chord_result r = CHORD_NOTHING;
+    const int whole = act == ACT_VALUE && e->on_key && e->column == KEY_BARS;
+    char line[sizeof a->ui.note], was[24], is[24];
     sc_chord heard;
     memset(&heard, 0, sizeof heard);
+    bars_text(chord_edit_bars16(e), was, sizeof was);
 
     switch (act) {
     case ACT_PLACE:
@@ -547,8 +550,8 @@ static void chords_button(app *a, int act, int button)
                                   chord_colour_of(p->hold), &heard);
         if (r == CHORD_NOTHING)
             return;
-        if (r == CHORD_FULL)
-            ui_say(&a->ui, "LOOP FULL: MOVE THE CURSOR TO REPLACE");
+        if (r == CHORD_FULL || r == CHORD_LONG)
+            ui_say(&a->ui, r == CHORD_LONG ? "32 BARS IS THE MOST" : "LOOP FULL: MOVE THE CURSOR TO REPLACE");
         else
             band_apply(a);
         hear_chord(a, &heard, button);
@@ -586,9 +589,22 @@ static void chords_button(app *a, int act, int button)
         ui_say(&a->ui, "NOTHING TO EDIT");
     if (r == CHORD_FULL)
         ui_say(&a->ui, "LOOP FULL: DELETE A CHORD FIRST");
+    if (r == CHORD_LONG)
+        ui_say(&a->ui, "32 BARS IS THE MOST");
+    if (r == CHORD_ODD) {
+        snprintf(line, sizeof line, "CHORD %d CAN'T BE HALVED", chord_edit_odd(e) + 1);
+        ui_say(&a->ui, line);
+    }
     if (r != CHORD_DONE)
         return;
     band_apply(a);
+    if (whole) { /* the same chords: nothing new to hear */
+        bars_text(chord_edit_bars16(e), is, sizeof is);
+        snprintf(line, sizeof line, "%s > %s", was, is);
+        text_caps(line);
+        ui_say(&a->ui, line);
+        return;
+    }
     if (e->now.count) /* another key is heard on the first chord */
         hear_chord(a, &e->now.chord[e->detail && e->on_key ? 0 : e->cursor], button);
 }

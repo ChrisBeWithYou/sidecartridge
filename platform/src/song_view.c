@@ -84,10 +84,10 @@ static const char *source_text(chord_key key, int source)
 /* Name, chords, and how long they last at the right. */
 static void chords_line(gfx *g, const song_view *v, const chord_line *l, int x, int y, int w, uint32_t ink, uint32_t low)
 {
-    enum { NAME_W = 216, BARS_W = 64 };
+    enum { NAME_W = 216 };
     const int side = x + 20 + NAME_W + 8, end = x + w - PAD;
     const char *name, *chords;
-    char own[96], bars[24];
+    char own[96], bars[32];
     if (l->song >= 0) {
         const song_info *i = &v->songs->list[l->song];
         chord_symbols((chord_key){ v->key.root, i->mode }, i->chord, i->chords, own, sizeof own);
@@ -106,7 +106,7 @@ static void chords_line(gfx *g, const song_view *v, const chord_line *l, int x, 
         gfx_text(g, FONT_UI_M, side, y + 5, low, "nothing: write your own");
         return;
     }
-    text_cut(g, FONT_UI_M, side, y + 5, end - BARS_W - 8 - side, low, chords);
+    text_cut(g, FONT_UI_M, side, y + 5, end - (font_measure(FONT_UI_M, bars) > 56 ? font_measure(FONT_UI_M, bars) : 56) - 16 - side, low, chords);
     gfx_text_right(g, FONT_UI_M, end, y + 5, ink, bars);
 }
 
