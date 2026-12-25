@@ -27,12 +27,20 @@ static const uint16_t k_comp_loud[] = { /* sc_band_comp_id order */
     146,  76, 113, 140, 234, 106, 153,  91, 133, 300, /* funk_chank_16 .. banjo_roll */
      68, 141,  46, 229, 398, 108, 182, 384, 213, 320, /* boom_chuck .. alternating_thumb */
     186, 131, 355, 375, 188,                          /* la_pompe .. punk_down8 */
-    150, 150, 150, 150                                /* triplet_8s .. groups_comp: not measured, not played yet */
+    200, 148, 113, 200, 115, 318, 107, 106,  76,      /* triplet_8s .. country_strum */
+    378, 230, 123, 160, 125, 112, 172, 105, 143,      /* triplet_8s_held .. chop_two_three */
+    123, 128, 140, 107, 137, 138, 130, 163, 134,      /* tango_332 .. street_keys */
+    159, 219, 231, 217, 163, 143, 224, 222, 229,      /* rumba_strum .. bossa_chop */
+    185, 121,  86, 105, 130, 119, 253, 367,  57       /* waltz_pump .. post_scratch */
 };
 static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
     167, 136, 133, 187, 168, 179, 177, 149,  96,      /* sustained_root .. funk_pocket_16 */
     146, 188, 133, 140, 153, 143, 125, 102,           /* reggae_riddim .. tresillo_nola */
-    150, 150, 150, 150, 150, 150                      /* pocket_low .. groups_bass: the same */
+    120, 179, 178, 174, 167, 199, 167, 197, 124,      /* pocket_low .. riff_half */
+    129, 110, 135, 188, 158, 175, 169, 187, 176,      /* djent_cell7_bass .. cha_bass */
+    149, 149, 102, 111, 128, 128, 192, 171, 167,      /* afro_low .. buleria_bass */
+    117, 121, 160, 154, 191, 129, 142, 188, 148,      /* waltz_bass .. boogie_low */
+    189                                               /* post_riff .. post_riff */
 };
 _Static_assert(sizeof k_comp_loud / sizeof k_comp_loud[0] == SC_BAND_COMP_COUNT, "one per comp");
 _Static_assert(sizeof k_bass_loud / sizeof k_bass_loud[0] == SC_BAND_BASS_COUNT, "one per figure");
@@ -183,14 +191,12 @@ const char *sc_progression_id(int prog)
     return prog >= 0 && prog < SC_BAND_PROG_COUNT ? sc_band_progressions[prog].id : NULL;
 }
 
-#define RECIPES_PLAYED 53 /* the feels after these are in the tables but not played yet */
-
 /* Recipe of this style and feel with the nearest tier (the sparser one on a tie). */
 static const sc_band_recipe *find_recipe(int style, int feel, int tier)
 {
     const sc_band_recipe *best = NULL;
     int best_d = 0;
-    for (int i = 0; i < RECIPES_PLAYED; ++i) {
+    for (int i = 0; i < SC_BAND_RECIPE_COUNT; ++i) {
         const sc_band_recipe *r = &sc_band_recipes[i];
         if (r->style != style || r->feel != feel)
             continue;
@@ -205,29 +211,77 @@ static const sc_band_recipe *find_recipe(int style, int feel, int tier)
 
 /* ---- Feels ---------------------------------------------------------------------- */
 
-/* The feel table a style's own number stands for: 0 is the default, then those it has recipes
- * for, in the order of the table. */
-static int feel_of(int style, int number)
+/* A style's own number for a feel is its place among the style's rows: 0 is the default, and a
+ * later feel comes after the ones that are there. NULL for one it does not have. */
+static const sc_band_style_feel *feel_row(int style, int number)
 {
-    for (int f = 0; f < SC_BAND_FEEL_COUNT; ++f)
-        if ((f == SC_BAND_FEEL_default || find_recipe(style, f, SC_BAND_TIER_GROOVE)) &&
-            number-- == 0)
-            return f;
-    return -1;
+    for (int i = 0; number >= 0 && i < SC_BAND_STYLE_FEEL_COUNT; ++i)
+        if (sc_band_style_feels[i].style == style && number-- == 0)
+            return &sc_band_style_feels[i];
+    return NULL;
 }
 
 int sc_style_feel_count(int style)
 {
     int n = 0;
-    while (style >= 0 && style < SC_BAND_STYLE_COUNT && feel_of(style, n) >= 0)
+    while (feel_row(style, n))
         ++n;
     return n;
 }
 
 const char *sc_style_feel_id(int style, int feel)
 {
-    const int f = style >= 0 && style < SC_BAND_STYLE_COUNT && feel >= 0 ? feel_of(style, feel) : -1;
-    return f < 0 ? NULL : sc_band_feel_names[f];
+    const sc_band_style_feel *f = feel_row(style, feel);
+    return f ? sc_band_feel_names[f->feel] : NULL;
+}
+
+/* What the feel becomes with sc_song.drums_next, NULL if that changes nothing. */
+static const sc_band_feel_next *next_of(const sc_band_style_feel *f, bool on)
+{
+    return on && f && f->next != SC_BAND_NONE ? &sc_band_feel_nexts[f->next] : NULL;
+}
+
+const char *sc_style_feel_name(int style, int feel, bool next)
+{
+    const sc_band_style_feel *f = feel_row(style, feel);
+    const sc_band_feel_next *n = next_of(f, next);
+    return n ? n->name : f ? f->name : NULL;
+}
+
+bool sc_style_feel_tempo(int style, int feel, bool next, int bpm[3])
+{
+    const sc_band_style_feel *f = feel_row(style, feel);
+    const sc_band_feel_next *n = next_of(f, next);
+    for (int i = 0; f && i < 3; ++i)
+        bpm[i] = n ? n->bpm[i] : f->bpm[i];
+    return f != NULL;
+}
+
+bool sc_style_feel_has_next(int style, int feel)
+{
+    return next_of(feel_row(style, feel), true) != NULL;
+}
+
+int sc_style_default_feel(int style, bool next)
+{
+    return style >= 0 && style < SC_BAND_STYLE_COUNT ? sc_band_style_default[style][next] : 0;
+}
+
+/* The parts of a feel at a tier, with the newer ones if `n` has some. */
+static bool find_parts(const sc_band_style_feel *f, int tier, const sc_band_feel_next *n,
+                       sc_band_recipe *out)
+{
+    const sc_band_recipe *r = f ? find_recipe(f->style, f->feel, tier) : NULL;
+    if (!r)
+        return false;
+    *out = *r;
+    if (n && n->drums != SC_BAND_NONE && r->drums != SC_BAND_NONE)
+        out->drums = n->drums;
+    if (n && n->comp[tier] != SC_BAND_NONE)
+        out->comp = n->comp[tier];
+    if (n && n->bass[tier] != SC_BAND_NONE)
+        out->bass = n->bass[tier];
+    return true;
 }
 
 /* ---- Touch ------------------------------------------------------------------------
@@ -294,6 +348,14 @@ static int backbeat_us(uint8_t groove, int tier, const sc_band_lean *lean)
     return lean->xstick_us;
 }
 
+/* A groove for brushes is played softer while the kit has none, unless the feel says how loud. */
+#define BRUSH_PCT 80
+static int kit_pct(const sc_band_style_feel *f, uint8_t groove)
+{
+    return f->kit_pct == 100 && (sc_band_drum_infos[groove].flags & SC_BAND_INFO_BRUSH) ? BRUSH_PCT
+                                                                                      : f->kit_pct;
+}
+
 bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_default_key)
 {
     static const uint8_t busy[SC_BAND_TIER_COUNT] = { 17, 50, 84 };
@@ -301,11 +363,16 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         return false;
     if (tier < 0) tier = 0;
     if (tier >= SC_BAND_TIER_COUNT) tier = SC_BAND_TIER_COUNT - 1;
-    if (feel < 0 || feel >= sc_style_feel_count(style))
+    if (feel < 0)
+        feel = sc_style_default_feel(style, song->drums_next != 0);
+    if (feel >= sc_style_feel_count(style))
         feel = 0;
-    const sc_band_recipe *r = find_recipe(style, feel_of(style, feel), tier);
-    if (!r)
+    const sc_band_style_feel *row = feel_row(style, feel);
+    const sc_band_feel_next *next = next_of(row, song->drums_next != 0);
+    sc_band_recipe parts;
+    if (!find_parts(row, tier, next, &parts))
         return false;
+    const sc_band_recipe *r = &parts;
     song->feel = (uint8_t)feel;
 
     const sc_band_style *st = &sc_band_styles[style];
@@ -313,6 +380,14 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     for (int i = 0; i < SC_BAND_LEAN_COUNT; ++i)
         if (sc_band_leans[i].style == style)
             lean = sc_band_leans[i];
+    /* The default feel leans and swings as its style always has; the others say how. */
+    const bool own = feel > 0 || next;
+    const int8_t *leans = next ? next->lean_ms : row->lean_ms;
+    if (own) {
+        lean.comp_us = (int16_t)(leans[0] * 1000);
+        lean.bass_us = (int16_t)(leans[1] * 1000);
+        lean.snare_us = lean.xstick_us = (int16_t)(leans[2] * 1000);
+    }
 
     /* A pattern that only works on the instrument it was written for gives way to the
      * recipe's second comp lane, when it has one. */
@@ -356,9 +431,11 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     }
     seat = seat_for(song, SC_SEAT_DRUMS);
     if (seat && r->drums != SC_BAND_NONE) {
-        switch_on(seat, LEVEL_DRUMS);
+        switch_on(seat, LEVEL_DRUMS * (float)kit_pct(row, r->drums) / 100.0f);
         seat->print = 0;
         seat->feel.pattern = (uint8_t)(r->drums + 1);
+        seat->feel.ghost_ms = own ? leans[3] : 0;
+        seat->feel.hat_ms = own ? leans[4] : 0;
         seat->feel.timing_ms = ms_from_us(backbeat_us(r->drums, tier, &lean));
         seat->feel.loose_ms = LOOSE_DRUMS;
         seat->feel.accent_depth = 100;
@@ -378,8 +455,9 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     sc_song_set_stage(song); /* sc_stereo.c, like the width */
     song->width = sc__style_width(style);
 
-    song->swing_pct = swing_pct_of(st, r);
-    song->swing_grid = 8; /* the tables swing the 8ths */
+    song->swing_pct = next ? next->swing_pct : own ? row->swing_pct : swing_pct_of(st, r);
+    song->swing_grid = next ? next->swing_grid : own ? row->swing_grid : 8;
+    song->swing_ease = next ? next->ease : 0;
     if (use_default_key) {
         song->key_root = st->default_key;
         sc_song_compile(song);
@@ -433,9 +511,12 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
      * filled by hand plays exactly what the style's own lineup would. */
     sc_song band;
     sc_song_demo(&band);
+    band.drums_next = song->drums_next;
     if (!sc_song_apply_style(&band, style, song->feel, tier, false))
         return false;
-    const sc_band_recipe *r = find_recipe(style, feel_of(style, band.feel), tier);
+    sc_band_recipe parts;
+    const sc_band_style_feel *row = feel_row(style, band.feel);
+    const sc_band_recipe *r = find_parts(row, tier, next_of(row, band.drums_next != 0), &parts) ? &parts : NULL;
     const uint8_t busy = band.seats[SC_SEAT_CHORDS].feel.busy;
     float loud = 0.0f;
     if (r) {
@@ -478,7 +559,11 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
         if (!from->enabled) {
             from->level = LEVEL_DRUMS;
             from->print = 0;
-            from->feel.pattern = (uint8_t)(guest_groove(&sc_band_styles[style]) + 1);
+            uint8_t guest = guest_groove(&sc_band_styles[style]);
+            if (band.feel > 0) /* a feel says itself whether it is on triplets */
+                guest = band.swing_pct != 67 ? (uint8_t)SC_BAND_DRUM_straight_8th_rock
+                      : sc_band_drums_swings(guest) ? (uint8_t)SC_BAND_DRUM_shuffle_blues : guest;
+            from->feel.pattern = (uint8_t)(guest + 1);
             from->feel.loose_ms = LOOSE_DRUMS;
             from->feel.accent_depth = 100;
             from->voice_cap = 8;

@@ -292,8 +292,11 @@ typedef struct sc_feel {
                                 5 low  6 rootless two-hand keys; others = default.
                                 1..6 are played as they are, bass seat or not */
     uint8_t  busy;           /* 0 sparse .. 100 busy: 0..33, 34..66 and 67..100 are the
-                                density tiers and scale velocity by 85, 100, 112 % */
+                                density tiers. They scale velocity by 85, 100, 112 %; most
+                                drummers play other notes in each as well, at 94, 100, 104 % */
     uint8_t  anticipate;     /* 0 or 1 */
+    int8_t   ghost_ms;       /* drums seat: timing_ms for the ghost notes */
+    int8_t   hat_ms;         /* drums seat: and for the hats and the ride, the pedal apart */
 } sc_feel;
 
 typedef struct sc_patch {
@@ -357,6 +360,12 @@ typedef struct sc_song {
                                 width, and lows stay in the centre (sc_stereo.h) */
     uint8_t  feel;           /* which of its style's feels the band plays, 0 = the default. Kept
                                 by sc_song_apply_style(), read by sc_song_seat_player() */
+    uint8_t  drums_next;     /* 1 = where a feel has newer parts than the ones older songs play
+                                (grooves of its own style, in a few styles chords and bass too),
+                                it gets them. Set it before sc_song_apply_style() or
+                                sc_song_seat_player(), which read it. 0 = as always */
+    uint8_t  swing_ease;     /* 1 = a swing of 67 on 8ths evens out from 140 BPM on, down to 60 at
+                                220, for everybody. Set by sc_song_apply_style() */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];
@@ -791,16 +800,27 @@ void sc_print_seat_name(char out[8], const sc_song *song, int seat);
  * mono, set sc_song.width after this call.
  * Otherwise seats of other roles (arp, lead), tempo, chords and mode are left alone.
  * `feel`: another way for the whole band to play the style, 0 .. sc_style_feel_count() - 1;
- * 0 = its default, which one it does not have falls back to. `tier`:
+ * 0 = the one older songs play, which one it does not have falls back to; -1 = the one the style
+ * starts with (sc_style_default_feel). It sets every seat's pattern, the
+ * leans and the swing, on 8ths or 16ths. `tier`:
  * 0 sparse, 1 groove, 2 full; clamped, and the nearest one the style has is used.
  * `use_default_key` also moves the song to the style's usual key (and recompiles).
  * False (song untouched) for an unknown style. Control thread. */
 bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_default_key);
 
-/* Feels a style has, at least 1 (0 for an unknown style), and their ids ("default", "ballad");
- * NULL out of range. */
+/* Feels a style has, at least 1 (0 for an unknown style), their ids ("default", "ballad") and names
+ * for a screen ("Slow 12/8", at most 12 characters); NULL out of range. The number of a feel never
+ * changes. */
 int         sc_style_feel_count(int style);
 const char *sc_style_feel_id(int style, int feel);
+const char *sc_style_feel_name(int style, int feel, bool next);
+/* The lowest tempo a feel is meant for, a good one to start at and the highest, in BPM. Applying a
+ * feel leaves the song's tempo alone. False out of range. */
+bool sc_style_feel_tempo(int style, int feel, bool next, int bpm[3]);
+/* True if sc_song.drums_next changes this feel. `next` above and below: with that switch on. */
+bool sc_style_feel_has_next(int style, int feel);
+/* The feel a style starts with. One table entry per style, 0 in all of them today. */
+int  sc_style_default_feel(int style, bool next);
 
 /* Replaces the chords with a table progression, one bar per chord, sets its mode and
  * compiles the song. The key root stays. False for an unknown progression. */

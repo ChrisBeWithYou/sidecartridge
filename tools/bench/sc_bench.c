@@ -32,24 +32,29 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
                          SC_VOICE_PWM_PAD, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_PAD, SC_VOICE_PAD }
 };
 
-/* The style with the most notes at the full tier is not known here, so the last one in the
- * table that gives every role a player is as good as any: the live notes fill the pool anyway. */
-static int busy_style(void)
+/* The style and feel with the most notes per bar at the full tier, counted over all of them. */
+#define BENCH_STYLE "disco"
+#define BENCH_FEEL  "slow"
+
+static int busy_style(int *feel)
 {
-    static sc_song s;
-    for (int i = sc_style_count() - 1; i > 0; --i) {
-        sc_song_demo(&s);
-        if (sc_song_apply_style(&s, i, 0, BENCH_TIER, false))
-            return i;
-    }
-    return 0;
+    int style = 0;
+    for (int i = 0; i < sc_style_count(); ++i)
+        if (!strcmp(sc_style_id(i), BENCH_STYLE))
+            style = i;
+    *feel = 0;
+    for (int f = 0; f < sc_style_feel_count(style); ++f)
+        if (!strcmp(sc_style_feel_id(style, f), BENCH_FEEL))
+            *feel = f;
+    return style;
 }
 
 void sc_bench_song(sc_song *song, sc_bench_variant v)
 {
-    const int style = busy_style();
+    int feel;
+    const int style = busy_style(&feel);
     sc_song_demo(song);
-    sc_song_apply_style(song, style, 0, BENCH_TIER, false);
+    sc_song_apply_style(song, style, feel, BENCH_TIER, false);
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         sc_seat *st = &song->seats[i];
         if (!sc_song_seat_player(song, i, k_roles[i], style, BENCH_TIER))

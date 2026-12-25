@@ -335,6 +335,18 @@ void sc_band_comp_target(uint8_t target, const sc_band_voicing *voicing, int roo
         }
         break;
     }
+    case SC_BAND_T_DEG_ROOT: /* one note of the chord as it is voiced: picking */
+    case SC_BAND_T_DEG_THIRD:
+    case SC_BAND_T_DEG_FIFTH: {
+        const int want = target == SC_BAND_T_DEG_ROOT ? 1 << 0
+                       : target == SC_BAND_T_DEG_THIRD ? 1 << 3 | 1 << 4 : 1 << 6 | 1 << 7 | 1 << 8;
+        int at = target == SC_BAND_T_DEG_FIFTH ? voicing->count / 2 : 0; /* without: a neighbour */
+        for (int i = voicing->count - 1; i >= 0; --i)
+            if (want >> ((voicing->midi[i] - root_pc + 120) % 12) & 1)
+                at = i;
+        if (voicing->count) note[count++] = voicing->midi[at];
+        break;
+    }
     default:
         break;
     }

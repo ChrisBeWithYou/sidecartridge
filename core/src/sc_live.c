@@ -146,11 +146,9 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         if (end > line)
             end = line;
     }
-    const int swing = sc_band_live_swing(p.song, seat);
     int64_t first = bar;
     while (first < end &&
-           sc__tick_frames(p.song, e->sample_rate,
-                           sc_band_swing_tick(first, swing, p.song->swing_grid)) < p.rel)
+           sc__tick_frames(p.song, e->sample_rate, sc_band_live_tick(p.song, seat, first)) < p.rel)
         first += SC_STEP_TICKS;
     /* Swing delays a tick by at most a 16th; what is still too early is left out below. */
     int64_t from = p.tick - SC_STEP_TICKS;

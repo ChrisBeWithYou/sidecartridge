@@ -390,6 +390,8 @@ def generate(folder: Path, feels_dir: Path | None = None) -> Out:
             flags |= 2  # needs retargeting before it plays on keys or synth
         if cat == 2:
             flags |= 4
+        if v.get("retarget"):
+            flags |= 2
         rows.append((k, label_of(v, k), len(pool), int(v["div"]), int(v["bars"]), steps,
                      len(grids) - 1, cat, flags))
         for g in grids:
@@ -772,11 +774,12 @@ def generate(folder: Path, feels_dir: Path | None = None) -> Out:
         "SC_BAND_DRUM_OVERLAY_COUNT": max(len(dover), 1),
     }
     if stage2:
-        emit_stage2(o, stage2, style_ids, drum_ids, feels, dtiers)
+        emit_stage2(o, stage2, style_ids, drum_ids, feels, dtiers, comp_ids, bass, bass_ids)
     return o
 
 
-def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers: list) -> None:
+def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers: list,
+                comp_ids: list, bass: dict, bass_ids: list) -> None:
     """The tables that only the second stage of the drummer has."""
     C, T = o.c, o.tail
     T.append("/* ---- Density tiers and feels ---- */")
@@ -807,18 +810,44 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
                  f"{{ {', '.join(map(str, g.turn_beats))} }}, {bank}, {mset}, "
                  f"{' | '.join('SC_BAND_INFO_' + x for x in fl) or '0'}, {g.overlays_from} }},")
     C.append("};")
-    C.append("const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT] = {")
-    n = 0
+    lens = [x for k in bass_ids if bass[k]["kind"] != "gen"
+            for x in bass[k].get("lens", [0] * len(bass[k]["grid"]))]
+    C.append("const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL] = {")
+    C.extend(wrap_numbers([str(x) for x in lens]))
+    C.append("};")
+    o.table("bass lengths", len(lens), len(lens))
+    some = lambda ids, names: ", ".join(str(ids.index(x)) for x in names) if names else "255, 255, 255"
+    rows, nexts = [], []
     for st in style_ids:
         for f in s.feels.get(st, []):
-            nxt = drum_ids.index(f["drumsNext"]) if f["drumsNext"] else 255
-            C.append(f"    {{ {c_str(f['name'])}, {style_ids.index(st)}, {feels.index(f['id'])}, "
-                     f"{{ {', '.join(str(x) for x in f['bpm'])} }}, {f['swing']}, {f['grid']}, "
-                     f"{{ {', '.join(str(x) for x in f['lean'])} }}, "
-                     f"{round(f.get('kitLevel', 1) * 100)}, {nxt} }},")
-            n += 1
+            at = 255
+            if f["drumsNext"] or any(k.endswith("Next") for k in f if k != "drumsNext"):
+                at = len(nexts)
+                drums = drum_ids.index(f["drumsNext"]) if f["drumsNext"] else 255
+                nexts.append(
+                    f"    {{ {c_str(f.get('nameNext', f['name']))}, "
+                    f"{{ {', '.join(map(str, f.get('bpmNext', f['bpm'])))} }}, "
+                    f"{f.get('swingNext', f['swing'])}, {f['grid']}, "
+                    f"{{ {', '.join(map(str, f.get('leanNext', f['lean'])))} }}, {drums}, "
+                    f"{{ {some(comp_ids, f.get('compNext'))} }}, {{ {some(bass_ids, f.get('bassNext'))} }}, "
+                    f"{int(bool(f.get('easeNext')))} }},")
+            rows.append(f"    {{ {c_str(f['name'])}, {style_ids.index(st)}, {feels.index(f['id'])}, "
+                        f"{{ {', '.join(map(str, f['bpm']))} }}, {f['swing']}, {f['grid']}, "
+                        f"{{ {', '.join(map(str, f['lean']))} }}, "
+                        f"{round(f.get('kitLevel', 1) * 100)}, {at} }},")
+    n = len(rows)
+    C.append("const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT] = {")
+    C.extend(rows)
+    C.append("};")
+    C.append("const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT] = {")
+    C.extend(nexts)
+    C.append("};")
+    C.append("const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2] = {")
+    C.extend(wrap_numbers([f"{{ {', '.join(map(str, s.first.get(st, [0, 0])))} }}" for st in style_ids]))
     C.append("};")
     C.append("")
+    o.counts["SC_BAND_FEEL_NEXT_COUNT"] = len(nexts)
+    o.table("feels with newer parts", len(nexts), 0)
     o.counts["SC_BAND_STYLE_FEEL_COUNT"] = n
     o.table("style feels", n, 0)
 
@@ -865,12 +894,28 @@ typedef struct sc_band_style_feel {
     uint8_t swing_grid;   /* 8 or 16 */
     int8_t  lean_ms[5];   /* comp, bass, backbeat, ghost notes, hats and ride; + late */
     uint8_t kit_pct;      /* scale on the drums seat's level */
-    uint8_t drums_next;   /* groove the default feel would get, SC_BAND_NONE if it keeps its own */
+    uint8_t next;         /* into sc_band_feel_nexts, SC_BAND_NONE if it has nothing newer */
 } sc_band_style_feel;
+
+/* What a feel becomes with sc_song.drums_next: the same fields, and the parts that differ. */
+typedef struct sc_band_feel_next {
+    const char *name;
+    uint8_t bpm[3];
+    uint8_t swing_pct, swing_grid;
+    int8_t  lean_ms[5];
+    uint8_t drums, comp[3], bass[3]; /* per tier; SC_BAND_NONE: as it plays now */
+    uint8_t ease;                    /* its triplets even out above 140 BPM */
+} sc_band_feel_next;
 
 extern const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT]; /* bit per sc_band_tier */
 extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
+/* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
+ * Beside sc_band_bass_steps. */
+extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
+extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
+/* The feel a style starts with, by its own number: now, and with sc_song.drums_next. */
+extern const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2];
 """
 
 

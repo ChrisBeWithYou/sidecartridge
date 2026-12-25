@@ -25,4 +25,10 @@ int32_t sc_band_lean_frames(int timing_ms, uint32_t sample_rate);
 /* Microseconds in frames, rounded to nearest. */
 int32_t sc_band_us_frames(int32_t us, uint32_t sample_rate);
 
+/* The same for ticks written on triplets, where `permille` is the place of the last one in a beat. */
+int64_t sc_band_triplet_tick(int64_t tick, int permille);
+
+/* A swing of two thirds at a tempo: all of it up to 140 BPM, 600 from 220 on. */
+int sc_band_swing_eased(double bpm);
+
 #endif /* SC_BAND_FEEL_H */

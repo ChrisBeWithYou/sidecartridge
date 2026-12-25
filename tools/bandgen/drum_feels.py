@@ -29,8 +29,10 @@ LIMBS = {"kick": "kick", "snare": "hand", "snare_xstick": "hand", "tom_hi": "han
 # Today's fill families, until the banks have fills of their own.
 FAMILY = {"rock": "rock_tom", "metal": "rock_tom", "dance": "rock_tom", "country": "rock_tom",
           "funk": "funk_snare", "street": "funk_snare", "afro": "funk_snare",
-          "jazz": "jazz_tom", "shuffle": "jazz_tom", "light": None, "latin": None, "reggae": None}
+          "jazz": "jazz_tom", "shuffle": "jazz_tom", "punk": "rock_tom", "light": None, "latin": None,
+          "reggae": None, "box": None}
 SPEED_ONE_HAND = 110   # BPM: all 16ths with one hand
+SPEED_ONE_FOOT = 150   # BPM: two kicks on neighbouring 16ths
 GHOSTS_A_BAR = 5
 SLOTS = 48             # a bar in 80-tick slots
 NAME_MAX = 12
@@ -269,7 +271,7 @@ def runs(slots16: set[int], total: int) -> int:
     return best
 
 
-def check_hits(events: dict, total: int, *, double=False, extra_kicks=()) -> list[str]:
+def check_hits(events: dict, total: int, *, double=False, extra_kicks=(), row=2) -> list[str]:
     """Rules 2, 3, 4 and 7 for one tier: slot -> [(limb, voice, ...)]."""
     bad = []
     voices = {e[1] for ev in events.values() for e in ev}
@@ -292,7 +294,7 @@ def check_hits(events: dict, total: int, *, double=False, extra_kicks=()) -> lis
         kicks = {s // 3 for s in events if s % 3 == 0 and any(e[0] == "kick" for e in events[s])}
         kicks |= {s // 3 for s in extra_kicks if s % 3 == 0}
         r = runs(kicks, total // 3)
-        if r > 2:
+        if r > row:
             bad.append(f"{r} kicks in a row on 16ths" + (" with the optional ones" if extra_kicks else ""))
     return bad
 
@@ -303,7 +305,7 @@ def optional_kicks(g: Groove, tier: int) -> set[int]:
 
 
 def check_groove(g: Groove, high: float, rep: Report) -> None:
-    total = SLOTS * g.bars
+    total, g.row = SLOTS * g.bars, 1 if g.new and high > SPEED_ONE_FOOT else 2
     own = {b for b in check_hits(g.slots(1), total)} if not g.new else set()
     limbs, timers = [], []
     for t, tier in enumerate(TIERS):
@@ -311,12 +313,12 @@ def check_groove(g: Groove, high: float, rep: Report) -> None:
         where = f"{g.id} {tier}"
         # What today's grooves break by themselves is not ours to change.
         judge = rep.error if g.new else rep.note
-        for b in check_hits(ev, total, double=g.double):
+        for b in check_hits(ev, total, double=g.double, row=g.row):
             (rep.note if b in own else rep.error)(where, b)
         opt = optional_kicks(g, t)
         if t > 0 and opt and not g.double:
-            before = check_hits(ev, total)
-            for b in check_hits(ev, total, extra_kicks=opt):
+            before = check_hits(ev, total, row=g.row)
+            for b in check_hits(ev, total, extra_kicks=opt, row=g.row):
                 if b not in before:
                     rep.error(where, b)
         for ln in g.lanes:
@@ -446,8 +448,8 @@ def move_result(g: Groove, mv: dict, bar: int, tier: int):
             ev[s] = [x for x in ev[s] if x[0] != "time"]
     if not changed:
         return None, "changes nothing"
-    before = check_hits(g.slots(tier), SLOTS * g.bars, double=g.double)
-    bad = [b for b in check_hits(ev, SLOTS * g.bars, double=g.double) if b not in before]
+    before = check_hits(g.slots(tier), SLOTS * g.bars, double=g.double, row=g.row)
+    bad = [b for b in check_hits(ev, SLOTS * g.bars, double=g.double, row=g.row) if b not in before]
     return (None, bad[0]) if bad else (ev, "")
 
 
@@ -532,17 +534,29 @@ def short_comp(k: str, v: dict) -> dict:
         if grid[step - 1] != ".":
             fail(f"comp {k}: step {step} twice")
         grid[step - 1] = {"t": target, "a": artic, "acc": acc}
+    if set(v.get("flags", [])) - {"retarget"}:
+        fail(f"comp {k}: flags {v['flags']}")
     return {"label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
-            "category": "keys_or_synth", "noSwing": v["div"] == 3}
+            "category": v.get("category", "keys_or_synth"), "noSwing": v["div"] == 3,
+            "retarget": "retarget" in v.get("flags", [])}
 
 
 def short_bass(k: str, v: dict) -> dict:
-    grid = ["."] * (int(v["div"]) * 4 * int(v["bars"]))
-    for step, iv, fl in v["hits"]:
+    n = int(v["div"]) * 4 * int(v["bars"])
+    grid, lens = ["."] * n, [0] * n
+    given = v.get("len", [0] * len(v["hits"]))
+    if len(given) != len(v["hits"]):
+        fail(f"bass {k}: {len(given)} lengths for {len(v['hits'])} notes")
+    for i, ((step, iv, fl), length) in enumerate(zip(v["hits"], given)):
+        room = (v["hits"][(i + 1) % len(given)][0] - step - 1) % n + 1
+        if not 0 <= length <= room:
+            fail(f"bass {k}: the note on {step} lasts {length} steps, {room} are free")
+        lens[step - 1] = round(length * 10)
         if grid[step - 1] != "." or set(fl) - set("angh"):
             fail(f"bass {k}: step {step}")
         grid[step - 1] = {"iv": iv, "acc": "a" in fl, "g": "g" in fl, "hold": "h" in fl}
-    return {"kind": "pattern", "label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid}
+    return {"kind": "pattern", "label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
+            "lens": lens}
 
 
 class Stage2:
@@ -578,7 +592,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             rep.error(g.id, f"unknown fill bank {g.bank!r}")
 
     # -- feels
-    s.recipes, s.feels = {}, {}
+    s.recipes, s.feels, s.first = {}, {}, {}
     high: dict[str, float] = {}
     pairs: dict[tuple[str, str], str] = {}
     fs = skip(d["styles"])
@@ -594,21 +608,27 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
         for n, f in enumerate(fs[st]["feels"]):
             w = f"{st}:{f['id']}"
             extra = set(f) - {"id", "name", "recipe", "comp", "bass", "drums", "drumsNext", "bpm",
-                              "swing", "grid", "lean", "kitLevel"}
+                              "swing", "grid", "lean", "kitLevel", "compNext", "bassNext", "swingNext", "leanNext", "bpmNext", "nameNext",
+                              "easeNext", "hold"}
             if extra:
                 rep.error(w, f"unknown fields {sorted(extra)}")
+            if len(f.get("nameNext", "")) > NAME_MAX or f.get("nameNext") in names:
+                rep.error(w, f"name {f['nameNext']!r} is too long or used twice")
             if len(f["name"]) > NAME_MAX or f["name"] in names or f["id"] in ids:
                 rep.error(w, f"name {f['name']!r} is too long or used twice")
             names.add(f["name"])
             ids.add(f["id"])
             lo, start, hi = f["bpm"]
-            if not 40 <= lo < start < hi <= 240:
-                rep.error(w, f"tempo {f['bpm']}")
+            for a, b, c in (f["bpm"], f.get("bpmNext", f["bpm"])):
+                if not 40 <= a < b < c <= 240:
+                    rep.error(w, f"tempo {[a, b, c]}")
+            hi = max(hi, f.get("bpmNext", f["bpm"])[2])
             if not 50 <= f["swing"] <= 67 or f["grid"] not in (8, 16):
                 rep.error(w, f"swing {f['swing']} on {f['grid']}")
             lean, bounds = f["lean"], ((-5, 15), (-2, 2), (0, 16), (0, 8), (-6, 8))
-            if len(lean) != 5 or any(not a <= x <= b for x, (a, b) in zip(lean, bounds)):
-                rep.error(w, f"lean {lean}")
+            for x5 in (lean, f.get("leanNext", lean)):
+                if len(x5) != 5 or any(not a <= x <= b for x, (a, b) in zip(x5, bounds)):
+                    rep.error(w, f"lean {x5}")
             most = 0.12 * 15000 / hi
             if any(abs(x) > most for x in lean):
                 rep.note(w, f"lean {lean} is held to {most:.1f} ms at {hi} BPM")
@@ -635,9 +655,16 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
                     ens["drums"] = "on" if f["drums"] else "off"
                     if f["drums"]:
                         picks["drums"] = f["drums"]
+                    if f.get("hold"):
+                        continue
                     s.recipes[f"{st}:{f['id']}:{tier}"] = {
                         "picks": picks, "ensemble": ens,
                         "extraCompLanes": base.get("extraCompLanes", [])}
+            for key, tab in (("compNext", all_comp), ("bassNext", all_bass)):
+                if key in f and (len(f[key]) != 3 or any(x not in tab for x in f[key])):
+                    rep.error(w, f"{key} {f[key]}")
+            if not 50 <= f.get("swingNext", 50) <= 67:
+                rep.error(w, f"swingNext {f['swingNext']}")
             nxt = f.get("drumsNext")
             for gid in (plays | {nxt}) - {None}:
                 if gid not in s.grooves:
@@ -652,9 +679,41 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
                     rep.error(w, f"{gid} carries a clave, the feel swings {f['swing']}")
             for gid in {f["drums"], nxt} - {None}:
                 if gid in s.grooves and s.grooves[gid].marked:
-                    pairs.setdefault((gid, figure), w)
+                    if gid == nxt:
+                        lean = f.get("leanNext", lean)
+                    now = f.get("bassNext", [0, figure])[1] if gid == nxt else figure
+                    pairs.setdefault((gid, now), w)
+                    beats = s.grooves[gid]
+                    if lean[2] > 4 and beats.new and any(
+                            {"kick", "hand"} <= {e[0] for e in es if e[0] == "kick" or e[2] == 1}
+                            for t in range(3) for sl, es in beats.slots(t).items()
+                            if sl % SLOTS in (12, 36)):
+                        (rep.note if n == 0 else rep.error)(w, f"the snare leans {lean[2]} ms where {gid} has a kick too")
+                    back = {sl for sl, es in beats.slots(1).items() for e in es
+                            if e[0] == "hand" and e[2] == 1}
+                    if beats.new and len(back) <= beats.bars and start < 88:
+                        rep.note(w, f"one backbeat a bar at {start} BPM")
+            if f["grid"] == 16 and f["swing"] > 50 and "recipe" not in f:
+                odd = [i for tab, k in ((all_comp, f["comp"][1]), (all_bass, f["bass"][1]))
+                       if tab[k].get("div") == 4 for i, x in enumerate(tab[k]["grid"]) if x != "." and i % 2]
+                if not odd:
+                    rep.note(w, "swung 16ths, but neither chords nor bass has one")
+            if f.get("hold"): # its cells and grooves are in the tables, the feel is not
+                if f is not fs[st]["feels"][-1]:
+                    rep.error(w, "only a style's last feel can be held back")
+                rep.note(w, "held back, not in the tables")
+                continue
             rows.append({**f, "drumsNext": nxt if nxt and nxt != f["drums"] else None})
         s.feels[st] = rows
+        known = [r["id"] for r in rows]
+        s.first[st] = []
+        for key in ("default", "defaultNext"):
+            if (x := fs[st].get(key, fs[st].get("default", "default"))) not in known:
+                rep.error(st, f"{key} {x!r} is no feel of this style")
+                x = "default"
+            s.first[st].append(known.index(x))
+        if set(fs[st]) - {"feels", "default", "defaultNext", "kit", "later", "note", "why"}:
+            rep.error(st, f"unknown fields {sorted(fs[st])}")
         if fs[st]["feels"][0]["id"] != "default":
             rep.error(st, "the first feel is not the default")
         olds = [k.split(":")[1] for k in arr if k.startswith(st + ":")]

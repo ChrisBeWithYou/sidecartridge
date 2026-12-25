@@ -210,6 +210,47 @@ typedef enum {
     SC_BAND_COMP_stab_332,
     SC_BAND_COMP_montuno_23,
     SC_BAND_COMP_groups_comp,
+    SC_BAND_COMP_clave_comp,
+    SC_BAND_COMP_metal_tremolo,
+    SC_BAND_COMP_djent_cell7,
+    SC_BAND_COMP_djent_bounce_riff,
+    SC_BAND_COMP_country_strum,
+    SC_BAND_COMP_triplet_8s_held,
+    SC_BAND_COMP_church_16,
+    SC_BAND_COMP_skank_double,
+    SC_BAND_COMP_samba_comp,
+    SC_BAND_COMP_afro_chop,
+    SC_BAND_COMP_bell_chop,
+    SC_BAND_COMP_highlife_roll,
+    SC_BAND_COMP_polka_chop,
+    SC_BAND_COMP_chop_two_three,
+    SC_BAND_COMP_tango_332,
+    SC_BAND_COMP_tango_332_push,
+    SC_BAND_COMP_tango_332_run,
+    SC_BAND_COMP_marcato_2,
+    SC_BAND_COMP_marcato_13,
+    SC_BAND_COMP_marcato_push,
+    SC_BAND_COMP_milonga_answer,
+    SC_BAND_COMP_habanera_chords,
+    SC_BAND_COMP_street_keys,
+    SC_BAND_COMP_rumba_strum,
+    SC_BAND_COMP_tientos_comp,
+    SC_BAND_COMP_tientos_full,
+    SC_BAND_COMP_tangos_comp,
+    SC_BAND_COMP_buleria_comp,
+    SC_BAND_COMP_pump_dry,
+    SC_BAND_COMP_pump_up,
+    SC_BAND_COMP_pump_slow,
+    SC_BAND_COMP_bossa_chop,
+    SC_BAND_COMP_waltz_pump,
+    SC_BAND_COMP_sock_lift,
+    SC_BAND_COMP_stride_pah,
+    SC_BAND_COMP_rag_pah8,
+    SC_BAND_COMP_surf_drive,
+    SC_BAND_COMP_surf_snap,
+    SC_BAND_COMP_punk_push,
+    SC_BAND_COMP_punk_ring8,
+    SC_BAND_COMP_post_scratch,
     SC_BAND_COMP_COUNT
 } sc_band_comp_id;
 
@@ -238,6 +279,37 @@ typedef enum {
     SC_BAND_BASS_tumbao_son,
     SC_BAND_BASS_cumbia_bass,
     SC_BAND_BASS_groups_bass,
+    SC_BAND_BASS_rhumba_bass,
+    SC_BAND_BASS_boogie_box8,
+    SC_BAND_BASS_riff_half,
+    SC_BAND_BASS_djent_cell7_bass,
+    SC_BAND_BASS_djent_bounce_bass,
+    SC_BAND_BASS_half_shuf_bass,
+    SC_BAND_BASS_shout_8s,
+    SC_BAND_BASS_riddim_rockers,
+    SC_BAND_BASS_riddim_steppers,
+    SC_BAND_BASS_riddim_lilt,
+    SC_BAND_BASS_samba_bass,
+    SC_BAND_BASS_cha_bass,
+    SC_BAND_BASS_afro_low,
+    SC_BAND_BASS_afro_bell_bass,
+    SC_BAND_BASS_polka_bounce,
+    SC_BAND_BASS_polka_walk,
+    SC_BAND_BASS_huapango_bass,
+    SC_BAND_BASS_tango_332_bass,
+    SC_BAND_BASS_marcato_walk,
+    SC_BAND_BASS_rhumba_332,
+    SC_BAND_BASS_buleria_bass,
+    SC_BAND_BASS_waltz_bass,
+    SC_BAND_BASS_waltz_turn,
+    SC_BAND_BASS_ws_two_walk,
+    SC_BAND_BASS_ws_boogie_bass,
+    SC_BAND_BASS_boogie_eight,
+    SC_BAND_BASS_stride_walk2,
+    SC_BAND_BASS_rag_oom4,
+    SC_BAND_BASS_gaze_line,
+    SC_BAND_BASS_boogie_low,
+    SC_BAND_BASS_post_riff,
     SC_BAND_BASS_COUNT
 } sc_band_bass_id;
 
@@ -407,7 +479,6 @@ typedef enum {
     SC_BAND_DRUM_laid16,
     SC_BAND_DRUM_train_16,
     SC_BAND_DRUM_country_shuffle,
-    SC_BAND_DRUM_country_drive,
     SC_BAND_DRUM_gospel_shout,
     SC_BAND_DRUM_gospel_12_8,
     SC_BAND_DRUM_gospel_swing16,
@@ -427,13 +498,10 @@ typedef enum {
     SC_BAND_DRUM_highlife,
     SC_BAND_DRUM_polka,
     SC_BAND_DRUM_cumbia,
-    SC_BAND_DRUM_bolero,
     SC_BAND_DRUM_huapango,
     SC_BAND_DRUM_city_home,
-    SC_BAND_DRUM_nola_shuffle,
     SC_BAND_DRUM_nola_funk,
     SC_BAND_DRUM_surf_home,
-    SC_BAND_DRUM_surf_twist,
     SC_BAND_DRUM_gaze_home,
     SC_BAND_DRUM_gaze_break,
     SC_BAND_DRUM_emo_home,
@@ -451,6 +519,23 @@ typedef enum {
     SC_BAND_DRUM_rag_stomp,
     SC_BAND_DRUM_march_snare,
     SC_BAND_DRUM_rumba_box,
+    SC_BAND_DRUM_double_time,
+    SC_BAND_DRUM_country_two,
+    SC_BAND_DRUM_reggae_home,
+    SC_BAND_DRUM_reggae_lilt,
+    SC_BAND_DRUM_bossa_home,
+    SC_BAND_DRUM_buleria_box,
+    SC_BAND_DRUM_ws_two_step,
+    SC_BAND_DRUM_ws_boogie,
+    SC_BAND_DRUM_ws_slow,
+    SC_BAND_DRUM_surf_toms,
+    SC_BAND_DRUM_gaze_drive,
+    SC_BAND_DRUM_gaze_half,
+    SC_BAND_DRUM_country_12_8,
+    SC_BAND_DRUM_vals,
+    SC_BAND_DRUM_nola_roll,
+    SC_BAND_DRUM_surf_moody,
+    SC_BAND_DRUM_punk_post,
     SC_BAND_DRUM_COUNT
 } sc_band_drum_id;
 
@@ -480,7 +565,6 @@ typedef enum {
     SC_BAND_FEEL_laid,
     SC_BAND_FEEL_train,
     SC_BAND_FEEL_shuffle,
-    SC_BAND_FEEL_back,
     SC_BAND_FEEL_shout,
     SC_BAND_FEEL_rockers,
     SC_BAND_FEEL_steppers,
@@ -494,25 +578,30 @@ typedef enum {
     SC_BAND_FEEL_bell,
     SC_BAND_FEEL_highlife,
     SC_BAND_FEEL_cumbia,
-    SC_BAND_FEEL_bolero,
+    SC_BAND_FEEL_vals,
     SC_BAND_FEEL_huapango,
     SC_BAND_FEEL_332,
     SC_BAND_FEEL_milonga,
+    SC_BAND_FEEL_walk,
     SC_BAND_FEEL_easy,
     SC_BAND_FEEL_disco,
+    SC_BAND_FEEL_roll,
     SC_BAND_FEEL_street,
     SC_BAND_FEEL_chorale,
     SC_BAND_FEEL_march,
     SC_BAND_FEEL_rumba,
     SC_BAND_FEEL_tientos,
     SC_BAND_FEEL_bossa,
+    SC_BAND_FEEL_waltz,
     SC_BAND_FEEL_drag,
-    SC_BAND_FEEL_twist,
+    SC_BAND_FEEL_moody,
     SC_BAND_FEEL_break,
     SC_BAND_FEEL_double,
     SC_BAND_FEEL_twinkle,
     SC_BAND_FEEL_dbeat,
+    SC_BAND_FEEL_post,
     SC_BAND_FEEL_groups,
+    SC_BAND_FEEL_back,
     SC_BAND_FEEL_COUNT
 } sc_band_feel_id;
 
@@ -530,25 +619,27 @@ typedef enum {
     SC_BAND_CELL_COUNT
 } sc_band_cell_id;
 
-#define SC_BAND_RECIPE_COUNT 305
+#define SC_BAND_RECIPE_COUNT 311
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
-#define SC_BAND_COMP_POOL 628
-#define SC_BAND_BASS_POOL 268
+#define SC_BAND_COMP_POOL 1160
+#define SC_BAND_BASS_POOL 812
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
 #define SC_BAND_STYLE_PROG_POOL 128
 #define SC_BAND_STYLE_SCALE_POOL 101
-#define SC_BAND_DRUM_POOL 9412
-#define SC_BAND_DRUM_LANE_COUNT 421
+#define SC_BAND_DRUM_POOL 11412
+#define SC_BAND_DRUM_LANE_COUNT 511
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
-#define SC_BAND_STYLE_FEEL_COUNT 119
+#define SC_BAND_FEEL_NEXT_COUNT 25
+#define SC_BAND_STYLE_FEEL_COUNT 121
 
 /* ---- Density tiers and feels ---- */
 
 /* Banks of fills, and sets of moves a groove takes its variations from. */
 typedef enum {
     SC_BAND_BANK_afro,
+    SC_BAND_BANK_box,
     SC_BAND_BANK_country,
     SC_BAND_BANK_dance,
     SC_BAND_BANK_funk,
@@ -556,6 +647,7 @@ typedef enum {
     SC_BAND_BANK_latin,
     SC_BAND_BANK_light,
     SC_BAND_BANK_metal,
+    SC_BAND_BANK_punk,
     SC_BAND_BANK_reggae,
     SC_BAND_BANK_rock,
     SC_BAND_BANK_shuffle,
@@ -583,6 +675,21 @@ typedef enum {
     SC_BAND_MOVES_swing3,
     SC_BAND_MOVES_twelve8,
     SC_BAND_MOVES_brush,
+    SC_BAND_MOVES_rhumba_tom,
+    SC_BAND_MOVES_riff,
+    SC_BAND_MOVES_blast,
+    SC_BAND_MOVES_even8,
+    SC_BAND_MOVES_shout,
+    SC_BAND_MOVES_clave8,
+    SC_BAND_MOVES_bossa8,
+    SC_BAND_MOVES_polka_up,
+    SC_BAND_MOVES_huapango,
+    SC_BAND_MOVES_box3,
+    SC_BAND_MOVES_surf8,
+    SC_BAND_MOVES_surf_tom,
+    SC_BAND_MOVES_punk,
+    SC_BAND_MOVES_vals,
+    SC_BAND_MOVES_roll8,
     SC_BAND_MOVES_COUNT
 } sc_band_move_set;
 
@@ -627,12 +734,28 @@ typedef struct sc_band_style_feel {
     uint8_t swing_grid;   /* 8 or 16 */
     int8_t  lean_ms[5];   /* comp, bass, backbeat, ghost notes, hats and ride; + late */
     uint8_t kit_pct;      /* scale on the drums seat's level */
-    uint8_t drums_next;   /* groove the default feel would get, SC_BAND_NONE if it keeps its own */
+    uint8_t next;         /* into sc_band_feel_nexts, SC_BAND_NONE if it has nothing newer */
 } sc_band_style_feel;
+
+/* What a feel becomes with sc_song.drums_next: the same fields, and the parts that differ. */
+typedef struct sc_band_feel_next {
+    const char *name;
+    uint8_t bpm[3];
+    uint8_t swing_pct, swing_grid;
+    int8_t  lean_ms[5];
+    uint8_t drums, comp[3], bass[3]; /* per tier; SC_BAND_NONE: as it plays now */
+    uint8_t ease;                    /* its triplets even out above 140 BPM */
+} sc_band_feel_next;
 
 extern const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT]; /* bit per sc_band_tier */
 extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
+/* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
+ * Beside sc_band_bass_steps. */
+extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
+extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
+/* The feel a style starts with, by its own number: now, and with sc_song.drums_next. */
+extern const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2];
 
 extern const uint8_t sc_band_comp_steps[SC_BAND_COMP_POOL];
 extern const sc_band_comp_pattern sc_band_comp_patterns[SC_BAND_COMP_COUNT];

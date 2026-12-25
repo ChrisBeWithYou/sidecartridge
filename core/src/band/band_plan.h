@@ -79,7 +79,7 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
  * last, its tick exactly `end`. Returns the count. */
 int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first, int64_t end,
                       bool bar_line, int energy, uint32_t sample_rate, sc_note *out, int max);
-/* Swing of that drummer's groove, per-mille (500 = straight). */
-int sc_band_live_swing(const sc_song *song, int seat);
+/* Where a tick of that drummer is played, swing included. */
+int64_t sc_band_live_tick(const sc_song *song, int seat, int64_t tick);
 
 #endif /* SC_BAND_PLAN_H */

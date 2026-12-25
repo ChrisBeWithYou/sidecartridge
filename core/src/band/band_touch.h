@@ -5,7 +5,8 @@
  *
  *   lean + habit + drift + rest, kept inside the limits of the limb,
  *
- *   lean   constant, sc_feel.timing_ms; on drums only the backbeat has it
+ *   lean   constant, sc_feel.timing_ms; on drums the backbeat has it, ghost notes and the hats
+ *          have their own (ghost_ms, hat_ms), and the kick and a timeline have none
  *   habit  the same in every bar: a hash of the take, the seat, the limb and the place in the bar
  *   drift  one slow line for the whole seat, knots every two beats, closed over the loop end
  *   rest   a small part of its own for every hit
@@ -29,7 +30,7 @@ typedef enum {
     SC_BAND_LIMB_GHOST,    /* their ghost notes */
     SC_BAND_LIMB_CYMBAL,   /* hats and ride */
     SC_BAND_LIMB_TOM,
-    SC_BAND_LIMB_CLAVE,    /* the cross-stick of a two-bar groove: a timeline */
+    SC_BAND_LIMB_CLAVE,    /* a timeline: a clave on the cross-stick, a bell on the hat or ride */
     SC_BAND_LIMB_BASS,
     SC_BAND_LIMB_CHORDS,
     SC_BAND_LIMB_SECTION,
@@ -49,6 +50,7 @@ typedef struct sc_band_touch {
     uint32_t seed;
     int32_t  total;      /* loop ticks */
     int32_t  lean_us;
+    int32_t  ghost_us, hat_us; /* drums: leans of the ghost notes and of the hats and ride */
     int32_t  vary_us;    /* pitched seats */
     int32_t  strum_us;
     int32_t  bpm_milli;
@@ -59,7 +61,7 @@ typedef struct sc_band_touch {
     uint8_t  strum_dir;  /* sc_strum_dir */
     uint8_t  accent_pct; /* drums: depth of the hat and ride accents */
     uint8_t  hat_grid, ride_grid; /* drums: 1 quarters, 2 8ths, 3 triplets, 4 16ths; 0 none */
-    uint8_t  clave;      /* drums: the cross-stick is a clave */
+    uint8_t  clave, bell; /* drums: the cross-stick, or the hat and ride, carry a timeline */
     uint8_t  swung;
 } sc_band_touch;
 

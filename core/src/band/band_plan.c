@@ -549,13 +549,32 @@ static uint8_t tier_vel_pct(const sc_seat *st)
     return tiered ? k_tiered_vel_pct[tier] : sc_band_tier_vel_pct[tier];
 }
 
+static bool eases(const sc_song *song)
+{
+    return song->swing_ease && song->swing_pct == 67 && song->swing_grid == 8;
+}
+
+static int song_swing(const sc_song *song)
+{
+    return eases(song) ? sc_band_swing_eased(sc__song_bpm(song))
+                       : sc_band_swing_from_pct(song->swing_pct);
+}
+
+/* Where a tick of this song is played. `triplets`: it was written on them, so it is there already
+ * unless the swing evens out. */
+static int64_t played_tick(const sc_song *song, int swing, bool triplets, int64_t tick)
+{
+    return !triplets ? sc_band_swing_tick(tick, swing, song->swing_grid)
+         : eases(song) ? sc_band_triplet_tick(tick, swing) : tick;
+}
+
 void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
 {
     memset(plan, 0, sizeof *plan);
     sc_harmony_plan_build(&plan->placeholder, song);
     sc_band_timeline_build(&plan->tl, song);
     plan->lift = sc_song_bass_playing(song) ? 1u : 0u;
-    plan->swing = sc_band_swing_from_pct(song->swing_pct);
+    plan->swing = song_swing(song);
     plan->min_length = (int32_t)(MIN_HIT_S * sc__song_bpm(song) / 60.0 * SC_PPQ + 0.5);
 
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
@@ -711,14 +730,15 @@ static int pad_notes(const sc_band_plan *plan, int seat, int64_t from, int64_t t
 /* Swings starts and ends. An end at or past the loop end belongs to the next pass and is
  * warped on that pass's grid: a loop may end in the middle of a swung pair, and a held
  * chord must still end exactly where the next pass begins. */
-static void swing_notes(const sc_band_plan *plan, const sc_song *song, sc_note *notes, int n)
+static void swing_notes(const sc_band_plan *plan, const sc_song *song, bool triplets,
+                        sc_note *notes, int n)
 {
     const int64_t total = plan->tl.total_ticks;
     for (int i = 0; i < n; ++i) {
         sc_note *nt = &notes[i];
         int64_t end = nt->tick + nt->length_ticks, base = end >= total ? total : 0;
-        end = base + sc_band_swing_tick(end - base, plan->swing, song->swing_grid);
-        nt->tick = sc_band_swing_tick(nt->tick, plan->swing, song->swing_grid);
+        end = base + played_tick(song, plan->swing, triplets, end - base);
+        nt->tick = played_tick(song, plan->swing, triplets, nt->tick);
         nt->length_ticks = end > nt->tick ? (int32_t)(end - nt->tick) : 1;
     }
 }
@@ -736,7 +756,7 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
 {
     const sc_band_seat_plan *sp = &plan->seat[seat];
     const sc_seat *st = &song->seats[seat];
-    bool swings = true;
+    bool swings = true, triplets = false;
     int n = 0;
 
     switch (sp->play) {
@@ -746,17 +766,19 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         sc_band_touch_accents(&sp->touch, out, n);
         sc_band_touch_drums(&sp->touch, &sp->drummer, &sp->take.drums, false, out, n, sample_rate);
         scale_velocity(out, n, sp->vel_pct);
-        if (sc_band_drums_swings(sp->drummer.groove))
-            swing_notes(plan, song, out, n);
+        swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), out, n);
         return n;
     case SC_BAND_PLAY_COMP:
         n = comp_notes(plan, song, seat, from, to, out, max);
         swings = !(sc_band_comp_patterns[sp->index].flags & SC_BAND_PAT_NO_SWING);
+        triplets = sc_band_comp_patterns[sp->index].div == 3;
         break;
     case SC_BAND_PLAY_BASS:
         n = sc_band_bass_plan_notes(&plan->bass[sp->index], from, to, out, max);
         for (int i = 0; i < n; ++i)
             out[i].velocity = velocity(sc_band_vel_tier_pct[out[i].accent], sp->vel_pct);
+        /* written on triplets: where a swung band meets already */
+        triplets = sc_band_bass_figures[plan->bass_figure[sp->index]].div == 3;
         break;
     case SC_BAND_PLAY_PAD:
         n = pad_notes(plan, seat, from, to, out, max);
@@ -766,8 +788,8 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
     }
 
     sc_band_touch_notes(&sp->touch, out, n, sample_rate); /* reads ticks as written */
-    if (swings)
-        swing_notes(plan, song, out, n);
+    if (swings || triplets)
+        swing_notes(plan, song, triplets, out, n);
     for (int i = 0; i < n; ++i)
         out[i].seat = (uint8_t)seat;
     sc_feel_dynamics(&st->feel, out, n);
@@ -776,10 +798,10 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
 
 /* ---- Fills on demand ------------------------------------------------------------------- */
 
-int sc_band_live_swing(const sc_song *song, int seat)
+int64_t sc_band_live_tick(const sc_song *song, int seat, int64_t tick)
 {
     const int groove = song->seats[seat].feel.pattern - 1;
-    return sc_band_drums_swings(groove) ? sc_band_swing_from_pct(song->swing_pct) : 500;
+    return played_tick(song, song_swing(song), !sc_band_drums_swings(groove), tick);
 }
 
 int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first, int64_t end,
@@ -794,9 +816,8 @@ int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first
     int n = sc_band_drums_live_fill(&d, from, first, end, energy, out, max - 2);
     sc_band_touch_build(&touch, song, seat);
     sc_band_touch_drums(&touch, &d, NULL, true, out, n, sample_rate);
-    const int swing = sc_band_live_swing(song, seat);
     for (int i = 0; i < n; ++i)
-        out[i].tick = sc_band_swing_tick(out[i].tick, swing, song->swing_grid);
+        out[i].tick = sc_band_live_tick(song, seat, out[i].tick);
     n += sc_band_drums_landing(&d, end, bar_line, energy, out + n);
     scale_velocity(out, n, tier_vel_pct(&song->seats[seat]));
     return n;

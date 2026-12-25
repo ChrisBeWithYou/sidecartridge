@@ -221,7 +221,7 @@ static void test_style_api(void)
     CHECK(s.seats[c].feel.timing_ms == 10 && s.seats[d].feel.timing_ms == 12);
     CHECK(s.seats[c].voice_cap == 8 && s.seats[b].voice_cap == 2 && s.seats[d].voice_cap == 8);
     /* a feel and tiers the style does not have fall back */
-    CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_jazz, 1, 2, true));
+    CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_jazz, 9, 2, true));
     CHECK(s.seats[c].feel.pattern == SC_BAND_COMP_charleston + 1 && s.seats[c].feel.busy == 84);
     CHECK(s.key_root == sc_band_styles[SC_BAND_STYLE_jazz].default_key);
     CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_pop, 1, 0, false));

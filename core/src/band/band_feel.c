@@ -26,6 +26,30 @@ int64_t sc_band_swing_tick(int64_t tick, int permille, uint8_t grid)
     return base + (pair * permille + 2 * (x - half) * (1000 - permille)) / 1000;
 }
 
+int64_t sc_band_triplet_tick(int64_t tick, int permille)
+{
+    const int64_t last = SC_PPQ * 2 / 3;
+    int64_t x = tick % SC_PPQ;
+    if (x < 0)
+        x += SC_PPQ;
+    const int64_t base = tick - x;
+    if (x < last)
+        return base + x * permille * 3 / 2000;
+    return base + (SC_PPQ * permille + 3 * (x - last) * (1000 - permille)) / 1000;
+}
+
+int sc_band_swing_eased(double bpm)
+{
+    static const int at[4][2] = { { 140, 667 }, { 176, 640 }, { 200, 620 }, { 220, 600 } };
+    if (bpm <= at[0][0])
+        return at[0][1];
+    for (int i = 1; i < 4; ++i)
+        if (bpm < at[i][0])
+            return at[i][1] + (int)((at[i][0] - bpm) * (at[i - 1][1] - at[i][1]) /
+                                    (at[i][0] - at[i - 1][0]));
+    return at[3][1];
+}
+
 void sc_band_swing_note(int64_t *tick, int32_t *length, int permille, uint8_t grid)
 {
     int64_t end = sc_band_swing_tick(*tick + *length, permille, grid);

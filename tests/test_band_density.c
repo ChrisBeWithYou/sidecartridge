@@ -91,7 +91,7 @@ static void test_every_groove(void)
                       "%s: tiers %d and %d", gr->id, t - 1, t);
         CHECK_MSG(!varies || count[0] <= count[2], "%s thins out upward", gr->id);
     }
-    CHECK(tiered == 11 + SC_BAND_DRUM_COUNT - FIRST_STAGE); /* every new one, eleven of the first */
+    CHECK(tiered == 12 + SC_BAND_DRUM_COUNT - FIRST_STAGE); /* every new one, twelve of the first */
 }
 
 /* With the moves and overlays of a take on top the limbs still suffice, in every tier. */

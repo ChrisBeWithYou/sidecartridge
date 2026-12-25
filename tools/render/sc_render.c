@@ -2,7 +2,7 @@
  * file, and makes every kind of print.
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
- *             [--feel N] [--engine chip|fm|wave|sid] [--comp N] [--richness N] [--drums] [--echo N]
+ *             [--feel N] [--drums-next] [--engine chip|fm|wave|sid] [--comp N] [--richness N] [--drums] [--echo N]
  *             [--ensemble N] [--width N] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
@@ -27,6 +27,7 @@ static void usage(void)
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
             "                 [--engine chip|fm|wave|sid] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
             "                 [--ensemble N] [--width N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
+            "                 [--feel N] [--drums-next]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --list\n"
             "  --live LIST performance moves, comma separated, each MOVE@bar.beat.16th counted from\n"
@@ -41,7 +42,9 @@ static void usage(void)
             "  --kit       render the drum kit instead: every hit, then a short pattern\n"
             "  --style ID  let a band play in this style (the demo's arp sits out)\n"
             "  --tier T    sparse, groove (default) or full; needs --style\n"
-            "  --feel N    another feel of the style for the whole band, 0 (default) up; see --list\n"
+            "  --feel N    another feel of the style for the whole band, 0 up; see --list. Without it the\n"
+            "              style's own first feel; from 1 on at that feel's tempo unless --bpm says another\n"
+            "  --drums-next  give a feel its newer grooves and parts where it has some (marked + in --list)\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
             "  --engine E  sound engine for every seat: chip (default), fm, wave or sid\n"
             "  --bpm N     tempo, 20 to 400\n"
@@ -61,7 +64,8 @@ static void usage(void)
             "  --drums     include the drummer (left out by default, as in a print)\n"
             "  --list      print the engine, instrument, style (with its effects) and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
-            "  -o PATH     output file (default: sc_demo.wav)\n"
+            "  -o PATH     output file (default: sc_demo.wav)\n");
+    fprintf(stderr,
             "print kinds (named files, 44100 Hz and 24 bits unless told otherwise):\n"
             "  loop        the loop, bar-exact, from the downbeat (--loops N, default 1)\n"
             "  live        what a live print puts on the audio output, pre-roll included\n"
@@ -264,8 +268,12 @@ static void list_ids(void)
             printf(" (ensemble: section%s %.2f, fm chords %.2f)", section->enabled ? "" : " if seated",
                    section->patch.ensemble / 100.0, chords->patch.ensemble / 100.0);
         printf(" (width %.2f; feels:", s.width / 100.0);
-        for (int k = 0; k < sc_style_feel_count(i); ++k)
-            printf(" %d %s", k, sc_style_feel_id(i, k));
+        for (int k = 0; k < sc_style_feel_count(i); ++k) {
+            int bpm[3];
+            sc_style_feel_tempo(i, k, false, bpm);
+            printf("%s %d%s %s %d-%d", k ? "," : "", k, sc_style_feel_has_next(i, k) ? "+" : "",
+                   sc_style_feel_name(i, k, false), bpm[0], bpm[2]);
+        }
         printf(")\n");
     }
     list_stage();
@@ -586,7 +594,7 @@ static int run_print(const render_job *r, const sc_song *song)
 int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1;
-    int kit_only = 0, drums = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
+    int kit_only = 0, drums = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     unsigned rate = 0;
     const char *path = NULL, *live_list = NULL;
@@ -668,6 +676,8 @@ int main(int argc, char **argv)
                 fprintf(stderr, "sc_render: tier must be sparse, groove or full\n");
                 return 2;
             }
+        } else if (!strcmp(argv[i], "--drums-next")) {
+            next = 1;
         } else if (!strcmp(argv[i], "--feel") && i + 1 < argc) {
             char *end;
             feel = strtol(argv[++i], &end, 10);
@@ -739,8 +749,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: give only one of --bars, --loops and --kit\n");
         return 2;
     }
-    if (style < 0 && (tier >= 0 || feel >= 0 || drums || sounds)) {
-        fprintf(stderr, "sc_render: --tier, --feel, --drums and --sounds need --style\n");
+    if (style < 0 && (tier >= 0 || feel >= 0 || drums || sounds || next)) {
+        fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next and --sounds need --style\n");
         return 2;
     }
     if (feel >= sc_style_feel_count(style) && feel > 0) {
@@ -775,7 +785,11 @@ int main(int argc, char **argv)
     if (prog >= 0)
         sc_song_apply_progression(&demo, prog);
     if (style >= 0) {
-        sc_song_apply_style(&demo, style, feel < 0 ? 0 : (int)feel, tier < 0 ? 1 : tier, false);
+        int tempo[3];
+        demo.drums_next = (uint8_t)next;
+        sc_song_apply_style(&demo, style, (int)feel, tier < 0 ? 1 : tier, false);
+        if ((demo.feel > 0 || next) && sc_style_feel_tempo(style, demo.feel, next != 0, tempo))
+            demo.tempo_bpm = (float)tempo[1];
         /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
         demo.seats[SC_SEAT_ARP].enabled = 0;
     }
