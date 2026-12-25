@@ -356,6 +356,8 @@ static void test_folding(void)
                 if (!(on > 0.0))
                     continue;
                 const double db = 10.0 * log10(off / on + 1e-20), low = 10.0 * log10(below / on + 1e-20);
+                CHECK_MSG(isfinite(on) && isfinite(db) && isfinite(low), "voice %u at pitch %d cannot be measured",
+                          sound[v], (int)pitch[k]);
                 if (db > worst) worst = db;
                 if (low > worst_low) worst_low = low;
             }
