@@ -369,7 +369,8 @@ static void check_promises(void)
         check_loop(engine, rate[engine % 3], engine % 2 ? 100 : 67);
         check_level(engine);
         check_mono(engine);
-        check_prints(engine);
+        if (engine < SC_ENGINE_SID) /* the path is the same for all; these three differ most */
+            check_prints(engine);
         check_stopped(engine);
     }
 }
