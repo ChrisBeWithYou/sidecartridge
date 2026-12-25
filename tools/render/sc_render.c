@@ -2,7 +2,7 @@
  * file, and makes every kind of print.
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
- *             [--feel N] [--engine chip|fm|wave|sid] [--comp N] [--richness N] [--drums] [--echo N]
+ *             [--feel N] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N] [--drums] [--echo N]
  *             [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
  *             [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
@@ -26,7 +26,7 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
-            "                 [--engine chip|fm|wave|sid] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
+            "                 [--engine chip|fm|wave|sid|quad] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
             "                 [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N]\n"
             "                 [--space N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
@@ -45,7 +45,7 @@ static void usage(void)
             "  --tier T    sparse, groove (default) or full; needs --style\n"
             "  --feel N    another feel of the style for the whole band, 0 (default) up; see --list\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
-            "  --engine E  sound engine for every seat: chip (default), fm, wave or sid\n"
+            "  --engine E  sound engine for every seat: chip (default), fm, wave, sid or quad\n"
             "  --bpm N     tempo, 20 to 400\n"
             "  --comp N    chords pattern number (sc_feel.pattern) in place of the style's\n"
             "  --richness N  0 plain .. 4 lush, for the whole band (default: the style's own)\n"
@@ -200,7 +200,8 @@ static const char *const k_engine_id[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = "chip",
     [SC_ENGINE_FM] = "fm",
     [SC_ENGINE_WAVE] = "wave",
-    [SC_ENGINE_SID] = "sid"
+    [SC_ENGINE_SID] = "sid",
+    [SC_ENGINE_QUAD] = "quad"
 };
 
 static const char *engine_id(int engine) { return k_engine_id[engine]; }

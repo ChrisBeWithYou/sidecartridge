@@ -66,7 +66,8 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } },
     [SC_ENGINE_FM]   = { 0.55f, 12000.0f, 9000.0f, 5.0f, 90.0f, 0.60f, { 2.9f, 6.7f, 14.3f } },
     [SC_ENGINE_WAVE] = { 0.50f, 7500.0f, 5000.0f, 13.0f, 190.0f, 1.25f, { 5.3f, 12.7f, 29.9f } },
-    [SC_ENGINE_SID]  = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } } /* no room: the note again */
+    [SC_ENGINE_SID]  = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } }, /* no room: the note again */
+    [SC_ENGINE_QUAD] = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } }
 };
 
 /* 8-bit: when the note comes again, how loud, and from where. */

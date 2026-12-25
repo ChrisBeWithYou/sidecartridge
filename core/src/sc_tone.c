@@ -61,7 +61,9 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_FM]   = { 11000.0f, 3.9f, 1.41f, 0.95f, 3.2f, 0.018f, 0.0f, 0.0f, 1.05f },
     [SC_ENGINE_WAVE] = { 13000.0f, 3.9f, 1.41f, 1.10f, 3.8f, 0.0f, 0.0f, 0.0f, 1.12f },
     /* its own kind of filter again: it closes further, sings more and clips softly */
-    [SC_ENGINE_SID]  = { 9000.0f, 4.2f, 1.41f, 0.60f, 2.4f, 0.0f, 0.0f, 0.0f, 0.90f }
+    [SC_ENGINE_SID]  = { 9000.0f, 4.2f, 1.41f, 0.60f, 2.4f, 0.0f, 0.0f, 0.0f, 0.90f },
+    /* sixteen levels already: fewer steps to lose, and they are lost sooner */
+    [SC_ENGINE_QUAD] = { 10000.0f, 3.3f, 1.41f, 0.75f, 0.0f, 0.0f, 128.0f, 7.0f, 1.08f }
 };
 
 static const voicing *voicing_of(uint8_t engine)

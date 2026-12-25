@@ -39,7 +39,8 @@ typedef enum {
     SC_SEAT_DRUMS,          /* style-picked drummer to play along with; out of prints by default */
     SC_SEAT_ROLE_COUNT
 } sc_seat_role;
-typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_SID, SC_ENGINE_COUNT } sc_engine_id;
+typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_SID,
+               SC_ENGINE_QUAD, SC_ENGINE_COUNT } sc_engine_id;
 typedef enum { SC_CHAR_NATIVE = 0, SC_CHAR_CLEAN, SC_CHAR_COUNT } sc_character_id;
 typedef enum { SC_MACRO_TONE = 0, SC_MACRO_SHAPE, SC_MACRO_MOTION, SC_MACRO_SPACE } sc_macro_id;
 

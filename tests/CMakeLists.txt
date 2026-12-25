@@ -29,6 +29,7 @@ set(SC_TESTS
   test_fm
   test_wave
   test_sid
+  test_quad
   test_throughput
   test_events
   test_print
