@@ -104,8 +104,8 @@ Exit shortcut that worked (Menu + Start, Select + Start, other): _______________
 
 Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
 
-0. **Start screen.** Without `debug`, start the app. Does the cartridge drop in smoothly? Press
-   a button once it stands still, and in another run while it still falls: does the band start
+0. **Start screen.** Without `debug`, start the app. Does the cartridge drop in smoothly, and
+   can you read the choices along the bottom? Press a button once it stands still, and in another run while it still falls: does the band start
    at once, and does the window open without a stutter? The log line starting `title:` says how
    long the first note took, the one starting `gfx: run total TITLE` what the frames cost.
    Result: ____________________
@@ -167,6 +167,21 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     and does the handheld return to the menu?
     Result: ____________________
 
+12. **Songs come back.** On the start screen choose NEW, put in four chords, go to the Stage
+    (Select + R1) and press Start, pick a chip and a style (tap L1), mute a player. Wait until the
+    SONG row says SAVED, quit, and start again: is CONTINUE chosen, and is everything as you left
+    it, the muted player too? Then choose LOAD: is the song in the list? Does the picture or
+    the sound ever stutter when a song saves itself (about two seconds after a change)? The log lines
+    starting `songs:` say how long the card took.
+    Result: ____________________
+
+13. **Pulling the power.** Change something, count to ten, and switch the handheld off the hard way
+    (hold the power button). Start it again: the song must be there with the change. Do it once more
+    without waiting: the change may be lost, but the song must open as it was before. A song that
+    says "cannot be read" is a fault: keep the `songs` folder and send it. Try this with songs you
+    can miss.
+    Result: ____________________
+
 ## What has and has not been tested
 
 - **Tested on one device:** an H700-based handheld running Knulli at 640x480. The package
@@ -174,5 +189,6 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
   USB audio device, and the Stage runs smoothly on the 8-bit chip's look.
 - **Tested off the device:** the desktop build on Windows, and the aarch64 build with every
   test run under emulation.
-- **Not tested:** other firmwares, other screen sizes on a device, and the frame rate of the
+- **Not tested:** saved songs on a device, how long its card takes, and switching it off while a song
+  is being saved; other firmwares, other screen sizes on a device, and the frame rate of the
   16-bit look on a device.

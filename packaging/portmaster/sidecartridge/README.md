@@ -3,10 +3,11 @@
 sidecartridge is an open-source, chords-first music instrument with chip-style sound
 engines, made to be recorded into a hardware sampler.
 
-This is an early build. A band plays built-in chord progressions in the style you pick, on
-an 8-bit, a 16-bit FM or a modern wavetable sound chip. The app opens on a
-start screen; press any button and the band plays on the Stage, which shows the chord and the
-players. Hold Select there for a list of buttons.
+This is an early build. A band plays your chords, or built-in progressions, in the style you
+pick, on the sound chip you pick. The app opens on a start screen: START plays a ready band,
+CONTINUE your last song as you left it, LOAD shows your saved songs, NEW is a blank song on the
+Chords screen. The D-pad chooses, any other button goes. CONTINUE and LOAD are only there once
+there are songs. Hold Select on the Stage for a list of buttons.
 
 Thanks to the sidecartridge contributors for creating it, and to the PortMaster team for
 the launcher, controller mapping and packaging tools it relies on.
@@ -16,6 +17,11 @@ with a microsecond timestamp in `conf/input-log.csv`.
 
 File prints are saved as WAV files in the `prints` folder in the port folder. An older file is
 never replaced.
+
+Songs are kept in the `songs` folder in the port folder, one small text file each. A song saves
+itself a moment after you change it, before you go to another one and when you quit. A song you
+delete moves to `songs/deleted`; delete it there to be rid of it. To keep your songs safe, copy
+the `songs` folder; files copied into it are in the list at the next start.
 
 With `capture_prints = 1` in the config file, every live print is also kept as a WAV file in
 the `captures` folder: what was sent to the sound output, the silence before the downbeat
@@ -32,7 +38,8 @@ for that; without the setting no button leads there.
 
 | Button | Action |
 |--|--|
-| Any button on the start screen | Go to the Stage, and the band starts |
+| Start screen: D-pad | Choose START, CONTINUE, LOAD or NEW |
+| Start screen: any other button | Do it |
 | Start | Play / stop |
 | South, West, North, East | Play one note of the first chord while held |
 | D-pad Up / Down | Tempo up / down (takes effect at the next bar) |
@@ -44,15 +51,16 @@ for that; without the setting no button leads there.
 | Select + Start | New take: the band plays the same chords differently |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | Other chords |
+| Select + Down | Other chords: the built-in progressions one after another, and "empty" |
+| Select + R1 | The Chords screen, to write your own; and back |
 | Select + L1 / R1 (test readout) | Test tone, silence or the band |
 | Select (hold) | Help: every button of the current screen |
 
 The Stage shows its main buttons along the bottom, also while it plays. Hold Select for half
 a second on any screen for a help page with every button of that screen; any button closes it.
 
-On the Stage, tapping L1 opens the band: one page with four rows, CHIP, STYLE, BUSY and
-PLAYERS. The music keeps playing and every change is heard from the next bar on. The page
+On the Stage, tapping L1 opens the band: one page with six rows, SONG, CHIP, STYLE,
+BUSY, PLAYERS and EFFECTS. The music keeps playing and every change is heard from the next bar on. The page
 opens on the row used last.
 
 | Button | Action |
@@ -65,13 +73,28 @@ opens on the row used last.
 | R2 | Drum fill to the next bar; keep holding for more |
 | Select + L1 | Everyone back in, no fill |
 | Band page: Up / Down | Go to another row |
+| SONG: Left / Right, then South | Choose what to do with the song, then do it (below) |
 | CHIP: Left / Right | Swap the chip: another sound engine for the whole band |
 | STYLE: Left / Right | Flip through the styles; hold to keep flipping |
 | BUSY: Left / Right | How much the band plays: sparse, groove, full |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | Another sound for that player; hold to go through them |
+| EFFECTS: Left / Right | Pick an effect: SPACE or TONE |
+| EFFECTS: South / North | More / less of it |
+| EFFECTS: West | As much as the style has |
 | Band page: East | Close it |
+
+On the SONG row:
+
+| Choice | What it does |
+|--|--|
+| OPEN | The list of saved songs. South opens one, West deletes one (it asks first), R2 brings the last deleted one back, East goes back |
+| SAVE | Saves now, into the song's own file |
+| COPY | Saves a copy and goes on in the copy |
+| NEW | A blank song on the Chords screen; the one you had is saved first |
+| CHORDS | The built-in progressions by name, "empty" first. South plays one in place of your chords, R2 undoes that |
+| NAME | Another name: Up and Down change a letter, Left and Right go along, West takes a letter out, South keeps it, East leaves it as it was |
 
 The melody has the sound of the player in the lead's chair (number 4 at the start): pick that
 chair and press West to change it.

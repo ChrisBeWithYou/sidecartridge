@@ -1,0 +1,97 @@
+# The SONG row and its sheets: progressions by name, saving, a copy, another name, the list, deleting
+# and back, opening, a new song. Needs a folder of its own, empty before it:
+#   sidecartridge --screen stage --songs-dir songs-test --script song_pages.txt
+800 L1
+1000 Up
+1500 shot songs-01-row-new.bmp
+1600 South
+2100 shot songs-02-list-empty.bmp
+2200 East
+# CHORDS: the built-in progressions by name; South plays one, R2 takes it back
+2400 Left
+2600 Left
+3100 shot songs-03-row-chords.bmp
+3200 South
+3700 shot songs-04-progressions.bmp
+3800 Up
+4000 South
+4500 shot songs-05-empty-used.bmp
+4600 R2
+5100 shot songs-06-undone.bmp
+5200 Down
+5400 Down
+5600 Down
+5800 Down
+6000 Down
+6200 South
+6700 shot songs-07-progression-used.bmp
+6800 East
+# it saves itself once the change has settled
+9600 shot songs-08-saved-by-itself.bmp
+# SAVE, COPY, NAME
+9700 Right
+9900 Right
+10100 Right
+10300 South
+10800 shot songs-09-saved.bmp
+10900 Right
+11100 South
+11600 shot songs-10-copy.bmp
+11700 Left
+11900 Left
+12100 Left
+12300 South
+12500 Up
+12700 Up
+12900 Up
+13100 Right
+13300 Right
+13500 Up
+13700 Up
+14200 shot songs-11-name.bmp
+14300 South
+17000 shot songs-12-named.bmp
+# OPEN: the list, deleting, and back
+17100 Right
+17300 South
+17800 shot songs-13-list.bmp
+17900 West
+18400 shot songs-14-delete.bmp
+18500 East
+18700 West
+18900 South
+19400 shot songs-15-deleted.bmp
+19500 R2
+20000 shot songs-16-back.bmp
+20100 Select+
+20900 shot songs-17-help.bmp
+21000 Select-
+21200 East
+21400 East
+21600 Down
+22100 shot songs-18-row-closed.bmp
+22200 Start
+# another song while the band plays: it comes in at the bar line
+23700 Up
+23900 South
+24100 Up
+24600 shot songs-19-list-again.bmp
+24700 South
+25300 shot songs-20-opening.bmp
+28000 shot songs-21-opened.bmp
+# NEW: a blank song on the Chords screen
+28100 L1
+28300 Right
+28500 Right
+28700 Right
+28900 South
+31600 shot songs-22-new.bmp
+31700 South
+31900 West
+32100 North
+32300 East
+33100 shot songs-23-written.bmp
+33200 Select+
+33260 R1
+33320 Select-
+35980 shot songs-24-stage.bmp

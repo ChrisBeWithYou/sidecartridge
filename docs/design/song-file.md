@@ -236,6 +236,11 @@ by a crash is written over by the next save and never listed.
 is valid on every system) and adds `-2`, `-3` and so on when it is taken. `song_list()` gives the
 songs in a folder.
 
+In the application (`song_session.h` has the rules) the songs are in `songs/` beside the program.
+`songs/last-song.txt` holds the file name of the last one saved or opened, and `songs/deleted/` the
+ones that were deleted. A file with anything in it that this build did not understand is not written
+over: the song goes on in a copy.
+
 ## 8. sc_render
 
 - `--song FILE` renders a saved song. Options given with it change it, wherever they stand on the
