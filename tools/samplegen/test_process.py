@@ -19,7 +19,10 @@ from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import numpy as np  # noqa: E402
+
 import process  # noqa: E402
+import sgaudio as au  # noqa: E402
 import sgcommon as sg  # noqa: E402
 
 
@@ -78,6 +81,20 @@ class CheckAgainst(unittest.TestCase):
         self.assertEqual(self.bad(), 1)
 
 
+
+
+class LoopSearch(unittest.TestCase):
+    def find(self, period: float, tol: float) -> dict:
+        x = np.sin(2 * np.pi * np.arange(48000) / 1000.0)
+        return au.find_loop(x, 48000, 0, 0.3, 0.09375, 0.01, 0.01, 3, tol, period)     # 4500 samples
+
+    def test_a_length_between_two_whole_numbers_of_periods_is_refused(self):
+        with self.assertRaisesRegex(ValueError, "whole number of periods"):
+            self.find(1000.0, 0.001)
+
+    def test_a_whole_number_of_periods_in_reach_is_found(self):
+        self.assertAlmostEqual(self.find(1000.0, 0.15)["length"] / 1000.0 % 1.0, 0.0, places=2)
+        self.assertTrue(4490 < self.find(0.0, 0.001)["length"] < 4510)      # no period, no constraint
 
 
 class HeldSources(unittest.TestCase):
