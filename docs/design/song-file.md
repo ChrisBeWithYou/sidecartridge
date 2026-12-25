@@ -1,0 +1,244 @@
+# Song files
+
+Status: specification, format version 1.0. The code is `tools/song/` (`song_file.h`), shared by the
+application and `sc_render`; `tests/test_song_file.c` tests it. A complete example is
+[song-example.song](song-example.song). That test loads it and checks that saving it again gives the
+same bytes.
+
+A song file holds everything needed to hear the same song again, bit for bit, on the same version of
+the engine. It is text, one setting per line, so it can be read, compared and mended by hand. File
+names end in `.song`.
+
+## 1. The file
+
+```
+sidecartridge song 1.0
+name = Rainy street
+key = C minor
+style = soul
+tempo = 112
+...
+
+[chords]
+chord = 1 triad=key seventh=key length=16 # Cm7
+chord = 4 triad=min seventh=b7 tensions=9 length=16 # Fm9
+chord = b2 triad=maj seventh=maj7 bass=3 length=8 push=8th # Dbmaj7/F
+
+[band]
+density = groove
+...
+
+[seat 1]
+role = chords
+voice = 86 # poly-saw
+...
+
+end
+```
+
+- UTF-8 text. A byte order mark in front is accepted. Lines end in LF or CR LF; we write LF.
+- The first line is `sidecartridge song MAJOR.MINOR`.
+- Then `key = value` lines, first those of the song, then those of the sections `[chords]`, `[band]`
+  and `[seat 1]` to `[seat 8]`. The order of sections and of keys does not matter. The order of
+  the `chord` lines does.
+- The last line is `end`. Without it the file was cut short and is refused.
+- A line that starts with `#` is a comment, and so is the rest of a line from a `#` with a blank on
+  both sides, except in the name. Comments are not kept: the chord symbols and the instrument names
+  are written anew each time and never read.
+- Blanks around keys and values do not count. Empty lines are allowed anywhere after the first line.
+- Limits: 32768 bytes per file (a full one takes about 5000), 255 bytes per line, 16 chords.
+
+Saving the same song always gives the same bytes. Decimal numbers are written with the fewest
+digits that give the same 32-bit number back.
+
+## 2. What happens with files that are not as expected
+
+| In the file | Result |
+|---|---|
+| A newer major version | Refused, and the message says to update |
+| A newer minor version | Loaded, with a warning |
+| An unknown key, section or chord part | Skipped, with a warning |
+| A key that is missing | Its default (section 4). `tempo`, `key` and `[chords]` must be there |
+| A key, section or chord part that is there twice | Refused: nobody can tell which one is meant |
+| A number out of range or not a number, a misspelt chord part or `yes`/`no` | Refused |
+| An unknown style, engine, instrument, pattern, feel, role, mode, density or progression | A stand-in, with a warning (section 5) |
+| No `end`, control characters, a line or a file that is too long | Refused |
+
+Refused means that nothing is loaded and the message names the line. A warning also has its line.
+
+Unknown keys are skipped and not kept. Keeping them would mean storing text of any length with
+the song, and a value we do not understand may not fit any more once the song has been changed.
+The warning is there so that the application can say so before somebody saves over the file.
+
+## 3. Versions
+
+The minor version goes up when keys are added. A new key must have a default that leaves older songs
+sounding as they did: that is how an older file is brought up to date, and nothing else is needed for
+it. `newer-parts` and `swing-ease` are examples: a file without them plays the older parts.
+
+The major version goes up when the meaning of something that is there changes, or when a chord can
+hold something it could not. The reader then has to translate files of the older major version. There
+is no such version yet, so there is no translation in the code either; `read_version()` is where the
+version is known and `finish()` where the whole file has been read.
+
+## 4. Every field
+
+"Stored" fields of `sc_song` come back exactly, unless they were out of range. Then what the engine
+makes of them is stored (it takes a pan of 120 for 100).
+
+### 4.1 The song (`sc_song`)
+
+| Field | Key | Values | Default |
+|---|---|---|---|
+| `tempo_bpm` | `tempo` | 20 to 400 | required |
+| `key_root`, `key_mode` | `key` | A note (`C`, `F#`, `Bb`) and `major`, `minor`, `dorian`, `mixolydian`, `phrygian`, `lydian`, `harmonic-minor`, `melodic-minor` or `locrian` | required |
+| `feel` | `feel` | The feel's id in the style, or its number | 0 |
+| `swing_pct` | `swing` | 50 to 75 | 50 |
+| `swing_grid` | `swing-grid` | 8 or 16 | 16 |
+| `swing_ease` | `swing-ease` | yes, no | no |
+| `drums_next` | `newer-parts` | yes, no | no |
+| `tone`, `space` | `tone`, `space` | -100 to 100 | 0 |
+| `width` | `width` | 0 to 100 | 0 |
+| `tape`, `vinyl` | `tape`, `vinyl` | 0 to 100; 0 is off | 0 |
+| `seed` | `seed` | 0x and up to 16 digits. The engine does not read it yet; it is there for later | 0x5eed |
+| `chords`, `chord_count` | `[chords]` | One `chord` line each (4.2) | required, may be empty |
+| `seats` | `[seat N]` | 4.3 | empty seats |
+| `frames`, `frames_sig` | not stored | Worked out from key and chords by `sc_song_compile()` after loading | |
+
+Chords beyond `chord_count` are not part of the song and are not stored.
+
+### 4.2 A chord (`sc_chord`)
+
+What the player stated, in the words of [chord-model.md](chord-model.md), and never the packed bytes,
+so a file survives another packing. The line starts with the degree in the scale, `1` to `7`, with
+`b` or `#` before it for an accidental. The parts follow in any order:
+
+| Field | Part | Values | Default |
+|---|---|---|---|
+| triad, `triad_explicit` | `triad=` | `key` (the triad the key has there), `maj`, `min`, `dim`, `aug`, `sus2`, `sus4`, `power` | `key` |
+| seventh, `seventh_auto` | `seventh=` | `none`, `key` (the one the key has there), `b7`, `maj7`, `6`, `dim7` | `none` |
+| tensions | `tensions=` | `9`, `b9`, `#9`, `11`, `#11`, `13`, `b13`, `no5`, with commas between them | none |
+| `bass_iv` | `bass=` | `root`, or the interval above the root: `b2`, `2`, `b3`, `3`, `4`, `b5`, `5`, `b6`, `6`, `b7`, `7` | `root` |
+| `length_16ths` | `length=` | 0 to 512 sixteenths; 16 is a bar | 16 |
+| `push` | `push=` | `none`, `16th`, `8th`, `quarter` | `none` |
+| `top_tone` | `top=` | 1 to 6: which of the chord's tones is pinned on top | free |
+| `top_octave` | `top-octave=` | -1 to 9 | 4 |
+| `reserved` | not stored | Always 0 | |
+
+We always write triad, seventh and length, and the others when they are not at their default. The
+length of the loop is the sum of the chords' lengths, at most 32 bars, and is not stored by itself.
+
+### 4.3 A seat (`sc_seat`, with its `sc_patch` and `sc_feel`)
+
+| Field | Key | Values | Default |
+|---|---|---|---|
+| `role` | `role` | `chords`, `bass`, `arp`, `lead`, `section`, `drums` | The usual lineup's: chords, bass, arp, lead, section, section, lead, drums |
+| `enabled` | `on` | yes, no | no |
+| `print` | `print` | yes, no | yes, on seat 8 no |
+| `muted` | `muted` | yes, no. The mixer's mute, part of the song; live mutes are another thing (section 6) | no |
+| `level` | `level` | 0 to 4 | 0 |
+| `patch.engine` | `engine` | `chip`, `fm`, `wave`, `sid`, `quad` | `chip` |
+| `patch.character` | `character` | `native`, `clean` | `native` |
+| `patch.voice` | `voice` | A number from `sc_voices.h`; those are never given to another instrument. 0 is the role's own sound, 1 to 6 are those of the roles | 0 |
+| `patch.macros` | `macro-tone`, `macro-shape`, `macro-motion`, `macro-space` | 0 to 1 | `sc_seat_default()` |
+| `patch.ensemble` | `ensemble` | 0 to 100 | 0 |
+| `feel.pattern` | `pattern` | `plain` for 0, the pattern's name (`sc_pattern_id()`), or a number for roles without a table | `plain` |
+| `feel.timing_ms`, `.ghost_ms`, `.hat_ms` | `timing`, `ghost-timing`, `hat-timing` | -128 to 127 | 0 |
+| `feel.loose_ms`, `.strum_ms` | `loose`, `strum` | 0 to 255 | 0 |
+| `feel.strum_dir` | `strum-direction` | `up`, `down`, `alternate` | `up` |
+| `feel.accent_shape` | `accent-shape` | 0 to 255. Not read by the engine yet, like the two marked * | 0 |
+| `feel.accent_depth` | `accent-depth` | 0 to 100 | 0 |
+| `feel.balance` * | `balance` | 0 to 100 | 0 |
+| `feel.anticipate` * | `anticipate` | yes, no | no |
+| `feel.length_pct` | `length` | 0 to 120; 0 counts as 100 | 0 |
+| `feel.voicing` | `voicing` | 0 to 6 | 0 |
+| `feel.busy` | `busy` | 0 to 100, or `bare` | 0 |
+| `richness` | `richness` | 0 to 4, or `follow` | 0 |
+| `echo`, `room`, `tone`, `spread` | the same names | 0 to 100 | 0 |
+| `sweep` | `sweep` | 0 to 32 | 0 |
+| `pan` | `pan` | -100 to 100 | 0 |
+| `voice_cap` | `voice-cap` | 0 to 32 | 0 |
+| `player` | `player` | 0 to 254, or `edited` | `edited` |
+| `take_seed` | `take-seed` | 0x and up to 8 digits, as they are for the take that was saved | `sc_song_demo()`'s |
+
+Patterns go by name because their numbers may change when the tables grow. The contents of a pattern,
+an instrument or a style can still change from one version of the engine to the next. The file says
+which one is played, not every note.
+
+### 4.4 What belongs to a song but is not in `sc_song`
+
+The song sounds the same without these. They are how the band was put together, and the application
+needs them to rebuild the band when the player goes on changing it.
+
+| Where | Key | Values | Default |
+|---|---|---|---|
+| song | `name` | What the player calls the song, at most 63 bytes | empty |
+| song | `style` | A style id, or `none`. The feel and the names of prints need it too | `none` |
+| `[band]` | `density` | `bare`, `sparse`, `groove`, `full` | `groove` |
+| `[band]` | `progression` | The id of the progression the chords came from, or `none` for the player's own. The `chord` lines are what counts | `none` |
+| `[band]` | `engine` | The band's chip; a seat may have another | `chip` |
+| `[band]` | `richness` | 0 to 4, or `style` | `style` |
+| `[band]` | `drummer` | no: the drummer was sent home | yes |
+| `[band]` | `take` | Which take the seats' seeds belong to, 0 is the first | 0 |
+| `[band]` | `chords-tone` | 0 to 1: the chords' Tone set by hand, or `style` | `style` |
+| `[band]` | `set-tone`, `set-space` | 0 to 100: TONE and SPACE set by hand, or `style` | `style` |
+| `[seat N]` | `seated` | Who was put in this chair by hand: a role, `nobody`, or `style` | `style` |
+| `[seat N]` | `picked` | A sound picked by hand: `role=` and `style=` it was picked for, then `voice=` and `engine=` if set; or `none` | `none` |
+
+## 5. Names this build does not know
+
+| Unknown | What is used |
+|---|---|
+| Style, progression | `none` |
+| Feel | The style's first |
+| Engine | `chip` |
+| Instrument | The role's own sound |
+| Pattern | The one the style gives that seat at that density, or that of a plain style |
+| Role | The seat stays empty |
+| Mode | Major |
+| Density | `groove` |
+| A picked sound with anything unknown in it | Left out |
+
+An instrument that is known but that the seat's engine does not have is kept. The engine plays its
+stand-in, as always.
+
+## 6. What is left out on purpose
+
+- Live mutes, fills and held chords. They are a performance on the Stage and not part of the song: a
+  loaded song starts with everybody in. (`sc_seat.muted` is stored because it is part of the song.)
+- The player of the melody buttons when no lead sits on the Stage. The application adds it to the
+  engine's copy only.
+- Print settings, sound output, screen and buttons. They belong to the application, not to a song.
+- Rendered audio and compiled harmony.
+
+## 7. Saving safely
+
+`song_save()` writes `NAME.song.tmp` next to the file, forces it onto the card, and renames it over
+`NAME.song`. At any moment there is either the old song or the new one under the name. If anything
+fails, the old one is untouched. It refuses to write over a file unless told to. A `.tmp` left behind
+by a crash is written over by the next save and never listed.
+
+`song_save_new()` makes a file name from the song's name (lower-case letters, digits and `-`, so it
+is valid on every system) and adds `-2`, `-3` and so on when it is taken. `song_list()` gives the
+songs in a folder.
+
+## 8. sc_render
+
+- `--song FILE` renders a saved song. Options given with it change it, wherever they stand on the
+  line: `--engine`, `--bpm`, `--prog`, `--comp`, `--richness`, `--echo`, `--ensemble`, `--width`,
+  `--tone`, `--sweep`, `--room`, `--song-tone`, `--space`, `--voice`, `--drums` and `--take`.
+- `--style`, `--tier`, `--feel`, `--drums-next`, `--sounds` and `--kit` are refused with it. They set
+  up another band, and it would be a guess which of the song's own settings should survive that.
+- `--take N` is take N of the song, whichever take was saved. Without it the saved take is rendered.
+- The drummer is in the file as he was when the song was saved, and as always he is rendered only if
+  his seat's `print` is yes. `--drums` lets him in.
+- `--save-song FILE` writes the song that all other options describe. It renders only if `-o`,
+  `--print` or `--session` is given as well, and it writes over a file only with `--replace`.
+
+## 9. Adding a field
+
+A new field in `sc_song`, `sc_seat`, `sc_patch` or `sc_feel` is lost on saving until it has a row in
+one of the tables at the top of `tools/song/song_text.c`. Give it one there, a default that leaves
+older songs as they were, a value in `test_every_field()`, a row above, and raise the minor version.
+The size checks in `song_text.c` catch most fields that were forgotten, but not a byte that lands in
+padding.

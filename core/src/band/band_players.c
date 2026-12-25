@@ -267,6 +267,16 @@ static const sc_band_style_feel *feel_row(int style, int number)
     return NULL;
 }
 
+const char *sc_pattern_id(uint8_t role, uint8_t pattern)
+{
+    const int k = pattern - 1;
+    if (k < 0)
+        return NULL;
+    return role == SC_SEAT_CHORDS && k < SC_BAND_COMP_COUNT ? sc_band_comp_patterns[k].id
+         : role == SC_SEAT_BASS && k < SC_BAND_BASS_COUNT ? sc_band_bass_figures[k].id
+         : role == SC_SEAT_DRUMS && k < SC_BAND_DRUM_COUNT ? sc_band_drum_grooves[k].id : NULL;
+}
+
 int sc_style_feel_count(int style)
 {
     int n = 0;
