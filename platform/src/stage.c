@@ -44,16 +44,6 @@ typedef struct painter {
     float glint;
 } painter;
 
-int stage_family(int engine)
-{
-    return engine == SC_ENGINE_FM ? FAMILY_FM : engine == SC_ENGINE_WAVE ? FAMILY_WAVE : FAMILY_CHIP;
-}
-
-int stage_band(int engine)
-{
-    return engine == SC_ENGINE_FM ? BAND_16FM : engine == SC_ENGINE_WAVE ? BAND_WAVE : BAND_8BIT;
-}
-
 static mat_shape shape_of(const painter *p, const float *pts, int n, uint32_t colour)
 {
     mat_shape s;
@@ -237,18 +227,6 @@ static int player_shape(int kind, float cx, float feet, float size, float *pts)
     return n;
 }
 
-/* The pulse width a chip player's Tone selects, for the notch. */
-static float duty_of(const sc_seat *s)
-{
-    static const float duty[4] = { 0.125f, 0.25f, 0.5f, 0.75f };
-    float tone = s->patch.macros[SC_MACRO_TONE];
-    const uint8_t voice = sc_seat_voice_role(s);
-    if (tone >= 0.8f || voice == SC_SEAT_BASS || voice == SC_SEAT_DRUMS)
-        return 0.0f; /* noise, triangle and the drum kit have no pulse */
-    int zone = tone > 0.0f ? (int)(tone * 5.0f) : 0;
-    return duty[zone > 3 ? 3 : zone];
-}
-
 static void dashed_square(gfx *g, int cx, int feet, int size, uint32_t c)
 {
     int x0 = cx - size / 2, y0 = feet - size;
@@ -286,11 +264,6 @@ static void fill_star(const painter *p, const stage_model *m, float cx, float cy
         else
             gfx_poly(p->g, ray, 3, c);
     }
-}
-
-static const material *material_of(int engine)
-{
-    return material_get(stage_family(engine));
 }
 
 static void draw_players(const painter *p, const stage_model *m, const stage_layout *l,
@@ -373,7 +346,7 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
         mat_shape s = shape_of(p, pts, n, colour);
         s.hit = hit;
         s.keyline = 1;
-        s.trait = seat->patch.engine == SC_ENGINE_CHIP ? duty_of(seat) : 0.0f;
+        s.trait = material_trait(seat);
         if (star > 0.0)
             fill_star(p, m, (float)x, feet - 0.5f * size, (float)l->hit, (float)star, (float)hit);
         if (c->seat == v->lead_seat && mat->chosen) /* your player: the melody is yours now */
@@ -440,10 +413,10 @@ static void draw_text(const painter *p, const stage_layout *l)
     }
     const char *era = sc_engine_label((uint8_t)v->engine);
     rx -= 8;
-    if (p->mat->smooth)
+    if (p->mat->letters == LETTERS_SMOOTH)
         gfx_text_right(g, FONT_UI_M, rx, 88, th->ink, era);
     else
-        gfx_pix(g, 2, rx - pix_measure(era, 2), 89, th->ink, era);
+        material_name(g, p->mat, 2, rx - material_name_width(p->mat, 2, era), 89, th->ink, era);
 
     int nx = l->right - 64;
     if (!v->playing) {
@@ -463,7 +436,7 @@ static void painter_init(painter *p, gfx *g, const stage_view *v, int engine, do
     p->v = v;
     p->mat = material_of(engine);
     p->th = &theme_dark; /* the Stage is always dark */
-    p->ground = stage_ground[stage_band(engine)];
+    p->ground = p->mat->ground;
     p->backing = SC_RGB(((p->ground >> 1) & 0x7F7F7Fu) + ((p->th->sec >> 3) & 0x1F1F1Fu) +
                         ((p->ground >> 2) & 0x3F3F3Fu));
     p->now = now;
@@ -557,6 +530,8 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         c.w = v->w;
         c.h = v->h;
         c.horizon = (int)(0.62f * (float)v->h);
+        c.feet = l.feet_y;
+        c.bar = moving ? hit_at(&p, m->t_bar) * (v->motion == MOTION_CALM ? 0.5 : 1.0) : 0.0;
         c.beats = moving ? (double)m->beats + (beat_u < 0.0 ? 0.0 : beat_u > 1.0 ? 1.0 : beat_u)
                          : (double)m->beats;
         if (v->motion == MOTION_CALM)
@@ -566,6 +541,7 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         c.ground = p.ground;
         c.glow = material_mix(flower_colour[m->old.hue], flower_colour[m->cur.hue],
                               motion_progress(now, m->t_change, T_L));
+        c.hue = flower_colour[m->cur.hue];
         c.degrade = v->degrade;
         c.cx = l.cx;
         c.cy = l.cy;

@@ -43,7 +43,7 @@ typedef struct gfx {
     atlas_packer  pack;
     atlas_rect    white;
     atlas_rect    glyph[FONT_COUNT][FONT_GLYPHS];
-    atlas_rect    pix[128];
+    atlas_rect    pix[128], wide[128];
     int           geometry;  /* 1 = batched SDL_RenderGeometry path */
     int           clip_on;
     SDL_Rect      clip;
@@ -104,5 +104,8 @@ int  gfx_text_right(gfx *g, int face, int right, int y, uint32_t argb, const cha
 int  gfx_text_center(gfx *g, int face, int cx, int y, uint32_t argb, const char *s);
 /* PIX pixel face at an integer scale (2 or 4); y is the top of the glyphs. */
 int  gfx_pix(gfx *g, int scale, int x, int y, uint32_t argb, const char *s);
+
+/* The same in the WIDE face. */
+int  gfx_wide(gfx *g, int scale, int x, int y, uint32_t argb, const char *s);
 
 #endif /* SC_GFX_H */

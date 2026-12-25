@@ -168,6 +168,7 @@ int material_build(gfx *g)
     bake_scenery(g);
     bake_small(g);
     material_glow_build();
+    art.ok &= material_cell_build(g) == 0;
     return art.ok ? 0 : -1;
 }
 
@@ -421,5 +422,5 @@ static void ramp_shadow(gfx *g, float cx, float feet, float size, float lift)
 
 const material material_ramp = {
     "ramp", ramp_pose, ramp_fill, ramp_edge, ramp_ring, ramp_burst, ramp_back, ramp_shadow,
-    NULL, NULL, NULL, 0
+    NULL, NULL, NULL, NULL, LETTERS_THIN, PLATE_BEVEL, SC_RGB(0x141230), SC_RGB(0xC8467E)
 };

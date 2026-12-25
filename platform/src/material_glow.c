@@ -14,6 +14,7 @@
 
 #define PI_F     3.14159265f
 #define WHITE    SC_RGB(0xFFFFFF)
+#define ACCENT   SC_RGB(0x5FE3FF)
 #define SMALL    28.0f   /* shapes up to this size: only a body and a short halo */
 #define FEATHER  1.25f
 #define ROUND    48      /* points on the largest circles */
@@ -229,7 +230,7 @@ static void glow_shadow(gfx *g, float cx, float feet, float size, float lift)
     float a[2 * N], b[2 * N];
     if (size > 120.0f)
         return;
-    const uint32_t c = theme_dark.shell[FAMILY_WAVE];
+    const uint32_t c = ACCENT;
     circle(0.0f, 0.0f, 1.0f, N, a);
     for (int i = 0; i < N; ++i) {
         b[2 * i] = cx;
@@ -285,7 +286,7 @@ static void curtain(gfx *g, const table_line *l, float drop, uint32_t c, uint32_
 
 static void bright_line(gfx *g, const mat_scene *c, float k)
 {
-    const uint32_t accent = theme_dark.shell[FAMILY_WAVE], white = material_mix(accent, WHITE, 0.55);
+    const uint32_t accent = ACCENT, white = material_mix(accent, WHITE, 0.55);
     table_line l;
     lay_line(c, k, NEAR_SEGS, &l);
     const float core = 0.5f + c->level.drums; /* half of what is solid in it */
@@ -343,7 +344,7 @@ static void glow_back(gfx *g, const mat_scene *c)
         const double near = off < 2.5f ? 1.0 - (double)off / 2.5 : 0.0;
         const uint32_t line = material_mix(material_mix(SC_RGB(0x3B7F92), SC_RGB(0x2A5666),
                                                         (double)k / (double)(GLOW_WAVES - 1)),
-                                           theme_dark.shell[FAMILY_WAVE], 0.35 * near);
+                                           ACCENT, 0.35 * near);
         /* a slope that catches the light at its crest and hides what is behind it */
         const uint32_t slope = material_mix(c->ground, line, 0.46);
         curtain(g, &l, (k ? 38.0f : 60.0f) * c->scale, faded(slope, 240), faded(c->ground, k ? 240 : 0));
@@ -354,5 +355,5 @@ static void glow_back(gfx *g, const mat_scene *c)
 
 const material material_glow = {
     "glow", glow_pose, glow_fill, glow_edge, glow_ring, glow_burst, glow_back, glow_shadow,
-    glow_chosen, glow_ray, glow_dot, 1
+    glow_chosen, glow_ray, glow_dot, NULL, LETTERS_SMOOTH, PLATE_LIT, SC_RGB(0x12161C), ACCENT
 };

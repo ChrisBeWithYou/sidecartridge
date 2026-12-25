@@ -8,16 +8,15 @@
 #define SC_RGB(c)        (0xFF000000u | (uint32_t)(c))
 #define SC_ALPHA(c, a) (((uint32_t)(c) & 0x00FFFFFFu) | ((uint32_t)(a) << 24))
 
-/* FAMILY_COUNT and BAND_COUNT are what the cartridge demo draws; the wavetable engine has a
- * look on the Stage and no cartridge there. */
+/* The shells and grounds of the cartridge demo and the BLOOM screen. A chip's look on the Stage
+ * is its material (material.h). */
 typedef enum {
-    FAMILY_CHIP = 0, FAMILY_FM, FAMILY_ANALOG, FAMILY_SAMPLE, FAMILY_COUNT,
-    FAMILY_WAVE = FAMILY_COUNT, FAMILY_LOOKS
+    FAMILY_CHIP = 0, FAMILY_FM, FAMILY_ANALOG, FAMILY_SAMPLE, FAMILY_COUNT
 } family_id;
 
 typedef enum {
     BAND_CLEAN = 0, BAND_TAPE, BAND_8BIT, BAND_16FM, BAND_16SMP, BAND_DISC, BAND_CART,
-    BAND_COUNT, BAND_WAVE = BAND_COUNT, BAND_GROUNDS
+    BAND_COUNT
 } band_id;
 
 typedef struct theme {
@@ -29,7 +28,7 @@ typedef struct theme {
     uint32_t tint;       /* sockets, empty tracks */
     uint32_t paper;      /* cartridge labels, the same in both themes */
     uint32_t bass, arp, lead;
-    uint32_t shell[FAMILY_LOOKS];
+    uint32_t shell[FAMILY_COUNT];
     uint32_t shell_edge; /* 2-px outline on every shell */
     uint32_t flash;      /* one-frame seat flash */
     uint32_t label_ink;  /* ink on paper labels: always dark */
@@ -41,7 +40,7 @@ extern const theme theme_light;
 extern const theme theme_dark;
 
 /* Stage ground per character band: dark, each with its own cast. */
-extern const uint32_t stage_ground[BAND_GROUNDS];
+extern const uint32_t stage_ground[BAND_COUNT];
 extern const char *const band_names[BAND_COUNT];
 
 /* Stage players by player_kind and chord flowers by flower_hue (stage_model.h). Every one

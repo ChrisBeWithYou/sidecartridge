@@ -1,0 +1,345 @@
+/* The cell material, for the 6581-style engine: everything is built from character cells of 8
+ * pixels, whole, halved or with a corner cut, in 16 muted colours and nothing between them.
+ * Two colours of a ramp are woven with wide pixels, twice as wide as they are high. Behind it a
+ * plain field in a coloured border, with raster bars that swing with the beats.
+ *
+ * A piece is one quad from the atlas, a row of whole cells of one level is one rectangle, and
+ * the bars are one rectangle per line. Geometry, light and palette: cell_shape.h. See
+ * material.h. */
+#include "material.h"
+#include "cell_shape.h"
+
+#include <math.h>
+#include <string.h>
+
+#define PI_F     3.14159265f
+#define CELL     8
+#define SMALL    30.0f /* petals up to this size are made of cells half as large, */
+#define SMALL_FIGURE 43.0f /* and figures up to this one, which must be told apart */
+#define WEAVE_W  128   /* texels of woven pixels in one piece */
+#define EDGE     (CELL_TEXELS + 2)
+#define BORDER   16
+#define BAR_LINE 4     /* pixels a line of a raster bar is high */
+
+static struct {
+    atlas_rect solid[CELL_PIECES], woven[CELL_PIECES], edge[CELL_PIECES], weave;
+} art;
+
+int material_cell_build(gfx *g)
+{
+    int ok = gfx_alloc(g, WEAVE_W, CELL_TEXELS, &art.weave) == 0;
+    for (int y = 0; ok && y < CELL_TEXELS; ++y)
+        for (int x = 0; x < WEAVE_W; ++x)
+            atlas_put(&g->img, art.weave.x + x, art.weave.y + y, ((x >> 1) + y) & 1 ? 0xFFFFFFFFu : 0x00FFFFFFu);
+    for (int p = 1; ok && p < CELL_PIECES; ++p) {
+        ok &= gfx_alloc(g, CELL_TEXELS, CELL_TEXELS, &art.solid[p]) == 0;
+        ok &= gfx_alloc(g, CELL_TEXELS, CELL_TEXELS, &art.woven[p]) == 0;
+        ok &= gfx_alloc(g, EDGE, EDGE, &art.edge[p]) == 0;
+        for (int y = 0; ok && y < EDGE; ++y)
+            for (int x = 0; x < EDGE; ++x) {
+                int near = 0; /* one texel around the piece, corners left out */
+                for (int k = 0; k < 5; ++k)
+                    near |= cell_piece_at(p, x - 1 + (k == 1) - (k == 2), y - 1 + (k == 3) - (k == 4));
+                atlas_put(&g->img, art.edge[p].x + x, art.edge[p].y + y, near ? 0xFFFFFFFFu : 0x00FFFFFFu);
+                if (x >= CELL_TEXELS || y >= CELL_TEXELS)
+                    continue;
+                const int in = cell_piece_at(p, x, y);
+                atlas_put(&g->img, art.solid[p].x + x, art.solid[p].y + y, in ? 0xFFFFFFFFu : 0x00FFFFFFu);
+                atlas_put(&g->img, art.woven[p].x + x, art.woven[p].y + y,
+                          in && (((x >> 1) + y) & 1) ? 0xFFFFFFFFu : 0x00FFFFFFu);
+            }
+    }
+    return ok ? 0 : -1;
+}
+
+/* ---- Pieces ------------------------------------------------------------------------- */
+
+static uint32_t pal(int c)
+{
+    return cell_palette[c];
+}
+
+/* A palette colour with the strength of another. */
+static uint32_t faded(uint32_t c, uint32_t like)
+{
+    return (c & 0x00FFFFFFu) | (like & 0xFF000000u);
+}
+
+static void whole(gfx *g, const atlas_rect *r, int x, int y, int px, uint32_t c)
+{
+    gfx_sprite_part(g, r, 0, 0, r->w, r->h, x, y, px, c);
+}
+
+/* A row of whole cells in woven pixels. */
+static void weave(gfx *g, int x, int y, int cells, int px, uint32_t c)
+{
+    for (int left = cells * CELL_TEXELS; left > 0; left -= WEAVE_W, x += WEAVE_W * px)
+        gfx_sprite_part(g, &art.weave, 0, 0, left < WEAVE_W ? left : WEAVE_W, CELL_TEXELS, x, y, px, c);
+}
+
+static void cover(const mat_shape *s, cell_grid *q)
+{
+    float x0 = s->pts[0], x1 = x0, y0 = s->pts[1], y1 = y0;
+    for (int i = 1; i < s->n; ++i) {
+        const float x = s->pts[2 * i], y = s->pts[2 * i + 1];
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+    }
+    const float small = s->axis ? SMALL : SMALL_FIGURE;
+    cell_cover(s->pts, s->n, x1 - x0 <= small && y1 - y0 <= small ? CELL / 2 : CELL, !s->axis, q);
+}
+
+/* A line one fat pixel wide around the shape, to be covered by its body. */
+static void outline(gfx *g, const cell_grid *q, uint32_t c)
+{
+    const int px = q->cell / CELL_TEXELS;
+    for (int r = 0; r < q->h; ++r)
+        for (int k = 0; k < q->w; ++k)
+            if (q->piece[r][k] && !cell_inside(q, k, r))
+                whole(g, &art.edge[q->piece[r][k]], q->x + k * q->cell - px, q->y + r * q->cell - px, px, c);
+}
+
+/* ---- Shapes -------------------------------------------------------------------------- */
+
+/* Struck, halfway, rest: a figure has three drawings. */
+static double cell_pose(double d)
+{
+    return d > 0.6 ? 1.0 : d > 0.14 ? 0.5 : 0.0;
+}
+
+static int level_at(const mat_shape *s, const cell_grid *q, int col, int row)
+{
+    const float x = (float)(q->x + col * q->cell) + 0.5f * (float)q->cell;
+    const float y = (float)(q->y + row * q->cell) + 0.5f * (float)q->cell;
+    int l;
+    if (s->axis) {
+        const float ax = s->tx - s->bx, ay = s->ty - s->by, len2 = ax * ax + ay * ay;
+        const float t = len2 > 1.0f ? ((x - s->bx) * ax + (y - s->by) * ay) / len2 : 0.0f;
+        l = cell_petal_level((double)t, s->phase, s->hit);
+    } else {
+        l = cell_level(((double)row + 0.5) / (double)q->h, s->hit);
+    }
+    if (s->glint_on && l < CELL_LEVELS - 1) { /* light sweeping over */
+        const float off = x + 0.6f * y - s->glint;
+        if (off > -10.0f && off < 10.0f)
+            l = CELL_LEVELS - 2;
+    }
+    return s->degrade ? l & ~1 : l;
+}
+
+/* The sound's filter as a row of cells across the figure, lit as far as it is open. */
+static void filter_row(gfx *g, const mat_shape *s, const cell_grid *q, uint32_t lit)
+{
+    const int row = q->h / 2;
+    int a = 0, b = q->w;
+    while (a < b && q->piece[row][a] != CELL_FULL) ++a;
+    while (b > a && q->piece[row][b - 1] != CELL_FULL) --b;
+    ++a;
+    --b;
+    if (b - a < 2)
+        return;
+    const int x = q->x + a * CELL, y = q->y + row * CELL, w = (b - a) * CELL;
+    int on = (int)(s->trait * (float)(w / 4) + 0.5f) * 4;
+    if (on < 4) on = 4;
+    if (on > w) on = w;
+    gfx_rect(g, x - 2, y - 2, w + 4, CELL + 4, pal(CELL_NIGHT));
+    gfx_rect(g, x, y, on, CELL, lit);
+}
+
+static void cell_fill(gfx *g, const mat_shape *s)
+{
+    cell_grid q;
+    cover(s, &q);
+    if (q.w < 1)
+        return;
+    const int px = q.cell / CELL_TEXELS;
+    const uint8_t *ramp = cell_ramp(s->colour);
+    if (s->keyline || s->axis)
+        outline(g, &q, pal(CELL_NIGHT));
+    for (int r = 0; r < q.h; ++r) {
+        const int y = q.y + r * q.cell;
+        for (int c = 0; c < q.w;) {
+            const int p = q.piece[r][c], x = q.x + c * q.cell;
+            if (!p) {
+                ++c;
+                continue;
+            }
+            const int l = level_at(s, &q, c, r);
+            const uint32_t low = pal(ramp[l / 2]), high = pal(ramp[l / 2 + (l & 1)]);
+            int run = 1;
+            if (p != CELL_FULL) {
+                whole(g, &art.solid[p], x, y, px, low);
+                if (high != low)
+                    whole(g, &art.woven[p], x, y, px, high);
+            } else {
+                while (c + run < q.w && q.piece[r][c + run] == CELL_FULL && level_at(s, &q, c + run, r) == l)
+                    ++run;
+                gfx_rect(g, x, y, run * q.cell, q.cell, low);
+                if (high != low)
+                    weave(g, x, y, run, px, high);
+            }
+            c += run;
+        }
+    }
+    if (s->trait > 0.0f && !s->axis && q.cell == CELL)
+        filter_row(g, s, &q, pal(ramp[s->hit > 0.0 ? 3 : 2]));
+}
+
+/* An empty shape: a line around the dark. */
+static void cell_edge(gfx *g, const mat_shape *s)
+{
+    cell_grid q;
+    cover(s, &q);
+    const int px = q.cell / CELL_TEXELS;
+    outline(g, &q, pal(s->keyline || !s->backing ? cell_ramp(s->colour)[1] : CELL_LAVENDER));
+    for (int r = 0; r < q.h; ++r)
+        for (int c = 0; c < q.w;) {
+            const int p = q.piece[r][c], x = q.x + c * q.cell, y = q.y + r * q.cell;
+            int run = 1;
+            if (p == CELL_FULL) {
+                while (c + run < q.w && q.piece[r][c + run] == CELL_FULL)
+                    ++run;
+                gfx_rect(g, x, y, run * q.cell, q.cell, pal(CELL_NIGHT));
+            } else if (p) {
+                whole(g, &art.solid[p], x, y, px, pal(CELL_NIGHT));
+            }
+            c += run;
+        }
+}
+
+/* ---- Light without a shape ----------------------------------------------------------- */
+
+static int on_cell(float v)
+{
+    return (int)floorf(v / (float)CELL + 0.5f) * CELL;
+}
+
+/* A wave of single cells, each on the grid of the screen. */
+static void cell_ring(gfx *g, float cx, float cy, float r, float thick, uint32_t argb)
+{
+    const int px = thick > 5.0f ? 2 : 1, half = px * CELL_TEXELS / 2;
+    int n = (int)(2.0f * PI_F * r / (thick > 12.0f ? 12.0f : 20.0f)), lx = 1 << 20, ly = 0;
+    if (n > 96) n = 96;
+    const uint32_t c = faded(pal(cell_ramp(argb)[1]), argb);
+    for (int i = 0; i < n; ++i) {
+        const float a = 2.0f * PI_F * (float)i / (float)n;
+        const int x = on_cell(cx + r * sinf(a)), y = on_cell(cy - r * cosf(a));
+        if (x == lx && y == ly)
+            continue; /* a see-through cell drawn twice would stand out */
+        whole(g, &art.solid[CELL_FULL], x - half, y - half, px, c);
+        lx = x;
+        ly = y;
+    }
+}
+
+static void cell_dot(gfx *g, float cx, float cy, float r, uint32_t argb)
+{
+    const int px = r >= 3.0f ? 2 : 1, half = px * CELL_TEXELS / 2;
+    const int x = (int)floorf(cx + 0.5f) - half, y = (int)floorf(cy + 0.5f) - half;
+    whole(g, &art.edge[CELL_FULL], x - px, y - px, px, pal(CELL_NIGHT));
+    whole(g, &art.solid[CELL_FULL], x, y, px, pal(cell_ramp(argb)[1]));
+}
+
+/* Corner pieces fly off, the way their round side points. */
+static void cell_burst(gfx *g, float cx, float cy, float size, float dist, uint32_t argb)
+{
+    static const struct { float x, y; uint8_t piece; } to[6] = {
+        { -1.0f, -0.35f, CELL_TR | CELL_BR }, { -0.7f, -0.9f, CELL_TR | CELL_BR | CELL_BL },
+        { -0.2f, -1.15f, CELL_BR | CELL_BL }, { 0.3f, -1.1f, CELL_BR | CELL_BL },
+        { 0.75f, -0.85f, CELL_TL | CELL_BR | CELL_BL }, { 1.0f, -0.3f, CELL_TL | CELL_BL }
+    };
+    const uint32_t c = pal(cell_ramp(argb)[2]);
+    if (dist < 1.0f)
+        return;
+    for (int i = 0; i < 6; ++i) {
+        const float r = 0.5f * size + dist;
+        whole(g, &art.solid[to[i].piece], (int)(cx + to[i].x * r) - CELL / 2, (int)(cy + to[i].y * r) - CELL / 2, 2, c);
+    }
+}
+
+/* A ray of a fill: four cells on the way out, the last two half as large. */
+static void cell_ray(gfx *g, const float *pts, uint32_t argb)
+{
+    const float x = 0.5f * (pts[0] + pts[4]), y = 0.5f * (pts[1] + pts[5]);
+    for (int i = 0; i < 4; ++i) {
+        const float u = 0.12f + 0.27f * (float)i;
+        const int half = i < 2 ? 4 : 2;
+        gfx_rect(g, (int)(x + (pts[2] - x) * u) - half, (int)(y + (pts[3] - y) * u) - half, 2 * half, 2 * half, argb);
+    }
+}
+
+/* Four corners of cells around the player you play. */
+static void cell_chosen(gfx *g, float cx, float cy, float r, uint32_t argb)
+{
+    const int half = (int)(r / (float)CELL + 0.5f) * CELL, len = half - CELL;
+    const int x = (int)cx, y = (int)cy;
+    for (int k = 0; k < 4; ++k) {
+        const int sx = k & 1 ? 1 : -1, sy = k & 2 ? 1 : -1;
+        /* from the corner, two arms and the cut between them */
+        gfx_rect(g, sx < 0 ? x - half + CELL : x + half - CELL - len / 2, sy < 0 ? y - half : y + half - 4, len / 2, 4, argb);
+        gfx_rect(g, sx < 0 ? x - half : x + half - 4, sy < 0 ? y - half + CELL : y + half - CELL - len / 2, 4, len / 2, argb);
+        gfx_rect(g, sx < 0 ? x - half + 4 : x + half - 8, sy < 0 ? y - half + 4 : y + half - 8, 4, 4, argb);
+    }
+}
+
+/* ---- Scenery ------------------------------------------------------------------------- */
+
+/* Bars that swing past each other in the strip from y0 to y1, the last one in front. */
+static void raster_bars(gfx *g, int x, int w, int y0, int y1, int line, const uint8_t *const *ramp, int n, double beats)
+{
+    const int high = CELL_BAR_LINES * line;
+    for (int k = 0; k < n; ++k) {
+        const int top = y0 + (int)(cell_bar_at(k, n, beats) * (double)(y1 - y0 - high) / (double)line + 0.5) * line;
+        for (int i = 0; i < CELL_BAR_LINES; ++i)
+            gfx_rect(g, x, top + i * line, w, line, cell_bar_line(ramp[k], i));
+    }
+}
+
+static const uint8_t bar_dusk[4] = { CELL_NIGHT, CELL_LAVENDER, CELL_LAVENDER, CELL_VIOLET };
+static const uint8_t bar_earth[4] = { CELL_NIGHT, CELL_BROWN, CELL_RED, CELL_ROSE };
+
+static void cell_back(gfx *g, const mat_scene *c)
+{
+    /* the chord's own bar: its darkest colour and a thread of its light, so that the flower
+     * stands out in front of it */
+    const uint8_t *hue = cell_ramp(c->hue);
+    const uint8_t chord[4] = { CELL_NIGHT, hue[0], hue[0], hue[1] };
+    const uint8_t *const bars[3] = { bar_dusk, bar_earth, chord };
+    const int floor_y = c->feet + 6;
+    gfx_clear(g, c->ground);
+    raster_bars(g, BORDER, c->w - 2 * BORDER, 116, c->feet - 98, BAR_LINE, c->degrade ? bars + 2 : bars, c->degrade ? 1 : 3, c->beats);
+    const uint32_t line = pal(CELL_LAVENDER);
+    gfx_rect(g, 0, 0, c->w, BORDER, line);
+    gfx_rect(g, 0, BORDER, BORDER, floor_y - BORDER, line);
+    gfx_rect(g, c->w - BORDER, BORDER, BORDER, floor_y - BORDER, line);
+    if (c->bar > 0.5) { /* its inner edge lights up on the first beat of a bar */
+        const uint32_t lit = pal(CELL_SKY);
+        gfx_rect(g, BORDER - 4, BORDER - 4, c->w - 2 * BORDER + 8, 4, lit);
+        gfx_rect(g, BORDER - 4, BORDER, 4, floor_y - BORDER, lit);
+        gfx_rect(g, c->w - BORDER, BORDER, 4, floor_y - BORDER, lit);
+    }
+    /* the floor */
+    gfx_rect(g, 0, floor_y, c->w, c->h - floor_y, pal(CELL_NIGHT));
+}
+
+static void cell_window(gfx *g, const SDL_Rect *r, double beats)
+{
+    const uint8_t *const bars[2] = { bar_dusk, bar_earth };
+    gfx_rect(g, r->x, r->y, r->w, r->h, CELL_GROUND);
+    raster_bars(g, r->x, r->w, r->y + 8, r->y + r->h - 8, 2, bars, 2, beats);
+}
+
+static void cell_shadow(gfx *g, float cx, float feet, float size, float lift)
+{
+    const int cells = (int)(size / (float)CELL) + (lift > 2.0f ? -1 : 1);
+    if (size > 120.0f || cells < 1)
+        return;
+    weave(g, (int)cx - cells * CELL / 2, (int)feet - CELL + 2, cells, 2, pal(CELL_NIGHT));
+}
+
+const material material_cell = {
+    "cell", cell_pose, cell_fill, cell_edge, cell_ring, cell_burst, cell_back, cell_shadow,
+    cell_chosen, cell_ray, cell_dot, cell_window, LETTERS_WIDE, PLATE_CELLS, CELL_GROUND, CELL_ACCENT
+};
