@@ -300,7 +300,8 @@ static sc_band_plan g_plan;
 /* Default fullness per style, found by id so a reordered or grown style table shows up. */
 static void test_style_richness(void)
 {
-    static const char *const bare[] = { "rock", "metal", "djent", "punk", "surf" };
+    static const char *const bare[] = { "rock", "metal", "djent", "punk", "surf", "classical",
+                                        "bluegrass", "norteno", "ragtime", "folk", "tango" };
     static const char *const full[] = { "jazz", "manouche_jazz", "western_swing", "latin",
                                         "funk", "soul", "gospel", "city-pop" };
     int found = 0;
