@@ -40,6 +40,7 @@ typedef struct sc_echo {
                                             a change, or carries the stem of a print */
     float        in[2][SC_ECHO_BLOCK];   /* sent by the seats: the mix, the stem */
     float        wet[2][SC_ECHO_BLOCK];  /* the repeats of this span */
+    float        side[2][SC_ECHO_BLOCK]; /* their places: left less right, halved (sc_stereo.h) */
     float        window[SC_ECHO_BLOCK + 2 * SC_ECHO_MAX_HALF];
 } sc_echo;
 
@@ -58,8 +59,8 @@ int64_t sc__echo_span(const sc_echo_cfg *cfg);
 /* For every span, in this order: sync, read, (the mix fills in[]), write. `stem`: the second
  * bank runs beside the first, fed from in[1]. */
 void    sc__echo_sync(sc_echo *ec, const sc_song *song, uint32_t sample_rate, bool stem);
-/* Fills wet[]; false if there is nothing to add. */
-bool    sc__echo_read(sc_echo *ec, uint32_t len, bool stem);
+/* Fills wet[], and side[] if `wide`; false if there is nothing to add. */
+bool    sc__echo_read(sc_echo *ec, uint32_t len, bool stem, bool wide);
 void    sc__echo_write(sc_echo *ec, uint32_t len, bool fed, bool stem);
 /* Frames until a span has to end for the echo's sake, INT64_MAX = none. */
 int64_t sc__echo_next(const sc_echo *ec);

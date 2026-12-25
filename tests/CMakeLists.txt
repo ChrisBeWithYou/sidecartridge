@@ -34,6 +34,7 @@ set(SC_TESTS
   test_bank
   test_echo
   test_ensemble
+  test_stereo
 )
 
 foreach(t IN LISTS SC_TESTS)

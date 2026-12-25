@@ -3,7 +3,7 @@
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
  *             [--engine chip|fm|wave] [--comp N] [--richness N] [--drums] [--echo N]
- *             [--ensemble N] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
+ *             [--ensemble N] [--width N] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
  *   sc_render --list
@@ -26,7 +26,7 @@ static void usage(void)
     fprintf(stderr,
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
             "                 [--engine chip|fm|wave] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
-            "                 [--ensemble N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
+            "                 [--ensemble N] [--width N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --list\n"
             "  --live LIST performance moves, comma separated, each MOVE@bar.beat.16th counted from\n"
@@ -50,6 +50,9 @@ static void usage(void)
             "              to the band's echo (default: what the style uses, see --list)\n"
             "  --ensemble N  0 to 1. 0 = none; more = the section gets this much of the ensemble, and so do\n"
             "              the chords on the fm engine, as a chorus (default: what the style uses)\n"
+            "  --width N   0 to 1. 0 = mono, both channels the same; more = the band spreads out over the\n"
+            "              stereo field. In mono it always sounds the same (default: what the style uses,\n"
+            "              0 without a style). One-shots are always mono\n"
             "  --sounds    give every seat the instrument the style asks for; needs --style\n"
             "  --voice SEAT=SOUND  one seat plays this instrument or kit (after --sounds; repeat for more).\n"
             "              SOUND is a number or a name from --list, 'own' for the role's own. The seat joins\n"
@@ -223,6 +226,22 @@ static void list_sounds(void)
     }
 }
 
+static const char *const k_seat_id[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp", "lead",
+                                                           "section", "drums" };
+
+static void list_stage(void)
+{
+    printf("places at width 1 (-1 left, 1 right; spread: how wide the seat itself is):\n");
+    for (int r = 0; r < SC_SEAT_ROLE_COUNT; ++r) {
+        sc_song s;
+        sc_song_demo(&s);
+        sc_seat_default(&s.seats[0], (uint8_t)r);
+        sc_song_set_stage(&s);
+        printf("  %-16s pan %.2f, spread %.2f\n", k_seat_id[r], s.seats[0].pan / 100.0,
+               s.seats[0].spread / 100.0);
+    }
+}
+
 static void list_ids(void)
 {
     printf("engines:\n");
@@ -242,17 +261,15 @@ static void list_ids(void)
         if (section->patch.ensemble || chords->patch.ensemble) /* most styles start without a section */
             printf(" (ensemble: section%s %.2f, fm chords %.2f)", section->enabled ? "" : " if seated",
                    section->patch.ensemble / 100.0, chords->patch.ensemble / 100.0);
-        printf("\n");
+        printf(" (width %.2f)\n", s.width / 100.0);
     }
+    list_stage();
     printf("progressions:\n");
     for (int i = 0; i < sc_progression_count(); ++i)
         printf("  %s\n", sc_progression_id(i));
 }
 
 /* ---- Sounds ---------------------------------------------------------------------- */
-
-static const char *const k_seat_id[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp", "lead",
-                                                           "section", "drums" };
 
 typedef struct seat_voice { int role, seat; const char *sound; } seat_voice; /* role or seat, -1 */
 
@@ -565,7 +582,7 @@ int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0;
     int kit_only = 0, drums = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
-    double bpm = 0.0, echo = -1.0, ensemble = -1.0;
+    double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     unsigned rate = 0;
     const char *path = NULL, *live_list = NULL;
     seat_voice voice[SC_MAX_SEATS];
@@ -666,6 +683,13 @@ int main(int argc, char **argv)
                 fprintf(stderr, "sc_render: ensemble must be 0 to 1\n");
                 return 2;
             }
+        } else if (!strcmp(argv[i], "--width") && i + 1 < argc) {
+            char *end;
+            width = strtod(argv[++i], &end);
+            if (end == argv[i] || *end || !(width >= 0.0 && width <= 1.0)) {
+                fprintf(stderr, "sc_render: width must be 0 to 1\n");
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--comp") && i + 1 < argc) {
             comp = strtol(argv[++i], NULL, 10);
             if (comp < 0 || comp > 255) {
@@ -752,6 +776,11 @@ int main(int argc, char **argv)
         if (drums && demo.seats[i].role == SC_SEAT_DRUMS)
             demo.seats[i].print = 1;
     }
+    if (width >= 0.0) {
+        demo.width = (uint8_t)(width * 100.0 + 0.5);
+        if (style < 0 && demo.width) /* a style has put everybody in place already */
+            sc_song_set_stage(&demo);
+    }
     sc_song_set_engine(&demo, (uint8_t)engine);
     if (sounds)
         sc_song_apply_style_sounds(&demo, style);
@@ -794,6 +823,8 @@ int main(int argc, char **argv)
     int kit_count = 0, kit_next = 0;
     if (kit_only) {
         kit_song(&song);
+        if (song.width)
+            sc_song_set_stage(&song);
         sc_song_set_engine(&song, (uint8_t)engine);
         if (sounds) /* the style's kit */
             song.seats[KIT_SEAT].patch.voice = demo.seats[SC_SEAT_DRUMS].patch.voice;

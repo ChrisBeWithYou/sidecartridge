@@ -44,6 +44,7 @@ typedef struct sc_ens_rack {
     int32_t reach;
     int32_t fade;              /* frames of a change of settings */
     float   sum[2][SC_ENS_BLOCK];
+    float   apart[2][SC_ENS_BLOCK]; /* first tap less last */
 } sc_ens_rack;
 
 /* Floats of line memory for all seats at this sample rate. */
@@ -60,9 +61,10 @@ uint8_t sc__ens_voicing(const sc_seat *seat);
 void   sc__ens_want(const sc_seat *seat, int64_t loop, int64_t origin, sc_ens_want *out);
 
 /* Processes the next `len` frames of a seat in place, the first being the absolute frame `at`.
- * Call it for every span, silent ones too. */
+ * Call it for every span, silent ones too. `side` is the seat's side in a wide mix, on which the
+ * taps are put apart, or NULL; `buf` gets the same either way. */
 void   sc__ens_process(sc_ens_rack *r, int seat, const sc_ens_want *want, uint32_t sample_rate,
-                       int64_t at, float *buf, uint32_t len);
+                       int64_t at, float *buf, float *side, uint32_t len);
 /* True while a seat still has something in reach of its taps. */
 bool   sc__ens_ringing(const sc_ens_rack *r);
 

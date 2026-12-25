@@ -211,6 +211,7 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
         s.seats[seat].muted = 0;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         s.seats[i].echo = s.seats[i].patch.ensemble = 0; /* a hit for a pad is dry */
+    s.width = 0; /* and in the centre: the sampler places it */
     load(e, &s);
     if (kind == SC_SHOTS_CHORDS) { /* after the plan: the voicings are the band's */
         e->songs[e->play_slot].seats[seat].muted = 0;

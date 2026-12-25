@@ -4,6 +4,8 @@
 
 #include <string.h>
 
+#define MOVE_MS 5 /* a taken voice moves to its new place this fast */
+
 void sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate)
 {
     memset(p, 0, sizeof *p);
@@ -73,7 +75,7 @@ static sc_voice *pick(sc_voice_pool *p, uint8_t seat, uint8_t voice_cap)
 
 sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, uint8_t role,
                          uint8_t voice_cap, uint8_t pitch, uint16_t velocity,
-                         int64_t off_frame, bool live)
+                         int64_t off_frame, bool live, int8_t place)
 {
     const sc_engine_api *api = sc_engine_api_get(patch->engine);
     if (!api)
@@ -95,7 +97,13 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
     if (!v->active || v->api != api || v->fade_len) {
         memset(&v->state, 0, sizeof v->state);
         api->voice_init(v->state.bytes, p->sample_rate);
+        v->place = (float)place / SC_PLACE_FULL;
+        v->move_left = 0;
+    } else { /* what is left of the old note is heard where it was */
+        v->move_left = p->sample_rate * MOVE_MS / 1000u;
+        v->move_step = ((float)place / SC_PLACE_FULL - v->place) / (float)v->move_left;
     }
+    v->place_to = (float)place / SC_PLACE_FULL;
     v->api = api;
     v->engine = patch->engine < SC_ENGINE_COUNT ? patch->engine : (uint8_t)SC_ENGINE_CHIP;
     v->seat = seat;

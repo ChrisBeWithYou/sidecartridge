@@ -11,6 +11,10 @@
  * It is not a character, since it needs more memory than one may have, the position in the
  * loop, and to work behind any of them.
  *
+ * Width. In a wide mix the first tap comes from the left, the last from the right and the middle
+ * one from between them: that is the side's business alone, so in mono they add up as they
+ * always did (sc_stereo.h).
+ *
  * Time. The sway is read off the position in the loop, never counted on its own: both sways
  * make a whole number of cycles per loop, the number nearest to the rate they should have. So
  * the same place in the loop always has the same delay, down to the last bit, and there is no
@@ -189,9 +193,10 @@ static inline float tap(const float *line, uint32_t mask, uint32_t now, float de
     return ((c3 * f + c2) * f + c1) * f + b;
 }
 
-/* The sum of the taps for n frames that are already in the line, from `pos` on. */
+/* The sum of the taps for n frames that are already in the line, from `pos` on; `apart` (or
+ * NULL) gets the first less the last. */
 static void taps(const sc_ens_head *h, const float *line, uint32_t mask, uint32_t pos, int64_t at,
-                 float *out, int32_t n)
+                 float *out, float *apart, int32_t n)
 {
     const int32_t loop = h->loop;
     int64_t in_loop = (at - h->anchor) % loop;
@@ -215,7 +220,11 @@ static void taps(const sc_ens_head *h, const float *line, uint32_t mask, uint32_
             if (b >= loop) b -= loop;
         }
         const uint32_t now = pos + (uint32_t)i;
-        out[i] = tap(line, mask, now, d0) + tap(line, mask, now, d1) + tap(line, mask, now, d2);
+        const float t0 = tap(line, mask, now, d0), t1 = tap(line, mask, now, d1);
+        const float t2 = tap(line, mask, now, d2);
+        out[i] = t0 + t1 + t2;
+        if (apart)
+            apart[i] = t0 - t2;
         a += h->slow;
         if (a >= loop) a -= loop;
     }
@@ -231,7 +240,8 @@ static float glide(float v, float target, float step)
 }
 
 /* n frames during which no crossfade begins or ends. */
-static void run(sc_ens_rack *r, sc_ens *en, const sc_ens_want *w, int64_t at, float *buf, int32_t n)
+static void run(sc_ens_rack *r, sc_ens *en, const sc_ens_want *w, int64_t at, float *buf,
+                float *side, int32_t n)
 {
     int32_t last = -1; /* the last frame that is not zero */
     for (int32_t i = 0; i < n; ++i)
@@ -247,14 +257,16 @@ static void run(sc_ens_rack *r, sc_ens *en, const sc_ens_want *w, int64_t at, fl
     en->pos = (int32_t)((pos + (uint32_t)n) & mask);
     en->carry = last >= 0 ? r->size - (n - 1 - last) : en->carry > n ? en->carry - n : 0;
 
-    float *sum = r->sum[0];
-    taps(&en->head, en->line, mask, pos, at, sum, n);
+    float *sum = r->sum[0], *apart = side ? r->apart[0] : NULL;
+    taps(&en->head, en->line, mask, pos, at, sum, apart, n);
     if (en->fade_left) {
         const float *old = r->sum[1], step = 1.0f / (float)r->fade;
-        taps(&en->old, en->line, mask, pos, at, r->sum[1], n);
+        taps(&en->old, en->line, mask, pos, at, r->sum[1], side ? r->apart[1] : NULL, n);
         for (int32_t i = 0; i < n; ++i) {
             const float left = (float)(en->fade_left - 1 - i) * step;
             sum[i] += (old[i] - sum[i]) * left;
+            if (apart)
+                apart[i] += (r->apart[1][i] - apart[i]) * left;
         }
         en->fade_left -= n;
     }
@@ -262,6 +274,8 @@ static void run(sc_ens_rack *r, sc_ens *en, const sc_ens_want *w, int64_t at, fl
         const float dry = en->dry, wet = en->wet;
         for (int32_t i = 0; i < n; ++i)
             buf[i] = buf[i] * dry + sum[i] * wet;
+        for (int32_t i = 0; side && i < n; ++i)
+            side[i] = side[i] * dry + apart[i] * wet;
         return;
     }
     const float step = 1.0f / (float)r->fade;
@@ -273,11 +287,13 @@ static void run(sc_ens_rack *r, sc_ens *en, const sc_ens_want *w, int64_t at, fl
             en->wet = glide(en->wet, w->wet, step);
         }
         buf[i] = buf[i] * en->dry + sum[i] * en->wet;
+        if (side)
+            side[i] = side[i] * en->dry + apart[i] * en->wet;
     }
 }
 
 void sc__ens_process(sc_ens_rack *r, int seat, const sc_ens_want *w, uint32_t rate, int64_t at,
-                     float *buf, uint32_t len)
+                     float *buf, float *side, uint32_t len)
 {
     sc_ens *en = &r->seat[seat];
     const bool fresh = en->fresh != 0;
@@ -313,9 +329,11 @@ void sc__ens_process(sc_ens_rack *r, int seat, const sc_ens_want *w, uint32_t ra
             head_make(&en->head, w, rate);
         }
         const int32_t n = en->fade_left > 0 && en->fade_left < left ? en->fade_left : left;
-        run(r, en, w, at, buf, n);
+        run(r, en, w, at, buf, side, n);
         at += n;
         buf += n;
+        if (side)
+            side += n;
         left -= n;
     }
     if (w->voicing == V_NONE && en->wet == 0.0f && en->dry == 1.0f)

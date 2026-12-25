@@ -176,6 +176,7 @@ static void emit_step(sc_engine *e)
             ev.seat = nt->seat;
             ev.pitch = nt->pitch;
             ev.velocity = nt->velocity;
+            ev.place = sc__chord_place(nt->voice_index, nt->voice_count);
             (void)sc_queue_push(&e->queue, &ev);
         }
     }

@@ -185,7 +185,7 @@ static void check_sway(uint8_t engine, uint8_t role, uint8_t amount)
                 const int n = period - done < SC_ENS_BLOCK ? period - done : SC_ENS_BLOCK;
                 for (int i = 0; i < n; ++i)
                     x[i] = (float)sin(6.283185307179586 * (double)(done + i) / period);
-                sc__ens_process(r, 0, &w, RATE, (int64_t)k * period + done, x, (uint32_t)n);
+                sc__ens_process(r, 0, &w, RATE, (int64_t)k * period + done, x, NULL, (uint32_t)n);
                 for (int i = 0; i < n; ++i) {
                     re += (double)x[i] * sin(6.283185307179586 * (double)(done + i) / period);
                     im += (double)x[i] * cos(6.283185307179586 * (double)(done + i) / period);
@@ -318,7 +318,7 @@ static float sweep(uint32_t block, uint8_t engine, float *out, size_t n)
         sc_ens_want w;
         st.patch.ensemble = k[c].amount;
         sc__ens_want(&st, k[c].loop, k[c].origin, &w);
-        sc__ens_process(r, 3, &w, RATE, (int64_t)at, x, (uint32_t)len);
+        sc__ens_process(r, 3, &w, RATE, (int64_t)at, x, NULL, (uint32_t)len);
         for (size_t i = 0; i < len; ++i) {
             out[at + i] = x[i];
             most = fmaxf(most, fabsf(x[i] - before));
@@ -549,14 +549,16 @@ static void check_stems(uint8_t engine, float gain)
     free(mix.x);
 }
 
-/* Likeness of two stretches, 1 = the same but for the level. */
+/* Likeness of two stretches of the mono mix, 1 = the same but for the level. (Left and right differ
+ * on purpose: the taps and the repeats have places.) */
 static double likeness(const float *a, const float *b, size_t n)
 {
     double ab = 0.0, aa = 0.0, bb = 0.0;
     for (size_t i = 0; i < n; ++i) {
-        ab += (double)a[2 * i] * (double)b[2 * i];
-        aa += (double)a[2 * i] * (double)a[2 * i];
-        bb += (double)b[2 * i] * (double)b[2 * i];
+        const double x = (double)a[2 * i] + (double)a[2 * i + 1], y = (double)b[2 * i] + (double)b[2 * i + 1];
+        ab += x * y;
+        aa += x * x;
+        bb += y * y;
     }
     return ab / sqrt(aa * bb);
 }

@@ -366,7 +366,8 @@ static void add_click(float *out, uint32_t n, int64_t at, int64_t start, uint32_
     }
 }
 
-void sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at, float *peak)
+void sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at,
+                     float peak[SC_CHANNELS])
 {
     const sc_print_state *ps = &e->print;
     if (ps->fading) {
@@ -382,10 +383,10 @@ void sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at, flo
             if (ps->click[i] != NO_CLICK)
                 add_click(out, n, at, ps->click[i], e->sample_rate, i == 0 ? 1500 : 1000);
     }
-    for (uint32_t i = 0; i < n; ++i) {
-        const float a = out[2 * i] < 0.0f ? -out[2 * i] : out[2 * i];
-        if (a > *peak)
-            *peak = a;
+    for (uint32_t i = 0; i < SC_CHANNELS * n; ++i) {
+        const float a = out[i] < 0.0f ? -out[i] : out[i];
+        if (a > peak[i % SC_CHANNELS])
+            peak[i % SC_CHANNELS] = a;
     }
 }
 

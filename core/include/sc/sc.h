@@ -329,6 +329,12 @@ typedef struct sc_seat {
                                 echo follows the tempo, its repeats get darker and end within
                                 a bar, and its sound comes from the engine of the first enabled
                                 chords seat (sc_echo.c). 0 on every seat = no echo at all */
+    int8_t   pan;            /* where the seat stands: -100 left .. 100 right, 0 = the centre. Bass
+                                and drums stay in the centre whatever this says */
+    uint8_t  spread;         /* 0..100: how wide the seat's own sound is: the notes of a chord from
+                                low to high and the taps of its ensemble, or the pieces of the
+                                kit around the kick. Nothing for bass. Both of these are heard as
+                                far as sc_song.width lets them */
 } sc_seat;
 
 /* An immutable snapshot. The control thread builds a new one and posts it;
@@ -340,6 +346,10 @@ typedef struct sc_song {
     uint8_t  key_root;       /* pitch class */
     uint8_t  key_mode;       /* sc_mode */
     uint8_t  chord_count;
+    uint8_t  width;          /* 0..100: how much of the stereo field is used, by the seats' pan and
+                                spread and by the echo's repeats. 0 = mono, both channels the
+                                same samples. The mono sum of the channels is the mono mix at any
+                                width, and lows stay in the centre (sc_stereo.h) */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];
@@ -707,7 +717,7 @@ uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
                           uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user);
 
 /* One-shots: one hit per slice, all slices equally long, without echo or ensemble. Every slice starts from
- * rest on its hit and has faded to true zeros by its end. One gain for the whole set brings its loudest
+ * rest on its hit and has faded to true zeros by its end. Both channels are the same. One gain for the whole set brings its loudest
  * sample to about -4.4 dBFS, so it is rendered twice, the first time to measure. */
 typedef enum {
     SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
@@ -769,7 +779,9 @@ void sc_print_seat_name(char out[8], const sc_song *song, int seat);
  * richness after this call.
  * Every seat's echo is set to what the style uses for its role, none in most styles and never
  * any for bass and drums (another table there). The same goes for every seat's ensemble
- * (sc_patch.ensemble), which the style sets for its section and for FM chords.
+ * (sc_patch.ensemble), which the style sets for its section and for FM chords. The seats take
+ * their usual places (sc_song_set_stage) and the song the style's width; for another width, 0 =
+ * mono, set sc_song.width after this call.
  * Otherwise seats of other roles (arp, lead), tempo, chords and mode are left alone.
  * `feel`: 0 = the style's own; one the style does not have falls back to it. `tier`:
  * 0 sparse, 1 groove, 2 full; clamped, and the nearest one the style has is used.
@@ -780,6 +792,10 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
 /* Replaces the chords with a table progression, one bar per chord, sets its mode and
  * compiles the song. The key root stays. False for an unknown progression. */
 bool sc_song_apply_progression(sc_song *song, int prog);
+
+/* Puts every seat where its role usually stands (pan and spread, one table in sc_stereo.c). The
+ * width stays, so a mono song stays mono. Nothing to recompile. Control thread. */
+void sc_song_set_stage(sc_song *song);
 
 /* Puts one player on a seat the way a style would play it: a role, its pattern, level, feel
  * and voice cap at a density tier. The seat comes back enabled and unmuted and keeps its
