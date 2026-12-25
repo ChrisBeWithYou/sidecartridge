@@ -690,7 +690,7 @@ static void songs_say(app *a, session_say what, const song_job *j)
     if (what == SAY_OPENED && j->report.warnings) /* this build does not know all that is in it */
         snprintf(line, sizeof line, "NOT ALL OF IT IS UNDERSTOOD: SAVES TO A COPY");
     else if (what == SAY_NOT_OPENED && j->report.error.line > 0)
-        snprintf(line, sizeof line, "LINE %d: %.44s", j->report.error.line, j->report.error.text);
+        snprintf(line, sizeof line, "LINE %d: %.36s", j->report.error.line, j->report.error.text);
     else if (what == SAY_OPENED || what == SAY_SAVED)
         snprintf(line, sizeof line, "%s: %.40s", what == SAY_SAVED ? "SAVED" : "OPENED", j->info.name);
     else

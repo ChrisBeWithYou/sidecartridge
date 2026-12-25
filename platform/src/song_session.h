@@ -33,7 +33,7 @@ typedef struct song_info {
     uint8_t root, mode, chords;
     uint8_t bad;                 /* cannot be read */
     int     tempo, sixteenths;
-    char    why[72];             /* bad: the line and what is wrong there, "" = not known */
+    char    why[80];             /* bad: the line and what is wrong there, "" = not known */
     sc_chord chord[SC_MAX_CHORDS]; /* to be taken over by another song */
 } song_info;
 
