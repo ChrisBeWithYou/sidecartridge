@@ -241,6 +241,12 @@ In the application (`song_session.h` has the rules) the songs are in `songs/` be
 ones that were deleted. A file with anything in it that this build did not understand is not written
 over: the song goes on in a copy.
 
+What is played on the start screen's ready band is not written until somebody saves it. A file with
+nobody on any seat, one that has only `tempo`, `key` and `[chords]`, gets the ready band when the
+application opens it, and is written with that band once it is changed. `sc_render --song` plays it as
+it is, which is silent. The list in the application (`song_list_newest()`) also shows what it cannot read,
+with the reason, and names ending in `.song.txt`, which it does not load.
+
 ## 8. sc_render
 
 - `--song FILE` renders a saved song. Options given with it change it, wherever they stand on the
