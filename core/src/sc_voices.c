@@ -7,13 +7,13 @@
 
 #include <string.h>
 
-static bool in_bank(uint8_t id) { return id >= SC_VOICE_BANK && id < SC_VOICE_BANK_END; }
-static bool is_kit(uint8_t id)  { return id >= SC_VOICE_KIT && id < SC_VOICE_KIT + SC_KIT_COUNT; }
+static bool in_bank(uint8_t id) { return SC_VOICE_IS_INSTRUMENT(id); }
+static bool is_kit(uint8_t id)  { return SC_VOICE_IS_KIT(id); }
 
 /* A role or an id the engine has. */
 static uint8_t resolve(uint8_t engine, uint8_t id)
 {
-    const int k = id - SC_VOICE_BANK;
+    const int k = SC_VOICE_INDEX(id);
     if (engine >= SC_ENGINE_COUNT)
         engine = SC_ENGINE_CHIP;
     if (k_name[engine][k])
@@ -25,7 +25,7 @@ static uint8_t resolve(uint8_t engine, uint8_t id)
 uint8_t sc__voice_home(uint8_t engine, uint8_t id)
 {
     const uint8_t v = resolve(engine, id);
-    return v < SC_SEAT_ROLE_COUNT ? v : k_info[v - SC_VOICE_BANK].home;
+    return v < SC_SEAT_ROLE_COUNT ? v : k_info[SC_VOICE_INDEX(v)].home;
 }
 
 uint8_t sc_seat_voice(const sc_seat *seat)
@@ -55,7 +55,7 @@ bool sc__seat_set_bank(sc_seat *seat, uint8_t id)
     seat->patch.voice = id;
     seat->patch.macros[SC_MACRO_TONE] = 0.3f;
     seat->patch.macros[SC_MACRO_SHAPE] = 0.25f;
-    seat->patch.macros[SC_MACRO_MOTION] = k_info[v - SC_VOICE_BANK].motion;
+    seat->patch.macros[SC_MACRO_MOTION] = k_info[SC_VOICE_INDEX(v)].motion;
     seat->patch.macros[SC_MACRO_SPACE] = 0.0f;
     return true;
 }
@@ -66,7 +66,7 @@ const char *sc_voice_name(uint8_t engine, uint8_t id)
     if (engine >= SC_ENGINE_COUNT)
         return NULL;
     return id < SC_SEAT_ROLE_COUNT ? sc_voice_label(engine, id)
-         : in_bank(id) ? k_name[engine][id - SC_VOICE_BANK]
+         : in_bank(id) ? k_name[engine][SC_VOICE_INDEX(id)]
          : is_kit(id) ? kit[id - SC_VOICE_KIT] : NULL;
 }
 
@@ -74,7 +74,7 @@ int sc_voice_family_of(uint8_t id)
 {
     static const uint8_t role[SC_SEAT_DRUMS] = { SC_FAMILY_KEYS, SC_FAMILY_BASS, SC_FAMILY_PLUCK,
                                                  SC_FAMILY_LEAD, SC_FAMILY_STRINGS };
-    return id < SC_SEAT_DRUMS ? role[id] : in_bank(id) ? k_info[id - SC_VOICE_BANK].family : -1;
+    return id < SC_SEAT_DRUMS ? role[id] : in_bank(id) ? k_info[SC_VOICE_INDEX(id)].family : -1;
 }
 
 bool sc_song_apply_style_sounds(sc_song *song, int style)
@@ -86,7 +86,7 @@ bool sc_song_apply_style_sounds(sc_song *song, int style)
         const float shape = s->patch.macros[SC_MACRO_SHAPE];
         if (s->role >= SC_SEAT_ROLE_COUNT)
             continue;
-        const uint8_t v = k_style_sound[style][s->role];
+        const uint8_t v = (s->patch.engine == SC_ENGINE_SID ? k_style_sound_sid : k_style_sound)[style][s->role];
         (void)sc_seat_set_voice(s, v); /* 0 gives the role its own voice back */
         if (s->role == SC_SEAT_CHORDS)
             s->patch.macros[SC_MACRO_SHAPE] = shape;

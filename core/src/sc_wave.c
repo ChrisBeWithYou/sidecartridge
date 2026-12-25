@@ -333,7 +333,7 @@ static float band_edge(double hz, float sr)
 
 static bool is_drum(const wave_voice *v)
 {
-    return v->role == SC_SEAT_DRUMS || v->role >= SC_VOICE_KIT;
+    return v->role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(v->role);
 }
 
 /* A role, or an instrument id this engine has. */
@@ -341,9 +341,8 @@ static const wave_patch *patch_for(uint8_t voice)
 {
     if (voice < SC_SEAT_DRUMS)
         return &k_patch[voice];
-    if (voice >= SC_VOICE_BANK && voice < SC_VOICE_BANK_END &&
-        k_bank[voice - SC_VOICE_BANK].tone_mid > 0.0f)
-        return &k_bank[voice - SC_VOICE_BANK];
+    if (SC_VOICE_IS_INSTRUMENT(voice) && k_bank[SC_VOICE_INDEX(voice)].tone_mid > 0.0f)
+        return &k_bank[SC_VOICE_INDEX(voice)];
     return &k_patch[SC_SEAT_CHORDS];
 }
 
@@ -351,7 +350,7 @@ static const wave_patch *kit_for(uint8_t voice, uint8_t id)
 {
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
-    return voice >= SC_VOICE_KIT && voice < SC_VOICE_KIT + SC_KIT_COUNT
+    return SC_VOICE_IS_KIT(voice)
                ? &k_kits[voice - SC_VOICE_KIT][id] : &k_kit[id];
 }
 

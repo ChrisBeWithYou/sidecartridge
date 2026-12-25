@@ -158,7 +158,8 @@ const char *sc_engine_label(uint8_t engine)
     static const char *const label[SC_ENGINE_COUNT] = {
         [SC_ENGINE_CHIP] = "8-BIT",
         [SC_ENGINE_FM] = "16-BIT FM",
-        [SC_ENGINE_WAVE] = "WAVETABLE"
+        [SC_ENGINE_WAVE] = "WAVETABLE",
+        [SC_ENGINE_SID] = "6581 SYNTH"
     };
     return engine < SC_ENGINE_COUNT ? label[engine] : NULL;
 }
@@ -167,7 +168,7 @@ uint8_t sc_seat_voice_role(const sc_seat *seat)
 {
     const uint8_t role = seat->role < SC_SEAT_ROLE_COUNT ? seat->role : (uint8_t)SC_SEAT_CHORDS;
     const uint8_t v = seat->patch.voice;
-    if (role != SC_SEAT_DRUMS && v >= SC_VOICE_BANK && v < SC_VOICE_BANK_END)
+    if (role != SC_SEAT_DRUMS && SC_VOICE_IS_INSTRUMENT(v))
         return sc__voice_home(seat->patch.engine, v);
     if (role == SC_SEAT_DRUMS || v == 0 || v > SC_SEAT_ROLE_COUNT || v - 1 == SC_SEAT_DRUMS)
         return role;
@@ -201,7 +202,9 @@ const char *sc_voice_label(uint8_t engine, uint8_t role)
         [SC_ENGINE_FM] = { "TINE PIANO", "ROUND BASS", "GLASS PLUCK", "FM LEAD", "SOFT STRINGS",
                            "FM KIT" },
         [SC_ENGINE_WAVE] = { "SUPERSAW", "GROWL BASS", "PLUCK", "SOLO LEAD", "GLASS PAD",
-                             "PUNCH KIT" }
+                             "PUNCH KIT" },
+        [SC_ENGINE_SID] = { "PULSE KEYS", "FILTER BASS", "SNAP PLUCK", "PULSE LEAD", "PWM STRINGS",
+                            "SNAP KIT" }
     };
     return engine < SC_ENGINE_COUNT && role < SC_SEAT_ROLE_COUNT ? label[engine][role] : NULL;
 }

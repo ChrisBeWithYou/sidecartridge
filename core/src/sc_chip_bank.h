@@ -1,125 +1,135 @@
 /* Bank patches (chip_patch, played by the program path) and extra kits of the chip engine. */
 static const chip_patch k_bank[SC_VOICE_BANK_COUNT] = {
     /* Chip piano: thin strike, then a square that falls in steps. */
-    [SC_VOICE_PIANO - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0, 1, 2 }, .duties = 3,
+    [SC_VOICE_INDEX(SC_VOICE_PIANO)] = { .wave = WAVE_PULSE, .duty = { 0, 1, 2 }, .duties = 3,
         .duty_ticks = 2, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 7, .step_ms = 22.0f, .tail_ms = 110.0f, .release_ms = 12.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.6004f },
     /* Chip clav: narrow pulse, damped. */
-    [SC_VOICE_CLAV - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_CLAV)] = { .wave = WAVE_PULSE, .duty = { 0 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 5, .step_ms = 14.0f, .tail_ms = 45.0f, .release_ms = 6.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.8659f },
     /* Chip harpsi: an octave tick in front of a thin string. */
-    [SC_VOICE_HARPSI - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0, 1 }, .duties = 2,
+    [SC_VOICE_INDEX(SC_VOICE_HARPSI)] = { .wave = WAVE_PULSE, .duty = { 0, 1 }, .duties = 2,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 12, 0 }, .arps = 2, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 8, .step_ms = 26.0f, .tail_ms = 90.0f, .release_ms = 12.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.5559f },
     /* Pipe chip: square held flat, its octave flickering in at 60 Hz. */
-    [SC_VOICE_ORGAN - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 2 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_ORGAN)] = { .wave = WAVE_PULSE, .duty = { 2 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0, 12 }, .arps = 2, .arp_ticks = 1, .arp_loop = 1,
         .climb = 0, .sustain = 15, .step_ms = 60.0f, .tail_ms = 0.0f, .release_ms = 10.0f,
         .vib = 0.0f, .vib_motion = 0.25f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.3463f },
     /* Chip reed: quarter pulse with a soft start. */
-    [SC_VOICE_SQUEEZE - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_SQUEEZE)] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 2, .sustain = 13, .step_ms = 60.0f, .tail_ms = 0.0f, .release_ms = 20.0f,
         .vib = 0.0f, .vib_motion = 0.3f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4586f },
     /* Chip mallet: triangle with an octave knock. */
-    [SC_VOICE_MARIMBA - SC_VOICE_BANK] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_MARIMBA)] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 24, 12, 0 }, .arps = 3, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 0, .step_ms = 14.0f, .tail_ms = 0.0f, .release_ms = 10.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.7605f },
     /* Music box: octave pings over a long square. */
-    [SC_VOICE_BELLS - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 2 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_BELLS)] = { .wave = WAVE_PULSE, .duty = { 2 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 24, 12, 0 }, .arps = 3, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 6, .step_ms = 18.0f, .tail_ms = 130.0f, .release_ms = 60.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4154f },
     /* Chip pluck: one thin tick, then round. */
-    [SC_VOICE_NYLON - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0, 2 }, .duties = 2,
+    [SC_VOICE_INDEX(SC_VOICE_NYLON)] = { .wave = WAVE_PULSE, .duty = { 0, 2 }, .duties = 2,
         .duty_ticks = 2, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 7, .step_ms = 24.0f, .tail_ms = 110.0f, .release_ms = 12.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.5623f },
     /* Chip chick: a short chip of a chord. */
-    [SC_VOICE_MUTED - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0, 1 }, .duties = 2,
+    [SC_VOICE_INDEX(SC_VOICE_MUTED)] = { .wave = WAVE_PULSE, .duty = { 0, 1 }, .duties = 2,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 0, .step_ms = 5.0f, .tail_ms = 0.0f, .release_ms = 5.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 1.1027f },
     /* Chip crunch: pulse and its lower octave in turn, 60 Hz, dirty on purpose. */
-    [SC_VOICE_DRIVE - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_DRIVE)] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0, -12 }, .arps = 2, .arp_ticks = 1, .arp_loop = 1,
         .climb = 0, .sustain = 11, .step_ms = 50.0f, .tail_ms = 250.0f, .release_ms = 8.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4571f },
     /* Chip banjo: wire-thin and gone. */
-    [SC_VOICE_BANJO - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_BANJO)] = { .wave = WAVE_PULSE, .duty = { 0 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 12, 0 }, .arps = 2, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 0, .step_ms = 11.0f, .tail_ms = 0.0f, .release_ms = 6.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.9204f },
     /* Chip zither: pluck that settles from above. */
-    [SC_VOICE_KOTO - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0, 1 }, .duties = 2,
+    [SC_VOICE_INDEX(SC_VOICE_KOTO)] = { .wave = WAVE_PULSE, .duty = { 0, 1 }, .duties = 2,
         .duty_ticks = 2, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 5, .step_ms = 24.0f, .tail_ms = 80.0f, .release_ms = 12.0f,
         .vib = 0.0f, .vib_motion = 0.6f, .slide_semi = 1.2f, .slide_ms = 18.0f, .gain = 0.4492f },
     /* Chip stab: full square, shut in a 16th. */
-    [SC_VOICE_STAB - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 1, 2 }, .duties = 2,
+    [SC_VOICE_INDEX(SC_VOICE_STAB)] = { .wave = WAVE_PULSE, .duty = { 1, 2 }, .duties = 2,
         .duty_ticks = 2, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 9, .step_ms = 9.0f, .tail_ms = 12.0f, .release_ms = 8.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.7455f },
     /* Chip strings: duty walks between quarter and half: the section breathes. */
-    [SC_VOICE_STRINGS - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 1, 2 }, .duties = 2,
+    [SC_VOICE_INDEX(SC_VOICE_STRINGS)] = { .wave = WAVE_PULSE, .duty = { 1, 2 }, .duties = 2,
         .duty_ticks = 8, .duty_loop = 1, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 6, .sustain = 14, .step_ms = 80.0f, .tail_ms = 0.0f, .release_ms = 70.0f,
         .vib = 0.06f, .vib_motion = 0.3f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.2633f },
     /* Duty pad: slow fade in, all three duties in turn. */
-    [SC_VOICE_PAD - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0, 1, 2, 1 }, .duties = 4,
+    [SC_VOICE_INDEX(SC_VOICE_PAD)] = { .wave = WAVE_PULSE, .duty = { 0, 1, 2, 1 }, .duties = 4,
         .duty_ticks = 11, .duty_loop = 1, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 22, .sustain = 15, .step_ms = 60.0f, .tail_ms = 0.0f, .release_ms = 120.0f,
         .vib = 0.0f, .vib_motion = 0.3f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.2682f },
     /* Chip brass: opens from round to thin in three ticks. */
-    [SC_VOICE_BRASS - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 2, 1, 1 }, .duties = 3,
+    [SC_VOICE_INDEX(SC_VOICE_BRASS)] = { .wave = WAVE_PULSE, .duty = { 2, 1, 1 }, .duties = 3,
         .duty_ticks = 3, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 3, .sustain = 12, .step_ms = 40.0f, .tail_ms = 0.0f, .release_ms = 22.0f,
         .vib = 0.0f, .vib_motion = 0.35f, .slide_semi = -0.8f, .slide_ms = 16.0f, .gain = 0.3162f },
     /* Chip flute: the stepped triangle up high, with vibrato. */
-    [SC_VOICE_FLUTE - SC_VOICE_BANK] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_FLUTE)] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 3, .sustain = 15, .step_ms = 60.0f, .tail_ms = 0.0f, .release_ms = 35.0f,
         .vib = 0.12f, .vib_motion = 0.4f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.634f },
     /* Chip clari: square with a soft start. */
-    [SC_VOICE_CLARINET - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 2 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_CLARINET)] = { .wave = WAVE_PULSE, .duty = { 2 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 2, .sustain = 14, .step_ms = 80.0f, .tail_ms = 0.0f, .release_ms = 25.0f,
         .vib = 0.04f, .vib_motion = 0.4f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4207f },
     /* Chip fiddle: thin pulse, slow bow, vibrato. */
-    [SC_VOICE_FIDDLE - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_FIDDLE)] = { .wave = WAVE_PULSE, .duty = { 0 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 4, .sustain = 14, .step_ms = 80.0f, .tail_ms = 0.0f, .release_ms = 35.0f,
         .vib = 0.16f, .vib_motion = 0.4f, .slide_semi = -0.4f, .slide_ms = 25.0f, .gain = 0.6584f },
     /* Chip slap: triangle with an octave pop. */
-    [SC_VOICE_SLAP - SC_VOICE_BANK] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_SLAP)] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 12, 0 }, .arps = 2, .arp_ticks = 2, .arp_loop = 0,
         .climb = 0, .sustain = 8, .step_ms = 26.0f, .tail_ms = 60.0f, .release_ms = 6.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.9207f },
     /* Chip upright: triangle that dies away. */
-    [SC_VOICE_UPRIGHT - SC_VOICE_BANK] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_UPRIGHT)] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 6, .step_ms = 26.0f, .tail_ms = 60.0f, .release_ms = 15.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 2.0f, .slide_ms = 8.0f, .gain = 0.9302f },
     /* Pulse bass: quarter pulse, square body: a bass that is not the triangle. */
-    [SC_VOICE_SYNTH_BASS - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 0, 1, 2 }, .duties = 3,
+    [SC_VOICE_INDEX(SC_VOICE_SYNTH_BASS)] = { .wave = WAVE_PULSE, .duty = { 0, 1, 2 }, .duties = 3,
         .duty_ticks = 2, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 9, .step_ms = 30.0f, .tail_ms = 160.0f, .release_ms = 8.0f,
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.5929f },
     /* Chip whistle: triangle that slides up to its note. */
-    [SC_VOICE_WHISTLE - SC_VOICE_BANK] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_WHISTLE)] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 2, .sustain = 15, .step_ms = 60.0f, .tail_ms = 0.0f, .release_ms = 25.0f,
         .vib = 0.2f, .vib_motion = 0.4f, .slide_semi = -1.5f, .slide_ms = 28.0f, .gain = 0.6275f },
     /* Octave chip: three octaves in a row, 60 Hz, over and over. */
-    [SC_VOICE_OCTAVE - SC_VOICE_BANK] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
+    [SC_VOICE_INDEX(SC_VOICE_OCTAVE)] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0, 12, 24, 12 }, .arps = 4, .arp_ticks = 1, .arp_loop = 1,
         .climb = 0, .sustain = 8, .step_ms = 30.0f, .tail_ms = 90.0f, .release_ms = 12.0f,
-        .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.414f }
+        .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.414f },
+    /* Duty lead: the duty keeps stepping between thin and full. */
+    [SC_VOICE_INDEX(SC_VOICE_PWM_LEAD)] = { .wave = WAVE_PULSE, .duty = { 0, 1, 2, 1 }, .duties = 4,
+        .duty_ticks = 5, .duty_loop = 1, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 13, .step_ms = 60.0f, .tail_ms = 0.0f, .release_ms = 25.0f,
+        .vib = 0.08f, .vib_motion = 0.45f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.5046f },
+    /* Thump bass: the triangle drops into its note like a drum. */
+    [SC_VOICE_INDEX(SC_VOICE_THUMP_BASS)] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
+        .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 9, .step_ms = 26.0f, .tail_ms = 120.0f, .release_ms = 8.0f,
+        .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 14.0f, .slide_ms = 9.0f, .gain = 0.8976f }
 };
 
 static const drum_layer_def k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT][DRUM_LAYERS] = {

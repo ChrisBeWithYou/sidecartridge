@@ -122,8 +122,8 @@ static void voice_cost(void)
         printf("  %-8s", role_name[role]);
         for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
             printf("  %s %5.1f (%5.1f)", sc_engine_label(engine), ns[engine], cyc[engine]);
-        printf("  to 8-BIT %.1f, %.1f\n", ns[SC_ENGINE_FM] / ns[SC_ENGINE_CHIP],
-               ns[SC_ENGINE_WAVE] / ns[SC_ENGINE_CHIP]);
+        printf("  to 8-BIT %.1f, %.1f, %.1f\n", ns[SC_ENGINE_FM] / ns[SC_ENGINE_CHIP],
+               ns[SC_ENGINE_WAVE] / ns[SC_ENGINE_CHIP], ns[SC_ENGINE_SID] / ns[SC_ENGINE_CHIP]);
     }
     free(buf);
 }

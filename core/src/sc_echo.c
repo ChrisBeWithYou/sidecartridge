@@ -49,7 +49,8 @@ typedef struct voicing {
 static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = { 3, 0.50f, 0.50f, 9000.0f }, /* a note played again, quieter: few, plain */
     [SC_ENGINE_FM]   = { 5, 0.55f, 0.55f, 3500.0f }, /* sinks into the dark */
-    [SC_ENGINE_WAVE] = { 5, 0.55f, 0.62f, 7000.0f }  /* clear and long */
+    [SC_ENGINE_WAVE] = { 5, 0.55f, 0.62f, 7000.0f }, /* clear and long */
+    [SC_ENGINE_SID]  = { 4, 0.52f, 0.55f, 5000.0f }  /* a note played again, a shade darker */
 };
 
 /* ---- Working it out ------------------------------------------------------------ */

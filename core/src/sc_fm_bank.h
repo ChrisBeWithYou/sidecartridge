@@ -1,252 +1,252 @@
 /* Bank patches and extra kits of the FM engine. Included by sc_fm.c after k_kit. */
 static const fm_patch k_bank[SC_VOICE_BANK_COUNT] = {
     /* FM piano: hammer knock over two strings that thin out as they ring. */
-    [SC_VOICE_PIANO - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_PIANO)] = {
         ALG_PAIRS, 0, 60, 0.05f, 0.3f, 1.45f, 0.45f, 0.6f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.24f, 0.7f, 0.5f, 420.0f, 0.3f, 0.0f, 60.0f },
         { 1.0f, 0.0f, -5.0f, 0.5173f, 0.0f, 1.0f, 380.0f, 0.45f, 0.9f, 35.0f },
         { 5.0f, 0.0f, 0.0f, 0.11f, 0.8f, 0.5f, 45.0f, 0.1f, 0.0f, 60.0f },
         { 1.0f, 2.0f, 6.0f, 0.3202f, 0.0f, 1.0f, 260.0f, 0.4f, 0.8f, 35.0f } } },
     /* Reed piano: hollow reed that barks when hit hard; Motion is its tremolo. */
-    [SC_VOICE_REED_EP - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_REED_EP)] = {
         ALG_PAIRS, 0, 60, 0.06f, 0.3f, 1.1f, 0.2f, 0.5f, 0.0f, 0.0f, 0.5f, 0.0f, 1.0f, {
         { 2.0f, 0.0f, 0.0f, 0.15f, 0.9f, 1.0f, 260.0f, 0.45f, 0.0f, 60.0f },
         { 1.0f, 0.0f, -4.0f, 0.4048f, 0.0f, 1.5f, 320.0f, 0.7f, 1.1f, 24.0f },
         { 3.0f, 0.0f, 0.0f, 0.1f, 0.9f, 1.0f, 120.0f, 0.25f, 0.0f, 60.0f },
         { 1.0f, 2.0f, 5.0f, 0.1799f, 0.0f, 1.5f, 300.0f, 0.6f, 1.0f, 24.0f } } },
     /* Clav: struck string, thin and percussive, damped at once. */
-    [SC_VOICE_CLAV - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_CLAV)] = {
         ALG_PAIRS, 0, 60, 0.16f, 0.3f, 1.35f, 0.3f, 0.5f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 2.0f, 0.0f, 0.0f, 0.34f, 0.6f, 0.5f, 190.0f, 0.45f, 0.0f, 10.0f },
         { 1.0f, 0.0f, -4.0f, 0.4664f, 0.0f, 0.5f, 240.0f, 0.45f, 0.5f, 9.0f },
         { 5.0f, 0.0f, 0.0f, 0.18f, 0.7f, 0.5f, 60.0f, 0.25f, 0.0f, 10.0f },
         { 1.0f, 1.0f, 4.0f, 0.2887f, 0.0f, 0.5f, 180.0f, 0.35f, 0.4f, 9.0f } } },
     /* Harpsichord: plucked, bright, hardly cares how hard you play. */
-    [SC_VOICE_HARPSI - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_HARPSI)] = {
         ALG_PAIRS, 0, 60, 0.12f, 0.3f, 1.0f, 0.4f, 0.9f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.29f, 0.15f, 0.5f, 500.0f, 0.55f, 0.0f, 60.0f },
         { 1.0f, 0.0f, -3.0f, 0.5845f, 0.0f, 0.5f, 420.0f, 0.5f, 0.7f, 30.0f },
         { 3.0f, 0.0f, 0.0f, 0.2f, 0.15f, 0.5f, 300.0f, 0.45f, 0.0f, 60.0f },
         { 2.0f, 1.5f, 4.0f, 0.3384f, 0.0f, 0.5f, 300.0f, 0.45f, 0.6f, 30.0f } } },
     /* Drawbars: three drawbars, a touch of growl; Motion turns the rotor. */
-    [SC_VOICE_ORGAN - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_ORGAN)] = {
         ALG_FAN, 0, 60, 0.0f, 0.3f, 1.05f, 0.0f, 0.5f, 0.0f, 0.22f, 0.35f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.035f, 0.5f, 1.0f, 100.0f, 1.0f, 0.0f, 20.0f },
         { 1.0f, -0.5f, -6.0f, 0.3807f, 0.0f, 3.0f, 100.0f, 1.0f, 0.0f, 14.0f },
         { 2.0f, 0.5f, 5.0f, 0.2474f, 0.0f, 3.0f, 100.0f, 1.0f, 0.0f, 14.0f },
         { 3.0f, 0.0f, 3.0f, 0.1903f, 0.0f, 3.0f, 100.0f, 1.0f, 0.0f, 14.0f } } },
     /* Perc organ: two drawbars and a third harmonic that pings. */
-    [SC_VOICE_PERC_ORGAN - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_PERC_ORGAN)] = {
         ALG_FAN, 0, 60, 0.0f, 0.3f, 1.05f, 0.0f, 0.5f, 0.0f, 0.18f, 0.3f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.02f, 0.5f, 1.0f, 100.0f, 1.0f, 0.0f, 20.0f },
         { 1.0f, -0.5f, -5.0f, 0.3997f, 0.0f, 2.0f, 100.0f, 1.0f, 0.0f, 14.0f },
         { 2.0f, 0.5f, 5.0f, 0.1713f, 0.0f, 2.0f, 100.0f, 1.0f, 0.0f, 14.0f },
         { 3.0f, 0.0f, 0.0f, 0.3997f, 0.0f, 1.0f, 110.0f, 0.0f, 0.0f, 14.0f } } },
     /* Squeezebox: two reeds a little apart and one an octave up. */
-    [SC_VOICE_SQUEEZE - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_SQUEEZE)] = {
         ALG_FAN, 0, 60, 0.14f, 0.3f, 0.88f, 0.0f, 0.7f, 0.0f, 0.1f, 0.15f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.27f, 0.3f, 18.0f, 300.0f, 0.85f, 0.0f, 40.0f },
         { 1.0f, -7.0f, -5.0f, 0.3252f, 0.0f, 20.0f, 300.0f, 0.9f, 0.0f, 35.0f },
         { 1.0f, 7.0f, 5.0f, 0.3252f, 0.0f, 24.0f, 300.0f, 0.9f, 0.0f, 35.0f },
         { 2.0f, 1.0f, 3.0f, 0.1734f, 0.0f, 28.0f, 300.0f, 0.9f, 0.0f, 35.0f } } },
     /* Vibes: soft mallet on metal bars; Motion opens the fans. */
-    [SC_VOICE_VIBES - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_VIBES)] = {
         ALG_PAIRS, 0, 60, 0.0f, 0.3f, 1.1f, 0.4f, 0.5f, 0.0f, 0.0f, 0.6f, 0.0f, 1.0f, {
         { 4.0f, 0.0f, 0.0f, 0.05f, 0.8f, 0.5f, 60.0f, 0.1f, 0.0f, 90.0f },
         { 1.0f, 0.0f, -3.0f, 0.464f, 0.0f, 1.5f, 700.0f, 0.6f, 1.3f, 70.0f },
         { 3.0f, 0.0f, 0.0f, 0.05f, 0.8f, 0.5f, 30.0f, 0.0f, 0.0f, 90.0f },
         { 4.0f, 0.0f, 3.0f, 0.1517f, 0.0f, 1.0f, 220.0f, 0.12f, 0.8f, 60.0f } } },
     /* Marimba: round wooden bar with a short knock. */
-    [SC_VOICE_MARIMBA - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_MARIMBA)] = {
         ALG_PAIRS, 0, 60, 0.0f, 0.3f, 1.1f, 0.5f, 0.7f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 4.0f, 0.0f, 0.0f, 0.12f, 0.8f, 0.5f, 28.0f, 0.0f, 0.0f, 50.0f },
         { 1.0f, 0.0f, -3.0f, 0.8519f, 0.0f, 1.0f, 150.0f, 0.22f, 0.28f, 60.0f },
         { 3.0f, 0.0f, 0.0f, 0.12f, 0.8f, 0.5f, 14.0f, 0.0f, 0.0f, 50.0f },
         { 4.0f, 0.0f, 3.0f, 0.2748f, 0.0f, 0.5f, 36.0f, 0.0f, 0.2f, 40.0f } } },
     /* FM bells: small bells, inharmonic strike that clears to a pure tone. */
-    [SC_VOICE_BELLS - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_BELLS)] = {
         ALG_PAIRS, 0, 60, 0.0f, 0.3f, 1.1f, 0.4f, 0.7f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 3.5f, 0.0f, 0.0f, 0.24f, 0.6f, 0.5f, 260.0f, 0.12f, 0.0f, 150.0f },
         { 1.0f, 0.0f, -4.0f, 0.4884f, 0.0f, 0.5f, 500.0f, 0.45f, 1.1f, 85.0f },
         { 3.5f, 0.0f, 0.0f, 0.16f, 0.7f, 0.5f, 120.0f, 0.08f, 0.0f, 150.0f },
         { 4.0f, 0.0f, 4.0f, 0.1699f, 0.0f, 0.5f, 240.0f, 0.2f, 0.8f, 75.0f } } },
     /* Nylon gtr: soft finger-picked string. */
-    [SC_VOICE_NYLON - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_NYLON)] = {
         ALG_PAIRS, 0, 60, 0.04f, 0.3f, 1.1f, 0.4f, 0.5f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 3.0f, 0.0f, 0.0f, 0.14f, 0.7f, 0.5f, 60.0f, 0.1f, 0.0f, 60.0f },
         { 1.0f, 0.0f, -4.0f, 0.5296f, 0.0f, 1.5f, 300.0f, 0.42f, 0.6f, 45.0f },
         { 1.0f, 0.0f, 0.0f, 0.14f, 0.5f, 0.5f, 240.0f, 0.35f, 0.0f, 60.0f },
         { 1.0f, 1.5f, 4.0f, 0.3129f, 0.0f, 1.0f, 260.0f, 0.4f, 0.6f, 45.0f } } },
     /* Steel gtr: picked wound strings, brighter and longer. */
-    [SC_VOICE_STEEL - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_STEEL)] = {
         ALG_PAIRS, 0, 60, 0.12f, 0.3f, 1.1f, 0.4f, 0.5f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 3.0f, 0.0f, 0.0f, 0.2f, 0.7f, 0.5f, 150.0f, 0.25f, 0.0f, 60.0f },
         { 1.0f, -1.5f, -4.0f, 0.46f, 0.0f, 0.8f, 340.0f, 0.45f, 0.8f, 40.0f },
         { 1.0f, 0.0f, 0.0f, 0.26f, 0.5f, 0.5f, 260.0f, 0.4f, 0.0f, 60.0f },
         { 1.0f, 1.5f, 4.0f, 0.3874f, 0.0f, 0.8f, 300.0f, 0.42f, 0.8f, 40.0f } } },
     /* Muted gtr: palm on the strings: a tick and a short thud of pitch. */
-    [SC_VOICE_MUTED - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_MUTED)] = {
         ALG_PAIRS, 0, 60, 0.1f, 0.3f, 1.1f, 0.3f, 0.5f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 2.0f, 0.0f, 0.0f, 0.24f, 0.7f, 0.5f, 38.0f, 0.1f, 0.0f, 12.0f },
         { 1.0f, 0.0f, -3.0f, 0.6926f, 0.0f, 0.5f, 52.0f, 0.16f, 0.16f, 12.0f },
         { 5.0f, 0.0f, 0.0f, 0.16f, 0.8f, 0.5f, 14.0f, 0.0f, 0.0f, 12.0f },
         { 1.0f, 2.0f, 3.0f, 0.4155f, 0.0f, 0.5f, 40.0f, 0.12f, 0.14f, 12.0f } } },
     /* Twang gtr: bridge pickup, metallic edge, wobble on Motion. */
-    [SC_VOICE_TWANG - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_TWANG)] = {
         ALG_PAIRS, 0, 60, 0.12f, 0.3f, 1.4f, 0.3f, 0.7f, 0.0f, 0.18f, 0.55f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.28f, 0.6f, 0.5f, 240.0f, 0.45f, 0.0f, 60.0f },
         { 1.0f, -2.0f, -4.0f, 0.4234f, 0.0f, 0.7f, 420.0f, 0.5f, 1.0f, 35.0f },
         { 4.0f, 0.0f, 0.0f, 0.17f, 0.7f, 0.5f, 110.0f, 0.25f, 0.0f, 60.0f },
         { 1.0f, 2.0f, 4.0f, 0.3343f, 0.0f, 0.7f, 360.0f, 0.45f, 0.9f, 35.0f } } },
     /* Drive gtr: pushed amplifier: dense harmonics, hardly falling. */
-    [SC_VOICE_DRIVE - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_DRIVE)] = {
         ALG_JOIN, 0, 60, 0.13f, 0.3f, 1.1f, 0.1f, 1.0f, 0.0f, 0.2f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.36f, 0.2f, 1.0f, 500.0f, 0.85f, 0.0f, 25.0f },
         { 1.0f, 0.0f, 4.0f, 0.14f, 0.2f, 1.0f, 300.0f, 0.7f, 0.0f, 25.0f },
         { 2.0f, 0.0f, -4.0f, 0.26f, 0.3f, 1.0f, 400.0f, 0.75f, 0.0f, 25.0f },
         { 1.0f, 0.0f, 0.0f, 0.624f, 0.0f, 1.2f, 400.0f, 0.85f, 1.6f, 22.0f } } },
     /* Banjo: hard pick, thin head, gone quickly. */
-    [SC_VOICE_BANJO - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_BANJO)] = {
         ALG_PAIRS, 0, 60, 0.12f, 0.3f, 1.1f, 0.5f, 0.5f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 4.0f, 0.0f, 0.0f, 0.24f, 0.5f, 0.5f, 90.0f, 0.18f, 0.0f, 25.0f },
         { 1.0f, -1.0f, -3.0f, 0.7325f, 0.0f, 0.5f, 120.0f, 0.28f, 0.32f, 22.0f },
         { 3.0f, 0.0f, 0.0f, 0.24f, 0.5f, 0.5f, 60.0f, 0.15f, 0.0f, 25.0f },
         { 2.0f, 1.0f, 3.0f, 0.5012f, 0.0f, 0.5f, 80.0f, 0.2f, 0.26f, 22.0f } } },
     /* Harp: round pluck that rings on after the note. */
-    [SC_VOICE_HARP - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_HARP)] = {
         ALG_PAIRS, 0, 60, 0.0f, 0.3f, 1.1f, 0.45f, 0.5f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 2.0f, 0.0f, 0.0f, 0.11f, 0.6f, 0.5f, 110.0f, 0.15f, 0.0f, 150.0f },
         { 1.0f, 0.0f, -4.0f, 0.4497f, 0.0f, 1.2f, 500.0f, 0.45f, 1.1f, 90.0f },
         { 5.0f, 0.0f, 0.0f, 0.06f, 0.7f, 0.5f, 35.0f, 0.0f, 0.0f, 150.0f },
         { 2.0f, 1.0f, 4.0f, 0.1619f, 0.0f, 1.0f, 260.0f, 0.25f, 0.8f, 80.0f } } },
     /* Silk zither: sharp plectrum, pitch settles from above. */
-    [SC_VOICE_KOTO - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_KOTO)] = {
         ALG_PAIRS, 0xF, 60, 0.1f, 0.3f, 1.1f, 0.45f, 0.5f, 0.0f, 0.3f, 0.0f, 0.03f, 28.0f, {
         { 3.0f, 0.0f, 0.0f, 0.26f, 0.6f, 0.5f, 130.0f, 0.15f, 0.0f, 60.0f },
         { 1.0f, 0.0f, -3.0f, 0.4212f, 0.0f, 0.5f, 260.0f, 0.35f, 0.7f, 70.0f },
         { 5.0f, 0.0f, 0.0f, 0.2f, 0.7f, 0.5f, 50.0f, 0.1f, 0.0f, 60.0f },
         { 1.0f, 2.0f, 4.0f, 0.2489f, 0.0f, 0.5f, 160.0f, 0.3f, 0.6f, 70.0f } } },
     /* FM stab: one bright chord hit, shut again before the next 16th. */
-    [SC_VOICE_STAB - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_STAB)] = {
         ALG_JOIN, 0, 60, 0.18f, 0.3f, 1.0f, 0.1f, 0.5f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.36f, 0.5f, 0.5f, 90.0f, 0.3f, 0.0f, 14.0f },
         { 3.0f, 0.0f, 5.0f, 0.16f, 0.5f, 0.5f, 60.0f, 0.2f, 0.0f, 14.0f },
         { 2.0f, 0.0f, -5.0f, 0.22f, 0.5f, 0.5f, 80.0f, 0.25f, 0.0f, 14.0f },
         { 1.0f, 0.0f, 0.0f, 1.2976f, 0.0f, 0.8f, 130.0f, 0.35f, 0.35f, 14.0f } } },
     /* String band: the bright string machine: more bow than the soft one. */
-    [SC_VOICE_STRINGS - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_STRINGS)] = {
         ALG_FAN, 0, 60, 0.14f, 0.3f, 0.9f, 0.0f, 0.7f, 0.0f, 0.2f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.29f, 0.3f, 60.0f, 900.0f, 0.85f, 0.0f, 110.0f },
         { 1.0f, -8.0f, -6.0f, 0.2829f, 0.0f, 38.0f, 900.0f, 0.92f, 2.3f, 85.0f },
         { 1.0f, 8.0f, 6.0f, 0.2829f, 0.0f, 46.0f, 900.0f, 0.92f, 2.3f, 85.0f },
         { 2.0f, 3.0f, 4.0f, 0.1516f, 0.0f, 55.0f, 900.0f, 0.92f, 2.3f, 85.0f } } },
     /* Slow pad: opens over a second and hardly moves. */
-    [SC_VOICE_PAD - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_PAD)] = {
         ALG_PAIRS, 0, 60, 0.08f, 0.3f, 1.0f, 0.0f, 0.6f, 0.0f, 0.12f, 0.25f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.18f, 0.2f, 900.0f, 900.0f, 0.8f, 0.0f, 220.0f },
         { 1.0f, -4.0f, -7.0f, 0.2113f, 0.0f, 170.0f, 900.0f, 0.95f, 0.0f, 180.0f },
         { 2.0f, 0.0f, 0.0f, 0.13f, 0.2f, 1200.0f, 900.0f, 0.8f, 0.0f, 220.0f },
         { 1.0f, 4.0f, 7.0f, 0.2113f, 0.0f, 210.0f, 900.0f, 0.95f, 0.0f, 180.0f } } },
     /* Brass: horn section: brightness arrives just after the note. */
-    [SC_VOICE_BRASS - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_BRASS)] = {
         ALG_PAIRS, 0, 60, 0.12f, 0.3f, 0.8f, 0.1f, 0.7f, 0.0f, 0.2f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.42f, 0.6f, 38.0f, 260.0f, 0.6f, 0.0f, 40.0f },
         { 1.0f, -4.0f, -5.0f, 0.3438f, 0.0f, 12.0f, 300.0f, 0.85f, 3.0f, 32.0f },
         { 1.0f, 0.0f, 0.0f, 0.36f, 0.6f, 48.0f, 260.0f, 0.6f, 0.0f, 40.0f },
         { 1.0f, 4.0f, 5.0f, 0.3257f, 0.0f, 16.0f, 300.0f, 0.85f, 3.0f, 32.0f } } },
     /* Solo trumpet: one bright horn with a late vibrato. */
-    [SC_VOICE_TRUMPET - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_TRUMPET)] = {
         ALG_JOIN, 0, 67, 0.16f, 0.3f, 1.0f, 0.0f, 0.5f, 0.1f, 0.4f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.38f, 0.5f, 30.0f, 300.0f, 0.75f, 0.0f, 35.0f },
         { 1.0f, 0.0f, 0.0f, 0.05f, 0.5f, 20.0f, 200.0f, 0.6f, 0.0f, 35.0f },
         { 3.0f, 0.0f, 0.0f, 0.09f, 0.6f, 45.0f, 300.0f, 0.7f, 0.0f, 35.0f },
         { 1.0f, 0.0f, 0.0f, 0.748f, 0.0f, 10.0f, 300.0f, 0.88f, 3.0f, 32.0f } } },
     /* Reed solo: breathy, buzzy reed, somewhere near a tenor. */
-    [SC_VOICE_SAX - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_SAX)] = {
         ALG_JOIN, 0, 62, 0.15f, 0.3f, 1.0f, 0.0f, 0.6f, 0.1f, 0.4f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.3f, 0.5f, 18.0f, 260.0f, 0.75f, 0.0f, 35.0f },
         { 2.0f, 0.0f, 0.0f, 0.1f, 0.6f, 12.0f, 200.0f, 0.6f, 0.0f, 35.0f },
         { 3.0f, 0.0f, 0.0f, 0.13f, 0.6f, 25.0f, 250.0f, 0.65f, 0.0f, 35.0f },
         { 1.0f, 0.0f, 0.0f, 0.5694f, 0.0f, 14.0f, 300.0f, 0.88f, 3.0f, 34.0f } } },
     /* Flute: nearly pure, a breath at the front. */
-    [SC_VOICE_FLUTE - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_FLUTE)] = {
         ALG_PAIRS, 0, 72, 0.0f, 0.3f, 1.0f, 0.0f, 0.5f, 0.1f, 0.35f, 0.2f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.055f, 0.5f, 30.0f, 200.0f, 0.8f, 0.0f, 45.0f },
         { 1.0f, 0.0f, 0.0f, 0.5271f, 0.0f, 32.0f, 300.0f, 0.92f, 0.0f, 45.0f },
         { 5.3f, 0.0f, 0.0f, 0.2f, 0.5f, 2.0f, 45.0f, 0.05f, 0.0f, 45.0f },
         { 2.0f, 0.0f, 0.0f, 0.0719f, 0.0f, 22.0f, 160.0f, 0.6f, 0.0f, 40.0f } } },
     /* Clarinet: hollow, odd harmonics only. */
-    [SC_VOICE_CLARINET - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_CLARINET)] = {
         ALG_PAIRS, 0, 64, 0.0f, 0.3f, 1.0f, 0.0f, 0.5f, 0.03f, 0.35f, 0.0f, 0.0f, 1.0f, {
         { 2.0f, 0.0f, 0.0f, 0.2f, 0.5f, 30.0f, 300.0f, 0.85f, 0.0f, 40.0f },
         { 1.0f, 0.0f, 0.0f, 0.3251f, 0.0f, 20.0f, 300.0f, 0.95f, 0.0f, 36.0f },
         { 4.0f, 0.0f, 0.0f, 0.12f, 0.5f, 40.0f, 300.0f, 0.8f, 0.0f, 40.0f },
         { 1.0f, 0.0f, 0.0f, 0.117f, 0.0f, 24.0f, 300.0f, 0.95f, 0.0f, 36.0f } } },
     /* Fiddle: one bowed string, edgy, always a little vibrato. */
-    [SC_VOICE_FIDDLE - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_FIDDLE)] = {
         ALG_JOIN, 0, 69, 0.15f, 0.3f, 1.0f, 0.0f, 0.6f, 0.13f, 0.35f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.3f, 0.4f, 35.0f, 400.0f, 0.85f, 0.0f, 45.0f },
         { 1.0f, 0.0f, 0.0f, 0.06f, 0.4f, 20.0f, 300.0f, 0.8f, 0.0f, 45.0f },
         { 4.0f, 0.0f, 0.0f, 0.08f, 0.5f, 50.0f, 300.0f, 0.8f, 0.0f, 45.0f },
         { 1.0f, 0.0f, 0.0f, 0.6403f, 0.0f, 34.0f, 400.0f, 0.92f, 4.0f, 42.0f } } },
     /* Finger bass: warm string, soft front, some growl when dug into. */
-    [SC_VOICE_FINGER - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_FINGER)] = {
         ALG_JOIN, 0xF, 36, 0.08f, 0.3f, 1.4f, 0.2f, 0.4f, 0.0f, 0.1f, 0.0f, 0.1f, 6.0f, {
         { 1.0f, 0.0f, 0.0f, 0.17f, 0.7f, 0.5f, 220.0f, 0.45f, 0.0f, 25.0f },
         { 3.0f, 0.0f, 0.0f, 0.08f, 0.7f, 0.5f, 30.0f, 0.0f, 0.0f, 25.0f },
         { 2.0f, 0.0f, 0.0f, 0.09f, 0.7f, 0.5f, 45.0f, 0.1f, 0.0f, 25.0f },
         { 1.0f, 0.0f, 0.0f, 0.7191f, 0.0f, 2.0f, 260.0f, 0.65f, 1.1f, 18.0f } } },
     /* Pick bass: a click, then a wiry string. */
-    [SC_VOICE_PICK - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_PICK)] = {
         ALG_JOIN, 0xF, 36, 0.16f, 0.3f, 1.3f, 0.2f, 0.4f, 0.0f, 0.1f, 0.0f, 0.1f, 4.0f, {
         { 1.0f, 0.0f, 0.0f, 0.25f, 0.5f, 0.5f, 320.0f, 0.55f, 0.0f, 25.0f },
         { 5.0f, 0.0f, 0.0f, 0.22f, 0.7f, 0.5f, 14.0f, 0.0f, 0.0f, 25.0f },
         { 3.0f, 0.0f, 0.0f, 0.13f, 0.6f, 0.5f, 60.0f, 0.2f, 0.0f, 25.0f },
         { 1.0f, 0.0f, 0.0f, 0.7258f, 0.0f, 0.8f, 300.0f, 0.7f, 1.3f, 16.0f } } },
     /* Slap bass: thumb and pop: hard metallic front, scooped body. */
-    [SC_VOICE_SLAP - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_SLAP)] = {
         ALG_JOIN, 0xF, 36, 0.05f, 0.3f, 1.0f, 0.2f, 0.4f, 0.0f, 0.1f, 0.0f, 0.15f, 5.0f, {
         { 2.0f, 0.0f, 0.0f, 0.26f, 0.8f, 0.5f, 130.0f, 0.35f, 0.0f, 20.0f },
         { 7.0f, 0.0f, 0.0f, 0.22f, 0.8f, 0.5f, 16.0f, 0.0f, 0.0f, 20.0f },
         { 3.0f, 0.0f, 0.0f, 0.22f, 0.8f, 0.5f, 40.0f, 0.12f, 0.0f, 20.0f },
         { 1.0f, 0.0f, 0.0f, 0.6499f, 0.0f, 0.5f, 170.0f, 0.55f, 0.8f, 14.0f } } },
     /* Upright: plucked big box: thump, then it falls away. */
-    [SC_VOICE_UPRIGHT - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_UPRIGHT)] = {
         ALG_JOIN, 0xF, 36, 0.03f, 0.3f, 1.1f, 0.2f, 0.4f, 0.0f, 0.1f, 0.0f, 0.16f, 11.0f, {
         { 1.0f, 0.0f, 0.0f, 0.14f, 0.6f, 0.5f, 120.0f, 0.35f, 0.0f, 40.0f },
         { 3.0f, 0.0f, 0.0f, 0.08f, 0.7f, 0.5f, 12.0f, 0.0f, 0.0f, 30.0f },
         { 2.0f, 0.0f, 0.0f, 0.1f, 0.6f, 0.5f, 26.0f, 0.05f, 0.0f, 30.0f },
         { 1.0f, 0.0f, 0.0f, 0.8009f, 0.0f, 2.5f, 240.0f, 0.5f, 0.55f, 30.0f } } },
     /* Sub bass: almost a sine, with just enough edge for small speakers. */
-    [SC_VOICE_SUB - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_SUB)] = {
         ALG_STACK, 0, 36, 0.0f, 0.3f, 1.0f, 0.2f, 0.5f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.02f, 0.3f, 1.0f, 100.0f, 0.5f, 0.0f, 25.0f },
         { 1.0f, 0.0f, 0.0f, 0.02f, 0.3f, 1.0f, 100.0f, 0.5f, 0.0f, 25.0f },
         { 1.0f, 0.0f, 0.0f, 0.07f, 0.4f, 1.0f, 140.0f, 0.55f, 0.0f, 25.0f },
         { 1.0f, 0.0f, 0.0f, 0.63f, 0.0f, 3.0f, 200.0f, 0.92f, 4.0f, 20.0f } } },
     /* Rubber bass: the filter-like bounce: opens and shuts on every note. */
-    [SC_VOICE_SYNTH_BASS - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_SYNTH_BASS)] = {
         ALG_STACK, 0, 36, 0.3f, 0.3f, 1.05f, 0.2f, 0.45f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.12f, 0.5f, 0.5f, 120.0f, 0.25f, 0.0f, 18.0f },
         { 1.0f, 0.0f, 0.0f, 0.12f, 0.5f, 0.5f, 130.0f, 0.25f, 0.0f, 18.0f },
         { 1.0f, 0.0f, 0.0f, 0.36f, 0.5f, 2.0f, 130.0f, 0.22f, 0.0f, 18.0f },
         { 1.0f, 0.0f, 0.0f, 0.8401f, 0.0f, 1.0f, 260.0f, 0.75f, 2.0f, 15.0f } } },
     /* Hollow lead: square-like lead, round and steady. */
-    [SC_VOICE_SQUARE - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_SQUARE)] = {
         ALG_JOIN, 0, 67, 0.0f, 0.3f, 1.4f, 0.0f, 0.5f, 0.1f, 0.45f, 0.0f, 0.0f, 1.0f, {
         { 2.0f, 0.0f, 0.0f, 0.28f, 0.3f, 2.0f, 300.0f, 0.85f, 0.0f, 35.0f },
         { 2.0f, 0.0f, 0.0f, 0.05f, 0.4f, 2.0f, 200.0f, 0.6f, 0.0f, 35.0f },
         { 4.0f, 0.0f, 0.0f, 0.1f, 0.4f, 2.0f, 250.0f, 0.7f, 0.0f, 35.0f },
         { 1.0f, 0.0f, 0.0f, 0.4362f, 0.0f, 3.0f, 300.0f, 0.9f, 3.0f, 28.0f } } },
     /* Saw lead: every harmonic, cuts through a band. */
-    [SC_VOICE_SAW - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_SAW)] = {
         ALG_JOIN, 0, 67, 0.15f, 0.3f, 0.9f, 0.0f, 0.6f, 0.08f, 0.45f, 0.0f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.36f, 0.3f, 2.0f, 400.0f, 0.85f, 0.0f, 35.0f },
         { 1.0f, 0.0f, 0.0f, 0.1f, 0.4f, 2.0f, 200.0f, 0.7f, 0.0f, 35.0f },
         { 2.0f, 0.0f, 0.0f, 0.14f, 0.4f, 2.0f, 300.0f, 0.75f, 0.0f, 35.0f },
         { 1.0f, 0.0f, 0.0f, 0.7357f, 0.0f, 3.0f, 300.0f, 0.9f, 3.0f, 28.0f } } },
     /* Whistle: a sine that sings. */
-    [SC_VOICE_WHISTLE - SC_VOICE_BANK] = {
+    [SC_VOICE_INDEX(SC_VOICE_WHISTLE)] = {
         ALG_STACK, 0, 79, 0.0f, 0.3f, 1.0f, 0.0f, 0.5f, 0.18f, 0.4f, 0.15f, 0.0f, 1.0f, {
         { 1.0f, 0.0f, 0.0f, 0.01f, 0.3f, 10.0f, 200.0f, 0.8f, 0.0f, 40.0f },
         { 1.0f, 0.0f, 0.0f, 0.01f, 0.3f, 10.0f, 200.0f, 0.8f, 0.0f, 40.0f },
