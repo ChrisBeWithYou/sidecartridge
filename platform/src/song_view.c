@@ -205,20 +205,26 @@ static void name(gfx *g, const song_sheet *s, const song_view *v, int y)
 {
     enum { CELL = 24 };
     const theme *th = &theme_dark;
-    const int x = (v->w - SHEET_NAME_MAX * CELL) / 2, n = (int)strlen(s->text), row = y + (v->h - y) / 2 - 40;
+    const int x = (v->w - SHEET_NAME_MAX * CELL) / 2, row = y + (v->h - y) / 2 - 40;
     gfx_text(g, FONT_UI_L, EDGE + PAD, y + 5, th->focus, "NAME");
     for (int i = 0; i < SHEET_NAME_MAX; ++i) {
         const int on = i == s->pen, cx = x + i * CELL + CELL / 2;
-        const char c[2] = { i < n ? s->text[i] : '\0', '\0' };
+        char c[5];
+        const int n = sheet_name_letter(s, i, c);
+        if (n > 1) /* the font has no picture of it; it stays in the name */
+            strcpy(c, "?");
         if (on)
             gfx_rect(g, cx - CELL / 2, row, CELL, 42, th->focus);
-        gfx_rect(g, cx - CELL / 2 + 2, row + 42, CELL - 4, 2, i < n ? th->ink : th->sec);
+        gfx_rect(g, cx - CELL / 2 + 2, row + 42, CELL - 4, 2, n ? th->ink : th->sec);
         gfx_text_center(g, FONT_UI_L, cx, row + 1, on ? th->label_ink : th->ink, c);
         for (int k = 0; on && k < 5; ++k) { /* up and down */
             gfx_rect(g, cx - 1 - k, row - 16 + 2 * k, 2 + 2 * k, 2, th->focus);
             gfx_rect(g, cx - 5 + k, row + 50 + 2 * k, 10 - 2 * k, 2, th->focus);
         }
     }
+    char more[5];
+    if (sheet_name_letter(s, SHEET_NAME_MAX, more)) /* it goes on */
+        gfx_text(g, FONT_UI_S, x + SHEET_NAME_MAX * CELL + 2, row + 26, th->sec, "...");
     gfx_text_center(g, FONT_UI_M, v->w / 2, row + 84, th->sec, "Up and Down change the letter. The file keeps its own name.");
 }
 

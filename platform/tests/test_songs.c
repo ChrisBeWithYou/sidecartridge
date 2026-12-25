@@ -456,7 +456,7 @@ static void test_names(void)
 static void test_sheets(void)
 {
     song_sheet h;
-    char n[SHEET_NAME_MAX + 1];
+    char n[SONG_NAME_MAX];
     int at = 0;
     sheet_move(&at, BTN_UP, 10, 4);
     CHECK(at == 9);
@@ -506,6 +506,38 @@ static void test_sheets(void)
         sheet_name_key(&h, BTN_WEST);
     sheet_name_end(&h, n);
     CHECK(!n[0]);
+    /* what the D-pad cannot write stays until it is changed or taken out: letters with an accent, and
+     * what is past the last place */
+    static const char *const kept[4] = { "Caf\xC3\xA9", "\xC3\xA9t\xC3\xA9 9", "a name from a computer, longer than the places",
+                                         "\xE2\x99\xAB" };
+    for (int i = 0; i < 4; ++i) {
+        sheet_name_begin(&h, kept[i], 6.0);
+        sheet_name_end(&h, n);
+        CHECK(!strcmp(n, kept[i]));
+    }
+    sheet_name_begin(&h, kept[0], 6.0);
+    sheet_name_key(&h, BTN_UP);
+    sheet_name_end(&h, n);
+    CHECK(!strcmp(n, "Daf\xC3\xA9"));
+    for (int i = 0; i < 10; ++i)
+        sheet_name_key(&h, BTN_RIGHT);
+    CHECK(h.pen == 4); /* four letters, five bytes */
+    sheet_name_key(&h, BTN_UP);
+    sheet_name_end(&h, n);
+    CHECK(!strcmp(n, "Daf\xC3\xA9" "a"));
+    sheet_name_key(&h, BTN_LEFT);
+    sheet_name_key(&h, BTN_UP);
+    CHECK(!strcmp(h.text, "Dafaa"));
+    sheet_name_begin(&h, kept[1], 6.0);
+    sheet_name_key(&h, BTN_WEST);
+    CHECK(!strcmp(h.text, "t\xC3\xA9 9"));
+    sheet_name_begin(&h, kept[2], 6.0);
+    for (int i = 0; i < 60; ++i)
+        sheet_name_key(&h, BTN_RIGHT);
+    CHECK(h.pen == SHEET_NAME_MAX - 1);
+    sheet_name_key(&h, BTN_WEST);
+    CHECK(strlen(h.text) == strlen(kept[2]) - 1 && !strncmp(h.text, kept[2], SHEET_NAME_MAX - 1));
+
     /* new ones: the first of a word is large, and also behind a figure that became a letter */
     static const char *const word[4] = { "B", "Bb", "Bb ", "Bb B" };
     sheet_name_begin(&h, "", 6.0);

@@ -45,12 +45,34 @@ static const char letters[] = " ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-";
 static char small(char c) { return c >= 'A' && c <= 'Z' ? (char)(c + 32) : c; }
 static char large(char c) { return c >= 'a' && c <= 'z' ? (char)(c - 32) : c; }
 
+/* Where the letter at a place begins, at most the end. */
+static size_t start_of(const char *t, int place)
+{
+    size_t at = 0;
+    for (; t[at] && place > 0; --place)
+        do
+            ++at;
+        while (((unsigned char)t[at] & 0xC0) == 0x80);
+    return at;
+}
+
+int sheet_name_letter(const song_sheet *s, int place, char out[5])
+{
+    const size_t at = start_of(s->text, place);
+    size_t n = start_of(s->text + at, 1);
+    n = n > 4 ? 4 : n;
+    memcpy(out, s->text + at, n);
+    out[n] = '\0';
+    return (int)n;
+}
+
 void sheet_name_begin(song_sheet *s, const char *name, double now)
 {
-    size_t n = 0;
-    for (; *name && n < SHEET_NAME_MAX; ++name)
-        if (*name >= ' ' && *name <= '~')
-            s->text[n++] = *name;
+    size_t n = strlen(name);
+    if (n >= sizeof s->text) /* never half a character */
+        for (n = sizeof s->text - 1; n > 0 && ((unsigned char)name[n] & 0xC0) == 0x80;)
+            --n;
+    memcpy(s->text, name, n);
     s->text[n] = '\0';
     s->pen = 0;
     sheet_open(s, SHEET_NAME, now);
@@ -58,20 +80,22 @@ void sheet_name_begin(song_sheet *s, const char *name, double now)
 
 void sheet_name_key(song_sheet *s, int button)
 {
-    const int n = (int)strlen(s->text);
+    size_t here = start_of(s->text, s->pen), len = start_of(s->text + here, 1);
+    const size_t all = strlen(s->text);
     int at = 0;
     switch (button) {
     case BTN_LEFT:
         s->pen -= s->pen > 0;
         return;
     case BTN_RIGHT:
-        s->pen += s->pen < n && s->pen < SHEET_NAME_MAX - 1;
+        s->pen += len > 0 && s->pen < SHEET_NAME_MAX - 1;
         return;
     case BTN_WEST: /* the letter here, or behind the last one that one */
-        if (s->pen == n && n > 0)
-            --s->pen;
-        if (s->pen < n)
-            memmove(s->text + s->pen, s->text + s->pen + 1, (size_t)(n - s->pen));
+        if (!len && s->pen > 0) {
+            here = start_of(s->text, --s->pen);
+            len = start_of(s->text + here, 1);
+        }
+        memmove(s->text + here, s->text + here + len, all - here - len + 1);
         return;
     case BTN_UP:
     case BTN_DOWN:
@@ -79,19 +103,20 @@ void sheet_name_key(song_sheet *s, int button)
     default:
         return;
     }
-    const char was = s->pen < n ? s->text[s->pen] : ' ';
-    for (int i = 0; i < LETTERS && s->pen < n; ++i)
+    if (!len && all + 1 >= sizeof s->text) /* no room: letters may be several bytes */
+        return;
+    const char was = len == 1 ? s->text[here] : ' ';
+    for (int i = 0; i < LETTERS && len == 1; ++i)
         if (letters[i] == large(was))
             at = i;
     const char c = letters[(at + (button == BTN_UP ? 1 : LETTERS - 1)) % LETTERS];
-    const int start = s->pen == 0 || s->text[s->pen - 1] == ' ';
+    const int start = here == 0 || s->text[here - 1] == ' ';
     const int letter = large(was) >= 'A' && large(was) <= 'Z'; /* one that is changed stays as large as it was */
-    s->text[s->pen] = (letter ? large(was) == was : start) ? c : small(c);
-    if (s->pen == n)
-        s->text[n + 1] = '\0';
+    memmove(s->text + here + 1, s->text + here + len, all - here - len + 1);
+    s->text[here] = (letter ? large(was) == was : start) ? c : small(c);
 }
 
-void sheet_name_end(const song_sheet *s, char out[SHEET_NAME_MAX + 1])
+void sheet_name_end(const song_sheet *s, char out[SONG_NAME_MAX])
 {
     const char *from = s->text;
     while (*from == ' ')

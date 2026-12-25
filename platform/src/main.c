@@ -962,7 +962,7 @@ static void song_row_go(app *a)
 static void sheet_choose(app *a)
 {
     song_sheet *s = &a->ui.sheet;
-    char name[SHEET_NAME_MAX + 1];
+    char name[SONG_NAME_MAX];
     switch (s->kind) {
     case SHEET_SONGS:
         if (s->song >= a->songs.count)
