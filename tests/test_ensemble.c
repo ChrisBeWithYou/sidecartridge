@@ -507,20 +507,40 @@ static void check_playback(uint8_t engine)
     free(b.x);
 }
 
+/* One-shots have the ensemble where the loop would: not on drums. The sway starts with every slice, so
+ * the same chord, struck twice in one print, is the same twice. */
 static void check_shots(void)
 {
     sc_song s, dry;
     band(&s, "soul", 90.0f, SC_ENGINE_FM, 100);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        s.seats[i].room = 0;
     dry = s;
     set_ensemble(&dry, 0);
     for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind) {
-        take_buf a = { NULL, 0, 0 }, b = { NULL, 0, 0 };
+        take_buf a = { NULL, 0, 0 }, b = { NULL, 0, 0 }, c = { NULL, 0, 0 };
+        sc_shots_plan p, q;
+        CHECK(sc_shots_plan_make(&s, kind, RATE, &p));
+        CHECK(sc_shots_plan_make(&dry, kind, RATE, &q));
         test_engine t = te_make(RATE, 256u);
-        CHECK(sc_shots_render(t.e, &s, kind, collect, &a) > 0);
-        CHECK(sc_shots_render(t.e, &dry, kind, collect, &b) > 0);
-        CHECK(a.n == b.n && SAME(a.x, b.x, a.n));
+        CHECK(sc_shots_render(t.e, &s, kind, collect, &a) == p.frames);
+        CHECK(sc_shots_render(t.e, &dry, kind, collect, &b) == q.frames);
+        free(te_render(&t, 777, 777)); /* another moment, the same print */
+        CHECK(sc_shots_render(t.e, &s, kind, collect, &c) == p.frames && SAME(a.x, c.x, a.n));
+        const size_t R = (size_t)p.slice_frames, D = (size_t)q.slice_frames;
+        if (kind == SC_SHOTS_DRUMS) {
+            CHECK(a.n == b.n && SAME(a.x, b.x, a.n));
+        } else {
+            CHECK(p.slices == q.slices && R >= D + (size_t)(RATE * 0.0145) && !SAME(a.x, b.x, D));
+            /* held and stab are one hit until the stab is let go: an 8th of a bar */
+            const size_t again = p.slices / 2 * R;
+            CHECK(SAME(a.x, a.x + 2 * again, (size_t)p.hit_frames / 8 - 512));
+            for (size_t k = 0; k < p.slices; ++k)
+                CHECK(buf_peak(a.x + 2 * (R * (k + 1) - 200), 400) < 0.0006f);
+        }
         free(a.x);
         free(b.x);
+        free(c.x);
         te_free(&t);
     }
 }

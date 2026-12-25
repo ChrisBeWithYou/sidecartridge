@@ -348,7 +348,7 @@ static void check_shot_tails(const sc_song *on, const sc_song *dry, uint8_t kind
     }
     printf("one-shots %u: slices of %zu frames, dry %zu; the loudest end %.1f dB\n", kind, R, D,
            20.0 * log10((double)left / 0.6 + 1.0e-9));
-    CHECK(wet > p.hits / 2 && left < 0.0006f && fabsf(buf_peak(a.x, 2 * a.n) - 0.6f) < 0.02f);
+    CHECK(wet > p.hits / 2 && left < 0.0006f && fabsf(buf_peak_mono(a.x, a.n) - 0.6f) < 0.02f);
     free(a.x);
     free(b.x);
     free(c.x);

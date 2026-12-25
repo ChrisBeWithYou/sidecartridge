@@ -300,7 +300,7 @@ static void check_shots(uint8_t engine)
         set_medium(&s, 50); /* the tape has no hiss here, and hits are late if they ever are */
         sheet a = shots_of(&dry, kind, rate), b = shots_of(&s, kind, rate);
         CHECK(a.n == b.n && !same(a.x, b.x, a.n) && buf_finite(b.x, 2 * b.n));
-        CHECK(fabsf(buf_peak(b.x, 2 * b.n) - 0.6f) < 0.02f);
+        CHECK(fabsf(buf_peak_mono(b.x, b.n) - 0.6f) < 0.02f);
         int silent = 0;
         for (size_t k = 0; k < sp.slices; ++k) {
             const float *x = a.x + 2 * R * k, *y = b.x + 2 * R * k;
