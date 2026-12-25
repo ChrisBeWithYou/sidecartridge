@@ -585,8 +585,8 @@ def check_c(path: Path, bank: dict, decoded: dict, rep: Report) -> None:
             total = parts[1:]
         elif parts[:1] == ["credits"]:
             credit_line = parts[1:]
-    if len(got) != len(bank["zones"]):
-        rep.fail(f"C check: {len(got)} zones reported, {len(bank['zones'])} expected")
+    if set(got) != set(range(len(bank["zones"]))):
+        rep.fail(f"C check: {len(got)} zones reported, not exactly zones 0 to {len(bank['zones']) - 1}")
     for i, z in enumerate(bank["zones"]):
         pcm = decoded.get(z["id"])
         if pcm is None or i not in got:

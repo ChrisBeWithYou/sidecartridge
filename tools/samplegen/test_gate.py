@@ -19,6 +19,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fetch  # noqa: E402
+import sgcodec as codec  # noqa: E402
 import sgcommon as sg  # noqa: E402
 import sgcredits  # noqa: E402
 import verify  # noqa: E402
@@ -436,6 +437,30 @@ class Verifier(unittest.TestCase):
         src["license_files"] = [lf for lf in src["license_files"] if lf["name"] != "LICENSE"]
         self.assertEqual(errors(), ["source reed-piano-set: the licence files kept are not the ones "
                                     "the source list ships"])
+
+
+
+    def test_a_c_report_must_have_exactly_the_banks_zones(self):
+        pcm = [0] * 16
+        bank = {"zones": [{"id": "a", "loop_block": None}, {"id": "b", "loop_block": None}],
+                "arrays": {"a": b"\0" * 9, "b": b"\0" * 9}, "instruments": [{"credit": "none"}],
+                "check": {"step_q16": 65536, "frames": 4}, "credits_text": sgcredits.c_source(MAN, CREDITS)}
+        text = sgcredits.parse_c_source(bank["credits_text"])
+        hashes = f"16 {codec.fnv1a64(pcm):016x} {codec.fnv1a64([0] * 4):016x}"
+        tail = f"total 18 18 1\ncredits {len(text)} 0 {sum(map(len, text))} 0\n"
+
+        def errors(*zones: int) -> list[str]:
+            rep = verify.Report()
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+                p = Path(d) / "ccheck.txt"
+                p.write_text("".join(f"{i} {hashes}\n" for i in zones) + tail, encoding="ascii")
+                verify.check_c(p, bank, {"a": pcm, "b": pcm}, rep)
+            return rep.errors
+
+        self.assertEqual(errors(0, 1), [])
+        self.assertEqual(len(errors(1, 2)), 1)      # the right number of lines, zone 0 missing
+        self.assertEqual(len(errors(0)), 1)
+        self.assertEqual(len(errors(0, 1, 2)), 1)
 
 
 if __name__ == "__main__":
