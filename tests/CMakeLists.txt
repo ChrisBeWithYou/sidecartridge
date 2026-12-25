@@ -55,3 +55,10 @@ foreach(t IN LISTS SC_TESTS)
 endforeach()
 
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
+
+# The checks of the table generator, on made-up data.
+find_package(Python3 COMPONENTS Interpreter QUIET)
+if(Python3_Interpreter_FOUND)
+  add_test(NAME test_drum_feels
+           COMMAND ${Python3_EXECUTABLE} ${PROJECT_SOURCE_DIR}/tools/bandgen/test_drum_feels.py)
+endif()

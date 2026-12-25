@@ -283,6 +283,9 @@ def check_hits(events: dict, total: int, *, double=False, extra_kicks=(), row=2)
         for limb in ("hand", "time", "kick", "pedal"):
             if n.get(limb, 0) > 1:
                 bad.append(f"{n[limb]} {limb} hits at {at}")
+        hands = n.get("hand", 0) + n.get("time", 0) + n.get("crash", 0)
+        if n.get("crash") and hands > 2:
+            bad.append(f"{hands} hands with the crash at {at}")
         here = [e[1] for e in events[s]]
         if "hh_pedal" in here and any(h in here for h in HATS):
             bad.append(f"pedal and hat together at {at}")
