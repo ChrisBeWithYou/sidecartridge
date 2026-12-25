@@ -111,6 +111,18 @@ class Gate(unittest.TestCase):
         self.assertTrue(fetch.gate(src, {"LICENSE": CC0_TEXT, "README": b"-", "page.html": page})["pass"])
 
 
+    def test_a_checkout_has_no_web_page(self):
+        src = source(quote_file="page.html")
+        src["licence_file"].append({"save_as": "page.html", "require": ["public domain"]})
+        texts = {"LICENSE": CC0_TEXT, "README": b"A set of sounds.\n"}
+        self.assertFalse(fetch.gate(src, texts)["pass"])
+        g = fetch.gate(src, texts, shipped_only=True)
+        self.assertTrue(g["pass"])
+        self.assertIn("scope", g)
+        texts["README"] += b"Attribution-ShareAlike\n"
+        self.assertFalse(fetch.gate(src, texts, shipped_only=True)["pass"])
+
+
 class SourceList(unittest.TestCase):
     def test_accepted_classes(self):
         for cls, credit in (("cc0", "none"), ("cc0", "courtesy"), ("cc-by-3.0", "required"),

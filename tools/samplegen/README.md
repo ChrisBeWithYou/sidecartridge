@@ -118,9 +118,11 @@ the map and prints them, ready for a recipe. `process.py` also leaves
 1. `third_party/samples/licenses/<source>/` holds the source's own readme, which says what
    it is called; a credited source's address is in `CREDITS.md`.
 2. Get that source at the commit in `sources.toml`.
-3. `python -I tools/samplegen/fetch.py --from-clone SOURCE DIR` runs the licence gate on
-   the checkout's licence files, hashes its audio files and copies the ones the recipe
-   wants into the cache. No network, no map.
+3. `python -I tools/samplegen/fetch.py --from-clone SOURCE DIR` checks that the checkout's
+   licence file and readme are byte for byte the ones kept in `licenses/<source>/`, runs
+   the licence gate on them (a maker's web page is not in a checkout, so what was read
+   there is left out, and the log says so), hashes the checkout's audio files and copies
+   the ones the recipe wants into the cache, whatever they are called. No network, no map.
 
 ### What fetch.py does, and the licence gate
 

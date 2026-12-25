@@ -103,8 +103,13 @@ def flat_text(name: str, body: bytes) -> str:
     return sg.squash(text)
 
 
-def gate(src: dict, texts: dict[str, bytes]) -> dict:
+def gate(src: dict, texts: dict[str, bytes], shipped_only: bool = False) -> dict:
     """The licence gate, on the texts just fetched.
+
+    shipped_only: the texts come from a checkout of the source, which has its licence
+    file and readme but not its maker's web page. Files that are not kept in the
+    repository (no `ship`) are then left out, and so is the quoted sentence if it is
+    from one of them; the log says so.
 
     - the class is one of sgcommon.CLASSES (the loader has refused any other);
     - every `require` string is in its file, and the quoted sentence is in its file;
@@ -119,7 +124,7 @@ def gate(src: dict, texts: dict[str, bytes]) -> dict:
     for lf in src["licence_file"]:
         body = texts.get(lf["save_as"])
         if body is None:
-            if lf.get("optional"):
+            if lf.get("optional") or (shipped_only and not lf.get("ship")):
                 continue
             checks.append({"file": lf["save_as"], "text": None, "found": False})
             ok = False
@@ -139,17 +144,22 @@ def gate(src: dict, texts: dict[str, bytes]) -> dict:
                    "role": "licence named"})
     ok = ok and named
     quote_body = texts.get(src["quote_file"])
-    quote_found = quote_body is not None and sg.squash(src["quote"]) in flat_text(
-        src["quote_file"], quote_body)
-    checks.append({"file": src["quote_file"], "text": src["quote"], "found": quote_found,
-                   "role": "quoted sentence"})
-    ok = ok and quote_found
-    return {"pass": ok, "class": src["class"], "checked": today(), "checks": checks}
+    quote_shipped = any(lf["save_as"] == src["quote_file"] and lf.get("ship") for lf in src["licence_file"])
+    if quote_body is not None or not shipped_only or quote_shipped:
+        quote_found = quote_body is not None and sg.squash(src["quote"]) in flat_text(
+            src["quote_file"], quote_body)
+        checks.append({"file": src["quote_file"], "text": src["quote"], "found": quote_found,
+                       "role": "quoted sentence"})
+        ok = ok and quote_found
+    out = {"pass": ok, "class": src["class"], "checked": today(), "checks": checks}
+    if shipped_only:
+        out["scope"] = "the texts of a checkout only"
+    return out
 
 
-def run_gate(sid: str, src: dict, texts: dict[str, bytes], log: dict) -> bool:
+def run_gate(sid: str, src: dict, texts: dict[str, bytes], log: dict, shipped_only: bool = False) -> bool:
     before = log.get("gate")
-    log["gate"] = gate(src, texts)
+    log["gate"] = gate(src, texts, shipped_only)
     if before and before.get("checks") == log["gate"]["checks"] and before.get("pass") == log["gate"]["pass"]:
         log["gate"]["checked"] = before["checked"]  # same texts, same answer: keep the date
     for c in log["gate"]["checks"]:
@@ -280,7 +290,14 @@ def from_clone(sid: str, src: dict, hashes: list[str], clone: Path, cache: Path,
                                     "size": len(data), "sha256": sg.sha256_bytes(data)}
         elif (ldir / name).is_file():
             texts[name] = (ldir / name).read_bytes()
-    if not run_gate(sid, src, texts, log):
+    # The checkout must be the revision the repository's notices were taken from.
+    for lf in src["licence_file"]:
+        kept = sg.ROOT / sg.LICENCES_DIR / sid / lf["save_as"]
+        if lf.get("ship") and kept.is_file() and texts.get(lf["save_as"]) != kept.read_bytes():
+            print(f"  {lf['save_as']} in the checkout is not the text kept in {sg.LICENCES_DIR.as_posix()}/{sid}/: "
+                  f"is the checkout at {src['revision']}?")
+            return False
+    if not run_gate(sid, src, texts, log, shipped_only=True):
         return False
     want = set(hashes) - {s for s, r in log["files"].items()
                           if (fdir / sg.safe_relpath(r["path"])).is_file()}
