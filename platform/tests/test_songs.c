@@ -5,6 +5,7 @@
  *
  * usage: test_songs [path to sc_render]   (without it the comparison with sc_render is left out) */
 #include "band_state.h"
+#include "chord_list.h"
 #include "print_page.h"
 #include "song_job.h"
 #include "song_sheet.h"
@@ -147,7 +148,7 @@ static void test_asking(void)
     /* one that cannot be read: the open one stays */
     session_ask(&s, ASK_OPEN, "written.song");
     CHECK(next(9.0) == TASK_LOAD && session_done(&s, SONG_BAD, NULL, 0, 9.0) == SAY_NOT_OPENED);
-    CHECK(!strcmp(s.file, "a.song") && s.list[1].bad && !s.list[0].bad);
+    CHECK(!strcmp(s.file, "a.song") && s.list[0].bad && !s.list[1].bad);
 
     /* a new song: the same, and it has no file, so the old one is safe from it */
     session_content(&s, 78, 10.0);
@@ -177,6 +178,120 @@ static void test_asking(void)
     CHECK(next(1e5) == TASK_SAVE_NEW && !strcmp(o.name, "Tune 2") && saved(1e5, SONG_OK) == SAY_KEPT);
     session_content(&s, 3, 1e5);
     CHECK(!s.foreign && next(2e5) == TASK_SAVE); /* the copy is ours */
+}
+
+/* The ready band is there to play with: nothing of it is written until somebody saves it. */
+static void test_loose(void)
+{
+    fresh("", "", 0);
+    session_loose(&s);
+    CHECK(session_state(&s) == FILE_LOOSE && !session_warn(&s)); /* untouched it may go without a word */
+    for (int i = 0; i < 50; ++i) {
+        session_content(&s, 100u + (uint64_t)i, 1000.0 * i);
+        CHECK(next(1000.0 * i) == TASK_NONE);
+    }
+    CHECK(next(1e6) == TASK_NONE && session_last(&s, 0, 0, &o) == TASK_NONE && session_state(&s) == FILE_LOOSE);
+    session_rename(&s, "Porch", 1e6);
+    CHECK(next(2e6) == TASK_NONE);
+
+    /* another song: told once, then it goes, and it is not written on the way */
+    CHECK(session_warn(&s) && !session_warn(&s));
+    session_content(&s, 7, 2e6); /* a change takes that back */
+    CHECK(session_warn(&s) && !session_warn(&s));
+    session_ask(&s, ASK_NEW, NULL);
+    CHECK(next(2e6) == TASK_NEW);
+    session_adopt(&s, "", "", 0); /* the new one saves itself */
+    session_content(&s, 1, 2e6);
+    session_content(&s, 2, 2e6);
+    CHECK(!session_warn(&s) && next(3e6) == TASK_SAVE_NEW);
+    saved(3e6, SONG_OK);
+
+    /* SAVE makes a song of it, and from then on it saves itself; so does COPY, there is nothing to copy yet */
+    for (int ask = ASK_SAVE; ask <= ASK_COPY; ++ask) {
+        fresh("", "", 0);
+        session_loose(&s);
+        session_content(&s, 2, 10.0);
+        session_ask(&s, ask, NULL);
+        CHECK(next(20.0) == TASK_SAVE_NEW && !strcmp(o.name, "C major 1"));
+        CHECK(session_state(&s) == FILE_SAVING && saved(30.0, SONG_FAILED) == SAY_NOT_SAVED);
+        CHECK(session_state(&s) == FILE_FAILED && next(1e6) == TASK_NONE); /* it is not tried again by itself */
+        session_ask(&s, ask, NULL);
+        CHECK(next(1e6) == TASK_SAVE_NEW && saved(1e6, SONG_OK) == SAY_SAVED && session_state(&s) == FILE_SAVED);
+        session_content(&s, 3, 1e6);
+        CHECK(next(2e6) == TASK_SAVE && !strcmp(o.file, "written.song"));
+    }
+}
+
+/* The CHORDS list: what is on it, in which groups, how one gets about. */
+static void test_chord_list(void)
+{
+    static chord_line l[CHORD_LINES_MAX];
+    static song_info many[SONGS_MAX];
+    const int all = sc_progression_count() + 2; /* with "empty" and the starter */
+    fresh("mine.song", "Mine", 0);
+    int n = chord_lines(&s, l), used[128] = { 0 }, at = 0;
+    CHECK(n == all && l[0].source == CHORD_SOURCE_EMPTY && chord_names_faults() == 0);
+    for (int i = 0; i < n; ++i) {
+        CHECK(!used[l[i].source + 2]++ && l[i].group == chord_source_group(l[i].source) && l[i].song == -1);
+        CHECK(i == 0 || l[i].group >= l[i - 1].group); /* each group in one piece, in order */
+        CHECK(i == 0 || (l[i].group != GROUP_EMPTY && l[i].group != GROUP_YOURS && chord_group_name(l[i].group)[0]));
+        CHECK(!strchr(chord_source_title(l[i].source), '_'));
+        CHECK(l[i].source == CHORD_SOURCE_EMPTY ? !chord_source_16ths(l[i].source) : chord_source_16ths(l[i].source) >= 16);
+    }
+    CHECK(l[n - 1].group == GROUP_SCALE && !strcmp(chord_source_title(l[n - 1].source), "the key in sevenths"));
+
+    /* the player's songs: as the list has them, without the open one, those that are broken or empty */
+    song_info list[5] = { info("new.song", "New"), info("mine.song", "Mine"), info("bad.song", "Bad"),
+                          info("blank.song", "Blank"), info("old.song", "Old") };
+    for (int i = 0; i < 5; ++i)
+        list[i].chords = i == 3 ? 0 : 4;
+    list[2].bad = 1;
+    session_listed(&s, list, 5);
+    n = chord_lines(&s, l);
+    CHECK(n == all + 2 && l[1].group == GROUP_YOURS && l[1].song == 0 && l[2].song == 4 && l[3].group == GROUP_FOUR);
+
+    /* right goes from group to group and stops at the last; left the same way back */
+    int groups = 1;
+    for (int was = -1; was != at; ++groups) {
+        was = at;
+        chord_lines_move(l, n, &at, BTN_RIGHT);
+        CHECK(at == was || (l[at].group > l[was].group && l[at - 1].group == l[was].group));
+    }
+    CHECK(groups - 1 == GROUP_COUNT && l[at].group == GROUP_SCALE);
+    chord_lines_move(l, n, &at, BTN_DOWN);
+    CHECK(at == n - 1);
+    chord_lines_move(l, n, &at, BTN_LEFT); /* first to the start of its own */
+    CHECK(at == n - 2);
+    chord_lines_move(l, n, &at, BTN_LEFT);
+    CHECK(l[at].group == GROUP_OTHER && l[at - 1].group == GROUP_MODAL);
+    for (int i = 0; i < 20; ++i)
+        chord_lines_move(l, n, &at, BTN_LEFT);
+    CHECK(at == 0);
+    chord_lines_move(l, n, &at, BTN_UP);
+    CHECK(at == n - 1);
+    chord_lines_move(l, n, &at, BTN_DOWN);
+    CHECK(at == 0);
+
+    /* rows: one more for every heading passed */
+    CHECK(chord_lines_row(l, n, 0) == 0 && chord_lines_row(l, n, 1) == 2 && chord_lines_row(l, n, 2) == 3);
+    CHECK(chord_lines_row(l, n, 3) == 5 && chord_lines_row(l, n, n) == n + GROUP_COUNT - 1);
+
+    for (int i = 0; i < SONGS_MAX; ++i) {
+        char f[16];
+        snprintf(f, sizeof f, "m%03d.song", i);
+        many[i] = info(f, f);
+        many[i].chords = 1;
+    }
+    session_listed(&s, many, SONGS_MAX);
+    CHECK(chord_lines(&s, l) == all + SONGS_MAX && all + SONGS_MAX <= CHORD_LINES_MAX);
+
+    char t[24];
+    bars_text(16, t, sizeof t);
+    CHECK(!strcmp(t, "1 bar"));
+    bars_text(192, t, sizeof t);
+    CHECK(!strcmp(t, "12 bars"));
+    bars_text(24, t, sizeof t);
+    CHECK(!strcmp(t, "1.5 bars"));
 }
 
 static void test_names(void)
@@ -488,7 +603,7 @@ static session_say work(desk *k, double now)
 static void forget(void)
 {
     static const char *const file[] = { "c-major-1.song", "c-major-2.song", "d-minor-1.song", "last-song.txt",
-        "broken.song", "long.song", "long-2.song", "deleted/c-major-1.song", "deleted/c-major-2.song", "deleted/broken.song", "deleted/d-minor-1.song" };
+        "broken.song", "long.song", "long-2.song", "hand.song", "slip.song.txt", "deleted/c-major-1.song", "deleted/c-major-2.song", "deleted/broken.song", "deleted/d-minor-1.song" };
     char p[256];
     for (size_t i = 0; i < sizeof file / sizeof file[0]; ++i) {
         snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file[i]);
@@ -616,8 +731,75 @@ static void test_files(const char *render)
     session_ask(&s, ASK_DELETE, "c-major-2.song"); /* twice under one name */
     CHECK(work(&k, 10005.0) == SAY_DELETED);
 
+    /* the chords of another song: with their lengths and its mode, in this key and band, and back again */
+    CHECK(session_ask(&s, ASK_OPEN, "c-major-1.song") && work(&k, 10006.0) == SAY_OPENED);
+    k.chords.now.chord[1].length_16ths = 24;
+    k.chords.now.chord[2].push = SC_PUSH_8TH;
+    k.chords.now.chord[2].top_tone = 1;
+    k.chords.now.key_mode = SC_MODE_DORIAN;
+    band_build(&k.band, &k.chords, 0, &k.song);
+    session_ask(&s, ASK_SAVE, NULL);
+    CHECK(work(&k, 10007.0) == SAY_SAVED && s.count == 1 && s.list[0].sixteenths == 72 && s.list[0].mode == SC_MODE_DORIAN);
+    chord_edit_init(&k2.chords);
+    k2.chords.now.key_root = 7;
+    const chord_song was = k2.chords.now;
+    chord_take(&k2.chords, s.list[0].chord, s.list[0].chords, s.list[0].mode);
+    k2.song.tempo_bpm = 141.0f;
+    band_build(&k2.band, &k2.chords, 0, &k2.song);
+    CHECK(k2.song.chord_count == 4 && k2.song.key_root == 7 && k2.song.key_mode == SC_MODE_DORIAN && k2.song.tempo_bpm == 141.0f);
+    CHECK(!memcmp(k2.song.chords, k.song.chords, 4 * sizeof k.song.chords[0]) && k2.band.take == 3);
+    chord_take(&k2.chords, s.list[0].chord, 1, SC_MODE_MINOR); /* leafing through several is one step */
+    CHECK(chord_undo(&k2.chords) && !memcmp(&k2.chords.now, &was, sizeof was) && !chord_undo(&k2.chords));
+
+    /* written on a computer: nothing but tempo, key and chords. The ready band sits down to it */
+    FILE *f = fopen(DIR_SONGS "/hand.song", "wb");
+    if (f) {
+        fputs("sidecartridge song 1.0\r\ntempo = 84\r\nkey = D minor\r\n\r\n[chords]\r\nchord = 1\r\n"
+              "chord = 4 length=8\r\nchord = 5 seventh=b7 length=8\r\n\r\nend\r\n", f);
+        fclose(f);
+    }
+    f = fopen(DIR_SONGS "/slip.song.txt", "wb");
+    if (f) {
+        fputs("sidecartridge song 1.0\ntempo = 84\nkey = C major\n[chords]\nchord = 1\nend\n", f);
+        fclose(f);
+    }
+    session_reread(&s);
+    work(&k, 10008.0);
+    int hand = -1, slip = -1;
+    for (int i = 0; i < s.count; ++i) {
+        if (!strcmp(s.list[i].file, "hand.song")) hand = i;
+        if (!strcmp(s.list[i].file, "slip.song.txt")) slip = i;
+    }
+    CHECK(s.count == 3 && hand >= 0 && slip >= 0);
+    CHECK(hand >= 0 && !s.list[hand].bad && s.list[hand].sixteenths == 32 && !strcmp(s.list[hand].name, "hand"));
+    CHECK(slip >= 0 && s.list[slip].bad && !strcmp(s.list[slip].name, "slip.song.txt") && !strcmp(s.list[slip].why, "rename to .song"));
+    session_ask(&s, ASK_OPEN, "hand.song");
+    CHECK(work(&k, 10009.0) == SAY_OPENED && k.song.tempo_bpm == 84.0f && k.song.key_root == 2 && k.song.chord_count == 3);
+    CHECK(!s.foreign && !session_dirty(&s)); /* the file stays as it was typed until something is changed */
+    desk ready = { .song.tempo_bpm = 84.0f };
+    band_init(&ready.band, SC_ENGINE_CHIP);
+    chord_edit_open(&ready.chords, &k.song, -1);
+    band_build(&ready.band, &ready.chords, 0, &ready.song);
+    text_of(&k.band, &k.chords, &k.song, 0, text_a);
+    text_of(&ready.band, &ready.chords, &ready.song, 0, text_b);
+    CHECK(!strcmp(text_a, text_b) && k.song.seats[SC_SEAT_CHORDS].enabled && k.song.seats[SC_SEAT_BASS].enabled);
+    session_ask(&s, ASK_OPEN, "c-major-1.song");
+    work(&k, 10010.0);
+    remove(DIR_SONGS "/hand.song");
+    remove(DIR_SONGS "/slip.song.txt");
+    /* everybody sent away by hand is another thing: they stay away */
+    static song_doc nobody;
+    desk *e = &ready;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        e->band.chair_role[i] = CHAIR_NOBODY;
+    band_build(&e->band, &e->chords, 0, &e->song);
+    band_to_doc(&e->band, &e->chords, &e->song, 0, "Nobody", &nobody);
+    band_from_doc(&nobody, &e->band, &e->chords, &e->song, &e->muted);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        CHECK(!e->song.seats[i].enabled);
+
     /* a broken file is in the list, does not open, and does not stop the app */
-    FILE *f = fopen(DIR_SONGS "/broken.song", "wb");
+    f = fopen(DIR_SONGS "/broken.song", "wb");
     if (f) {
         fputs("this is no song\n", f);
         fclose(f);
@@ -636,9 +818,11 @@ static void test_files(const char *render)
     CHECK(song_job_last(&job) == LAST_UNKNOWN);
     session_init(&s, 1);
     work(&k, 0.0);
-    CHECK(s.count == 2 && s.list[0].bad && !strcmp(s.list[0].name, "broken") && !s.list[1].bad && s.list[1].chords == 4);
+    const int b = s.count == 2 && s.list[1].bad; /* where it is: the two may be of the same second */
+    CHECK(s.count == 2 && s.list[b].bad && !strcmp(s.list[b].name, "broken") && !s.list[!b].bad && s.list[!b].chords == 4);
+    CHECK(!strncmp(s.list[b].why, "line 1: ", 8) && s.list[b].why[8]);
     session_ask(&s, ASK_OPEN, "broken.song");
-    CHECK(work(&k, 1.0) == SAY_NOT_OPENED && k.chords.now.source == 5);
+    CHECK(work(&k, 1.0) == SAY_NOT_OPENED && k.chords.now.count == 4);
 
     /* more chords than the Chords screen holds: the first ones are opened, and the file keeps all.
      * Once CHORD_SLOTS is SC_MAX_CHORDS all are opened and it saves to its own file. */
@@ -685,6 +869,8 @@ int main(int argc, char **argv)
 {
     test_autosave();
     test_asking();
+    test_loose();
+    test_chord_list();
     test_names();
     test_sheets();
     test_band();

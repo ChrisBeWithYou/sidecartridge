@@ -6,6 +6,8 @@
  *  - The song saves itself once a change has settled, but not again right after the last time, and in
  *    any case before another song is opened, before a new one is begun and when the app quits.
  *  - A song that has never been saved gets a file with its first change; the untouched starter does not.
+ *  - What is played on START's ready band is not a song until somebody saves it: until then it is
+ *    never written, whatever is changed. From then on it is a song like any other.
  *  - A song that has been saved goes into the same file again. A new file never takes the place of
  *    another one.
  *  - A file this build did not understand completely is left as it is: the song goes into a copy.
@@ -31,6 +33,8 @@ typedef struct song_info {
     uint8_t root, mode, chords;
     uint8_t bad;                 /* cannot be read */
     int     tempo, sixteenths;
+    char    why[80];             /* bad: the line and what is wrong there, "" = not known */
+    sc_chord chord[SC_MAX_CHORDS]; /* to be taken over by another song */
 } song_info;
 
 typedef enum { ASK_NONE = 0, ASK_SAVE, ASK_COPY, ASK_NEW, ASK_OPEN, ASK_DELETE, ASK_RESTORE } song_ask;
@@ -59,7 +63,7 @@ typedef enum {
     SAY_NOT_SAVED, SAY_NOT_LEFT, SAY_NOT_OPENED, SAY_NOT_DELETED, SAY_NOT_RESTORED, SAY_OFF
 } session_say;
 
-typedef enum { FILE_OFF = 0, FILE_NEVER, FILE_CHANGED, FILE_SAVING, FILE_SAVED, FILE_FAILED } file_state;
+typedef enum { FILE_OFF = 0, FILE_NEVER, FILE_CHANGED, FILE_SAVING, FILE_SAVED, FILE_FAILED, FILE_LOOSE } file_state;
 
 typedef struct song_session {
     int      on;                  /* 0: no songs are read or written */
@@ -68,6 +72,7 @@ typedef struct song_session {
     int      foreign;             /* its file holds more than we understood */
     uint64_t now, saved;          /* what the song is, and what its file has (a hash of the text) */
     int      renamed, adopt;
+    int      loose;               /* the ready band: written only when somebody asks */
     double   t_change, t_first, t_saved, t_retry;
 
     int      ask;                 /* song_ask waiting to be carried out */
@@ -81,7 +86,7 @@ typedef struct song_session {
     char     writing_name[SONG_NAME_MAX];
 
     int       listed;
-    song_info list[SONGS_MAX];    /* by file name */
+    song_info list[SONGS_MAX];    /* the newest first */
     int       count;
     char      deleted[SONG_FILE_MAX]; /* the last one, "" = none */
     int       orphan;             /* it is the song that is open, which has no file since */
@@ -92,6 +97,11 @@ void session_init(song_session *s, int on);
 /* The song that is open now is another one: its file and name ("" and "" for a new song). What
  * session_content is told next counts as saved. */
 void session_adopt(song_session *s, const char *file, const char *name, int foreign);
+/* After session_adopt: this is the ready band, not a song yet. */
+void session_loose(song_session *s);
+/* Before another song is asked for: 1 when the ready band has been changed and would be lost. Only the
+ * first time; after that it may go. */
+int  session_warn(song_session *s);
 /* What the song is now, by its text without the name. */
 void session_content(song_session *s, uint64_t hash, double now_ms);
 int  session_dirty(const song_session *s);
@@ -109,6 +119,8 @@ int  session_last(song_session *s, int root, int mode, song_order *out);
 /* info: of the song saved, loaded or restored. warnings: of a loaded one. */
 session_say session_done(song_session *s, song_result result, const song_info *info, int warnings, double now_ms);
 void session_listed(song_session *s, const song_info *list, int count);
+/* The folder is read again: somebody is about to look at the list. */
+void session_reread(song_session *s);
 
 /* "C sharp minor 3": the first number nobody has. */
 void session_new_name(const song_session *s, int root, int mode, char out[SONG_NAME_MAX]);

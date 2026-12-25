@@ -20,10 +20,42 @@ with a microsecond timestamp in `conf/input-log.csv`.
 File prints are saved as WAV files in the `prints` folder in the port folder. An older file is
 never replaced.
 
-Songs are kept in the `songs` folder in the port folder, one small text file each. A song saves
-itself a moment after you change it, before you go to another one and when you quit. A song you
+Songs are kept in the `songs` folder in the port folder, one small text file each. What you play
+after START is not kept until you choose SAVE on the SONG row. From then on, and with every other
+song, it saves itself a moment after a change, before you go to another one and when you quit. A song you
 delete moves to `songs/deleted`; delete it there to be rid of it. To keep your songs safe, copy
-the `songs` folder; files copied into it are in the list at the next start.
+the `songs` folder; files copied into it are in the list the next time you open it.
+
+Every song is a progression too: CHORDS on the SONG row takes the chords of another song and keeps
+your band. To bring in chords from a computer, type them into a text file, name it something like
+`harbour.song` and put it into the `songs` folder:
+
+```
+sidecartridge song 1.0
+# lines like this one are notes for yourself
+name = Harbour lights
+tempo = 92
+key = D minor
+
+[chords]
+# the step of the scale, then whatever is not a plain chord of the key
+chord = 1 seventh=key                    # Dm7, one bar
+chord = 6 seventh=maj7                   # Bbmaj7
+chord = 4 length=8                       # Gm, half a bar: 16 is a whole one
+chord = 5 triad=maj seventh=b7 length=8  # A7
+chord = 1
+
+end
+```
+
+Open it and the ready band plays it. A file that cannot be read stays in the list with the reason
+and the line. If it says "rename to .song", the computer has hidden a second ending: the file is
+really called `harbour.song.txt`. All that can stand in a file is in `docs/design/song-file.md` in the
+source repository.
+
+Every print saved as a file also gets a line in `prints/prints.txt`: its name, the chords, key, tempo,
+bars, and how many loops, takes or slices. The bars in a file's name are those of the whole file: two
+loops of four bars are `8bar`.
 
 With `capture_prints = 1` in the config file, every live print is also kept as a WAV file in
 the `captures` folder: what was sent to the sound output, the silence before the downbeat
@@ -92,11 +124,11 @@ On the SONG row:
 
 | Choice | What it does |
 |--|--|
-| OPEN | The list of saved songs. South opens one, West deletes one (it asks first), R2 brings the last deleted one back, East goes back |
+| OPEN | The list of saved songs, the newest first. South opens one, West deletes one (it asks first), R2 brings the last deleted one back, East goes back |
 | SAVE | Saves now, into the song's own file |
 | COPY | Saves a copy and goes on in the copy |
-| NEW | A blank song on the Chords screen; the one you had is saved first |
-| CHORDS | The built-in progressions by name, "empty" first. South plays one in place of your chords, R2 undoes that |
+| NEW | A blank song on the Chords screen; the one you had is saved first. A band you never saved is lost: you are told once |
+| CHORDS | Other chords for the same band: "empty", your songs, then the built-in progressions in groups. Left and Right go from group to group, South takes the chords, R2 undoes that. Key and tempo stay |
 | NAME | Another name: Up and Down change a letter, Left and Right go along, West takes a letter out, South keeps it, East leaves it as it was |
 
 The melody has the sound of the player in the lead's chair (number 4 at the start): pick that

@@ -26,6 +26,7 @@
 #include "print_view.h"
 #include "song_session.h"
 #include "song_sheet.h"
+#include "chord_list.h"
 #include "stage_model.h"
 #include "title_shape.h"
 #include "sc/sc.h"
@@ -92,6 +93,7 @@ typedef struct ui_state {
     chord_keys keys;
     chord_press gesture;     /* the last press that meant something there */
     const song_session *songs; /* main.c's as well */
+    const char *songs_dir;   /* where they are, to show */
     song_sheet sheet;        /* a song sheet, from the SONG row or over the start screen */
     title_state title;       /* the start screen over the Stage */
 
@@ -180,6 +182,13 @@ int  ui_take_request(ui_state *u, picker_request *out);
 int  ui_button(ui_state *u, const input_event *e, uint32_t held);
 /* Opens a song sheet, its list at the song or the progression that is there. */
 void ui_sheet(ui_state *u, int kind);
+/* What the CHORDS list points at. */
+chord_line ui_chord_line(const ui_state *u);
+/* The lists' chosen lines by what they are, for when the lists change under them: mark before, find
+ * after. */
+typedef struct sheet_mark { char song[SONG_FILE_MAX], chords[SONG_FILE_MAX]; int source; } sheet_mark;
+void ui_mark(const ui_state *u, sheet_mark *m);
+void ui_find(ui_state *u, const sheet_mark *m);
 /* Closes every page and sheet and shows this screen. */
 void ui_show(ui_state *u, int screen);
 /* 1 while the start screen waits for a button. */

@@ -88,7 +88,8 @@ const ui_binding ui_bindings[] = {
     /* the song sheets */
     { SONGS | LIST, -1, BTN_UP,   ACT_GO_UP, UPDOWN, 1, "choose", "Go through the list", 0, NULL },
     { SONGS | LIST, -1, BTN_DOWN, ACT_GO_DOWN, SAME },
-    { SONGS | LIST, -1, BTN_LEFT, ACT_GO_LEFT, SIDES, 0, "page", "A page up or down", 0, NULL },
+    { SONGS, -1, BTN_LEFT, ACT_GO_LEFT, SIDES, 0, "page", "A page up or down", 0, NULL },
+    { LIST, -1, BTN_LEFT, ACT_GO_LEFT, SIDES, 2, "group", "To the next group", 0, NULL },
     { SONGS | LIST, -1, BTN_RIGHT, ACT_GO_RIGHT, SAME },
     { SONGS, -1, BTN_SOUTH, ACT_SHEET_GO, B(BTN_SOUTH), 3, "open", "Open this song", 0, NULL },
     { SONGS, -1, BTN_WEST, ACT_ASK_DELETE, B(BTN_WEST), 4, "delete", "Delete it; asks first", 0, NULL },
@@ -365,7 +366,7 @@ const char *binding_place(int ctx)
         "BAND, SONG ROW", "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, BUSY ROW",
         "BAND, PLAYERS ROW", "BAND, EFFECTS ROW", "PRINT",
         "CHORDS", "CHORD DETAIL",
-        "SAVED SONGS", "PROGRESSIONS", "DELETE A SONG", "NAME OF THE SONG",
+        "SAVED SONGS", "CHORDS", "DELETE A SONG", "NAME OF THE SONG",
         "START"
     };
     return ctx >= 0 && ctx < CTX_COUNT ? place[ctx] : "";

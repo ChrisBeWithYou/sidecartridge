@@ -176,7 +176,9 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     SONG row says SAVED, quit, and start again: is CONTINUE chosen, and is everything as you left
     it, the muted player too? Then choose LOAD: is the song in the list? Does the picture or
     the sound ever stutter when a song saves itself (about two seconds after a change)? The log lines
-    starting `songs:` say how long the card took.
+    starting `songs:` say how long the card took. Then choose START, mute somebody and quit: nothing
+    of that may be in the list, and CONTINUE must still have your song. On the SONG row look at CHORDS:
+    are your songs there, the newest first? (A handheld without a clock may get that order wrong.)
     Result: ____________________
 
 13. **Pulling the power.** Change something, count to ten, and switch the handheld off the hard way

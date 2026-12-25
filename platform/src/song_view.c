@@ -16,17 +16,14 @@
 #define DARK   0x08090C
 #define TALL_LINE 36 /* of the large face */
 #define LOW_LINE  28
+#define FOOT      22 /* where the songs are, below their list */
 
 static int line_h(int kind) { return kind == SHEET_CHORDS ? LOW_LINE : TALL_LINE; }
 
 int song_sheet_rows(int kind, int h)
 {
-    return (h - TOP - HEAD - BAR - 6) / line_h(kind);
+    return (h - TOP - HEAD - BAR - 6 - (kind == SHEET_CHORDS ? 0 : FOOT)) / line_h(kind);
 }
-
-int source_lines(void) { return sc_progression_count() - CHORD_SOURCE_EMPTY; }
-int source_of_line(int line) { return line + CHORD_SOURCE_EMPTY; }
-int line_of_source(int source) { return source - CHORD_SOURCE_EMPTY; }
 
 int text_cut(gfx *g, int face, int x, int y, int max_w, uint32_t c, const char *s)
 {
@@ -46,10 +43,10 @@ int text_cut(gfx *g, int face, int x, int y, int max_w, uint32_t c, const char *
 
 static void song_line(gfx *g, const song_view *v, const song_info *i, int x, int y, int w, uint32_t ink, uint32_t low)
 {
-    char line[64], key[SC_SYMBOL_MAX];
+    char line[80], key[SC_SYMBOL_MAX];
     const int here = !strcmp(i->file, v->songs->file);
     if (i->bad) {
-        snprintf(line, sizeof line, "cannot be read");
+        snprintf(line, sizeof line, "%s", i->why[0] ? i->why : "cannot be read");
     } else {
         chord_key_name((chord_key){ i->root, i->mode }, key);
         snprintf(line, sizeof line, "%s %s  %d BPM  %d %s", key, chord_mode_name(i->mode), i->tempo, i->chords,
@@ -58,66 +55,127 @@ static void song_line(gfx *g, const song_view *v, const song_info *i, int x, int
     const int side = font_measure(FONT_UI_M, line);
     if (here) /* the one that is open */
         gfx_rect(g, x + 4, y + TALL_LINE / 2 - 5, 9, 9, ink);
+    if (i->bad && side > w * 3 / 5) { /* a long reason leaves the name its room; South says it as well */
+        text_cut(g, FONT_UI_L, x + 20, y - 1, w * 2 / 5 - PAD - 36, low, i->name);
+        text_cut(g, FONT_UI_M, x + w * 2 / 5 - PAD, y + 9, w * 3 / 5, low, line);
+        return;
+    }
     text_cut(g, FONT_UI_L, x + 20, y - 1, w - 20 - PAD - 16 - side, i->bad ? low : ink, i->name);
     gfx_text_right(g, FONT_UI_M, x + w - PAD, y + 9, low, line);
 }
 
-/* The chords of every progression in this key, worked out once. */
-static const char *source_text(chord_key key, int line)
+/* The chords of a built-in progression in this key, all worked out once. */
+static const char *source_text(chord_key key, int source)
 {
     enum { MOST = 96 };
     static char text[MOST][96];
     static chord_key made;
     static int have;
+    const int at = source - CHORD_SOURCE_EMPTY;
     if (!have || made.root != key.root || made.mode != key.mode) {
-        for (int i = 0; i < source_lines() && i < MOST; ++i)
-            chord_source_text(key, source_of_line(i), text[i], sizeof text[i]);
+        for (int i = 0; i < MOST && i + CHORD_SOURCE_EMPTY < sc_progression_count(); ++i)
+            chord_source_text(key, i + CHORD_SOURCE_EMPTY, text[i], sizeof text[i]);
         made = key;
         have = 1;
     }
-    return line < MOST ? text[line] : "";
+    return at < MOST ? text[at] : "";
 }
 
-static void chords_line(gfx *g, const song_view *v, int line, int x, int y, int w, uint32_t ink, uint32_t low)
+/* Name, chords, and how long they last at the right. */
+static void chords_line(gfx *g, const song_view *v, const chord_line *l, int x, int y, int w, uint32_t ink, uint32_t low)
 {
-    const int source = source_of_line(line), side = x + 20 + 236;
-    char name[48];
-    snprintf(name, sizeof name, "%s", chord_source_name(source));
-    for (char *c = name; *c; ++c)
-        if (*c == '_')
-            *c = ' ';
-    if (source == v->source)
-        gfx_rect(g, x + 4, y + LOW_LINE / 2 - 5, 9, 9, ink);
-    text_cut(g, FONT_UI_M, x + 20, y + 5, 228, ink, name);
-    text_cut(g, FONT_UI_M, side, y + 5, x + w - PAD - side, low,
-             source == CHORD_SOURCE_EMPTY ? "nothing: write your own" : source_text(v->key, line));
+    enum { NAME_W = 216, BARS_W = 64 };
+    const int side = x + 20 + NAME_W + 8, end = x + w - PAD;
+    const char *name, *chords;
+    char own[96], bars[24];
+    if (l->song >= 0) {
+        const song_info *i = &v->songs->list[l->song];
+        chord_symbols((chord_key){ v->key.root, i->mode }, i->chord, i->chords, own, sizeof own);
+        bars_text(i->sixteenths, bars, sizeof bars);
+        name = i->name;
+        chords = own;
+    } else {
+        name = chord_source_title(l->source);
+        chords = source_text(v->key, l->source);
+        bars_text(chord_source_16ths(l->source), bars, sizeof bars);
+        if (l->source == v->source)
+            gfx_rect(g, x + 4, y + LOW_LINE / 2 - 5, 9, 9, ink);
+    }
+    text_cut(g, FONT_UI_M, x + 20, y + 5, NAME_W, ink, name);
+    if (l->group == GROUP_EMPTY) {
+        gfx_text(g, FONT_UI_M, side, y + 5, low, "nothing: write your own");
+        return;
+    }
+    text_cut(g, FONT_UI_M, side, y + 5, end - BARS_W - 8 - side, low, chords);
+    gfx_text_right(g, FONT_UI_M, end, y + 5, ink, bars);
 }
 
-static void list(gfx *g, const song_sheet *s, const song_view *v, int kind, int y)
+static void heading_of(gfx *g, int face, const char *what, int at, int count, int right, int y)
+{
+    char line[32];
+    gfx_text(g, face, EDGE + PAD, y + 5, theme_dark.focus, what);
+    if (count <= 0)
+        return;
+    snprintf(line, sizeof line, "%d OF %d", at + 1, count);
+    gfx_text_right(g, FONT_UI_M, right, y + 15, theme_dark.ink, line);
+}
+
+static void chords_list(gfx *g, const song_sheet *s, const song_view *v, int y)
 {
     const theme *th = &theme_dark;
-    const int songs = kind == SHEET_SONGS, count = songs ? v->songs->count : source_lines();
-    const int at = songs ? s->song : s->chords, rows = song_sheet_rows(kind, v->h), top = sheet_top(at, count, rows);
-    const int x = EDGE + 6, w = v->w - 2 * EDGE - 12, lh = line_h(kind);
-    char line[32];
-    gfx_text(g, FONT_UI_L, EDGE + PAD, y + 5, th->focus, songs ? "SAVED SONGS" : "PROGRESSIONS");
-    if (count > 0) {
-        snprintf(line, sizeof line, "%d OF %d", at + 1, count);
-        gfx_text_right(g, FONT_UI_M, v->w - EDGE - PAD, y + 15, th->ink, line);
-    }
+    const int count = v->line_count, rows = song_sheet_rows(SHEET_CHORDS, v->h), x = EDGE + 6, w = v->w - 2 * EDGE - 12;
+    const int top = sheet_top(chord_lines_row(v->lines, count, s->chords), chord_lines_row(v->lines, count, count), rows);
+    heading_of(g, FONT_UI_L, "CHORDS", s->chords, count, v->w - EDGE - PAD, y);
     y += HEAD;
-    for (int i = top; i < count && i < top + rows; ++i, y += lh) {
-        const int on = i == at;
+    for (int i = 0; i < count; ++i) {
+        const chord_line *l = &v->lines[i];
+        const int row = chord_lines_row(v->lines, count, i) - top, on = i == s->chords;
+        if (l->group != GROUP_EMPTY && l->group != l[-1].group && row > 0 && row <= rows) {
+            const int hy = y + (row - 1) * LOW_LINE;
+            const int end = EDGE + PAD + gfx_text(g, FONT_UI_S, EDGE + PAD, hy + 10, th->focus, chord_group_name(l->group));
+            gfx_rect(g, end + 8, hy + 17, v->w - EDGE - PAD - end - 8, 1, th->sec);
+        }
+        if (row < 0 || row >= rows)
+            continue;
         if (on)
-            gfx_rect(g, x, y, w, lh, th->focus);
-        if (songs)
-            song_line(g, v, &v->songs->list[i], x, y, w, on ? th->label_ink : th->ink, on ? th->label_ink : th->sec);
-        else
-            chords_line(g, v, i, x, y, w, on ? th->label_ink : th->ink, on ? th->label_ink : th->sec);
+            gfx_rect(g, x, y + row * LOW_LINE, w, LOW_LINE, th->focus);
+        chords_line(g, v, l, x, y + row * LOW_LINE, w, on ? th->label_ink : th->ink, on ? th->label_ink : th->sec);
+    }
+}
+
+/* The end of a path says more than its beginning. */
+static void folder_line(gfx *g, const song_view *v, int y)
+{
+    const int x = EDGE + PAD, room = v->w - 2 * (EDGE + PAD);
+    const char *p = v->folder ? v->folder : "";
+    char line[160];
+    snprintf(line, sizeof line, "%s", p);
+    for (; font_measure(FONT_UI_S, line) > room && *p; ++p) {
+        while ((p[1] & 0xC0) == 0x80)
+            ++p; /* never half a character */
+        snprintf(line, sizeof line, "...%s", p + 1);
+    }
+    gfx_text(g, FONT_UI_S, x, y, theme_dark.sec, line);
+}
+
+static void songs_list(gfx *g, const song_sheet *s, const song_view *v, int y)
+{
+    const theme *th = &theme_dark;
+    const int count = v->songs->count, rows = song_sheet_rows(SHEET_SONGS, v->h), top = sheet_top(s->song, count, rows);
+    const int x = EDGE + 6, w = v->w - 2 * EDGE - 12;
+    heading_of(g, FONT_UI_L, "SAVED SONGS", s->song, count, v->w - EDGE - PAD, y);
+    if (v->songs->on)
+        folder_line(g, v, y + v->h - TOP - BAR - FOOT);
+    y += HEAD;
+    for (int i = top; i < count && i < top + rows; ++i, y += TALL_LINE) {
+        const int on = i == s->song;
+        if (on)
+            gfx_rect(g, x, y, w, TALL_LINE, th->focus);
+        song_line(g, v, &v->songs->list[i], x, y, w, on ? th->label_ink : th->ink, on ? th->label_ink : th->sec);
     }
     if (count == 0)
         gfx_text(g, FONT_UI_M, EDGE + PAD, y + 8, th->ink,
-                 !v->songs->on ? "Songs are off." : v->songs->listed ? "None yet. A song saves itself once you change it."
+                 !v->songs->on ? "Songs are off." : v->songs->listed ? "None yet. SAVE on the SONG row keeps what you play."
                                                                      : "Reading the card...");
 }
 
@@ -176,8 +234,10 @@ void song_sheet_draw(gfx *g, const song_sheet *s, const song_view *v)
     gfx_rect_outline(g, EDGE, y, v->w - 2 * EDGE, v->h - TOP - BAR, 3, theme_dark.focus);
     if (s->kind == SHEET_NAME)
         name(g, s, v, y);
+    else if (s->kind == SHEET_CHORDS)
+        chords_list(g, s, v, y);
     else
-        list(g, s, v, s->kind == SHEET_CHORDS ? SHEET_CHORDS : SHEET_SONGS, y);
+        songs_list(g, s, v, y);
     if (s->kind == SHEET_DELETE)
         question(g, s, v);
 }

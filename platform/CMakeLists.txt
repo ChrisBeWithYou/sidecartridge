@@ -83,6 +83,7 @@ add_executable(sidecartridge
   src/keys.c
   src/picker.c
   src/chip_order.c
+  src/chord_list.c
   src/fx_shape.c
   src/fx_art.c
   src/melody.c
@@ -220,7 +221,7 @@ if(SC_BUILD_TESTS)
 
   # Songs: when and where one is saved, the sheets, the band behind a song, and real files: saved,
   # opened and printed, by this code and by sc_render (not when that was built for another machine). No SDL.
-  add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c
+  add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c src/chord_list.c
     src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
     src/print_page.c)
   target_include_directories(test_songs PRIVATE src)

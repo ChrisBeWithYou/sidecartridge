@@ -178,4 +178,8 @@ void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song
     sc_song_compile(song);
     chord_edit_open(chords, song, o->progression);
     *muted = o->muted;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (song->seats[i].enabled)
+            return;
+    band_build(b, chords, 0, song); /* who was sent away by hand stays away */
 }

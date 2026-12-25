@@ -1,9 +1,9 @@
-# The SONG row and its sheets: progressions by name, saving, a copy, another name, the list, deleting
-# and back, opening, a new song. Needs a folder of its own, empty before it:
+# The SONG row and its sheets: the ready band that is not saved, chords by name, saving, a copy, another
+# name, the list, deleting and back, opening, a new song. Needs a folder of its own, empty before it:
 #   sidecartridge --screen stage --songs-dir songs-test --script song_pages.txt
 800 L1
 1000 Up
-1500 shot songs-01-row-new.bmp
+1500 shot songs-01-row-not-saved.bmp
 1600 South
 2100 shot songs-02-list-empty.bmp
 2200 East
@@ -12,7 +12,7 @@
 2600 Left
 3100 shot songs-03-row-chords.bmp
 3200 South
-3700 shot songs-04-progressions.bmp
+3700 shot songs-04-chords.bmp
 3800 Up
 4000 South
 4500 shot songs-05-empty-used.bmp
@@ -26,9 +26,9 @@
 6200 South
 6700 shot songs-07-progression-used.bmp
 6800 East
-# it saves itself once the change has settled
-9600 shot songs-08-saved-by-itself.bmp
-# SAVE, COPY, NAME
+# it is changed by now, and still nothing is written
+9600 shot songs-08-still-not-saved.bmp
+# SAVE, from here on it saves itself; COPY, NAME
 9700 Right
 9900 Right
 10100 Right

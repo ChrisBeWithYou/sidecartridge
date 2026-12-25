@@ -131,12 +131,17 @@ void chord_lock(chord_edit *e);             /* the other bank from now on; not a
 /* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
  * the mode is the progression's. Leafing through several is one step to undo. */
 void chord_load(chord_edit *e, int source);
+/* The same with the chords of another song: with their lengths, pushes and pinned tops, and its mode. */
+void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode);
 /* 1 while the chords are still those they began as. */
 int  chord_edit_as_loaded(const chord_edit *e);
 int  chord_source_next(int source, int dir); /* all of them round: empty, the demo's, 0, 1... */
 const char *chord_source_name(int source);
 /* Its chords as symbols in a key, "C Am F G"; those that do not fit are left out. */
 void chord_source_text(chord_key key, int source, char *out, size_t cap);
+int  chord_source_16ths(int source); /* how long it is */
+/* The same for any chords. */
+void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, size_t cap);
 
 /* The detail view. */
 void chord_detail_toggle(chord_edit *e);

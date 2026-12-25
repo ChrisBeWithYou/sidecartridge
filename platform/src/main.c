@@ -652,6 +652,8 @@ static void song_begin(app *a, int blank, int engine)
     a->mute_want = 0;
     a->mutes_due = 1;
     session_adopt(&a->songs, "", "", 0);
+    if (!blank)
+        session_loose(&a->songs); /* to play with; SAVE makes a song of it */
     band_apply(a);
 }
 
@@ -666,6 +668,8 @@ static void songs_ask(app *a, int ask, const char *file)
 {
     if (!a->songs.on && ask != ASK_NEW)
         ui_say(&a->ui, "SONGS ARE OFF");
+    else if ((ask == ASK_NEW || ask == ASK_OPEN) && session_warn(&a->songs))
+        ui_say(&a->ui, "NOT SAVED: ASK AGAIN TO LEAVE IT");
     else
         session_ask(&a->songs, ask, file);
 }
@@ -685,6 +689,8 @@ static void songs_say(app *a, session_say what, const song_job *j)
         return;
     if (what == SAY_OPENED && j->report.warnings) /* this build does not know all that is in it */
         snprintf(line, sizeof line, "NOT ALL OF IT IS UNDERSTOOD: SAVES TO A COPY");
+    else if (what == SAY_NOT_OPENED && j->report.error.line > 0)
+        snprintf(line, sizeof line, "LINE %d: %.36s", j->report.error.line, j->report.error.text);
     else if (what == SAY_OPENED || what == SAY_SAVED)
         snprintf(line, sizeof line, "%s: %.40s", what == SAY_SAVED ? "SAVED" : "OPENED", j->info.name);
     else
@@ -731,10 +737,13 @@ static void songs_done(app *a)
         printf("songs:   line %d: %s\n", j->report.warning[i].line, j->report.warning[i].text);
     if (j->report.error.text[0])
         printf("songs:   line %d: %s\n", j->report.error.line, j->report.error.text);
+    sheet_mark mark; /* the lists may change under what they point at */
+    ui_mark(&a->ui, &mark);
     if (j->order.task == TASK_LIST)
         session_listed(&a->songs, j->list, j->count);
     const session_say what = session_done(&a->songs, j->result, j->info.file[0] ? &j->info : NULL,
                                           j->report.warnings, songs_now());
+    ui_find(&a->ui, &mark);
     if (what == SAY_OPENED) {
         song_take_over(a, &j->doc);
         ui_show(&a->ui, SCREEN_STAGE);
@@ -804,16 +813,23 @@ static last_song songs_open(app *a, int *saved)
     return last;
 }
 
+/* A list of songs opens: what is in the folder now is what it shows. */
+static void list_open(app *a, int kind)
+{
+    session_reread(&a->songs);
+    ui_sheet(&a->ui, kind);
+}
+
 /* South on the SONG row. */
 static void song_row_go(app *a)
 {
     char name[SONG_NAME_MAX];
     switch (a->ui.pick.act) {
-    case SONG_OPEN:   ui_sheet(&a->ui, SHEET_SONGS); break;
+    case SONG_OPEN:   list_open(a, SHEET_SONGS); break;
     case SONG_SAVE:   songs_ask(a, ASK_SAVE, NULL); break;
     case SONG_COPY:   songs_ask(a, ASK_COPY, NULL); break;
     case SONG_NEW:    songs_ask(a, ASK_NEW, NULL); break;
-    case SONG_CHORDS: ui_sheet(&a->ui, SHEET_CHORDS); break;
+    case SONG_CHORDS: list_open(a, SHEET_CHORDS); break;
     case SONG_RENAME:
         snprintf(name, sizeof name, "%s", a->songs.name);
         if (!name[0])
@@ -832,7 +848,11 @@ static void sheet_choose(app *a)
     char name[SHEET_NAME_MAX + 1];
     switch (s->kind) {
     case SHEET_SONGS:
-        if (s->song < a->songs.count)
+        if (s->song >= a->songs.count)
+            break;
+        if (a->songs.list[s->song].bad)
+            ui_say(&a->ui, a->songs.list[s->song].why[0] ? a->songs.list[s->song].why : "THIS SONG CANNOT BE READ");
+        else
             songs_ask(a, ASK_OPEN, a->songs.list[s->song].file);
         break;
     case SHEET_DELETE:
@@ -840,11 +860,18 @@ static void sheet_choose(app *a)
             songs_ask(a, ASK_DELETE, a->songs.list[s->song].file);
         sheet_back(s);
         break;
-    case SHEET_CHORDS:
+    case SHEET_CHORDS: {
+        const chord_line l = ui_chord_line(&a->ui);
         hear_end(a);
-        chord_load(&a->chords, source_of_line(s->chords));
+        if (l.song >= 0) {
+            const song_info *i = &a->songs.list[l.song];
+            chord_take(&a->chords, i->chord, i->chords, i->mode);
+        } else {
+            chord_load(&a->chords, l.source);
+        }
         band_apply(a);
         break;
+    }
     case SHEET_NAME:
         sheet_name_end(s, name);
         session_rename(&a->songs, name, songs_now());
@@ -1187,7 +1214,7 @@ static void on_button(app *a, const input_event *e)
         }
         switch (a->ui.title.choice) {
         case TITLE_LOAD:
-            ui_sheet(&a->ui, SHEET_SONGS);
+            list_open(a, SHEET_SONGS);
             break;
         case TITLE_NEW: /* nothing to play yet: the window opens on the Chords screen */
             song_begin_blank(a, a->ui.title.chip);
@@ -1896,6 +1923,7 @@ int main(int argc, char **argv)
 
     a.ui.chords = &a.chords;
     a.ui.songs = &a.songs;
+    a.ui.songs_dir = a.opt.songs_dir;
     title_chips(&a.ui.title, a.band.engine); /* the last song's, or the setting's */
     title_offer(&a.ui.title, a.songs.file[0] != 0, saved > 0);
     if (last == LAST_BROKEN)
