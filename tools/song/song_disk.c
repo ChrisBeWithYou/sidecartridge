@@ -50,6 +50,16 @@ static bool onto_card(FILE *f)
 #endif
 }
 
+/* No two running programs share it, so a second one that saves the same song has a file of its own. */
+static unsigned long program_number(void)
+{
+#ifdef _WIN32
+    return (unsigned long)GetCurrentProcessId();
+#else
+    return (unsigned long)getpid();
+#endif
+}
+
 static bool take_place(const char *from, const char *to, bool replace)
 {
 #ifdef _WIN32
@@ -81,7 +91,7 @@ static bool take_place(const char *from, const char *to, bool replace)
 song_result song_save(const char *path, const song_doc *d, bool replace)
 {
     char temp[PATH_ROOM];
-    const int k = snprintf(temp, sizeof temp, "%s.tmp", path);
+    const int k = snprintf(temp, sizeof temp, "%s.%lu.tmp", path, program_number());
     if (k < 0 || (size_t)k >= sizeof temp)
         return SONG_CANNOT_OPEN;
     if (!replace && there(path))

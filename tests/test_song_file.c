@@ -612,10 +612,14 @@ static void test_files(void)
     CHECK(song_save(a, &d, false) == SONG_OK);
     CHECK(song_save(a, &e, false) == SONG_EXISTS);
     CHECK(song_load(a, &back, &g_rep) == SONG_OK && same_song(&back.song, &d.song));
-    put_text(DIR_NAME "/a.song.tmp", "left by a crash");
+    /* a second program is in the middle of saving the same song, and writes on after we are done */
+    FILE *other = fopen(DIR_NAME "/a.song.tmp", "wb");
+    CHECK(other != NULL);
+    if (other) { fputs("half a ", other); fflush(other); }
     CHECK(song_save(a, &e, true) == SONG_OK);
+    if (other) { fputs("song", other); fclose(other); }
     CHECK(song_load(a, &back, NULL) == SONG_OK && same_song(&back.song, &e.song));
-    CHECK(file_text(DIR_NAME "/a.song.tmp", g_text) == 0);
+    CHECK(file_text(DIR_NAME "/a.song.tmp", g_text) == 11 && !strcmp(g_text, "half a song"));
     CHECK(file_text(a, g_text) == song_write(&e, g_again, sizeof g_again) && !strcmp(g_text, g_again));
 
     CHECK(make_dir(DIR_NAME "/folder.song") == 0);
@@ -639,6 +643,8 @@ static void test_files(void)
     CHECK(!strcmp(list[n - 1].file, "rainy-day.song") && !strcmp(list[n - 2].file, "rainy-day-2.song"));
     CHECK(song_list(DIR_NAME, list, 2) == 2 && !strcmp(list[0].file, "a.song") && !strcmp(list[1].file, "B.SONG"));
     empty_dir();
+    CHECK(make_dir(DIR_NAME) == 0); /* it could be removed, so no save left anything else in it */
+    drop_dir(DIR_NAME);
 
     static const char *const names[][2] = {
         { "", "song.song" }, { "Don't Stop", "dont-stop.song" }, { "../../etc", "etc.song" }, { "C:\\x", "c-x.song" },
