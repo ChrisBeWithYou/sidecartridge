@@ -1,0 +1,367 @@
+/* The song being worked on and its file. See song_session.h. No SDL, no files. */
+#include "song_session.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static void put(char *out, size_t cap, const char *s)
+{
+    size_t n = strlen(s);
+    if (n >= cap) { /* never half a character */
+        n = cap - 1;
+        while (n > 0 && ((unsigned char)s[n] & 0xC0) == 0x80)
+            --n;
+    }
+    memmove(out, s, n);
+    out[n] = '\0';
+}
+
+void session_init(song_session *s, int on)
+{
+    memset(s, 0, sizeof *s);
+    s->on = on;
+    s->adopt = 1;
+    s->t_saved = s->t_retry = -1e9;
+}
+
+void session_adopt(song_session *s, const char *file, const char *name, int foreign)
+{
+    put(s->file, sizeof s->file, file);
+    put(s->name, sizeof s->name, name);
+    s->foreign = foreign;
+    s->renamed = s->let_go = s->failed = s->orphan = 0;
+    s->t_retry = -1e9;
+    s->adopt = 1;
+}
+
+int session_dirty(const song_session *s)
+{
+    return s->on && !s->adopt && (s->now != s->saved || s->renamed);
+}
+
+static void touched(song_session *s, int was, double now)
+{
+    s->t_change = now;
+    s->let_go = 0;
+    if (!was)
+        s->t_first = now;
+}
+
+void session_content(song_session *s, uint64_t hash, double now)
+{
+    if (s->adopt) {
+        s->adopt = 0;
+        s->now = s->saved = hash;
+        return;
+    }
+    if (hash == s->now)
+        return;
+    const int was = session_dirty(s);
+    s->now = hash;
+    touched(s, was, now);
+}
+
+void session_rename(song_session *s, const char *name, double now)
+{
+    if (!name[0] || !strcmp(name, s->name))
+        return;
+    const int was = session_dirty(s);
+    put(s->name, sizeof s->name, name);
+    s->renamed = 1;
+    touched(s, was, now);
+}
+
+file_state session_state(const song_session *s)
+{
+    if (!s->on)
+        return FILE_OFF;
+    if (s->task == TASK_SAVE || s->task == TASK_SAVE_NEW)
+        return FILE_SAVING;
+    if (session_dirty(s))
+        return s->failed ? FILE_FAILED : FILE_CHANGED;
+    return s->file[0] ? FILE_SAVED : FILE_NEVER;
+}
+
+const char *session_word(file_state f)
+{
+    static const char *const word[] = { "SAVING IS OFF", "NOT SAVED YET", "SAVES ITSELF SOON", "SAVING", "SAVED",
+                                        "NOT SAVED: CARD FULL?" };
+    return word[f];
+}
+
+int session_ask(song_session *s, int ask, const char *file)
+{
+    if (s->ask != ASK_NONE)
+        return 0;
+    s->ask = ask;
+    put(s->ask_file, sizeof s->ask_file, file ? file : "");
+    return 1;
+}
+
+/* ---- Names ------------------------------------------------------------------------- */
+
+static int lower(int c)
+{
+    return c >= 'A' && c <= 'Z' ? c + 32 : c;
+}
+
+static int same_name(const char *a, const char *b)
+{
+    while (*a && lower((unsigned char)*a) == lower((unsigned char)*b))
+        ++a, ++b;
+    return *a == *b;
+}
+
+static void number(const song_session *s, const char *base, int from, char out[SONG_NAME_MAX])
+{
+    for (int n = from;; ++n) {
+        snprintf(out, SONG_NAME_MAX, "%s %d", base, n);
+        int taken = same_name(out, s->name);
+        for (int i = 0; i < s->count && !taken; ++i)
+            taken = same_name(out, s->list[i].name);
+        if (!taken)
+            return;
+    }
+}
+
+void session_new_name(const song_session *s, int root, int mode, char out[SONG_NAME_MAX])
+{
+    /* in words: a file name has no place for a sharp, and a flat is only a letter there */
+    static const char *const note[12] = { "C", "D flat", "D", "E flat", "E", "F", "F sharp", "G", "A flat", "A",
+                                          "B flat", "B" };
+    static const char *const scale[SC_MODE_COUNT] = { "major", "minor", "dorian", "mixolydian", "phrygian", "lydian",
+                                                      "harmonic minor", "melodic minor", "locrian" };
+    char base[SONG_NAME_MAX];
+    snprintf(base, sizeof base, "%s %s", note[((root % 12) + 12) % 12],
+             scale[mode >= 0 && mode < SC_MODE_COUNT ? mode : 0]);
+    number(s, base, 1, out);
+}
+
+void session_copy_name(const song_session *s, const char *name, char out[SONG_NAME_MAX])
+{
+    char base[SONG_NAME_MAX - 8]; /* room for the number */
+    put(base, sizeof base, name);
+    size_t n = strlen(base), k = n;
+    while (k > 0 && base[k - 1] >= '0' && base[k - 1] <= '9')
+        --k;
+    if (k < n && k > 1 && base[k - 1] == ' ')
+        base[k - 1] = '\0';
+    number(s, base, 2, out);
+}
+
+/* ---- The list ------------------------------------------------------------------------ */
+
+void song_info_make(song_info *o, const char *file, const song_doc *d)
+{
+    memset(o, 0, sizeof *o);
+    put(o->file, sizeof o->file, file);
+    if (d && d->name[0]) {
+        put(o->name, sizeof o->name, d->name);
+    } else {
+        put(o->name, sizeof o->name, file);
+        char *dot = strrchr(o->name, '.');
+        if (dot && dot != o->name)
+            *dot = '\0';
+    }
+    if (!d) {
+        o->bad = 1;
+        return;
+    }
+    o->root = d->song.key_root;
+    o->mode = d->song.key_mode;
+    o->chords = d->song.chord_count;
+    o->tempo = (int)(d->song.tempo_bpm + 0.5f);
+    for (int i = 0; i < d->song.chord_count; ++i)
+        o->sixteenths += d->song.chords[i].length_16ths;
+}
+
+static void list_remove(song_session *s, const char *file)
+{
+    for (int i = 0; i < s->count; ++i)
+        if (!strcmp(s->list[i].file, file)) {
+            memmove(&s->list[i], &s->list[i + 1], (size_t)(s->count - i - 1) * sizeof s->list[0]);
+            --s->count;
+            return;
+        }
+}
+
+static void list_put(song_session *s, const song_info *info)
+{
+    int at = 0;
+    list_remove(s, info->file);
+    while (at < s->count && strcmp(s->list[at].file, info->file) < 0)
+        ++at;
+    if (at >= SONGS_MAX)
+        return;
+    if (s->count == SONGS_MAX)
+        --s->count;
+    memmove(&s->list[at + 1], &s->list[at], (size_t)(s->count - at) * sizeof s->list[0]);
+    s->list[at] = *info;
+    ++s->count;
+}
+
+void session_listed(song_session *s, const song_info *list, int count)
+{
+    s->count = count > SONGS_MAX ? SONGS_MAX : count;
+    memcpy(s->list, list, (size_t)s->count * sizeof s->list[0]);
+    s->listed = 1;
+}
+
+/* ---- What to do ----------------------------------------------------------------------- */
+
+static int begin(song_session *s, song_order *o, int task, const char *file, const char *name, int told)
+{
+    memset(o, 0, sizeof *o);
+    o->task = task;
+    put(o->file, sizeof o->file, file);
+    put(o->name, sizeof o->name, name);
+    s->task = task;
+    s->told = told;
+    return task;
+}
+
+static int save(song_session *s, song_order *o, int copy, int told, int root, int mode)
+{
+    char name[SONG_NAME_MAX] = "";
+    int task = TASK_SAVE_NEW;
+    if (copy || s->foreign) {
+        if (s->name[0])
+            session_copy_name(s, s->name, name);
+    } else {
+        put(name, sizeof name, s->name);
+        if (s->file[0])
+            task = TASK_SAVE;
+    }
+    if (!name[0])
+        session_new_name(s, root, mode, name);
+    s->writing = s->now;
+    put(s->writing_name, sizeof s->writing_name, name);
+    return begin(s, o, task, s->file, name, told);
+}
+
+int session_next(song_session *s, double now, int hold, int root, int mode, song_order *o)
+{
+    const int ask = s->ask;
+    memset(o, 0, sizeof *o);
+    if (s->task != TASK_NONE || s->adopt)
+        return TASK_NONE;
+    if (!s->on) {
+        s->ask = ASK_NONE;
+        return ask == ASK_NEW ? o->task = TASK_NEW : TASK_NONE;
+    }
+    if (!s->listed)
+        return begin(s, o, TASK_LIST, "", "", 0);
+    switch (ask) {
+    case ASK_NONE:
+        break;
+    case ASK_NEW:
+    case ASK_OPEN:
+        if (session_dirty(s) && !s->let_go)
+            return save(s, o, 0, 0, root, mode); /* the wish stays and is carried out after it */
+        s->ask = ASK_NONE;
+        if (ask == ASK_NEW)
+            return o->task = TASK_NEW;
+        return begin(s, o, TASK_LOAD, s->ask_file, "", 1);
+    case ASK_DELETE:
+        s->ask = ASK_NONE;
+        begin(s, o, TASK_DELETE, s->ask_file, "", 1);
+        o->current = !strcmp(s->ask_file, s->file);
+        return o->task;
+    case ASK_RESTORE:
+        s->ask = ASK_NONE;
+        return s->deleted[0] ? begin(s, o, TASK_RESTORE, s->deleted, "", 1) : TASK_NONE;
+    default: /* save, copy */
+        s->ask = ASK_NONE;
+        return save(s, o, ask == ASK_COPY, 1, root, mode);
+    }
+    if (!session_dirty(s) || hold || now < s->t_retry || now - s->t_saved < SESSION_GAP_MS)
+        return TASK_NONE;
+    if (now - s->t_change < SESSION_SETTLE_MS && now - s->t_first < SESSION_LATEST_MS)
+        return TASK_NONE;
+    return save(s, o, 0, 0, root, mode);
+}
+
+int session_last(song_session *s, int root, int mode, song_order *o)
+{
+    memset(o, 0, sizeof *o);
+    s->ask = ASK_NONE;
+    return session_dirty(s) ? save(s, o, 0, 0, root, mode) : TASK_NONE;
+}
+
+static session_say save_done(song_session *s, song_result result, const song_info *info, double now)
+{
+    const int leaving = s->ask == ASK_NEW || s->ask == ASK_OPEN;
+    if (result != SONG_OK || !info) {
+        const int again = s->failed;
+        s->failed = 1;
+        s->t_retry = now + SESSION_RETRY_MS;
+        if (leaving) {
+            s->ask = ASK_NONE;
+            s->let_go = 1;
+            return SAY_NOT_LEFT;
+        }
+        return again && !s->told ? SAY_NOTHING : SAY_NOT_SAVED;
+    }
+    const int kept = s->foreign, fresh = strcmp(info->file, s->file) != 0, had = s->file[0] != 0;
+    s->saved = s->writing;
+    if (fresh) {
+        put(s->file, sizeof s->file, info->file);
+        if (had || !s->name[0]) /* else it is the player's, perhaps newer than the one written */
+            put(s->name, sizeof s->name, s->writing_name);
+    }
+    s->renamed = strcmp(s->name, s->writing_name) != 0;
+    s->foreign = s->failed = s->let_go = 0;
+    s->t_saved = now;
+    if (session_dirty(s)) /* it went on while it was being written */
+        s->t_first = s->t_change;
+    list_put(s, info);
+    return kept ? SAY_KEPT : !s->told ? SAY_NOTHING : fresh && had ? SAY_COPIED : SAY_SAVED;
+}
+
+session_say session_done(song_session *s, song_result result, const song_info *info, int warnings, double now)
+{
+    const int task = s->task, good = result == SONG_OK;
+    s->task = TASK_NONE;
+    switch (task) {
+    case TASK_SAVE:
+    case TASK_SAVE_NEW:
+        return save_done(s, result, info, now);
+    case TASK_LOAD:
+        if (!good || !info) {
+            for (int i = 0; i < s->count; ++i)
+                s->list[i].bad |= !strcmp(s->list[i].file, s->ask_file);
+            return SAY_NOT_OPENED;
+        }
+        session_adopt(s, info->file, info->name, warnings > 0);
+        list_put(s, info);
+        return SAY_OPENED;
+    case TASK_DELETE:
+        if (!good)
+            return SAY_NOT_DELETED;
+        list_remove(s, s->ask_file);
+        put(s->deleted, sizeof s->deleted, s->ask_file);
+        s->orphan = 0;
+        if (!strcmp(s->file, s->ask_file)) { /* still open, without a file until it is changed */
+            const uint64_t was = s->saved;
+            session_adopt(s, "", "", s->foreign);
+            s->orphan = 1;
+            s->orphan_saved = was;
+        }
+        return SAY_DELETED;
+    case TASK_RESTORE:
+        if (!good || !info)
+            return SAY_NOT_RESTORED;
+        list_put(s, info);
+        s->deleted[0] = '\0';
+        if (s->orphan && !s->file[0] && !s->name[0]) { /* the open song has its file again */
+            put(s->file, sizeof s->file, info->file);
+            put(s->name, sizeof s->name, info->name);
+            if (!s->adopt)
+                s->saved = s->orphan_saved;
+        }
+        s->orphan = 0;
+        return SAY_RESTORED;
+    default:
+        return SAY_NOTHING;
+    }
+}

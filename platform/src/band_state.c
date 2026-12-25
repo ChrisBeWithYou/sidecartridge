@@ -1,0 +1,181 @@
+/* The band as it was put together by hand. See band_state.h. No SDL. */
+#include "band_state.h"
+
+#include <stdio.h>
+#include <string.h>
+
+void band_init(band_state *b, int engine)
+{
+    memset(b, 0, sizeof *b);
+    b->style = -1;
+    b->engine = engine;
+    b->tier = SC_TIER_GROOVE;
+    b->drums = 1;
+    b->rich = -1; /* the style's own fullness until changed */
+    b->tone = -1.0f;
+    memset(b->fx_pick, FX_FOLLOW, sizeof b->fx_pick);
+    memset(b->chair_role, CHAIR_AS_STYLE, sizeof b->chair_role);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        b->sounds[i].role = b->sounds[i].voice = b->sounds[i].chip = PICK_NONE;
+}
+
+void band_restyle(band_state *b, int style)
+{
+    b->style = style;
+    b->feel = 0;
+    memset(b->chair_role, CHAIR_AS_STYLE, sizeof b->chair_role);
+}
+
+/* Testing (--lineup): fills the band to 4, 6 or 8 players, so the Stage can be looked at
+ * with each number of chairs. The last of eight is muted. */
+static void lineup_fill(sc_song *song, int n)
+{
+    static const uint8_t on[3] = { 0x8B, 0x9F, 0xFF }; /* a bit per seat of the demo song */
+    if (n < 4) return;
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        sc_seat *s = &song->seats[i];
+        s->enabled = (uint8_t)((on[(n - 4) / 2] >> i) & 1u);
+        if (!s->enabled) continue;
+        s->muted = i == 6;
+        if (s->role == SC_SEAT_SECTION && !(s->level > 0.0f)) s->level = 0.05f;
+        if (s->role == SC_SEAT_SECTION && !s->feel.pattern) s->feel.pattern = 1;
+        if (s->role == SC_SEAT_DRUMS && !(s->level > 0.0f)) s->level = 0.3f;
+    }
+}
+
+/* Seats whoever was picked by hand, then gives every player the cartridge, the style's sound for
+ * the role, and last the sound and the chip picked by hand. The plain demo keeps the roles' own sounds. */
+static void apply_picks(const band_state *b, sc_song *song)
+{
+    int style = b->style;
+    for (int i = 0; style < 0 && i < sc_style_count(); ++i)
+        if (!strcmp(sc_style_id(i), "pop"))
+            style = i; /* the plain demo borrows its extra players from a plain style */
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        sc_seat *s = &song->seats[i];
+        if (b->chair_role[i] == CHAIR_NOBODY) {
+            s->enabled = 0;
+        } else if (b->chair_role[i] >= 0) {
+            sc_song_seat_player(song, i, (uint8_t)b->chair_role[i], style, b->tier);
+            if (b->rich >= 0)
+                s->richness = (uint8_t)b->rich;
+        }
+    }
+    sc_song_set_engine(song, (uint8_t)b->engine);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (song->seats[i].enabled)
+            sound_pick_apply(&b->sounds[i], &song->seats[i], b->engine, b->style);
+}
+
+void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_song *song)
+{
+    const float tempo = song->tempo_bpm;
+    sc_song_demo(song);
+    if (tempo > 0.0f)
+        song->tempo_bpm = tempo;
+    if (b->tone >= 0.0f)
+        song->seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE] = b->tone;
+    song->drums_next = (uint8_t)(b->drums_next != 0); /* read by what follows, like the feel */
+    chord_edit_apply(chords, song);
+    sc_song_compile(song);
+    if (b->style >= 0) {
+        sc_song_apply_style(song, b->style, b->feel, b->tier, false);
+        song->seats[SC_SEAT_ARP].enabled = 0; /* the arp has no band patterns yet */
+    }
+    song->tape = (uint8_t)b->tape;
+    song->vinyl = (uint8_t)b->vinyl;
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        if (b->rich >= 0 || b->style < 0) /* -1: the style's own level */
+            song->seats[i].richness = (uint8_t)(b->rich < 0 ? 0 : b->rich);
+        if (song->seats[i].role == SC_SEAT_DRUMS && !b->drums)
+            song->seats[i].enabled = 0;
+    }
+    if (b->take > 0) /* same chords, a different performance */
+        for (int i = 0; i < SC_MAX_SEATS; ++i)
+            song->seats[i].take_seed ^= (uint32_t)b->take * 0x9e3779b9u;
+    /* Played notes get their own seat and sound so they can be told from the band. */
+    song->seats[SC_SEAT_LEAD].enabled = 1;
+    song->seats[SC_SEAT_LEAD].level = LIVE_LEVEL;
+    song->seats[SC_SEAT_LEAD].muted = 0;
+    song->seats[SC_SEAT_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
+    lineup_fill(song, lineup);
+    apply_picks(b, song);
+    fx_apply(b->fx_pick, song); /* last: it goes by what all seats have of their own */
+    sc_song_compile(song);
+}
+
+/* ---- Files ------------------------------------------------------------------------ */
+
+static uint8_t amount(uint8_t pick)
+{
+    return pick == FX_FOLLOW ? (uint8_t)SONG_AS_STYLE : (uint8_t)fx_amount_of(pick);
+}
+
+static uint8_t step(uint8_t set)
+{
+    return set == SONG_AS_STYLE ? (uint8_t)FX_FOLLOW : (uint8_t)fx_step_of(set);
+}
+
+void band_to_doc(const band_state *b, const chord_edit *chords, const sc_song *song, uint32_t muted,
+                 const char *name, song_doc *d)
+{
+    song_doc_init(d);
+    snprintf(d->name, sizeof d->name, "%s", name);
+    d->song = *song;
+    song_band *o = &d->band;
+    o->style = (int16_t)b->style;
+    o->progression = (int16_t)(chords->now.source >= 0 ? chords->now.source : -1);
+    o->tier = (uint8_t)b->tier;
+    o->engine = (uint8_t)b->engine;
+    o->richness = b->rich < 0 ? (uint8_t)SONG_AS_STYLE : (uint8_t)b->rich;
+    o->drummer = (uint8_t)(b->drums != 0);
+    o->muted = (uint8_t)muted;
+    o->take = (uint32_t)b->take;
+    o->chords_tone = b->tone;
+    o->set_tone = amount(b->fx_pick[FX_TONE]);
+    o->set_space = amount(b->fx_pick[FX_SPACE]);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        const sound_pick *p = &b->sounds[i];
+        o->chair[i].seated = b->chair_role[i] == CHAIR_NOBODY ? (int8_t)SONG_SEATED_NOBODY
+                           : b->chair_role[i] < 0 ? (int8_t)SONG_SEATED_STYLE : b->chair_role[i];
+        if (p->role == PICK_NONE)
+            continue;
+        o->chair[i].pick_role = p->role;
+        o->chair[i].pick_style = p->style;
+        o->chair[i].pick_voice = p->voice == PICK_NONE ? (uint8_t)SONG_AS_STYLE : p->voice;
+        o->chair[i].pick_engine = p->chip == PICK_NONE ? (uint8_t)SONG_AS_STYLE : p->chip;
+    }
+}
+
+void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song *song, uint32_t *muted)
+{
+    const song_band *o = &d->band;
+    band_init(b, o->engine);
+    b->style = o->style;
+    b->tier = o->tier > SC_TIER_FULL ? SC_TIER_SPARSE : o->tier; /* the page has no barer one */
+    b->rich = o->richness == SONG_AS_STYLE ? -1 : o->richness;
+    b->drums = o->drummer;
+    b->take = (int)o->take;
+    b->feel = d->song.feel;
+    b->drums_next = d->song.drums_next;
+    b->tape = d->song.tape;
+    b->vinyl = d->song.vinyl;
+    b->tone = o->chords_tone;
+    b->fx_pick[FX_TONE] = step(o->set_tone);
+    b->fx_pick[FX_SPACE] = step(o->set_space);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        const song_chair *c = &o->chair[i];
+        b->chair_role[i] = c->seated == SONG_SEATED_NOBODY ? (int8_t)CHAIR_NOBODY
+                         : c->seated < 0 ? (int8_t)CHAIR_AS_STYLE : c->seated;
+        if (c->pick_role == SONG_AS_STYLE)
+            continue;
+        b->sounds[i].role = c->pick_role;
+        b->sounds[i].style = (int8_t)c->pick_style;
+        b->sounds[i].voice = c->pick_voice == SONG_AS_STYLE ? (uint8_t)PICK_NONE : c->pick_voice;
+        b->sounds[i].chip = c->pick_engine == SONG_AS_STYLE ? (uint8_t)PICK_NONE : c->pick_engine;
+    }
+    *song = d->song;
+    sc_song_compile(song);
+    chord_edit_open(chords, song, o->progression);
+    *muted = o->muted;
+}
