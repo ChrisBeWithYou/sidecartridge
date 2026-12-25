@@ -60,7 +60,7 @@ static void usage(FILE *f)
         "  --title-sound            the start screen plays the first chord (default off)\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
         "  --motion full|calm|off   how much the Stage moves (default full)\n"
-        "  --theme light|dark       editing-screen theme (default light)\n"
+        "  --theme light|dark       colours of the demo screen (default light)\n"
         "Other\n"
         "  --prints-dir DIR         where file prints go (default: prints/ beside the program)\n"
         "  --songs-dir DIR          where songs are kept (default: songs/ beside the program). Tests\n"
