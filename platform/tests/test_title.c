@@ -215,6 +215,20 @@ static void test_press(void)
     CHECK(title_button(&s, BTN_SOUTH, 0, 3400.0, &held) == TITLE_ATE);
     CHECK(title_button(&s, BTN_SOUTH, 1, 3500.0, &held) == TITLE_PASS && title_button(&s, BTN_SOUTH, 0, 3600.0, &held) == TITLE_PASS);
 
+    /* the first note comes before the beat it falls on; the window opens on that beat all the same */
+    sc_ui_event e;
+    memset(&e, 0, sizeof e);
+    s = begun(MOTION_FULL, 1);
+    title_button(&s, BTN_SOUTH, 1, 3000.0, &held);
+    e.type = SC_UI_NOTE_ON;
+    title_event(&s, &e, 3020.0);
+    CHECK(s.heard && s.t_go < 0.0);
+    e.type = SC_UI_BEAT;
+    title_event(&s, &e, 3020.0);
+    CHECK(s.t_go == 3020.0 && title_tick(&s, 3024.0));
+    title_event(&s, &e, 3520.0);
+    CHECK(s.t_go == 3020.0); /* later beats change nothing */
+
     /* nobody is heard: the window opens all the same */
     s = begun(MOTION_CALM, 1);
     title_button(&s, BTN_START, 1, 1005.0, &held);

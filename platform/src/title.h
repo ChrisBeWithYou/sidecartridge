@@ -6,7 +6,6 @@
 
 #include "gfx.h"
 #include "title_shape.h"
-#include "sc/sc_events.h"
 
 /* Puts the shaded letters' strips into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when they fit. */
@@ -16,8 +15,5 @@ int  title_looks(int engine, int out[TITLE_LOOKS]);
 /* look: the engine whose material the cartridge has now; chip: the name of the loaded one.
  * plain: over the frame budget, flat letters. */
 void title_draw(gfx *g, const title_layout *l, const title_pose *p, int look, const char *chip, int plain);
-/* A heard event: the first beat opens the window. Logs how long after the press the band was
- * heard. */
-void title_event(title_state *s, const sc_ui_event *e, double at);
 
 #endif /* SC_TITLE_H */

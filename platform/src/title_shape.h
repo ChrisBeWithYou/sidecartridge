@@ -12,6 +12,8 @@
 #ifndef SC_TITLE_SHAPE_H
 #define SC_TITLE_SHAPE_H
 
+#include "sc/sc_events.h"
+
 #include <stdint.h>
 
 /* ---- Places ---------------------------------------------------------------------- */
@@ -97,6 +99,9 @@ void title_init(title_state *s, int on, int motion);
 int  title_tick(title_state *s, double now);
 /* The first beat of the band is heard. */
 void title_beat(title_state *s, double at);
+/* A heard event: the first beat opens the window. Logs how long after the press the band was
+ * heard. */
+void title_event(title_state *s, const sc_ui_event *e, double at);
 
 typedef enum { TITLE_PASS = 0, TITLE_ATE, TITLE_BEGIN } title_press;
 /* A button goes down or up. TITLE_BEGIN: this press starts the band. TITLE_ATE: it means nothing
