@@ -329,7 +329,7 @@ static void test_same_as_render(const char *render)
             print_page_summary(&p, &s, 0, "soul", 48000u, &up);
             CHECK(up.loops == down.loops && (!k[i].drums || up.seconds > down.seconds));
             save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
-            CHECK(fabs(up.seconds - (double)print_job_frames(&a.job, &a.song, PRINT_FILE_RATE) / PRINT_FILE_RATE) < 1e-6);
+            CHECK(up.seconds == (double)print_job_frames(&a.job, &a.song, PRINT_FILE_RATE) / (double)PRINT_FILE_RATE);
         }
         save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
         CHECK(save_job_run(&a) == SAVE_OK);
