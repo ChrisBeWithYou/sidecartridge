@@ -6,7 +6,7 @@
 int sc_band_swing_from_pct(uint8_t swing_pct)
 {
     int pct = swing_pct < 50 ? 50 : swing_pct > 75 ? 75 : swing_pct;
-    return pct * 10;
+    return pct == 67 ? 667 : pct * 10; /* two thirds, where a triplet falls */
 }
 
 int64_t sc_band_swing_tick(int64_t tick, int permille, uint8_t grid)
@@ -35,6 +35,11 @@ void sc_band_swing_note(int64_t *tick, int32_t *length, int permille, uint8_t gr
 
 int32_t sc_band_lean_frames(int timing_ms, uint32_t sample_rate)
 {
-    int64_t n = (int64_t)timing_ms * (int64_t)sample_rate;
-    return (int32_t)((n >= 0 ? n + 500 : n - 500) / 1000);
+    return sc_band_us_frames(timing_ms * 1000, sample_rate);
+}
+
+int32_t sc_band_us_frames(int32_t us, uint32_t sample_rate)
+{
+    int64_t n = (int64_t)us * (int64_t)sample_rate;
+    return (int32_t)((n >= 0 ? n + 500000 : n - 500000) / 1000000);
 }

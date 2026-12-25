@@ -1,10 +1,14 @@
 /* sidecartridge core: takes, how a player varies a part from one take to the next.
  *
- * The band tables hold one performance of every pattern. The home take, the seeds a new song
- * has, plays them as written. Any other take seed changes some bars, each by a small move
- * written for that pattern (a hit left out, a pickup added, an octave or an approach in the
- * bass, an open hat, a ghost note), and turns some voicings over. Every take is a variation
- * of the home take, so two takes stay the same part.
+ * The band tables hold one bar or two of every pattern. A loop of two bars or more has a form
+ * over them: A A' A T, again and again (two bars: A T), where A' answers A and T turns round to
+ * the top. What makes the difference is a small move written for that pattern (a hit left out, a
+ * pickup added, an octave or an approach in the bass, an open hat, a ghost note); the drummer
+ * turns round with a fill of one beat, or with a pickup in a loop of two bars and in a groove
+ * that keeps its flow. A take draws its moves once and keeps them, so bars of one letter are the
+ * same. The home take, the seeds a new song has, plays A as written; any other take has a move
+ * there too and turns some voicings over. Every take is a variation of the home take, so two
+ * takes stay the same part.
  *
  * All choices are hashes of the take seed, drawn when the plan is built. Bounded work,
  * integer only, no allocation. The chords, their windows and the pushes never change, and
@@ -25,12 +29,19 @@ static inline bool sc_band_is_home_take(uint32_t seed)
     return (seed ^ SC_BAND_HOME_SEED) < 256u;
 }
 
-/* Comp variants of a take: the home take's picks with one bar in four picked again. With four or more variants neighbouring bars still differ; with fewer than three it is
+/* The letter of a bar in a loop of `bars`. */
+typedef enum { SC_BAND_FORM_A = 0, SC_BAND_FORM_ANSWER, SC_BAND_FORM_TURN } sc_band_form_part;
+sc_band_form_part sc_band_form(int bar, int bars);
+/* The first bar of the loop with the same letter. */
+int sc_band_form_like(int bar, int bars);
+
+/* Comp variants of a take: the home take's picks with the answer, the turnaround or both picked
+ * again. Read them through sc_band_form_like(). With fewer than three variants it is
  * sc_band_comp_variants(). */
 void sc_band_take_variants(uint8_t pattern, uint32_t seed, uint8_t seat, int32_t total_ticks,
                            uint8_t out[SC_MAX_LOOP_BARS]);
 
-/* The moves of one take; empty for the home take. */
+/* The moves of one take, laid out by the form. */
 void sc_band_take_comp(sc_band_comp_edits *out, uint8_t pattern, uint32_t seed, uint8_t seat,
                        const sc_band_timeline *tl);
 void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d);

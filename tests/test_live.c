@@ -359,6 +359,7 @@ static void check_quantized(void)
     sc_song s;
     band(&s, "rock", SC_ENGINE_CHIP);
     s.tempo_bpm = 97.3f; /* no whole number of frames */
+    s.seats[SC_SEAT_BASS].feel.loose_ms = 0; /* its notes on their exact frames, g_offset apart */
     const size_t frames = loop_of(&s) * 2;
     const int seat = SC_SEAT_BASS, every[] = { 1, 1, 4, 16 };
     const int64_t steps[] = { 3, 14, 31, 63 }; /* the last lands on the loop point */

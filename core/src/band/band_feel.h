@@ -7,7 +7,8 @@
 
 #include <stdint.h>
 
-/* sc_song.swing_pct as per-mille of a pair: 500 is straight. Clamped to 50..75. */
+/* sc_song.swing_pct as per-mille of a pair: 500 is straight, 67 percent is
+ * the exact triplet (667). Clamped to 50..75. */
 int sc_band_swing_from_pct(uint8_t swing_pct);
 
 /* Warps a loop tick. The grid is made of pairs of 8ths (grid 8) or 16ths (any other
@@ -21,5 +22,7 @@ void sc_band_swing_note(int64_t *tick, int32_t *length, int permille, uint8_t gr
 
 /* Constant lean (sc_feel.timing_ms, + late) in frames, rounded to nearest. */
 int32_t sc_band_lean_frames(int timing_ms, uint32_t sample_rate);
+/* Microseconds in frames, rounded to nearest. */
+int32_t sc_band_us_frames(int32_t us, uint32_t sample_rate);
 
 #endif /* SC_BAND_FEEL_H */

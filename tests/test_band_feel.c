@@ -58,7 +58,7 @@ static void test_swing_properties(void)
             CHECK(ordered && fixed && inside && periodic);
         }
     CHECK(sc_band_swing_from_pct(0) == 500 && sc_band_swing_from_pct(50) == 500);
-    CHECK(sc_band_swing_from_pct(67) == 670);
+    CHECK(sc_band_swing_from_pct(67) == 667);
     CHECK(sc_band_swing_from_pct(75) == 750 && sc_band_swing_from_pct(255) == 750);
 
     int64_t tick = 480;

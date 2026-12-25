@@ -119,6 +119,7 @@ typedef struct app {
     uint32_t      mute_want;                 /* seats asked to be muted live, a bit each. The
                                                 engine keeps the mutes, not the song */
     int           fill_held, fill_asked;     /* the fill button is down; a further bar is ordered */
+    int           fill_bars;                 /* ordered since it went down */
     uint64_t      fill_us;
     float         band_tone;                 /* Tone of the chords seat, below 0 = the demo's */
 
@@ -475,13 +476,15 @@ static void output_step(app *a, int dir)
     audio_switch(&a->audio, i < 0 ? NULL : SDL_GetAudioDeviceName(i, 0));
 }
 
-static void post_fill(app *a, uint8_t length)
+/* `held`: whole bars the button has been down for. A tap is as loud as the band is busy, holding on
+ * makes the drummer dig in. */
+static void post_fill(app *a, uint8_t length, int held)
 {
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = SC_CMD_FILL;
     c.u.fill.length = length;
-    c.u.fill.energy = 1;
+    c.u.fill.energy = held >= 2 ? 2 : held == 0 && a->band_tier == 0 ? 0 : 1;
     post(a, &c);
 }
 
@@ -493,7 +496,7 @@ static void fill_service(app *a)
     const double since = beat * ((double)a->stats.beat + (double)a->stats.tick_in_beat / SC_PPQ);
     if (picker_fill_more(&a->fill_asked, (double)(clock_us() - a->fill_us) / 1000.0, since,
                          4.0 * beat - since))
-        post_fill(a, SC_FILL_ONE_BAR);
+        post_fill(a, SC_FILL_ONE_BAR, ++a->fill_bars);
 }
 
 static void melody_down(app *a, int button)
@@ -799,7 +802,8 @@ static void on_button(app *a, const input_event *e)
         break;
     }
     case ACT_FILL:
-        post_fill(a, SC_FILL_TO_BAR);
+        post_fill(a, SC_FILL_TO_BAR, 0);
+        a->fill_bars = 0;
         a->fill_held = 1;
         a->fill_asked = 0;
         a->fill_us = clock_us();
