@@ -355,8 +355,9 @@ it runs at its own length for as long as the note is held. What makes a song loo
 exactly is that a note's output depends only on its own note-on:
 
 - start every note at position 0, fraction 0, history 0, window empty;
-- wrap by subtracting the loop length from the position and keeping the fraction; never
-  reset the fraction or re-derive the position from a float;
+- wrap by subtracting the loop length from the position and keeping the fraction and the
+  window of four samples as they are; never reset the fraction or re-derive the position
+  from a float;
 - compute the step with integers, and move pitch modulation on a tick counted from
   note-on;
 - read nothing from the voice's previous note.
