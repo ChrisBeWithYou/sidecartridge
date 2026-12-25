@@ -619,7 +619,7 @@ static void chords_button(app *a, int act, int button)
             ui_say(&a->ui, "LOOP FULL: MOVE THE CURSOR TO REPLACE");
         else
             band_apply(a);
-        hear_chord(a, &heard, button);
+        hear_chord(a, &heard, key); /* the face button, also when a late direction coloured it */
         return;
     case ACT_SLOT:     chord_move(e, key); return;
     case ACT_BANK:     chord_lock(e); return;
