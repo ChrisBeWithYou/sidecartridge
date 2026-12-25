@@ -856,7 +856,7 @@ except that a seat set to 0xFF keeps following the chords part. A level set afte
 
 | Level | Styles |
 |---|---|
-| 0 | rock, metal, djent, punk, surf (power chords and open fifths) |
+| 0 | rock, metal, djent, punk, surf (power chords and open fifths); classical, bluegrass, norteno, ragtime, folk, tango (plain triads: an added ninth takes the root's place, 9.5, and the idiom's colours are stated sevenths and suspensions) |
 | 1 | every other style |
 | 2 | jazz, manouche jazz, western swing, latin / bossa, funk / R&B, soul, gospel, city pop |
 

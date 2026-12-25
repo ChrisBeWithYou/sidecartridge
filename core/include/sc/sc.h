@@ -801,7 +801,8 @@ void sc_print_seat_name(char out[8], const sc_song *song, int seat);
  * chords do not); this replaces what those seats had. A seat that was off comes back
  * unmuted; the drums stay out of prints.
  * Every seat's richness is set to the style's default: 0 for the power-chord styles (rock,
- * metal, djent, punk, surf), 2 for jazz, manouche jazz, western swing, latin / bossa, funk /
+ * metal, djent, punk, surf) and the plain-triad ones (classical, bluegrass, norteno, ragtime,
+ * folk, tango), 2 for jazz, manouche jazz, western swing, latin / bossa, funk /
  * R&B, soul, gospel and city pop, 1 for the rest (one table in band_players.c). A seat set
  * to SC_RICHNESS_FOLLOW keeps following the chords seat. To use another level, set
  * richness after this call.
