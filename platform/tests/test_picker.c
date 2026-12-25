@@ -369,8 +369,10 @@ static void test_bindings(void)
 {
     /* the test readout is out of reach until the debug setting puts Select's tap in the table */
     for (int c = 0; c < CTX_COUNT; ++c) {
-        CHECK(!binding_find(c, KEY_TAP | BTN_SELECT, -1));
-        const ui_binding *s;
+        const ui_binding *s = binding_find(c, KEY_TAP | BTN_SELECT, -1);
+        /* from the two screens that only an option opens, that tap leads to the Stage */
+        const int art = c == CTX_DEMO || c == CTX_BLOOM;
+        CHECK(art ? s && s->action == ACT_STAGE && s->hint : !s);
         for (int k = 0; (s = binding_shown(c, k)) != NULL; ++k)
             CHECK(s->action != ACT_SCREEN);
         for (int k = 1; (s = binding_hint(c, k)) != NULL; ++k)

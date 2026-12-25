@@ -1,7 +1,7 @@
 /* Interface screens on top of the drawing layer: the Stage with the title over it at the start,
  * the graphics demo (cartridges, type, the swap) and BLOOM, alongside the debug HUD that main.c
  * still draws. With the debug setting Select switches the HUD and the Stage; the other two only
- * open by option.
+ * open by option, and there a Select tap leads to the Stage.
  *
  * The interface never touches engine state. It reads sc_stats snapshots and the
  * audio-to-interface event ring, delays events to when they are heard, and
