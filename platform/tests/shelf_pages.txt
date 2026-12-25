@@ -1,6 +1,7 @@
 100 Start
 400 L1
 500 Right
+550 Right
 700 Down
 900 Right
 1100 Down
@@ -48,25 +49,31 @@
 31300 Right
 31400 Up
 31450 Up
+31500 Up
 34700 shot shelf-11-next-chip-stand-in.bmp
 34800 Select+
 35600 Select-
 35800 shot shelf-12-help.bmp
 35900 East
 36000 Down
-36050 Down
+36030 Down
+36060 Down
 36100 Right
+36150 Right
 36200 Up
 36250 Up
+36300 Up
 39500 shot shelf-13-8bit.bmp
 39600 Down
 39650 Down
 39700 Down
+39750 Down
 39800 Select+
 40600 Select-
 40800 shot shelf-14-help-style.bmp
 40900 East
 41000 Up
+41050 Up
 41100 Up
 41150 Up
 41200 Right

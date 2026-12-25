@@ -64,6 +64,8 @@
 51200 shot all-in.bmp
 51300 Start
 51500 L1
+51900 Up
+51950 Up
 52000 Up
 52200 Right
 52400 Right

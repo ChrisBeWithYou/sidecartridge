@@ -1,9 +1,10 @@
-# The effects row of the band page (Up from CHIP goes round to it), on every chip in turn: its
+# The effects row of the band page (Up twice from CHIP, past SONG), on every chip in turn: its
 # strip, SPACE and TONE by hand, the ends, back to the style, and what a style change leaves.
 #   sidecartridge --screen stage --style soul --script fx_pages.txt
 100 Start
 2600 L1
 3200 shot fx-01-strip-8bit.bmp
+3250 Up
 3300 Up
 3380 shot fx-02-row-moving.bmp
 4000 shot fx-03-space-as-the-style.bmp
@@ -23,37 +24,46 @@
 11000 South
 11040 shot fx-08-tone-at-the-end.bmp
 14000 shot fx-09-tone-max.bmp
+14050 Down
 14100 Down
 14200 Right
-17500 shot fx-10-strip-16bit.bmp
+17500 shot fx-10-strip-4bit.bmp
+17550 Up
 17600 Up
-18300 shot fx-11-tone-16bit.bmp
+18300 shot fx-11-tone-4bit.bmp
 18400 Left
-19000 shot fx-12-space-16bit.bmp
+19000 shot fx-12-space-4bit.bmp
+19050 Down
 19100 Down
 19200 Right
-22500 shot fx-13-strip-wave.bmp
+22500 shot fx-13-strip-16bit.bmp
+22550 Up
 22600 Up
-23300 shot fx-14-space-wave.bmp
+23300 shot fx-14-space-16bit.bmp
 23400 Right
-24000 shot fx-15-tone-wave.bmp
+24000 shot fx-15-tone-16bit.bmp
+24050 Down
 24100 Down
 24200 Right
-27500 shot fx-16-strip-6581.bmp
+27500 shot fx-16-strip-wave.bmp
+27550 Up
 27600 Up
-28300 shot fx-17-tone-6581.bmp
+28300 shot fx-17-tone-wave.bmp
 28400 Left
-29000 shot fx-18-space-6581.bmp
+29000 shot fx-18-space-wave.bmp
+29050 Down
 29100 Down
 29200 Right
-32500 shot fx-19-strip-4bit.bmp
+32500 shot fx-19-strip-6581.bmp
+32550 Up
 32600 Up
-33300 shot fx-20-space-4bit.bmp
+33300 shot fx-20-space-6581.bmp
 33400 Right
-34000 shot fx-21-tone-4bit.bmp
+34000 shot fx-21-tone-6581.bmp
 34100 West
 37500 shot fx-22-tone-back-to-the-style.bmp
 37600 Down
+37650 Down
 37700 Down
 37800 Right
 41500 shot fx-23-another-style.bmp

@@ -15,6 +15,7 @@
 8500 Up
 8550 Up
 8600 Up
+8700 Right
 8800 Right
 8890 shot picker-chip-swap.bmp
 12200 shot picker-chip-16bit.bmp

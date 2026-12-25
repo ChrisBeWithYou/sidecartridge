@@ -1,6 +1,5 @@
 100 Start
 400 L1
-550 Left
 700 Left
 790 shot sid-chip-swap.bmp
 5000 shot sid-chip.bmp

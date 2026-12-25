@@ -1,7 +1,7 @@
 100 Start
 400 L1
-700 Right
-1000 Right
+700 Left
+1000 Left
 1090 shot wave-chip-swap.bmp
 5000 shot wave-chip.bmp
 5100 Down
