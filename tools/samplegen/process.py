@@ -794,7 +794,8 @@ def check_against(files: dict[str, bytes], root: Path) -> int:
             if rel == man_rel and without_dates(json.loads(data)) == without_dates(sg.read_json(p)):
                 dates_only = True
                 continue
-            if rel == md_rel and dates_only:
+            if rel == md_rel and dates_only and \
+                    p.read_bytes() == manifest_markdown(sg.read_json(root / man_rel)).encode("utf-8"):
                 continue
             print(f"differs: {rel}")
             bad += 1

@@ -8,7 +8,9 @@ Run: python -I tools/samplegen/test_process.py        (needs numpy)
 from __future__ import annotations
 
 import contextlib
+import copy
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -51,6 +53,28 @@ class CheckAgainst(unittest.TestCase):
         self.assertEqual(self.bad(), 1)
         self.put(f"{sg.LICENCES_DIR.as_posix()}/old-set/LICENSE", b"text")
         self.assertEqual(self.bad(), 2)
+
+
+
+    def test_another_download_day_does_not_hide_an_edit_of_the_markdown(self):
+        man = sg.read_json(sg.ROOT / sg.MANIFEST_JSON)
+        json_rel, md_rel = sg.MANIFEST_JSON.as_posix(), sg.MANIFEST_MD.as_posix()
+
+        def text(m: dict) -> bytes:
+            return process.manifest_markdown(m).encode("utf-8")
+
+        sg.write_json(self.root / json_rel, man)
+        self.put(md_rel, text(man))
+        fresh = copy.deepcopy(man)
+        for r in fresh["samples"]:
+            r["date_downloaded"] = "2001-02-03"
+        self.files[json_rel] = json.dumps(fresh).encode("utf-8")
+        self.files[md_rel] = text(fresh)
+        self.assertEqual(self.bad(), 0)
+        count = f"{len(man['samples'])} samples".encode()
+        self.assertIn(count, text(man))
+        self.put(md_rel, text(man).replace(count, b"999 samples"))
+        self.assertEqual(self.bad(), 1)
 
 
 if __name__ == "__main__":
