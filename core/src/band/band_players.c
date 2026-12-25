@@ -306,6 +306,9 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         song->seats[i].patch.ensemble = style_ensemble(style, song->seats[i].role);
     }
 
+    sc_song_set_stage(song); /* sc_stereo.c, like the width */
+    song->width = sc__style_width(style);
+
     song->swing_pct = (uint8_t)((sc_band_swing_permille[st->swing] + 5) / 10);
     song->swing_grid = 8; /* the tables swing the 8ths */
     if (use_default_key) {
@@ -385,6 +388,7 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
                 if (r->lane_comp != SC_BAND_NONE)
                     from->feel.pattern = (uint8_t)(r->lane_comp + 1);
                 from->level *= SECOND_KEYS;
+                from->pan = SC_SECOND_KEYS_PAN;
                 break;
             }
         }

@@ -63,7 +63,10 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         /* Every effect, on every seat, as far up as it goes. Add new ones here. */
         st->echo = 100;
         st->patch.ensemble = 100;
+        st->pan = (int8_t)(i % 2 ? 50 : -50);
+        st->spread = 100;
     }
+    song->width = 100;
     song->tempo_bpm = BENCH_TEMPO;
     sc_song_compile(song);
 }

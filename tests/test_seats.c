@@ -175,18 +175,18 @@ static void test_voice_rules(void)
     sc__default_patch(&patch, SC_SEAT_CHORDS);
 
     /* re-strike: the held note on the same seat and pitch is released first */
-    sc_voice *v1 = sc_voice_start(&pool, &patch, 2, SC_SEAT_ARP, 0, 60, 40000, INT64_MAX, false);
-    sc_voice *v2 = sc_voice_start(&pool, &patch, 2, SC_SEAT_ARP, 0, 60, 40000, INT64_MAX, false);
+    sc_voice *v1 = sc_voice_start(&pool, &patch, 2, SC_SEAT_ARP, 0, 60, 40000, INT64_MAX, false, 0);
+    sc_voice *v2 = sc_voice_start(&pool, &patch, 2, SC_SEAT_ARP, 0, 60, 40000, INT64_MAX, false, 0);
     CHECK(v1 != v2 && v1->released && !v2->released);
     /* another seat on the same pitch is left alone */
-    sc_voice *v3 = sc_voice_start(&pool, &patch, 3, SC_SEAT_LEAD, 0, 60, 40000, INT64_MAX, false);
+    sc_voice *v3 = sc_voice_start(&pool, &patch, 3, SC_SEAT_LEAD, 0, 60, 40000, INT64_MAX, false, 0);
     CHECK(!v2->released && !v3->released);
 
     /* voice cap: a seat never holds more than its cap */
     sc_voice_pool_init(&pool, 48000u);
     for (int k = 0; k < 6; ++k)
         (void)sc_voice_start(&pool, &patch, 1, SC_SEAT_BASS, 2, (uint8_t)(40 + k), 40000,
-                             INT64_MAX, false);
+                             INT64_MAX, false, 0);
     int held = 0;
     for (int i = 0; i < SC_MAX_VOICES; ++i)
         held += pool.voices[i].active && pool.voices[i].seat == 1;
@@ -201,7 +201,7 @@ static void test_voice_rules(void)
     sc_voice_pool_init(&pool, 48000u);
     for (int k = 0; k < 6; ++k)
         (void)sc_voice_start(&pool, &patch, 0, SC_SEAT_CHORDS, 0, (uint8_t)(60 + k), 40000,
-                             INT64_MAX, false);
+                             INT64_MAX, false, 0);
     CHECK(sc_voice_count_active(&pool) == 6);
 }
 

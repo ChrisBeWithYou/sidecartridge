@@ -13,6 +13,7 @@
 #include "sc_harmony.h"
 #include "sc_ring.h"
 #include "sc_rng.h"
+#include "sc_stereo.h"
 
 #define SC_VERSION_STRING "0.1.0"
 
@@ -76,6 +77,9 @@ typedef struct sc_voice {
     uint32_t fade_len;      /* 0, or fading to silence over this many frames on top of the
                                engine's own release */
     uint32_t fade_left;
+    float    place, place_to; /* in the seat's own width, -1 left .. 1 right (sc_stereo.h) */
+    float    move_step;       /* on the way there for move_left more frames */
+    uint32_t move_left;
 } sc_voice;
 
 typedef struct sc_voice_pool {
@@ -91,10 +95,10 @@ void      sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate);
  * kind) is released first. With voice_cap > 0 and the seat already holding that many
  * voices (released ones, already fading, do not count), the seat's own oldest held voice is
  * taken. `role` goes to the
- * engine's note_on. */
+ * engine's note_on. `place`: left or right within the seat, +-SC_PLACE_FULL. */
 sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, uint8_t role,
                          uint8_t voice_cap, uint8_t pitch, uint16_t velocity,
-                         int64_t off_frame, bool live);
+                         int64_t off_frame, bool live, int8_t place);
 void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
 /* Releases the voice and ends it `frames` later. A fade already running goes on. */
 void      sc_voice_fade(sc_voice_pool *p, sc_voice *v, uint32_t frames);
@@ -114,6 +118,7 @@ typedef struct sc_event {
     uint8_t  seat;
     uint8_t  pitch;
     uint8_t  slot;          /* SC_EV_MARKER: song slot becoming audible */
+    int8_t   place;         /* SC_EV_NOTE: of a note in its chord; a drum has its own */
 } sc_event;
 
 typedef struct sc_event_queue {
@@ -170,11 +175,13 @@ typedef struct sc_live {
 typedef struct sc_seat_mix {
     float   gain;           /* smoothed */
     float   send;           /* to the echo, 0..1, smoothed */
+    float   pan, spread;    /* smoothed; only followed while the mix is wide */
     uint8_t character;      /* resolved character currently initialised */
     union {
         uint8_t bytes[SC_CHAR_STATE_MAX];
         double  align_d;
-    } cstate;
+    } cstate, sstate;       /* the character's state for the seat, and for its side */
+    uint8_t side_on;        /* sstate is in use */
     const sc_character_api *capi;
 } sc_seat_mix;
 
@@ -227,9 +234,12 @@ struct sc_engine {
     sc_seat_mix    mix[SC_MAX_SEATS];
     sc_echo        echo;    /* its lines follow this struct in the caller's memory */
     sc_ens_rack    ens;     /* and its lines follow those */
+    sc_side_bus    side[2]; /* low cut of the side: the mix, the stem of a print */
+    float          width;   /* smoothed */
 
     float    lim_env;
     float    lim_release;
+    float    lim_narrow;    /* how much of the side the limiter holds back, 0..1 */
     float    gain_step;
     float    peak_acc[SC_CHANNELS];
     uint32_t stats_reader_seen;
@@ -246,6 +256,8 @@ struct sc_engine {
 
     float    part_buf[SC_MAX_SEATS][SC_CHUNK];
     float    fade_buf[SC_CHUNK];
+    float    side_buf[SC_MAX_SEATS][SC_CHUNK]; /* the seats' own width, before spread and pan */
+    float    mid_out[2][SC_CHUNK], side_out[2][SC_CHUNK]; /* the mix, the stem */
 };
 
 #define SC_ENGINE_MAGIC 0x53434531u
@@ -278,7 +290,8 @@ void    sc__print_leave(sc_engine *e, uint8_t phase);
 /* Runs every change due at the cursor; returns the frame of the next one. */
 int64_t sc__print_step(sc_engine *e);
 /* Silences, fades or adds clicks to a chunk that has just been rendered from frame `at`. */
-void    sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at, float *peak);
+void    sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at,
+                         float peak[SC_CHANNELS]);
 void    sc__print_stats(const sc_engine *e, sc_stats *s);
 
 /* Engine pieces prints need (sc_engine.c). */

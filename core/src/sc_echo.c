@@ -2,7 +2,9 @@
  *
  * Every seat sends as much of itself as sc_seat.echo says, after its level, so a seat that is
  * muted stops feeding it and what it played before rings out. The repeats go back into the
- * mix ahead of the limiter, in the centre like everything else.
+ * mix ahead of the limiter. In a wide mix they come from alternating sides: each one stands
+ * where the voicing puts it and is not moved again on its way to the next. In mono they are all
+ * there and as loud as ever (sc_stereo.h).
  *
  * There is no feedback loop. Each repeat has a line of its own and is the low-passed one
  * before it, a delay later:
@@ -44,12 +46,16 @@ typedef struct voicing {
     float   level;     /* first repeat of a seat that sends everything */
     float   feedback;
     float   cutoff_hz; /* -3 dB after one repeat; after n of them about 1/sqrt(n) of it */
+    float   place[SC_ECHO_MAX_REPEATS]; /* of each repeat at full width, -1 left .. 1 right */
 } voicing;
 
 static const voicing k_voicing[SC_ENGINE_COUNT] = {
-    [SC_ENGINE_CHIP] = { 3, 0.50f, 0.50f, 9000.0f }, /* a note played again, quieter: few, plain */
-    [SC_ENGINE_FM]   = { 5, 0.55f, 0.55f, 3500.0f }, /* sinks into the dark */
-    [SC_ENGINE_WAVE] = { 5, 0.55f, 0.62f, 7000.0f }  /* clear and long */
+    [SC_ENGINE_CHIP] = { 3, 0.50f, 0.50f, 9000.0f, /* a note played again, quieter: few, plain */
+                         { 0.7f, -0.7f, 0.7f } },                 /* there and back */
+    [SC_ENGINE_FM]   = { 5, 0.55f, 0.55f, 3500.0f, /* sinks into the dark */
+                         { 0.3f, -0.45f, 0.6f, -0.75f, 0.9f } },  /* and drifts apart */
+    [SC_ENGINE_WAVE] = { 5, 0.55f, 0.62f, 7000.0f, /* clear and long */
+                         { 0.9f, -0.9f, 0.8f, -0.8f, 0.7f } }     /* wide from the first */
 };
 
 /* ---- Working it out ------------------------------------------------------------ */
@@ -222,9 +228,10 @@ static void line_put(const sc_echo_bank *b, float *line, const float *x, int32_t
         memcpy(line, x + run, (size_t)(n - run) * sizeof(float));
 }
 
-/* Adds the repeats of the next n frames to `wet`. The delay is longer than any span, so they
+/* Adds the repeats of the next n frames to `wet`, and what they add to the side to `side` unless
+ * it is NULL. The delay is longer than any span, so they
  * depend only on what has been written already. */
-static void bank_read(sc_echo_bank *b, float *window, float *wet, int32_t n)
+static void bank_read(sc_echo_bank *b, float *window, float *wet, float *side, int32_t n)
 {
     const sc_echo_cfg *c = &b->cfg;
     const int32_t half = c->half;
@@ -246,31 +253,40 @@ static void bank_read(sc_echo_bank *b, float *window, float *wet, int32_t n)
             r[i] *= gain;
             wet[i] += r[i];
         }
+        if (side) {
+            const float place = k_voicing[c->engine].place[k - 1];
+            for (int32_t i = 0; i < n; ++i)
+                side[i] -= place * r[i]; /* the side is what the left has more of */
+        }
         if (k < c->repeats)
             line_put(b, b->mem + (size_t)k * (size_t)b->len, r, n);
     }
 }
 
-bool sc__echo_read(sc_echo *ec, uint32_t len, bool stem)
+bool sc__echo_read(sc_echo *ec, uint32_t len, bool stem, bool wide)
 {
     sc_echo_bank *b = &ec->bank[ec->cur], *other = &ec->bank[ec->cur ^ 1u];
     const int32_t n = (int32_t)len;
     if (b->carry == 0 && other->carry == 0)
         return false;
-    memset(ec->wet[0], 0, len * sizeof(float));
-    if (stem)
-        memset(ec->wet[1], 0, len * sizeof(float));
+    for (int k = 0; k < (stem ? 2 : 1); ++k) {
+        memset(ec->wet[k], 0, len * sizeof(float));
+        if (wide)
+            memset(ec->side[k], 0, len * sizeof(float));
+    }
     if (other->carry > 0) {
-        float *wet = ec->wet[stem ? 1 : 0];
-        bank_read(other, ec->window, wet, n);
+        float *wet = ec->wet[stem ? 1 : 0], *side = wide ? ec->side[stem ? 1 : 0] : NULL;
+        bank_read(other, ec->window, wet, side, n);
         if (other->fade_len) {
             const float step = 1.0f / (float)other->fade_len;
             for (int32_t i = 0; i < n; ++i)
                 wet[i] *= (float)(other->fade_left - i) * step;
+            for (int32_t i = 0; side && i < n; ++i)
+                side[i] *= (float)(other->fade_left - i) * step;
         }
     }
     if (b->carry > 0)
-        bank_read(b, ec->window, ec->wet[0], n);
+        bank_read(b, ec->window, ec->wet[0], wide ? ec->side[0] : NULL, n);
     return true;
 }
 

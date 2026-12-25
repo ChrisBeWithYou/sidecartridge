@@ -157,8 +157,10 @@ static float solo_rms(const sc_song *band, int seat)
     te_post(&t, SC_CMD_PLAY);
     float *b = te_render(&t, n, 512);
     double sum = 0.0;
-    for (size_t i = 0; i < n; ++i)
-        sum += (double)b[2 * i] * (double)b[2 * i];
+    for (size_t i = 0; i < n; ++i) { /* of the mono mix: one channel alone has the seat's place in it */
+        const double m = 0.5 * ((double)b[2 * i] + (double)b[2 * i + 1]);
+        sum += m * m;
+    }
     free(b);
     te_free(&t);
     return (float)sqrt(sum / (double)n);
