@@ -19,5 +19,20 @@ class Hands(unittest.TestCase):
             self.assertEqual(df.check_hits({0: hits}, df.SLOTS), [])
 
 
+class BassLengths(unittest.TestCase):
+    @staticmethod
+    def one_note(length):
+        v = {"label": "x", "div": 4, "bars": 2, "hits": [[1, 0, ""]], "len": [length]}
+        return df.short_bass("x", v)["lens"][0]
+
+    def test_what_a_byte_holds_is_kept(self):
+        self.assertEqual([self.one_note(x) for x in (0, 1.5, 25.5)], [0, 15, 255])
+
+    def test_longer_is_refused(self):
+        for length in (25.6, 32):
+            with self.assertRaises(df.FeelError):
+                self.one_note(length)
+
+
 if __name__ == "__main__":
     unittest.main()

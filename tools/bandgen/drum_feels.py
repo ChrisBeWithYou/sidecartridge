@@ -36,6 +36,7 @@ SPEED_ONE_FOOT = 150   # BPM: two kicks on neighbouring 16ths
 GHOSTS_A_BAR = 5
 SLOTS = 48             # a bar in 80-tick slots
 NAME_MAX = 12
+LEN_MAX = 255          # tenths of a step: sc_band_bass_lens is one byte a note
 MOVES_MIN, TURNS_MIN = 10, 3
 
 
@@ -557,6 +558,9 @@ def short_bass(k: str, v: dict) -> dict:
         if not 0 <= length <= room:
             fail(f"bass {k}: the note on {step} lasts {length} steps, {room} are free")
         lens[step - 1] = round(length * 10)
+        if lens[step - 1] > LEN_MAX:
+            fail(f"bass {k}: the note on {step} lasts {length} steps, a table entry holds "
+                 f"{LEN_MAX / 10:g}; flag it h to hold it to the next note")
         if grid[step - 1] != "." or set(fl) - set("angh"):
             fail(f"bass {k}: step {step}")
         grid[step - 1] = {"iv": iv, "acc": "a" in fl, "g": "g" in fl, "hold": "h" in fl}
