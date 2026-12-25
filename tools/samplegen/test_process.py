@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import numpy as np  # noqa: E402
 
+import listen  # noqa: E402
 import process  # noqa: E402
 import sgaudio as au  # noqa: E402
 import sgcommon as sg  # noqa: E402
@@ -115,6 +116,44 @@ class HeldSources(unittest.TestCase):
     def test_an_output_root_elsewhere_is_accepted(self):
         for root in (Path(tempfile.gettempdir()) / "held-preview", sg.ROOT.parent / (sg.ROOT.name + "-held")):
             self.assertIn("has not passed the licence gate", self.run_main(root))
+
+
+
+
+class Listen(unittest.TestCase):
+    """Which A/B files listen.py makes; the rendering itself is left out."""
+
+    def run_main(self, cache: Path, *more: str) -> tuple[list[str], str]:
+        asked, out = [], io.StringIO()
+
+        def render_ab(zone, *_):
+            asked.append(zone["id"])
+            return "ab.wav"
+
+        argv = ["listen.py", "--out", str(cache / "out"), "--cache", str(cache), *more]
+        with mock.patch.object(sys, "argv", argv), contextlib.redirect_stdout(out), \
+                mock.patch.object(listen, "render_instrument", lambda *_: []), \
+                mock.patch.object(listen.codec, "decode", lambda _: ([], False)), \
+                mock.patch.object(listen, "render_ab", render_ab):
+            self.assertEqual(listen.main(), 0)
+        return asked, out.getvalue()
+
+    def test_default_comparisons_without_their_original_are_left_out(self):
+        rows = {r["id"]: r for r in sg.read_json(sg.ROOT / sg.MANIFEST_JSON)["samples"]}
+        have, *lack = listen.DEFAULT_AB
+        with tempfile.TemporaryDirectory() as d:
+            row = rows[have]
+            place = Path(d) / row["source_id"]
+            (place / "files").mkdir(parents=True)
+            (place / "files" / "a.wav").write_bytes(b"x")
+            sg.write_json(place / "fetch-log.json", {"files": {row["sha256_original"]: {"path": "a.wav"}}})
+            asked, said = self.run_main(Path(d))
+            self.assertEqual(asked, [have])
+            for zid in lack:
+                self.assertIn(f"{zid}: its original is not in the cache", said)
+            self.assertNotIn(f"{have}: its original", said)
+            # what is asked for by name is always tried, and render_ab says what is wrong
+            self.assertEqual(self.run_main(Path(d), "--ab", *lack)[0], lack)
 
 
 if __name__ == "__main__":
