@@ -580,8 +580,9 @@ static void print_capture_save(app *a)
         diff += fabs((double)l - (double)r);
     }
     printf("print: sent to the output: %u frames, peak %.1f dBFS, rms %.1f dBFS, left and right "
-           "differ by %.6f\n",
-           (unsigned)n, to_db(pk), to_db((float)sqrt(sum / (2.0 * n))), diff / n);
+           "differ by %.6f (width %u; 0 = they should be the same)\n",
+           (unsigned)n, to_db(pk), to_db((float)sqrt(sum / (2.0 * n))), diff / n,
+           (unsigned)a->print_song.width);
 
     char base[SC_PRINT_NAME_MAX], path[APP_PATH_MAX + SC_PRINT_NAME_MAX + 16];
     print_job j = a->print_req;
