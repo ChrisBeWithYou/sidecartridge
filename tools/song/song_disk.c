@@ -222,8 +222,13 @@ int song_list(const char *dir, song_entry *out, int max)
     DIR *folder = opendir(dir);
     if (!folder)
         return 0;
-    for (const struct dirent *e = readdir(folder); e; e = readdir(folder))
-        count = insert(out, count, max, e->d_name);
+    for (const struct dirent *e = readdir(folder); e; e = readdir(folder)) {
+        char path[PATH_ROOM];
+        struct stat st;
+        const int k = snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (k > 0 && (size_t)k < sizeof path && stat(path, &st) == 0 && !S_ISDIR(st.st_mode))
+            count = insert(out, count, max, e->d_name);
+    }
     closedir(folder);
 #endif
     return count;

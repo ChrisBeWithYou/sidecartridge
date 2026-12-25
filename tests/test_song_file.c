@@ -637,8 +637,8 @@ static void test_files(void)
     CHECK(song_load(DIR_NAME "/big.song", &back, &g_rep) == SONG_BAD && strstr(g_rep.error.text, "big"));
 
     put_text(DIR_NAME "/B.SONG", "");
-    const int n = song_list(DIR_NAME, list, 8); /* folders are listed on some systems only */
-    CHECK_MSG(n == 5 || n == 6, "%d", n);
+    const int n = song_list(DIR_NAME, list, 8); /* without folder.song, which is a folder */
+    CHECK_MSG(n == 5, "%d", n);
     CHECK(!strcmp(list[0].file, "a.song") && !strcmp(list[1].file, "B.SONG") && !strcmp(list[2].file, "big.song"));
     CHECK(!strcmp(list[n - 1].file, "rainy-day.song") && !strcmp(list[n - 2].file, "rainy-day-2.song"));
     CHECK(song_list(DIR_NAME, list, 2) == 2 && !strcmp(list[0].file, "a.song") && !strcmp(list[1].file, "B.SONG"));
