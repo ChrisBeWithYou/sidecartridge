@@ -260,8 +260,9 @@ _Static_assert(sizeof(sc_chord) == 10, "sc_chord must be 10 bytes");
  * note's tick (no state). */
 typedef enum { SC_STRUM_UP = 0, SC_STRUM_DOWN, SC_STRUM_ALTERNATE } sc_strum_dir;
 
-/* A feel: how a seat is played. The grid-tight feel plus loose_ms are implemented;
- * the fields are final so later feels need no format change. */
+/* A feel: how a seat is played. The fields are final so later feels need no format change;
+ * accent_shape, balance and anticipate are not read yet. The players of the band tables
+ * (pattern >= 1) start the loop exactly on the grid whatever these say. */
 typedef struct sc_feel {
     uint8_t  pattern;        /* pattern index for the seat's role: 0 = built-in
                                 placeholder, k >= 1 = band table entry k - 1 (comp
@@ -270,14 +271,18 @@ typedef struct sc_feel {
                                 Arp and lead have placeholders only. Placeholders ignore
                                 pushes, swing, timing_ms, voicing and richness. */
     int8_t   timing_ms;      /* constant push (negative) or drag. On a drums seat only the
-                                backbeat (snare, cross stick) moves, by at most 32 ms */
-    uint8_t  loose_ms;       /* bounded per-note variation, from the stateless hash. On a
-                                drums seat 8 or more is a live player (timing and
-                                velocity), about 2 a drum machine */
-    uint8_t  strum_ms;       /* total spread across a chord */
-    uint8_t  strum_dir;      /* sc_strum_dir */
+                                backbeat (snare, cross stick) moves, fills apart. At most
+                                12 % of a 16th */
+    uint8_t  loose_ms;       /* bounded variation, from the stateless hash: habits that
+                                return in every bar and a slow drift, less on a chip than on
+                                other engines (band_touch.h); a placeholder just scatters
+                                its notes. On a drums seat 8 or more is a live player
+                                (timing and velocity), about 2 a drum machine */
+    uint8_t  strum_ms;       /* total spread across a chord, its first note on the beat. None
+                                on SC_ENGINE_CHIP, at most 40 % of a 16th elsewhere */
+    uint8_t  strum_dir;      /* sc_strum_dir: down starts with the low note */
     uint8_t  accent_shape;
-    uint8_t  accent_depth;   /* 0..100 */
+    uint8_t  accent_depth;   /* 0..100, drums seat: the pulse of closed hats and ride */
     uint8_t  balance;        /* top-voice emphasis, 0..100 */
     uint8_t  length_pct;     /* 10..120 */
     uint8_t  voicing;        /* chords seat, voicing template:
@@ -340,6 +345,8 @@ typedef struct sc_song {
     uint8_t  key_root;       /* pitch class */
     uint8_t  key_mode;       /* sc_mode */
     uint8_t  chord_count;
+    uint8_t  feel;           /* which of its style's feels the band plays, 0 = the default. Kept
+                                by sc_song_apply_style(), read by sc_song_seat_player() */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];
@@ -771,18 +778,24 @@ void sc_print_seat_name(char out[8], const sc_song *song, int seat);
  * any for bass and drums (another table there). The same goes for every seat's ensemble
  * (sc_patch.ensemble), which the style sets for its section and for FM chords.
  * Otherwise seats of other roles (arp, lead), tempo, chords and mode are left alone.
- * `feel`: 0 = the style's own; one the style does not have falls back to it. `tier`:
+ * `feel`: another way for the whole band to play the style, 0 .. sc_style_feel_count() - 1;
+ * 0 = its default, which one it does not have falls back to. `tier`:
  * 0 sparse, 1 groove, 2 full; clamped, and the nearest one the style has is used.
  * `use_default_key` also moves the song to the style's usual key (and recompiles).
  * False (song untouched) for an unknown style. Control thread. */
 bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_default_key);
+
+/* Feels a style has, at least 1 (0 for an unknown style), and their ids ("default", "ballad");
+ * NULL out of range. */
+int         sc_style_feel_count(int style);
+const char *sc_style_feel_id(int style, int feel);
 
 /* Replaces the chords with a table progression, one bar per chord, sets its mode and
  * compiles the song. The key root stays. False for an unknown progression. */
 bool sc_song_apply_progression(sc_song *song, int prog);
 
 /* Puts one player on a seat the way a style would play it: a role, its pattern, level, feel
- * and voice cap at a density tier. The seat comes back enabled and unmuted and keeps its
+ * and voice cap at a density tier, in the song's feel (sc_song.feel). The seat comes back enabled and unmuted and keeps its
  * engine, character and take seed; the other seats are not touched. Works for roles the
  * style leaves out: a drummer it does not have gets a plain groove in its swing, a section
  * holds a pad, a second chords seat plays under the first. Arp and lead have no patterns

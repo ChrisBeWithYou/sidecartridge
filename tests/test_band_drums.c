@@ -1,5 +1,5 @@
 /* The drummer against reference hits for every groove, plus loop, fill, overlay, split,
- * variation and timing rules over all grooves. */
+ * and variation rules over all grooves. */
 #include "test_util.h"
 
 #include "band_drums.h"
@@ -270,8 +270,8 @@ static void test_pedal_chokes_open_hat(void)
     CHECK(sc_band_drums_open_hat_ticks(&g, 0) == BAR);
 }
 
-/* Open hats last until the next hat; variation stays in its bounds; timing. */
-static void test_length_and_feel(void)
+/* Open hats last until the next hat; variation stays in its bounds. Timing: test_band_touch. */
+static void test_length_and_level(void)
 {
     sc_band_drummer d = drummer(SC_BAND_DRUM_four_on_floor, 4 * BAR);
     int n = sc_band_drums_notes(&d, 0, 4 * BAR, g_a, CAP), open = 0;
@@ -288,7 +288,7 @@ static void test_length_and_feel(void)
         d.human_pct = 100;
         int m = sc_band_drums_notes(&d, 0, d.loop_ticks, g_b, CAP);
         CHECK(m == n);
-        int moved = 0, early = 0, late = 0;
+        int moved = 0;
         for (int i = 0; i < n && i < m; ++i) {
             int dv = (int)g_b[i].velocity - (int)g_a[i].velocity;
             int bound = (g_a[i].accent == 2 || (g_a[i].flags & SC_NOTE_GHOST) ? 500 : 800) *
@@ -297,31 +297,10 @@ static void test_length_and_feel(void)
             CHECK(dv >= -bound && dv <= bound);
             if (g_b[i].flags & SC_NOTE_GHOST)
                 CHECK(g_b[i].velocity >= 65535 / 4);
-            int32_t us = sc_band_drums_offset_us(&d, &g_b[i]);
-            CHECK(us >= -8000 && us <= 8000);
-            CHECK(us == 0 || g_b[i].tick != 0);
             moved += dv != 0;
-            early += us < 0;
-            late += us > 0;
         }
-        CHECK(moved > n / 2 && early > n / 4 && late > n / 4);
+        CHECK(moved > n / 2);
     }
-
-    /* lean only, on the two backbeat voices */
-    d = drummer(SC_BAND_DRUM_country_backbeat, 8 * BAR);
-    sc_band_drums_set_lean(&d, SC_BAND_STYLE_country);
-    CHECK(d.snare_us == 13000 && d.xstick_us == 13000);
-    n = sc_band_drums_notes(&d, 0, 8 * BAR, g_a, CAP);
-    sc_band_drums_apply_timing(&d, g_a, n, 48000);
-    for (int i = 0; i < n; ++i) {
-        bool back = g_a[i].pitch == SC_BAND_DV_SNARE || g_a[i].pitch == SC_BAND_DV_XSTICK;
-        CHECK(g_a[i].offset_frames == (back ? 624 : 0));
-    }
-    d.snare_us = -5000; /* an anchor is never early */
-    sc_note one = { 0, 0, 240, 1, SC_BAND_DV_SNARE, 5, 0, 1, 2, SC_NOTE_ANCHOR };
-    CHECK(sc_band_drums_offset_us(&d, &one) == 0);
-    sc_band_drums_set_lean(&d, SC_BAND_STYLE_metal);
-    CHECK(d.snare_us == 0 && d.xstick_us == 0);
 }
 
 static void test_bad_input(void)
@@ -349,7 +328,7 @@ int main(void)
     test_two_bar();
     test_fills();
     test_overlays();
-    test_length_and_feel();
+    test_length_and_level();
     test_pedal_chokes_open_hat();
     test_bad_input();
     return test_finish("test_band_drums");

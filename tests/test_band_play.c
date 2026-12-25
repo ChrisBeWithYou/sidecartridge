@@ -165,7 +165,7 @@ static float solo_rms(const sc_song *band, int seat)
 }
 
 /* The loudness tables behind the starting levels. Bass 3 dB over the chords and section
- * 5.7 dB under them, with room for what a progression and a tier change. */
+ * 5.7 dB under them, with room for what a progression, a tier and the form of the loop change. */
 static void test_balance(void)
 {
     for (int k = 0; k < sc_style_count(); ++k) {
@@ -180,7 +180,7 @@ static void test_balance(void)
         int sec = seat_of(&s, SC_SEAT_SECTION);
         if (sec >= 0) {
             float r = solo_rms(&s, sec) / chords;
-            CHECK_MSG(r > 0.45f && r < 0.66f, "%s: section at %.2f of the chords",
+            CHECK_MSG(r > 0.45f && r < 0.70f, "%s: section at %.2f of the chords",
                       sc_style_id(k), (double)r);
         }
     }
@@ -215,14 +215,14 @@ static void test_style_api(void)
     CHECK(d >= 0 && s.seats[d].feel.pattern == SC_BAND_DRUM_jazz_swing + 1 &&
           !s.seats[d].print && !s.seats[d].muted && s.seats[d].level == 0.35f);
     CHECK(seat_of(&s, SC_SEAT_SECTION) < 0);
-    CHECK(s.swing_pct == 60 && s.swing_grid == 8 && s.key_root == before.key_root);
+    CHECK(s.swing_pct == 67 && s.swing_grid == 8 && s.key_root == before.key_root);
     CHECK(s.seats[c].feel.timing_ms == 10 && s.seats[d].feel.timing_ms == 12);
     CHECK(s.seats[c].voice_cap == 8 && s.seats[b].voice_cap == 2 && s.seats[d].voice_cap == 8);
     /* a feel and tiers the style does not have fall back */
-    CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_jazz, SC_BAND_FEEL_dance, 2, true));
+    CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_jazz, 1, 2, true));
     CHECK(s.seats[c].feel.pattern == SC_BAND_COMP_charleston + 1 && s.seats[c].feel.busy == 84);
     CHECK(s.key_root == sc_band_styles[SC_BAND_STYLE_jazz].default_key);
-    CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_pop, SC_BAND_FEEL_dance, 0, false));
+    CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_pop, 1, 0, false));
     CHECK(s.seats[d].feel.pattern == SC_BAND_DRUM_four_on_floor + 1);
     /* section and drums come and go with the recipe; a muted seat stays muted */
     s.seats[b].muted = 1;
@@ -388,14 +388,13 @@ static void test_bass_rules(void)
 
     /* a figure's fifth follows the chord: diminished and augmented */
     solo(&s, SC_SEAT_BASS, SC_BAND_BASS_two_feel + 1, 2);
-    slot(&s.chords[0], 0, SC_TRIAD_DIM, 0, 0);
-    slot(&s.chords[1], 0, SC_TRIAD_AUG, 0, 0);
-    slot(&s.chords[2], 0, SC_TRIAD_MAJ, 0, 0);
-    sc_song_compile(&s);
-    n = loop_notes(&s, b, &g_plan, g_n);
+    static const uint8_t triad[3] = { SC_TRIAD_DIM, SC_TRIAD_AUG, SC_TRIAD_MAJ };
     static const int want[3] = { 6, 8, 7 };
-    for (int i = 0; i < 3; ++i) {
-        const sc_note *f = first_in(g_n, n, i * BAR + 1920, i * BAR + 2160);
+    for (int i = 0; i < 3; ++i) { /* in the first bar, which is as written */
+        slot(&s.chords[0], 0, triad[i], 0, 0);
+        sc_song_compile(&s);
+        n = loop_notes(&s, b, &g_plan, g_n);
+        const sc_note *f = first_in(g_n, n, 1920, 2160);
         CHECK(f && f->pitch % 12 == want[i]);
     }
 
@@ -477,8 +476,8 @@ static void test_fit_interval(void)
     CHECK(sc_band_fit_interval(&f, 7, false) == 0);
 }
 
-/* Every figure over every progression in every key. The rhythm stays the generator's; the
- * notes of the fixed figures stay in the chord scale and come through unchanged where they
+/* Every figure over every progression in every key. In the bars a figure plays as written
+ * (sc_band_form) and in a generated line the rhythm stays the generator's; the notes of the fixed figures stay in the chord scale and come through unchanged where they
  * already fit; nothing is under the floor, and a line passes the top of the register only
  * where an octave down would go under the floor. */
 static void test_bass_notes(void)
@@ -499,9 +498,29 @@ static void test_bass_notes(void)
                 const sc_band_bass_plan *line = &g_plan.bass[g_plan.seat[b].index];
                 sc_band_bass_plan_build(&raw, &g_plan.tl, s.frames, (uint8_t)g,
                                         s.seats[b].take_seed);
-                rhythm += raw.count != line->count;
-                for (int i = 0; i < line->count && i < raw.count; ++i) {
-                    const sc_band_bass_note *n = &line->note[i], *r = &raw.note[i];
+                const int bars = (int)(g_plan.tl.total_ticks / BAR);
+                #define PLAIN(tick) (gen != SC_BAND_GEN_PATTERN || \
+                                     sc_band_form((int)((tick) / BAR), bars) == SC_BAND_FORM_A)
+                int raw_plain = 0, plain = 0;
+                for (int i = 0; i < raw.count; ++i)
+                    raw_plain += PLAIN(raw.note[i].tick);
+                for (int i = 0, j = 0; i < line->count; ++i) {
+                    const sc_band_bass_note *n = &line->note[i];
+                    while (j < raw.count && raw.note[j].tick < n->tick)
+                        ++j;
+                    if (!PLAIN(n->tick)) { /* a move: only the rules for its notes */
+                        const sc_harmony_frame *mf =
+                            &s.frames[g_plan.tl.win[sc_band_window_at(&g_plan.tl, n->tick)].slot];
+                        out += !in_scale(mf, (n->pitch + 120 - mf->root_pc) % 12);
+                        range += n->pitch < 28 || n->pitch > 51;
+                        continue;
+                    }
+                    ++plain;
+                    if (j >= raw.count) {
+                        ++rhythm;
+                        continue;
+                    }
+                    const sc_band_bass_note *r = &raw.note[j];
                     const sc_harmony_frame *f =
                         &s.frames[g_plan.tl.win[sc_band_window_at(&g_plan.tl, n->tick)].slot];
                     int iv = (n->pitch + 120 - f->root_pc) % 12;
@@ -510,7 +529,7 @@ static void test_bass_notes(void)
                     range += n->pitch < 28 || n->pitch > 51;
                     if (gen == SC_BAND_GEN_WALKING) {
                         int prev = line->note[(i + line->count - 1) % line->count].pitch;
-                        int raw_prev = raw.note[(i + raw.count - 1) % raw.count].pitch;
+                        int raw_prev = raw.note[(j + raw.count - 1) % raw.count].pitch;
                         wide += abs(n->pitch - prev) > 12 && abs(r->pitch - raw_prev) <= 12;
                         ++walk;
                         walk_high += n->pitch > 43;
@@ -521,6 +540,8 @@ static void test_bass_notes(void)
                     if ((f->stated_mask >> was) & 1) /* these chords state no tensions */
                         moved_fitting += n->pitch != r->pitch;
                 }
+                #undef PLAIN
+                rhythm += plain != raw_plain;
             }
         CHECK_MSG(!out && !moved_fitting && !rhythm && !range && !wide,
                   "%s: %ld out of scale, %ld moved, %ld rhythm, %ld range, %ld leaps",
@@ -680,7 +701,7 @@ static void test_feel_rules(void)
     int n = loop_notes(&s, c, &g_plan, g_n);
     CHECK(n > 0);
     for (int i = 0; i < n; ++i)
-        CHECK(g_n[i].tick % 960 == 643 && g_n[i].offset_frames == 480 && g_n[i].seat == c);
+        CHECK(g_n[i].tick % 960 == 640 && g_n[i].offset_frames == 480 && g_n[i].seat == c);
     /* a pattern flagged as even stays put */
     s.seats[c].feel.pattern = SC_BAND_COMP_synth_arp_16 + 1;
     n = loop_notes(&s, c, &g_plan, g_n);

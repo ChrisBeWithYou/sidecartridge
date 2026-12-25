@@ -1,7 +1,7 @@
 /* sidecartridge core: the drummer, a pure note generator.
  *
  * A groove from the band tables plus a loop position gives drum notes. Every choice
- * (overlay, velocity and timing variation) is a hash of the seed and the position, so
+ * (overlay, velocity variation) is a hash of the seed and the position, so
  * the same position always gives the same notes: there is no state to reset or carry.
  *
  * A drum note is an sc_note whose `pitch` is an sc_band_drum_voice. Integer only, no
@@ -31,19 +31,17 @@ enum {
 typedef struct sc_band_drummer {
     int64_t  loop_ticks;   /* clamped to SC_MAX_LOOP_BARS bars of 4/4 */
     uint32_t seed;
-    int16_t  snare_us;     /* constant lean, + late (see sc_band_drums_set_lean) */
-    int16_t  xstick_us;
     uint8_t  groove;       /* sc_band_drum_id; out of range (SC_BAND_NONE) plays nothing */
     uint8_t  seat;         /* copied to the notes and part of every hash */
-    uint8_t  human_pct;    /* velocity and timing variation: 0 none, 100 a live player,
+    uint8_t  human_pct;    /* velocity variation: 0 none, 100 a live player,
                               about 20 a drum machine; values above 100 count as 100 */
     uint8_t  overlay_pin;  /* 0 = the drummer picks an overlay per bar, k >= 1 = always
                               overlay k - 1 */
     uint8_t  flags;        /* SC_BAND_DRUMS_* */
 } sc_band_drummer;
 
-/* Hits changed for one take (band_takes.h), per loop bar. All zero: none. */
-#define SC_BAND_DRUM_EDITS 4
+/* What the form of the loop and the take change (band_takes.h), per loop bar. All zero: nothing. */
+#define SC_BAND_DRUM_EDITS 6
 typedef struct sc_band_drum_edit {
     uint8_t at;    /* 0 = unused, else 48ths of a bar + 1 */
     uint8_t voice; /* sc_band_drum_voice */
@@ -51,7 +49,12 @@ typedef struct sc_band_drum_edit {
 } sc_band_drum_edit;
 typedef struct sc_band_drum_edits {
     sc_band_drum_edit bar[SC_MAX_LOOP_BARS][SC_BAND_DRUM_EDITS];
+    uint8_t turn[SC_MAX_LOOP_BARS]; /* k >= 1: fill k - 1 of one beat takes the bar's last beat */
+    uint8_t like[SC_MAX_LOOP_BARS]; /* phrased: this bar takes the overlay of that one */
+    uint8_t phrased;                /* the loop has a form. A crash is then the end of a fill:
+                                       one written into the groove is left out */
 } sc_band_drum_edits;
+#define SC_BAND_DRUM_TURNS 2        /* fills of one beat a groove can choose from */
 
 /* Writes the notes whose nominal tick lies in [from, to), measured from the loop start,
  * ordered by tick and then by lane. Ticks outside the loop give nothing. Consecutive
@@ -61,7 +64,7 @@ typedef struct sc_band_drum_edits {
 int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_note *out,
                         int max);
 
-/* The same with a take's edits (NULL: none); edited hits come last on their tick. */
+/* The same with edits (NULL: the groove as written); edited hits come last on their tick. */
 int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edits *edits,
                                int64_t from, int64_t to, sc_note *out, int max);
 
@@ -82,20 +85,13 @@ int sc_band_drums_landing(const sc_band_drummer *d, int64_t tick, bool bar_line,
  * triplet grid, fills included. */
 bool sc_band_drums_swings(int groove);
 
-/* Copies a style's snare and cross-stick lean into the drummer (0 if the style has none). */
-void sc_band_drums_set_lean(sc_band_drummer *d, int style);
-
-/* Timing offset of one of this drummer's notes in microseconds: lean plus bounded
- * variation. Never negative on an anchor note (the loop's first beat). Call it with the
- * note's unwarped tick. */
-int32_t sc_band_drums_offset_us(const sc_band_drummer *d, const sc_note *n);
-
-/* Sets offset_frames on the notes from sc_band_drums_offset_us. Call before swinging. */
-void sc_band_drums_apply_timing(const sc_band_drummer *d, sc_note *notes, int count,
-                                uint32_t sample_rate);
-
 /* True if this loop bar is a fill. Only a whole bar inside the loop can be one. */
 bool sc_band_drums_is_fill(const sc_band_drummer *d, int bar);
+/* True if this loop tick lies in a fill, one of a beat included. */
+bool sc_band_drums_in_fill(const sc_band_drummer *d, const sc_band_drum_edits *edits, int64_t tick);
+/* True if the groove may end a phrase on a fill of one beat (sc_band_drum_edits.turn). A two-bar
+ * groove and one that takes no fills never do. */
+bool sc_band_drums_turns(int groove);
 
 /* Overlay index for this loop bar (0 = the empty one, also for grooves without any).
  * Neighbouring bars differ, the last and first bar of the loop included. */

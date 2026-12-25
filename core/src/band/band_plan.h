@@ -15,6 +15,7 @@
 #include "band_drums.h"
 #include "band_takes.h"
 #include "band_timeline.h"
+#include "band_touch.h"
 #include "band_voicing.h"
 #include "sc_harmony.h"
 
@@ -33,7 +34,7 @@ typedef struct sc_band_seat_plan {
     uint8_t index;      /* comp pattern, or index into sc_band_plan.bass */
     uint8_t keys;       /* the keys voicing stands in for chord and shell hits */
     uint8_t vel_pct;    /* velocity scale of the density tier (sc_feel.busy) */
-    uint8_t varied;     /* not the home take: `take` holds moves */
+    uint8_t varied;     /* not the home take: some voicings are turned over */
     uint16_t turned;    /* comp: slots whose shells are turned over */
     uint8_t variant[SC_MAX_LOOP_BARS];      /* comp */
     sc_band_voicing voicing[SC_MAX_CHORDS]; /* comp and pad: notes per chord slot */
@@ -41,7 +42,8 @@ typedef struct sc_band_seat_plan {
     union {
         sc_band_comp_edits comp;
         sc_band_drum_edits drums;
-    } take;                                 /* what this take changes */
+    } take;                                 /* the form of the loop and what this take changes */
+    sc_band_touch touch;
 } sc_band_seat_plan;
 
 typedef struct sc_band_plan {

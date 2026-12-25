@@ -531,9 +531,6 @@ static void build_drummer(sc_band_drummer *d, const sc_seat *st, int seat, int32
 {
     d->loop_ticks = loop_ticks;
     d->seed = st->take_seed;
-    d->snare_us = d->xstick_us = (int16_t)(st->feel.timing_ms * 1000 > INT16_MAX ? INT16_MAX
-                                             : st->feel.timing_ms * 1000 < INT16_MIN ? INT16_MIN
-                                             : st->feel.timing_ms * 1000);
     d->groove = (uint8_t)(st->feel.pattern - 1);
     d->seat = (uint8_t)seat;
     d->human_pct = (uint8_t)(st->feel.loose_ms >= 8 ? 100 : st->feel.loose_ms * 100 / 8);
@@ -563,12 +560,16 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
             continue;
         sp->varied = !sc_band_is_home_take(st->take_seed);
         sp->vel_pct = tier_vel_pct(st);
+        sc_band_touch_build(&sp->touch, song, p);
         if (st->role == SC_SEAT_CHORDS && entry < SC_BAND_COMP_COUNT) {
             sp->play = SC_BAND_PLAY_COMP;
             sp->index = (uint8_t)entry;
             sp->keys = st->feel.voicing == VOICING_KEYS;
             sc_band_take_variants(sp->index, st->take_seed, (uint8_t)p, plan->tl.total_ticks,
                                   sp->variant);
+            const int bars = (plan->tl.total_ticks + SC_TICKS_PER_BAR - 1) / SC_TICKS_PER_BAR;
+            for (int bar = 0; bar < bars && bar < SC_MAX_LOOP_BARS; ++bar)
+                sp->variant[bar] = sp->variant[sc_band_form_like(bar, bars)];
             sc_band_take_comp(&sp->take.comp, sp->index, st->take_seed, (uint8_t)p, &plan->tl);
             build_voicings(plan, song, p);
             /* a pattern with variants changes enough from bar to bar already */
@@ -665,7 +666,7 @@ static int comp_notes(const sc_band_plan *plan, const sc_song *song, int seat, i
     const sc_band_seat_plan *sp = &plan->seat[seat];
     sc_band_comp_hit hit[SC_BAND_COMP_MAX_PER_STEP];
     int hits = sc_band_comp_hits_edited(&plan->tl, sp->index, sp->variant,
-                                        sp->varied ? &sp->take.comp : NULL, plan->min_length,
+                                        &sp->take.comp, plan->min_length,
                                         from, to, hit, SC_BAND_COMP_MAX_PER_STEP);
     int richness = sc_seat_richness(song, seat), n = 0;
     bool retarget = (sc_band_comp_patterns[sp->index].flags & SC_BAND_PAT_RETARGET) != 0;
@@ -735,9 +736,9 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
     switch (sp->play) {
     case SC_BAND_PLAY_DRUMS:
         /* The drummer has its own timing and velocity variation: no feel on top. */
-        n = sc_band_drums_notes_edited(&sp->drummer, sp->varied ? &sp->take.drums : NULL, from, to,
-                                       out, max);
-        sc_band_drums_apply_timing(&sp->drummer, out, n, sample_rate);
+        n = sc_band_drums_notes_edited(&sp->drummer, &sp->take.drums, from, to, out, max);
+        sc_band_touch_accents(&sp->touch, out, n);
+        sc_band_touch_drums(&sp->touch, &sp->drummer, &sp->take.drums, false, out, n, sample_rate);
         scale_velocity(out, n, sp->vel_pct);
         if (sc_band_drums_swings(sp->drummer.groove))
             swing_notes(plan, song, out, n);
@@ -758,17 +759,12 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         return 0;
     }
 
+    sc_band_touch_notes(&sp->touch, out, n, sample_rate); /* reads ticks as written */
     if (swings)
         swing_notes(plan, song, out, n);
     for (int i = 0; i < n; ++i)
         out[i].seat = (uint8_t)seat;
-    sc_feel_apply(&st->feel, out, n, st->take_seed, sample_rate);
-    int32_t lean = sc_band_lean_frames(st->feel.timing_ms, sample_rate);
-    for (int i = 0; i < n; ++i) {
-        out[i].offset_frames += lean;
-        if (out[i].offset_frames < 0 && (out[i].flags & SC_NOTE_ANCHOR))
-            out[i].offset_frames = 0; /* anchors are never moved early */
-    }
+    sc_feel_dynamics(&st->feel, out, n);
     return n;
 }
 
@@ -784,12 +780,14 @@ int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first
                       bool bar_line, int energy, uint32_t sample_rate, sc_note *out, int max)
 {
     sc_band_drummer d;
+    sc_band_touch touch;
     memset(&d, 0, sizeof d);
     if (max < 2)
         return 0;
     build_drummer(&d, &song->seats[seat], seat, (int32_t)sc__song_total_ticks(song));
     int n = sc_band_drums_live_fill(&d, from, first, end, energy, out, max - 2);
-    sc_band_drums_apply_timing(&d, out, n, sample_rate);
+    sc_band_touch_build(&touch, song, seat);
+    sc_band_touch_drums(&touch, &d, NULL, true, out, n, sample_rate);
     const int swing = sc_band_live_swing(song, seat);
     for (int i = 0; i < n; ++i)
         out[i].tick = sc_band_swing_tick(out[i].tick, swing, song->swing_grid);
