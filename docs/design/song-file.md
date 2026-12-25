@@ -46,10 +46,12 @@ end
   both sides, except in the name. Comments are not kept: the chord symbols and the instrument names
   are written anew each time and never read.
 - Blanks around keys and values do not count. Empty lines are allowed anywhere after the first line.
-- Limits: 32768 bytes per file (a full one takes about 5000), 255 bytes per line, 16 chords.
+- Limits: 32768 bytes per file, 255 bytes per line, 32 chords. A usual song takes about 5000
+  bytes, the longest there can be about 10000 with lines of up to 130.
 
 Saving the same song always gives the same bytes. Decimal numbers are written with the fewest
-digits that give the same 32-bit number back.
+digits that give the same 32-bit number back, and plainly: `100`, not `1e+02`. Only an amount below
+0.0001 has an exponent.
 
 ## 2. What happens with files that are not as expected
 
@@ -80,6 +82,8 @@ The major version goes up when the meaning of something that is there changes, o
 hold something it could not. The reader then has to translate files of the older major version. There
 is no such version yet, so there is no translation in the code either; `read_version()` is where the
 version is known and `finish()` where the whole file has been read.
+
+The number of chords went from 16 to 32 before any file was given out, so the version stayed 1.0.
 
 ## 4. Every field
 
