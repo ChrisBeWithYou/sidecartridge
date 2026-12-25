@@ -60,6 +60,8 @@ and arp rules in section 10. The encodings are unchanged.
 
 ### 3.1 Slot bytes (four bytes per slot)
 
+A song has at most 32 slots (`SC_MAX_CHORDS`): one chord a bar over the longest loop, 32 bars.
+
 | Byte | Bits | Field | Values |
 |---|---|---|---|
 | 0 | 0-2 | degree | 0..6 = scale degree 1..7 of the song mode. 7 reserved |

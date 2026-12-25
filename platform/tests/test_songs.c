@@ -488,7 +488,7 @@ static session_say work(desk *k, double now)
 static void forget(void)
 {
     static const char *const file[] = { "c-major-1.song", "c-major-2.song", "d-minor-1.song", "last-song.txt",
-        "broken.song", "deleted/c-major-1.song", "deleted/c-major-2.song", "deleted/broken.song", "deleted/d-minor-1.song" };
+        "broken.song", "long.song", "long-2.song", "deleted/c-major-1.song", "deleted/c-major-2.song", "deleted/broken.song", "deleted/d-minor-1.song" };
     char p[256];
     for (size_t i = 0; i < sizeof file / sizeof file[0]; ++i) {
         snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file[i]);
@@ -640,7 +640,38 @@ static void test_files(const char *render)
     session_ask(&s, ASK_OPEN, "broken.song");
     CHECK(work(&k, 1.0) == SAY_NOT_OPENED && k.chords.now.source == 5);
 
+    /* more chords than the Chords screen holds: the first ones are opened, and the file keeps all.
+     * Once CHORD_SLOTS is SC_MAX_CHORDS all are opened and it saves to its own file. */
+    unsigned char *kept, *now;
+    song_doc_init(&job.doc);
+    snprintf(job.doc.name, sizeof job.doc.name, "Long");
+    job.doc.song.chord_count = SC_MAX_CHORDS;
+    for (int i = 0; i < SC_MAX_CHORDS; ++i) {
+        const sc_slot slot = { (uint8_t)(i % 7), 0, 0, 0, 0, 0, 0, 0 };
+        job.doc.song.chords[i] = chord_make(&slot);
+    }
+    sc_song_compile(&job.doc.song);
+    CHECK(song_save(DIR_SONGS "/long.song", &job.doc, false) == SONG_OK);
+    const size_t size = bytes(DIR_SONGS "/long.song", &kept);
+    session_init(&s, 1);
+    work(&k, 0.0);
+    session_ask(&s, ASK_OPEN, "long.song");
+    CHECK(work(&k, 1.0) == SAY_OPENED && s.foreign);
+    CHECK(k.song.chord_count == CHORD_SLOTS && k.chords.now.count == CHORD_SLOTS && !session_dirty(&s));
+    const sc_song opened = k.song;
+    band_build(&k.band, &k.chords, 0, &k.song); /* the first press changes no chord */
+    CHECK(k.song.chord_count == CHORD_SLOTS && !memcmp(opened.chords, k.song.chords, sizeof opened.chords) &&
+          !memcmp(opened.frames, k.song.frames, sizeof opened.frames));
+    k.song.tempo_bpm = 91.0f;
+    look(&k, 1000.0);
+    CHECK(work(&k, 9000.0) == SAY_KEPT && !strcmp(s.file, "long-2.song")); /* saves itself, to a copy */
+    CHECK(bytes(DIR_SONGS "/long.song", &now) == size && size > 0 && !memcmp(kept, now, size));
+    free(kept);
+    free(now);
+
     /* no folder can be made: told, and nothing is lost */
+    session_init(&s, 1);
+    work(&k, 0.0);
     snprintf(job.dir, sizeof job.dir, "%s/last-song.txt/songs", DIR_SONGS);
     session_ask(&s, ASK_SAVE, NULL);
     CHECK(work(&k, 2.0) == SAY_NOT_SAVED && !s.file[0]);

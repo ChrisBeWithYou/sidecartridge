@@ -39,7 +39,7 @@ typedef struct sc_band_seat_plan {
     uint8_t keys;       /* the keys voicing stands in for chord and shell hits */
     uint8_t vel_pct;    /* velocity scale of the density tier (sc_feel.busy) */
     uint8_t varied;     /* not the home take: some voicings are turned over */
-    uint16_t turned;    /* comp: slots whose shells are turned over */
+    uint32_t turned;    /* comp: slots whose shells are turned over */
     uint8_t variant[SC_MAX_LOOP_BARS];      /* comp */
     sc_band_voicing voicing[SC_MAX_CHORDS]; /* comp and pad: notes per chord slot */
     sc_band_drummer drummer;                /* drums */

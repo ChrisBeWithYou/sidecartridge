@@ -135,7 +135,8 @@ static int chord_shots(const sc_band_plan *plan, const sc_song *song, int seat,
     return n;
 }
 
-static int chord_bank(int chords) { return chords > 8 ? 16 : chords > 4 ? 8 : 4; }
+_Static_assert(SC_MAX_CHORDS <= 32, "every different chord needs a slice");
+static int chord_bank(int chords) { return chords > 16 ? 32 : chords > 8 ? 16 : chords > 4 ? 8 : 4; }
 
 /* A seat to play the kit on: the song's drums seat, or a default one with the band's engine. */
 static int kit_seat(sc_song *s)
@@ -216,9 +217,7 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
         }
         if (n > 0) {
             const int bank = chord_bank(n);
-            out->slices = 16u;
-            if (bank < 16)
-                out->slices = 2u * (uint32_t)bank;
+            out->slices = (uint32_t)(bank < 16 ? 2 * bank : bank);
             out->hits = (uint32_t)(bank < 16 ? 2 * n : n);
         }
         const int64_t bar = sc__tick_frames(&s, sample_rate, SC_TICKS_PER_BAR);

@@ -10,7 +10,8 @@
 #include "app.h"
 #include "sc/sc.h"
 
-#define CHORD_SLOTS   SC_MAX_CHORDS
+#define CHORD_SLOTS   16    /* what this screen can show and write; a song holds SC_MAX_CHORDS, and
+                               song_job.c cuts one with more down to this when it is opened */
 #define CHORD_ROW     8     /* slots in a row on the screen */
 #define CHORD_HISTORY 64    /* steps that can be undone */
 #define CHORD_VOICES  8     /* most notes of an audition */

@@ -310,7 +310,7 @@ static void take_source(chord_song *s, int source)
         s->source = CHORD_SOURCE_DEMO;
     memset(s->was, 0, sizeof s->was);
     memcpy(s->chord, song.chords, sizeof s->chord);
-    s->count = song.chord_count;
+    s->count = song.chord_count > CHORD_SLOTS ? CHORD_SLOTS : song.chord_count;
     s->key_mode = song.key_mode;
 }
 
@@ -336,7 +336,8 @@ void chord_edit_open(chord_edit *e, const sc_song *song, int source)
 
 void chord_edit_apply(const chord_edit *e, sc_song *song)
 {
-    memcpy(song->chords, e->now.chord, sizeof song->chords);
+    memset(song->chords, 0, sizeof song->chords);
+    memcpy(song->chords, e->now.chord, sizeof e->now.chord);
     song->chord_count = e->now.count;
     song->key_root = e->now.key_root;
     song->key_mode = e->now.key_mode;
