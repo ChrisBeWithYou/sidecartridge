@@ -53,9 +53,11 @@ const ui_binding ui_bindings[] = {
     { PLAYERS, -1, BTN_NORTH, ACT_SIT_PREV, SAME },
     { PLAYERS, -1, BTN_WEST, ACT_SOUND, B(BTN_WEST), 5, "sound",
       "Next sound; hold to go on", 0, NULL },
-    { PLAYERS, -1, BTN_L2, ACT_FAMILY, B(BTN_L2), 6, "family", "Next family of sounds", 0, NULL },
-    { PLAYERS, BTN_SELECT, BTN_WEST, ACT_STYLE_SOUND, B(BTN_WEST), 0, "style's",
-      "Back to the style's sound", 0, NULL },
+    { PLAYERS, -1, TAP(BTN_L2), ACT_FAMILY, B(BTN_L2), 6, "family", "Next family of sounds", 0, NULL },
+    { PLAYERS, -1, LONG(BTN_L2), ACT_CHIP, B(BTN_L2), 9, "chip",
+      "Another chip for this player", 0, NULL },
+    { PLAYERS, BTN_SELECT, BTN_WEST, ACT_STYLE_SOUND, B(BTN_WEST), 0, "back",
+      "Style's sound, band's chip", 0, NULL },
     { PRINT,  -1, BTN_SOUTH, ACT_PRINT_GO, B(BTN_SOUTH), 4, "print", "Start the print", 0, NULL },
     { PRINT,  -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 6, "close", "Back to the Stage", 0, NULL },
     { PICKER, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 7, "close", "Back to the Stage", 0, NULL },
@@ -63,7 +65,7 @@ const ui_binding ui_bindings[] = {
     { PICKER, -1, BTN_EAST, ACT_PICKER, B(BTN_EAST), 0, "close", "Back to the Stage", 0, NULL },
 
     /* the same on the Stage and on the band page: who is heard, the melody, the fill */
-    { LIVE, BTN_L1, BTN_UP,    ACT_MUTE, DPAD | FACES, 9, "mute",
+    { LIVE, BTN_L1, BTN_UP,    ACT_MUTE, DPAD | FACES, 10, "mute",
       "Mute a player", 0, NULL },
     { LIVE, BTN_L1, BTN_DOWN,  ACT_MUTE, SAME },
     { LIVE, BTN_L1, BTN_LEFT,  ACT_MUTE, SAME },
@@ -74,9 +76,9 @@ const ui_binding ui_bindings[] = {
     { LIVE, BTN_L1, BTN_WEST,  ACT_MUTE, SAME },
     { LIVE, BTN_L1, BTN_START, ACT_PLAY, SAME },
     { LIVE, BTN_L1, BTN_R2,    ACT_FILL, SAME },
-    { LIVE, -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 10, "print",
+    { LIVE, -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 11, "print",
       "Print page: record the loop", 0, NULL },
-    { LIVE, BTN_R1, BTN_DOWN,  ACT_MELODY, DPAD | FACES, 11, "melody",
+    { LIVE, BTN_R1, BTN_DOWN,  ACT_MELODY, DPAD | FACES, 12, "melody",
       "Melody: eight notes that fit", 0, NULL },
     { LIVE, BTN_R1, BTN_LEFT,  ACT_MELODY, SAME },
     { LIVE, BTN_R1, BTN_UP,    ACT_MELODY, SAME },
@@ -90,12 +92,12 @@ const ui_binding ui_bindings[] = {
     { LIVE, BTN_R1, BTN_L2, ACT_OCTAVE, B(BTN_L1) | B(BTN_L2), 0, "octave",
       "Melody up (L1) or down (L2)", 0, NULL },
     { LIVE, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
-    { LIVE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 12, "fill", "Drum fill; hold for more", 0, NULL },
+    { LIVE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
 
     { PAGES, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 8, "help", "This page", 0, NULL },
-    { HUD | ART | STAGE, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 13, "help", "This page",
+    { HUD | ART | STAGE, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 14, "help", "This page",
       0, NULL },
-    { ALL, -1, BTN_START, ACT_PLAY, B(BTN_START), 14, "play", "Play or stop", ALT_PLAYING, "stop" },
+    { ALL, -1, BTN_START, ACT_PLAY, B(BTN_START), 15, "play", "Play or stop", ALT_PLAYING, "stop" },
 
     /* bare buttons outside the pages */
     { HUD | ART | STAGE, -1, BTN_SOUTH, ACT_NOTE, FACES, 0, "notes",
@@ -133,7 +135,7 @@ const ui_binding ui_bindings[] = {
     { HUD | STAGE, BTN_SELECT, BTN_UP,   ACT_DRUMS, B(BTN_UP), 0, "drums", "Drummer in or out", 0, NULL },
     { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_CHORDS, B(BTN_DOWN), 0, "chords", "Other chords", 0, NULL },
 
-    { ALL, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 15, "screens",
+    { ALL, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
       "Stage or test readout", 0, NULL },
     { ALL, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
 };

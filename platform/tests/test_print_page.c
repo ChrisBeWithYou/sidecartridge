@@ -337,8 +337,8 @@ static void test_sounds_printed(const char *render)
         ++soul;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         pick[i].role = PICK_NONE;
-    const sound_pick bass = { SC_SEAT_BASS, (int8_t)soul, SC_VOICE_SLAP };
-    const sound_pick kit = { SC_SEAT_DRUMS, (int8_t)soul, SC_VOICE_KIT + SC_KIT_HAND };
+    const sound_pick bass = { SC_SEAT_BASS, (int8_t)soul, SC_VOICE_SLAP, PICK_NONE };
+    const sound_pick kit = { SC_SEAT_DRUMS, (int8_t)soul, SC_VOICE_KIT + SC_KIT_HAND, PICK_NONE };
     for (int picked = 0; picked < 2; ++picked) {
         if (picked) {
             pick[SC_SEAT_BASS] = bass;
@@ -362,12 +362,58 @@ static void test_sounds_printed(const char *render)
     }
 }
 
+static uint32_t sum_of(const char *path)
+{
+    uint32_t sum = 2166136261u;
+    FILE *f = fopen(path, "rb");
+    for (int c; f && (c = fgetc(f)) != EOF;)
+        sum = (sum ^ (uint32_t)c) * 16777619u;
+    if (f) fclose(f);
+    return sum;
+}
+
+/* A player on another chip than the band is in the file on that chip, and in a live print. */
+static void test_stray_printed(void)
+{
+    static sc_song s, live;
+    static save_job a;
+    char pa[PRINT_PATH_MAX];
+    uint32_t sum[SC_ENGINE_COUNT];
+    print_page p;
+    int soul = 0;
+    while (strcmp(sc_style_id(soul), "soul"))
+        ++soul;
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
+        const sound_pick bass = { SC_SEAT_BASS, (int8_t)soul, PICK_NONE,
+                                  e == SC_ENGINE_FM ? (uint8_t)PICK_NONE : (uint8_t)e };
+        band(&s, "soul", SC_ENGINE_FM);
+        sound_pick_apply(&bass, &s.seats[SC_SEAT_BASS], SC_ENGINE_FM, soul);
+        sc_song_compile(&s);
+        print_page_init(&p);
+        p.to_file = 1;
+        p.loops = 0;
+        save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+        print_page_song(&s, 0, &live);
+        for (int i = 0; i < SC_MAX_SEATS; ++i) {
+            const int want = i == SC_SEAT_BASS ? e : SC_ENGINE_FM;
+            CHECK(a.song.seats[i].patch.engine == want && live.seats[i].patch.engine == want);
+        }
+        CHECK(save_job_run(&a) == SAVE_OK);
+        path_of(&a, pa, sizeof pa);
+        sum[e] = sum_of(pa);
+        remove(pa);
+        for (int k = 0; k < e; ++k)
+            CHECK(sum[k] != sum[e]);
+    }
+}
+
 int main(int argc, char **argv)
 {
     test_rows();
     test_summary();
     test_live();
     test_files();
+    test_stray_printed();
     if (argc > 1) {
         test_same_as_render(argv[1]);
         test_sounds_printed(argv[1]);

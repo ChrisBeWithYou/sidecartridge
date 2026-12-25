@@ -296,7 +296,7 @@ static void lineup_fill(app *a)
 }
 
 /* Seats whoever was picked by hand, then gives every player the cartridge, the style's sound for
- * the role, and last the sound picked by hand. The plain demo keeps the roles' own sounds. */
+ * the role, and last the sound and the chip picked by hand. The plain demo keeps the roles' own sounds. */
 static void band_apply_picks(app *a)
 {
     int style = a->band_style;
@@ -406,6 +406,7 @@ static void band_requests(app *a)
         switch (r.type) {
         case REQ_ENGINE:
             a->band_engine = step_wrap(a->band_engine, r.dir, 0, SC_ENGINE_COUNT - 1);
+            sound_picks_join(a->sounds, SC_MAX_SEATS);
             break;
         case REQ_DENSITY:
             a->band_tier = step_wrap(a->band_tier, r.dir, 0, 2);
@@ -422,9 +423,11 @@ static void band_requests(app *a)
             continue;
         case REQ_SOUND:
         case REQ_FAMILY:
+        case REQ_CHIP:
         case REQ_STYLE_SOUND: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
-            if (s->enabled && sound_pick_change(&a->sounds[r.seat % SC_MAX_SEATS], s, a->band_style, r.type))
+            if (s->enabled && sound_pick_change(&a->sounds[r.seat % SC_MAX_SEATS], s, a->band_engine,
+                                                a->band_style, r.type))
                 break;
             label_slide_reset(&a->ui.pick.sound, 0); /* nothing else there: the name stays put */
             continue;

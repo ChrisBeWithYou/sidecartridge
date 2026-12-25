@@ -588,7 +588,8 @@ static int player_line(gfx *g, const overlay_view *v, const SDL_Rect *r, const c
 }
 
 /* The sound: its name and the family as dots, the style's own with a frame; below, which family
- * this is with the button for the next one, and how to get back to the style's sound. */
+ * this is with the button for the next one, and how to get back to the style's sound. A player on
+ * another chip than the band has the chip's name before the family. */
 static void player_sound(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *r,
                          const sc_seat *s, int waiting)
 {
@@ -606,10 +607,28 @@ static void player_sound(gfx *g, const picker *p, const overlay_view *v, const S
     int x = r->x + VALUE_AT;
     if (sh.families > 1)
         x += keys_draw(g, 1u << BTN_L2, x, low, KEYS_S, th->focus, th->sec) + 5;
-    snprintf(buf, sizeof buf, "%s %d/%d", shelf_family_name(sh.family[f]), at - from + 1, n);
-    x += gfx_text(g, FONT_UI_M, x, low, th->ink, buf) + 14;
-    if (at == 0) {
-        gfx_text(g, FONT_UI_M, x, low, th->sec, v->style < 0 ? "the usual" : "the style's");
+    const int stray = s->patch.engine != v->engine;
+    if (stray) { /* the dots alone say which one it is: there is no room for both */
+        x += gfx_text(g, FONT_UI_M, x, low, th->focus, sc_engine_label(s->patch.engine)) + 5;
+        snprintf(buf, sizeof buf, "%s", shelf_family_name(sh.family[f]));
+    } else {
+        snprintf(buf, sizeof buf, "%s %d/%d", shelf_family_name(sh.family[f]), at - from + 1, n);
+    }
+    x += gfx_text(g, FONT_UI_M, x, low, th->ink, buf) + (stray ? 8 : 14);
+    if (at == 0 && !stray) {
+        x += gfx_text(g, FONT_UI_M, x, low, th->sec, v->style < 0 ? "the usual" : "the style's");
+        /* the way to another chip, out of the way at the far end, where there is room */
+        const ui_binding *chip = binding_find(CTX_PLAYERS, KEY_LONG | BTN_L2, -1);
+        if (chip) {
+            const int wide = font_measure(FONT_UI_M, "hold") + 5 + keys_measure(chip->show, KEYS_S) + 5 +
+                             font_measure(FONT_UI_M, chip->label);
+            if (x + 6 + wide <= right) {
+                x = right - wide;
+                x += gfx_text(g, FONT_UI_M, x, low, th->sec, "hold") + 5;
+                x += keys_draw(g, chip->show, x, low, KEYS_S, th->sec, th->sec) + 5;
+                gfx_text(g, FONT_UI_M, x, low, th->sec, chip->label);
+            }
+        }
     } else {
         const ui_binding *back = binding_find(CTX_PLAYERS, BTN_WEST, BTN_SELECT);
         if (back) {

@@ -276,16 +276,53 @@ const char *shelf_family_name(int family)
     return family >= 0 && family < SC_FAMILY_COUNT ? name[family] : "KITS";
 }
 
-int sound_pick_change(sound_pick *p, const sc_seat *seat, int style, int type)
+static int holds(const sound_pick *p, const sc_seat *seat, int style)
+{
+    return p->role == seat->role && p->style == style;
+}
+
+/* The next chip, with the instrument the player has; back on the band's, only a sound picked by
+ * hand is left. */
+static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int style)
+{
+    const int next = (seat->patch.engine + 1) % SC_ENGINE_COUNT;
+    if (!holds(p, seat, style)) {
+        p->role = seat->role;
+        p->style = (int8_t)style;
+        p->voice = PICK_NONE;
+    }
+    p->chip = (uint8_t)(next == engine ? PICK_NONE : next);
+    if (p->chip == PICK_NONE && p->voice != PICK_NONE) { /* on the way it may have become the style's */
+        const sound_pick none = { PICK_NONE, 0, PICK_NONE, PICK_NONE };
+        sc_seat own = *seat, now = *seat;
+        sound_pick_apply(&none, &own, engine, style);
+        sound_pick_apply(p, &now, engine, style);
+        if (sc_seat_voice(&own) == sc_seat_voice(&now))
+            p->voice = PICK_NONE;
+    }
+    if (p->chip == PICK_NONE && p->voice == PICK_NONE)
+        p->role = PICK_NONE;
+}
+
+int sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style, int type)
 {
     shelf s;
+    const int picked = holds(p, seat, style), stray = seat->patch.engine != engine;
+    if (type == REQ_STYLE_SOUND) {
+        p->role = PICK_NONE;
+        return picked;
+    }
+    if (type == REQ_CHIP) {
+        change_chip(p, seat, engine, style);
+        return 1;
+    }
     shelf_make(&s, seat->patch.engine, seat->role, style);
     const int now = shelf_find(&s, sc_seat_voice(seat));
-    const int at = type == REQ_SOUND ? shelf_next(&s, now) : type == REQ_FAMILY ? shelf_next_family(&s, now) : 0;
-    const int voice = s.voice[at], picked = p->role == seat->role && p->style == style;
+    const int at = type == REQ_SOUND ? shelf_next(&s, now) : shelf_next_family(&s, now);
+    const int voice = s.voice[at];
     if (type == REQ_FAMILY && s.families < 2)
         return 0;
-    if (at == 0) { /* the style's own: from here on it follows the style again */
+    if (at == 0 && !stray) { /* the style's own: from here on it follows the style again */
         p->role = PICK_NONE;
         return picked;
     }
@@ -293,6 +330,7 @@ int sound_pick_change(sound_pick *p, const sc_seat *seat, int style, int type)
     p->style = (int8_t)style;
     /* a role's voice is stored one up, and the plain kit is a drummer's 0 */
     p->voice = (uint8_t)(voice == SC_SEAT_DRUMS ? 0 : voice < SC_SEAT_DRUMS ? voice + 1 : voice);
+    p->chip = stray ? seat->patch.engine : (uint8_t)PICK_NONE;
     return 1;
 }
 
@@ -300,12 +338,27 @@ void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style)
 {
     seat->patch.engine = (uint8_t)engine;
     style_sound(seat, style);
-    if (p->role != seat->role || p->style != style)
+    if (!holds(p, seat, style))
         return;
     const float shape = seat->patch.macros[SC_MACRO_SHAPE];
-    (void)sc_seat_set_voice(seat, p->voice);
+    const uint8_t voice = p->voice != PICK_NONE ? p->voice : seat->patch.voice;
+    if (p->chip != PICK_NONE)
+        seat->patch.engine = p->chip;
+    /* an instrument is set up again where it lands, which may be on its stand-in; a role's own
+     * voice is the same thing on every chip */
+    if (p->voice != PICK_NONE || voice >= SC_VOICE_BANK)
+        (void)sc_seat_set_voice(seat, voice);
     if (style >= 0 && seat->role == SC_SEAT_CHORDS)
         seat->patch.macros[SC_MACRO_SHAPE] = shape; /* it belongs to the style's pattern */
+}
+
+void sound_picks_join(sound_pick *p, int count)
+{
+    for (int i = 0; i < count; ++i) {
+        p[i].chip = PICK_NONE;
+        if (p[i].voice == PICK_NONE) /* nothing else was picked */
+            p[i].role = PICK_NONE;
+    }
 }
 
 int picker_fill_more(int *asked, double held_ms, double since_bar_ms, double to_bar_ms)

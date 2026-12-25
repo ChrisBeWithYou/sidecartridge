@@ -193,14 +193,16 @@ the app instead.
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | The next sound of the family for that player; hold to go through them |
-| PLAYERS: L2 | The next family of sounds |
-| PLAYERS: Select + West | Back to the sound the style gives that player |
+| PLAYERS: L2 (tap) | The next family of sounds |
+| PLAYERS: L2 (hold) | The next chip, for that player alone |
+| PLAYERS: Select + West | Back to the sound the style gives that player, on the band's chip |
 | East, or L1 (tap) | Close the page |
 
 The music keeps playing while the band page is open. Changes are heard from the next bar.
 Mutes, the melody and fills work there too. A picked sound stays when you swap the chip: the
 new chip plays the same instrument, or the nearest one it has. Another style plays with its own
-sounds; go back to the first one and your pick is there again. To change the melody's sound,
+sounds; go back to the first one and your pick is there again. A player on a chip of its own
+joins the others when you swap the band's chip. To change the melody's sound,
 pick the lead's chair.
 
 | On the Print page | What it does |
