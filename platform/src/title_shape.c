@@ -281,7 +281,12 @@ void title_leave(title_state *s, double at, int chip)
 {
     if (s->phase != TITLE_SHOWN)
         return;
-    plug(s, chip >= 0 ? chip : title_chip(s, at), at);
+    if (chip < 0) {
+        const swap w = last_swap(s, at);
+        /* the timer has just begun to pull one out: it is still the one that was meant */
+        chip = !s->stopped && w.at >= 0.0 && at < w.at + TITLE_OUT_MS ? w.from : w.to;
+    }
+    plug(s, chip, at);
     s->t_press = at;
     s->early = s->motion == MOTION_FULL && (s->t0 < 0.0 || at < s->t0 + TITLE_SEAT_MS);
     if (s->early)

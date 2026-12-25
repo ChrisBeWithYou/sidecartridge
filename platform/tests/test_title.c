@@ -410,6 +410,22 @@ static void test_chips(void)
             CHECK(title_button(&s, BTN_START, 1, begin + 900.0, &held) == TITLE_BEGIN);
             CHECK(s.chip == (pick == TITLE_CONTINUE ? 1 : chip_step(1, -1)));
         }
+        /* the timer is just pulling one out: the band gets the one that is still seen, not the next. After R1
+         * it gets the one that was asked for */
+        for (int by_hand = 0; m == MOTION_FULL && by_hand < 2; ++by_hand)
+            for (double t = 0.0; t < 2.0 * TITLE_OUT_MS; t += 10.0) {
+                title_state o = with_chips(m, 1, 0);
+                title_layout l;
+                title_pose q;
+                const double now = begin + TITLE_CYCLE_MS + t;
+                if (by_hand)
+                    step(&o, BTN_R1, now - t + 1.0);
+                title_layout_compute(&l, 640, 480);
+                title_pose_at(&o, &l, now, &q);
+                CHECK(title_button(&o, BTN_SOUTH, 1, now + 1.0, &held) == TITLE_BEGIN);
+                CHECK(o.chip == (by_hand ? chip_step(1, 2) : t + 1.0 < TITLE_OUT_MS ? q.chip : chip_step(1, 1)));
+                CHECK(title_chip(&o, now + 1000.0) == o.chip);
+            }
         title_state s = with_chips(m, 2, 1); /* back from a band that is not kept: CONTINUE is another song */
         title_chips(&s, 2, 4);
         CHECK(title_chip(&s, begin + 1.0) == 2);
