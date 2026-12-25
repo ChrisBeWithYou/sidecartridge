@@ -98,7 +98,8 @@ for that; without the setting no button leads there.
 | Select (hold) | Help: every button of the current screen |
 
 The Stage shows its main buttons along the bottom, also while it plays. Hold Select for half
-a second on any screen for a help page with every button of that screen; any button closes it.
+a second on any screen after the start screen for a help page with every button of that screen;
+any button closes it. The start screen names its buttons along the bottom.
 
 On the Stage, tapping L1 opens the band: one page with six rows, SONG, CHIP, STYLE,
 BUSY, PLAYERS and EFFECTS. The music keeps playing and every change is heard from the next bar on. The page

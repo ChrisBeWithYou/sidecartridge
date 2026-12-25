@@ -206,6 +206,7 @@ const ui_binding ui_bindings[] = {
     { DEMO, BTN_SELECT, BTN_DOWN, ACT_THEME, SAME },
     { ART, -1, BTN_L1, ACT_SWAP_PREV, B(BTN_L1) | B(BTN_R1), 1, "swap", "Swap the cartridge", 0, NULL },
     { ART, -1, BTN_R1, ACT_SWAP_NEXT, SAME },
+    { ART, -1, TAP(BTN_SELECT), ACT_STAGE, B(BTN_SELECT), 16, "Stage", "Go to the Stage", 0, NULL },
     { HUD, BTN_SELECT, BTN_L1, ACT_TEST_PREV, B(BTN_L1) | B(BTN_R1), 0, "test tone",
       "Test tone or the band", 0, NULL },
     { HUD, BTN_SELECT, BTN_R1, ACT_TEST_NEXT, SAME },
@@ -229,7 +230,7 @@ const ui_binding ui_bindings[] = {
     { STAGE, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 0, "write", "Write your own chords", 0, NULL },
     { WRITE, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 0, "stage", "Back to the Stage", 0, NULL },
 
-    { ALL, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
+    { HUD | LIVE | PRINT, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
       "Stage or test readout", 0, NULL },
     { TITLE, -1, BTN_UP,    ACT_CHOOSE, DPAD, 1, "pick", "Choose", 0, NULL },
     { TITLE, -1, BTN_DOWN,  ACT_CHOOSE, SAME },

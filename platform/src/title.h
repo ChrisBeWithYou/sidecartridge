@@ -6,7 +6,6 @@
 
 #include "gfx.h"
 #include "title_shape.h"
-#include "sc/sc_events.h"
 
 /* Puts the shaded letters' strips into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when they fit. */
@@ -18,8 +17,5 @@ int  title_looks(int engine, int out[TITLE_LOOKS]);
 void title_draw(gfx *g, const title_layout *l, const title_pose *p, int look, const char *chip, int plain);
 /* The line of choices, over title_draw; about: a few words on the one pointed at, above the plate. */
 void title_draw_menu(gfx *g, const title_state *s, const title_layout *l, const title_pose *p, const char *about);
-/* A heard event: the first beat opens the window. Logs how long after the press the band was
- * heard. */
-void title_event(title_state *s, const sc_ui_event *e, double at);
 
 #endif /* SC_TITLE_H */

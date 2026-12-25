@@ -231,6 +231,20 @@ static void test_press(void)
     CHECK(title_button(&s, BTN_SOUTH, 0, 3400.0, &held) == TITLE_ATE);
     CHECK(title_button(&s, BTN_SOUTH, 1, 3500.0, &held) == TITLE_PASS && title_button(&s, BTN_SOUTH, 0, 3600.0, &held) == TITLE_PASS);
 
+    /* the first note comes before the beat it falls on; the window opens on that beat all the same */
+    sc_ui_event e;
+    memset(&e, 0, sizeof e);
+    s = begun(MOTION_FULL, 1);
+    title_button(&s, BTN_SOUTH, 1, 3000.0, &held);
+    e.type = SC_UI_NOTE_ON;
+    title_event(&s, &e, 3020.0);
+    CHECK(s.heard && s.t_go < 0.0);
+    e.type = SC_UI_BEAT;
+    title_event(&s, &e, 3020.0);
+    CHECK(s.t_go == 3020.0 && title_tick(&s, 3024.0));
+    title_event(&s, &e, 3520.0);
+    CHECK(s.t_go == 3020.0); /* later beats change nothing */
+
     /* nobody is heard: the window opens all the same */
     s = begun(MOTION_CALM, 1);
     title_button(&s, BTN_START, 1, 1005.0, &held);
@@ -249,6 +263,13 @@ static void test_press(void)
         CHECK(title_tick(&s, 1100.0 + t) && !title_tick(&s, 1101.0 + t) && s.phase == TITLE_GONE);
         CHECK(whole(&s, t + 101.0));
     }
+
+    /* before even the first frame, which must not put the flower off */
+    title_init(&s, 1, MOTION_FULL);
+    CHECK(title_button(&s, BTN_L2, 1, 1010.0, &held) == TITLE_BEGIN && s.early);
+    CHECK(!title_tick(&s, 1020.0) && s.flower_at == 1010.0);
+    CHECK(at(&s, 0, 20.0).flower && !at(&s, 0, 20.0).cover);
+    CHECK(title_tick(&s, 1110.0) && !title_tick(&s, 1111.0) && s.phase == TITLE_GONE);
 
     /* no motion: a cut; no start screen: nothing is taken */
     s = begun(MOTION_OFF, 1);

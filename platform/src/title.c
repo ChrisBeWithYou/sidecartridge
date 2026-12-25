@@ -6,7 +6,6 @@
 #include "material.h"
 #include "theme.h"
 
-#include <stdio.h>
 #include <string.h>
 
 #define PX    2                            /* a pixel of the 16-bit look */
@@ -343,16 +342,4 @@ void title_draw_menu(gfx *g, const title_state *s, const title_layout *l, const 
         gfx_text_right(g, FONT_UI_S, l->w - 4, y + 4, th->ink, go->label);
     if (about && p->plate.y == l->plate.y) /* not while the plate still falls past it */
         gfx_text_center(g, FONT_UI_M, l->w / 2, l->plate.y / 2 - 8, th->ink, about);
-}
-
-void title_event(title_state *s, const sc_ui_event *e, double at)
-{
-    if (s->t_press < 0.0 || s->heard)
-        return;
-    if (e->type == SC_UI_BEAT)
-        title_beat(s, at);
-    if (e->type == SC_UI_NOTE_ON && at >= s->t_press) {
-        s->heard = 1;
-        printf("title: the first note is heard %.1f ms after the button\n", at - s->t_press);
-    }
 }

@@ -5,6 +5,7 @@
 #include "motion.h"
 #include "stage_model.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #define NEVER (-1.0)
@@ -163,7 +164,8 @@ int title_tick(title_state *s, double now)
         return 0;
     if (s->t0 < 0.0) {
         s->t0 = now;
-        s->flower_at = s->motion == MOTION_FULL ? now + TITLE_SEAT_MS : now;
+        if (!s->early) /* else the press has shown it already */
+            s->flower_at = s->motion == MOTION_FULL ? now + TITLE_SEAT_MS : now;
     }
     if (s->phase != TITLE_LEAVING)
         return 0;
@@ -292,6 +294,18 @@ void title_leave(title_state *s, double at, int chip)
     if (s->early)
         s->flower_at = at;
     s->phase = s->motion == MOTION_OFF ? TITLE_GONE : TITLE_LEAVING;
+}
+
+void title_event(title_state *s, const sc_ui_event *e, double at)
+{
+    if (s->t_press < 0.0)
+        return;
+    if (e->type == SC_UI_BEAT) /* it may come after the note that falls on it */
+        title_beat(s, at);
+    if (e->type == SC_UI_NOTE_ON && !s->heard && at >= s->t_press) {
+        s->heard = 1;
+        printf("title: the first note is heard %.1f ms after the button\n", at - s->t_press);
+    }
 }
 
 title_press title_button(title_state *s, int button, int down, double at, uint32_t *held)

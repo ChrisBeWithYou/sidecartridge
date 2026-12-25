@@ -423,7 +423,10 @@ static void test_bindings(void)
      * Chords screen and its detail view that tap is theirs and opens or closes the detail */
     for (int c = 0; c < CTX_COUNT; ++c) {
         const ui_binding *s = binding_find(c, KEY_TAP | BTN_SELECT, -1);
-        CHECK(!s || ((c == CTX_CHORDS || c == CTX_DETAIL) && s->action != ACT_SCREEN));
+        /* from the two screens that only an option opens, that tap leads to the Stage */
+        const int art = c == CTX_DEMO || c == CTX_BLOOM;
+        CHECK(art ? s && s->action == ACT_STAGE && s->hint
+                  : !s || ((c == CTX_CHORDS || c == CTX_DETAIL) && s->action != ACT_SCREEN));
         for (int k = 0; (s = binding_shown(c, k)) != NULL; ++k)
             CHECK(s->action != ACT_SCREEN);
         for (int k = 1; (s = binding_hint(c, k)) != NULL; ++k)

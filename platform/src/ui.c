@@ -386,12 +386,16 @@ static int do_action(ui_state *u, int action)
     switch (action) {
     case ACT_SCREEN:
         /* The cartridge demo is on hold and BLOOM has made way for the Stage: Select skips
-         * both, --screen still opens them. */
+         * both, --screen still opens them and ACT_STAGE leaves them. */
         if (u->pick.open)
             toggle_picker(u);
         if (u->print.open)
             toggle_print(u);
         u->screen = u->screen == SCREEN_HUD ? SCREEN_STAGE : SCREEN_HUD;
+        printf("ui: screen %s\n", screen_names[u->screen]);
+        break;
+    case ACT_STAGE:
+        u->screen = SCREEN_STAGE;
         printf("ui: screen %s\n", screen_names[u->screen]);
         break;
     case ACT_WRITE:

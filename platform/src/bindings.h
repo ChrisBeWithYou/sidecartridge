@@ -26,7 +26,7 @@ typedef enum {
 typedef enum {
     ACT_NONE = 0,
     /* the interface's own */
-    ACT_SCREEN, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
+    ACT_SCREEN, ACT_STAGE, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
     ACT_PICKER, ACT_PRINT,           /* opens this page over the Stage, or closes it */
     ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT,
     ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
