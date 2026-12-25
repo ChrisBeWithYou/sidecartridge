@@ -749,6 +749,20 @@ static void test_program(const char *program)
     CHECK(song_save(song, &d, true) == SONG_OK);
     CHECK(run(program, "--song " DIR_NAME "/a.song --print loop -o " DIR_NAME "/y.wav") == 0);
     CHECK(same_files(x, y));
+
+    /* --comp is for the chords wherever they sit, and for nobody when there are none */
+    const sc_seat chords = d.song.seats[0], bass = d.song.seats[1];
+    d.song.seats[0] = bass;
+    d.song.seats[1] = chords;
+    CHECK(chords.role == SC_SEAT_CHORDS && chords.feel.pattern != 5 && bass.feel.pattern != 5);
+    CHECK(song_save(song, &d, true) == SONG_OK);
+    CHECK(run(program, "--song " DIR_NAME "/a.song --comp 5 --save-song " DIR_NAME "/B.SONG --replace") == 0);
+    CHECK(song_load(DIR_NAME "/B.SONG", &d, NULL) == SONG_OK);
+    CHECK(d.song.seats[0].feel.pattern == bass.feel.pattern && d.song.seats[1].feel.pattern == 5);
+    d.song.seats[1].enabled = 0;
+    CHECK(song_save(song, &d, true) == SONG_OK);
+    CHECK(run(program, "--song " DIR_NAME "/a.song --comp 6 --save-song " DIR_NAME "/B.SONG --replace") == 0);
+    CHECK(song_load(DIR_NAME "/B.SONG", &d, NULL) == SONG_OK && d.song.seats[0].feel.pattern == bass.feel.pattern);
     empty_dir();
 }
 

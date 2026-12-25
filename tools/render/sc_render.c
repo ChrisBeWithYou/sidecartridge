@@ -379,13 +379,20 @@ static bool set_voice(sc_song *song, int seat, const seat_voice *v, bool keep_sh
     return true;
 }
 
+/* The seat with this role, one that plays before one that does not, or -1. */
+static int player_seat(const sc_song *song, uint8_t role)
+{
+    int seat = sc_song_find_seat(song, role);
+    for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
+        if (song->seats[i].role == role)
+            seat = i;
+    return seat;
+}
+
 /* Finds the seat, or brings its player in, and gives it the sound. */
 static bool seat_sound(sc_song *song, const seat_voice *v, int style, int tier)
 {
-    int seat = v->seat >= 0 ? v->seat : sc_song_find_seat(song, (uint8_t)v->role);
-    for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
-        if (song->seats[i].role == v->role)
-            seat = i;
+    const int seat = v->seat >= 0 ? v->seat : player_seat(song, (uint8_t)v->role);
     if (seat < 0)
         return false;
     sc_seat *s = &song->seats[seat];
@@ -918,8 +925,9 @@ int main(int argc, char **argv)
         /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
         demo.seats[SC_SEAT_ARP].enabled = 0;
     }
-    if (comp >= 0)
-        demo.seats[SC_SEAT_CHORDS].feel.pattern = (uint8_t)comp;
+    const int chords = player_seat(&demo, SC_SEAT_CHORDS); /* a song may have them in any seat */
+    if (comp >= 0 && chords >= 0)
+        demo.seats[chords].feel.pattern = (uint8_t)comp;
     if (bpm > 0.0)
         demo.tempo_bpm = (float)bpm;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
