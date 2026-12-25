@@ -2,6 +2,7 @@
  * files: named, never replaced, and the same bytes as sc_render makes. Plain C, no SDL.
  *
  * usage: test_print_page [path to sc_render]   (without it the byte comparison is left out) */
+#include "chord_edit.h"
 #include "picker.h"
 #include "print_page.h"
 
@@ -368,6 +369,51 @@ static void test_noise_of_take(const char *render)
     remove(pa);
 }
 
+/* A progression written with the buttons prints as the built-in one with the same chords does, and
+ * an empty loop is not printed. */
+static void test_written_chords(const char *render)
+{
+    static const int face[4] = { BTN_SOUTH, BTN_EAST, BTN_NORTH, BTN_WEST };
+    static sc_song s;
+    static save_job a;
+    static chord_edit e;
+    print_page p;
+    print_summary sum;
+    char pa[PRINT_PATH_MAX], cmd[1024];
+    sc_chord heard;
+
+    band(&s, "soul", SC_ENGINE_CHIP);
+    chord_edit_init(&e);
+    while (e.now.count)
+        chord_delete(&e);
+    chord_edit_apply(&e, &s);
+    sc_song_compile(&s);
+    print_page_init(&p);
+    print_page_summary(&p, &s, 0, "soul", 48000, &sum);
+    CHECK(!sum.ok && sum.why && !strcmp(sum.why, "No chords yet"));
+
+    for (int i = 0; i < 4; ++i)
+        CHECK(chord_place(&e, face[i], 0, 0, COLOUR_NONE, &heard) == CHORD_DONE);
+    chord_edit_apply(&e, &s);
+    sc_song_compile(&s);
+    p.what = WHAT_LOOP;
+    p.drums = 0;
+    p.to_file = 1;
+    print_page_summary(&p, &s, 0, "soul", 48000, &sum);
+    CHECK(sum.ok);
+    save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+    CHECK(save_job_run(&a) == SAVE_OK);
+    path_of(&a, pa, sizeof pa);
+    if (render) {
+        snprintf(cmd, sizeof cmd, "\"%s\" --style soul --prog I-V-vi-IV --print loop --loops 2 -o %s/other.wav", render,
+                 DIR_OUT);
+        CHECK(system(cmd) == 0);
+        CHECK(same_file(pa, DIR_OUT "/other.wav"));
+        remove(DIR_OUT "/other.wav");
+    }
+    remove(pa);
+}
+
 /* The style's sounds and those picked on the band page are in the file: the same bytes as the
  * renderer makes when it is told the same sounds. */
 static void test_sounds_printed(const char *render)
@@ -498,6 +544,7 @@ int main(int argc, char **argv)
     test_live();
     test_files();
     test_stray_printed();
+    test_written_chords(argc > 1 ? argv[1] : NULL);
     if (argc > 1) {
         test_same_as_render(argv[1]);
         test_noise_of_take(argv[1]);

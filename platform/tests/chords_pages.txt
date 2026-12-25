@@ -1,0 +1,131 @@
+400 Select+
+450 R1
+600 Select-
+1000 shot chords-start.bmp
+1100 South
+1500 East
+1900 North
+2300 West
+2700 shot chords-four.bmp
+2800 L2+
+3000 shot chords-L2-held.bmp
+3100 Up
+3400 Left
+3700 L2-
+3900 shot chords-changed.bmp
+4000 Up+
+4100 shot chords-up-held.bmp
+4500 South
+4700 Up-
+4900 Right+
+5100 shot chords-right-held.bmp
+5300 North
+5500 Right-
+5700 Down+
+5800 shot chords-down-held.bmp
+5900 East
+6100 Down-
+6300 L2
+6600 shot chords-bank-b.bmp
+6700 South
+7000 East
+7300 L2
+7600 Select+
+7800 shot chords-select-held.bmp
+7900 West
+8100 Select-
+8300 shot chords-borrowed.bmp
+8400 L2+
+8500 Right
+8800 Right
+9000 shot chords-substitute.bmp
+9100 L2-
+9300 Left
+9500 Left
+9700 L2+
+9800 R2
+10000 L2-
+10200 shot chords-deleted.bmp
+10300 R2
+10600 shot chords-undone.bmp
+10700 Select+
+10800 R2
+11000 Select-
+11200 shot chords-redone.bmp
+11300 R2
+11500 Select
+11900 shot detail.bmp
+12000 Right
+12200 Right
+12400 Right
+12600 South+
+12700 Up
+12900 South-
+13000 Right
+13200 Right
+13400 South+
+13500 Up
+13700 Up
+13900 Up
+14100 South-
+14300 shot detail-bass.bmp
+14400 West+
+14500 Up
+14700 West-
+14900 North
+15200 shot detail-copied.bmp
+15300 L2
+15600 South+
+15700 Up
+15900 Up
+16100 South-
+16400 shot detail-key.bmp
+16500 Right
+16700 South+
+16800 Up
+17000 South-
+17300 shot detail-mode.bmp
+17400 R2
+17600 R2
+17800 Select
+18200 shot chords-after-detail.bmp
+18300 Start
+22800 shot chords-playing.bmp
+22900 South
+23400 shot chords-placed-playing.bmp
+23500 L1+
+24100 shot chords-mutes.bmp
+24200 L1-
+24400 R1+
+25000 shot chords-melody.bmp
+25100 R1-
+25300 L1
+25900 shot chords-band-page.bmp
+26000 L1
+26300 R1
+26900 shot chords-print-page.bmp
+27000 R1
+27300 shot chords-again.bmp
+27400 Select+
+28200 Select-
+28400 shot chords-help.bmp
+28500 East
+28700 Select
+28900 Select+
+29700 Select-
+29900 shot detail-help.bmp
+30000 East
+30200 Select
+30400 Select+
+30450 R1
+30600 Select-
+31400 shot stage-own-chords.bmp
+31500 Select+
+31550 Down
+31700 Select-
+31900 Select+
+31950 R1
+32100 Select-
+32500 shot chords-built-in.bmp
+32600 R2
+32900 shot chords-own-again.bmp

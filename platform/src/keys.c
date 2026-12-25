@@ -9,6 +9,11 @@
 
 #define BIT(b) (1u << (b))
 #define PIECE_GAP 3
+/* The buttons held with a binding, as pictures. */
+static uint32_t hold_mask(const ui_binding *b)
+{
+    return b->hold == HOLD_DPAD ? 15u << BTN_UP : BIT(b->hold);
+}
 #define DIM SC_RGB(0x57545E) /* the buttons that are not meant */
 
 static const char *cap_name(int b)
@@ -101,7 +106,7 @@ static int hint(gfx *g, const ui_binding *b, const char *label, int x, int y)
 {
     const theme *th = &theme_dark;
     int held = b->hold >= 0 || (b->key & KEY_LONG), pen = x;
-    uint32_t show = b->hold >= 0 ? BIT(b->hold) : b->show;
+    uint32_t show = b->hold >= 0 ? hold_mask(b) : b->show;
     if (held) {
         if (g) gfx_text(g, FONT_UI_M, pen, text_y(y, KEYS_S), th->ink, "hold");
         pen += font_measure(FONT_UI_M, "hold") + 5;
@@ -246,7 +251,7 @@ static void help_row(gfx *g, const ui_binding *b, const char *text, int x, int c
     if (how)
         pen += gfx_text(g, FONT_UI_M, pen, ty, th->sec, how) + 5;
     if (b->hold >= 0) {
-        pen += keys(g, BIT(b->hold), pen, y, KEYS_L, th->ink, DIM) + 4;
+        pen += keys(g, hold_mask(b), pen, y, KEYS_L, th->ink, DIM) + 4;
         pen += gfx_text(g, FONT_UI_M, pen, ty, th->sec, "+") + 4;
     }
     keys(g, b->show, pen, y, KEYS_L, th->ink, DIM);

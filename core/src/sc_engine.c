@@ -315,6 +315,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         uint8_t seat = c->u.live.seat < SC_MAX_SEATS ? c->u.live.seat : 0;
         uint8_t pitch = c->u.live.pitch > 127 ? 127 : c->u.live.pitch;
         if (c->u.live.velocity == 0) { /* velocity zero means note off */
+            sc__live_unhold(e, seat, pitch);
             for (int i = 0; i < SC_MAX_VOICES; ++i) {
                 sc_voice *v = &e->pool.voices[i];
                 if (v->active && v->live && !v->released && v->seat == seat &&
@@ -323,18 +324,14 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
             }
             break;
         }
-        sc_patch tmp;
-        const sc_patch *patch = seat_patch(e, seat, &tmp);
-        sc_voice *v = sc_voice_start(&e->pool, patch, seat, voice_role(e, seat), seat_cap(e, seat),
-                                     pitch, c->u.live.velocity, INT64_MAX, true,
-                                     note_place(e, seat, pitch, 0));
-        v->room = sc__drum_room(pitch);
-        sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, c->u.live.velocity, e->cursor, SC_UI_FLAG_LIVE);
+        if (!sc__live_hold(e, seat, pitch, c))
+            sc__engine_live_note(e, seat, pitch, c->u.live.velocity, c->u.live.length_16ths, e->cursor);
         break;
     }
 
     case SC_CMD_NOTE_OFF: {
         uint8_t seat = c->u.live.seat < SC_MAX_SEATS ? c->u.live.seat : 0;
+        sc__live_unhold(e, seat, c->u.live.pitch);
         sc__ui_note(e, SC_UI_NOTE_OFF, seat, c->u.live.pitch, 0, e->cursor, SC_UI_FLAG_LIVE);
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
@@ -346,12 +343,28 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
     }
 
     case SC_CMD_ALL_NOTES_OFF:
+        sc__live_unhold(e, SC_MAX_SEATS, 0);
         release_voices(e, true, true);
         break;
 
     default:
         break;
     }
+}
+
+void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t velocity,
+                          uint8_t length_16ths, int64_t frame)
+{
+    sc_patch tmp;
+    const sc_patch *patch = seat_patch(e, seat, &tmp);
+    int64_t off = INT64_MAX;
+    if (length_16ths && e->has_song)
+        off = frame + sc__tick_frames(&e->songs[e->play_slot], e->sample_rate,
+                                      (int64_t)length_16ths * SC_TICKS_PER_16);
+    sc_voice *v = sc_voice_start(&e->pool, patch, seat, voice_role(e, seat), seat_cap(e, seat), pitch,
+                                 velocity, off, true, note_place(e, seat, pitch, 0));
+    v->room = sc__drum_room(pitch);
+    sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, velocity, frame, SC_UI_FLAG_LIVE);
 }
 
 /* ---- Rendering ------------------------------------------------------------- */
@@ -879,7 +892,8 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
             if (v->active && v->off_frame <= pos) {
-                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame, 0);
+                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame,
+                            v->live ? SC_UI_FLAG_LIVE : 0);
                 sc_voice_release(&e->pool, v);
             }
         }

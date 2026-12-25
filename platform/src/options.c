@@ -49,7 +49,8 @@ static void usage(FILE *f)
         "                           screenshots. Each line is a time in ms and one of:\n"
         "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp\n"
         "Screens (Select tap switches HUD and Stage)\n"
-        "  --screen NAME            start screen: hud (default), demo, bloom or stage\n"
+        "  --screen NAME            start screen: hud (default), demo, bloom, stage or\n"
+        "                           chords\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
         "  --motion full|calm|off   how much the Stage moves (default full)\n"
         "  --theme light|dark       editing-screen theme (default light)\n"
@@ -144,8 +145,8 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
     if (!strcmp(key, "screen")) {
-        static const char *const names[] = { "hud", "demo", "bloom", "stage" };
-        for (int i = 0; i < 4; ++i)
+        static const char *const names[] = { "hud", "demo", "bloom", "stage", "chords" };
+        for (int i = 0; i < (int)(sizeof names / sizeof names[0]); ++i)
             if (!strcmp(val, names[i])) { o->start_screen = i; return 0; }
         return -1;
     }

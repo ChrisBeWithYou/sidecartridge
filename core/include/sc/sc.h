@@ -539,7 +539,7 @@ typedef enum {
     SC_CMD_STOP,          /* notes are released, and they and the echo ring out (the echo within
                              a bar); a print is cut to silence */
     SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line */
-    SC_CMD_NOTE_ON,       /* u.live: play now, for auditioning and latency tests */
+    SC_CMD_NOTE_ON,       /* u.live: play now or on the next beat, for auditioning */
     SC_CMD_NOTE_OFF,      /* u.live */
     SC_CMD_ALL_NOTES_OFF,
     SC_CMD_PRINT,         /* u.print: print the song that is playing or loaded. What is
@@ -573,6 +573,11 @@ typedef enum {
  *    to the beat but is played a little early is muted, or comes back, with the beat.
  *  - While stopped there is no beat to wait for, so everything takes effect at once.
  *
+ * A live note can wait for a musical point in the same way (u.live.quantize) and end by itself
+ * (u.live.length_16ths). SC_CMD_NOTE_OFF for a note still waiting takes it back, and so do
+ * SC_CMD_ALL_NOTES_OFF, SC_CMD_STOP, SC_CMD_PLAY and a print. At most SC_LIVE_NOTES wait; one more
+ * is not played. A waiting note starts after the band's own notes of the same frame.
+ *
  * A fill replaces the drummer's part from now on and ends on the next line with a hit there;
  * the first hit comes on the next 16th (swung as the groove is). Which fill it is depends only
  * on the take, the bar and the 16th it starts on. Another SC_CMD_FILL replaces the one playing.
@@ -600,12 +605,16 @@ typedef enum {
                               the crash. 2: louder with kicks on the beats, crash and kick.
                               A fill that lands inside a bar lands on the kick, 2 on both */
 
+#define SC_LIVE_NOTES 16   /* live notes that can wait at the same time */
+
 typedef struct sc_cmd {
     uint8_t type;
     union {
         const sc_song *song; /* must stay valid until a later SC_CMD_SONG replaces it
                                 and sc_stats.song_serial has advanced */
-        struct { uint8_t seat, pitch; uint16_t velocity; } live;
+        struct { uint8_t seat, pitch; uint16_t velocity;
+                 uint8_t quantize;          /* sc_quantize; 0 = now */
+                 uint8_t length_16ths; } live; /* 0 = until its SC_CMD_NOTE_OFF */
         sc_print print;
         struct { uint8_t seat, on, quantize; } mute; /* on: 1 = mute; quantize: sc_quantize.
                                 The newest command for a seat replaces one still waiting */
