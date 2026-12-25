@@ -241,22 +241,26 @@ static bool sends(const sc_song *song, int seat)
     return st->enabled && !st->muted && st->level > 0.0f && sc__seat_room(song, seat) > 0.0f;
 }
 
-/* The chip whose room it is, as for the echo; -1 when nobody in `seats` sends. */
+/* The chip whose room it is, as for the echo; -1 when nobody in `seats` sends. Without a chords
+ * seat it is the first sender that is not the drums, so that the band's room is the same with the
+ * drummer in or out; the drums choose only when nobody else sends. */
 static int room_engine(const sc_song *song, uint8_t seats)
 {
-    int first = -1;
+    int first = -1, drums = -1;
     bool heard = false;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         if (!sends(song, i))
             continue;
-        if (first < 0)
+        if (song->seats[i].role == SC_SEAT_DRUMS)
+            drums = drums < 0 ? i : drums;
+        else if (first < 0)
             first = i;
         heard = heard || ((seats >> i) & 1u) != 0;
     }
     if (!heard)
         return -1;
     const int chords = sc_song_find_seat(song, SC_SEAT_CHORDS);
-    const uint8_t engine = song->seats[chords >= 0 ? chords : first].patch.engine;
+    const uint8_t engine = song->seats[chords >= 0 ? chords : first >= 0 ? first : drums].patch.engine;
     return engine < SC_ENGINE_COUNT ? engine : SC_ENGINE_CHIP;
 }
 

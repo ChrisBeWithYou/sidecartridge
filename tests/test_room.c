@@ -415,6 +415,40 @@ static void check_changes(void)
     free(out[1]);
 }
 
+/* Without a chords seat the band's room is still not the drummer's to choose: it is the same one
+ * with him in, muted or out, also when his seat comes first. */
+static void check_drums_do_not_choose(void)
+{
+    sc_song s;
+    sc_song_demo(&s);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        s.seats[i].enabled = 0;
+    sc_seat *drums = &s.seats[0], *lead = &s.seats[SC_SEAT_LEAD];
+    drums->role = SC_SEAT_DRUMS; /* the demo has no drummer: the first seat becomes one */
+    lead->role = SC_SEAT_LEAD;
+    drums->enabled = lead->enabled = 1;
+    drums->muted = lead->muted = 0;
+    drums->level = lead->level = 0.5f;
+    drums->room = lead->room = 100;
+    drums->patch.engine = SC_ENGINE_CHIP;
+    lead->patch.engine = SC_ENGINE_WAVE;
+    CHECK(sc_song_find_seat(&s, SC_SEAT_CHORDS) < 0 && drums->role == SC_SEAT_DRUMS);
+    const int64_t in = sc__room_span(&s, 0xFFu, RATE);
+    drums->muted = 1;
+    const int64_t muted = sc__room_span(&s, 0xFFu, RATE);
+    drums->muted = 0;
+    drums->enabled = 0;
+    const int64_t out = sc__room_span(&s, 0xFFu, RATE);
+    drums->enabled = 1;
+    lead->patch.engine = SC_ENGINE_CHIP;
+    const int64_t other = sc__room_span(&s, 0xFFu, RATE);
+    CHECK_MSG(in > 0 && in == muted && in == out && in != other,
+              "the room with the drummer in, muted, out: %lld %lld %lld; the drummer's own %lld",
+              (long long)in, (long long)muted, (long long)out, (long long)other);
+    lead->room = 0; /* alone, the drums do choose */
+    CHECK(sc__room_span(&s, 0xFFu, RATE) == other);
+}
+
 int main(void)
 {
     const sc_config cfg = { RATE, 512u };
@@ -422,6 +456,7 @@ int main(void)
     printf("engine %zu bytes, lines of the rooms %zu\n", sc_engine_size(&cfg), sc__room_floats(RATE) * sizeof(float));
     check_amounts();
     check_changes();
+    check_drums_do_not_choose();
     for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
         check_dry(engine);
         check_tail(engine, RATE);

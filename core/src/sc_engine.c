@@ -412,6 +412,9 @@ static bool render_voice(sc_engine *e, sc_voice *v, float *buf, float *side, flo
     }
     for (uint32_t i = 0; i < n; ++i)
         buf[i] += x[i];
+    /* What the drums' room is sent: each piece by its own share, taken before the seat's character.
+     * The tone is applied to it, the character is not: that would need a second character state for
+     * a differently weighted signal, and the room's own low-pass covers most of the difference. */
     if (kit)
         for (uint32_t i = 0; i < n; ++i)
             kit[i] += x[i] * v->room;

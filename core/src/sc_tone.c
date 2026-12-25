@@ -288,6 +288,23 @@ static void staircase(sc_tone_lane *z, float up, float soft, float *y, int32_t n
     z->z = last;
 }
 
+/* The side takes the steps of the middle: what a step did to the middle, sample by sample, is
+ * done to the side, so the two keep their proportion and the seat its place. Where the middle
+ * falls to nothing the side does too. `mid` is the middle before its steps. */
+static void staircase_after(sc_tone_lane *z, float up, float soft, const float *mid, float *y, int32_t n)
+{
+    const float down = 1.0f / up;
+    float last = z->z;
+    for (int32_t i = 0; i < n; ++i) {
+        const float q = mid[i] * up;
+        const float s = (float)(int32_t)(q >= 0.0f ? q + 0.5f : q - 0.5f) * down;
+        const float g = s != 0.0f ? s / mid[i] : 0.0f; /* never above 2: a step is taken from half of it on */
+        last += soft * (y[i] * g - last);
+        y[i] = last;
+    }
+    z->z = last;
+}
+
 /* `n` frames of the cell from `at` on. */
 static void run(sc_tone *t, float *const lane[SC_TONE_LANES], int32_t n)
 {
@@ -310,12 +327,16 @@ static void run(sc_tone *t, float *const lane[SC_TONE_LANES], int32_t n)
     low_pass(&a, &d, at, h, &t->lane[0], lane[0], y[0], &t->lane[1], lane[1], y[1], n);
     if (lane[2])
         low_pass(&a, &d, at, h, &t->lane[2], lane[2], y[2], NULL, NULL, NULL, n);
+    if (a.steps > 0.0f && lane[1])
+        memcpy(h, y[0], (size_t)n * sizeof(float)); /* the drive is done with h; the side needs the middle */
     for (int l = 0; l < SC_TONE_LANES; ++l) {
         if (!lane[l]) {
             memset(&t->lane[l], 0, sizeof t->lane[l]);
             continue;
         }
-        if (a.steps > 0.0f)
+        if (a.steps > 0.0f && l == 1) /* y[0] already has its steps: the copy above is from before */
+            staircase_after(&t->lane[l], a.steps, a.soft, h, y[l], n);
+        else if (a.steps > 0.0f)
             staircase(&t->lane[l], a.steps, a.soft, y[l], n);
         if (t->wet == 1.0f && t->wet_to == 1.0f)
             memcpy(lane[l], y[l], (size_t)n * sizeof(float));

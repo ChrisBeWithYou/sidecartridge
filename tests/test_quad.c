@@ -352,6 +352,9 @@ static void test_folding(void)
                     if (hz < 0.9 * f0 - 4.0 * bin_hz)
                         below += e;
                 }
+                CHECK_MSG(on > 0.0, "voice %u is silent at pitch %d", sound[v], (int)pitch[k]);
+                if (!(on > 0.0))
+                    continue;
                 const double db = 10.0 * log10(off / on + 1e-20), low = 10.0 * log10(below / on + 1e-20);
                 if (db > worst) worst = db;
                 if (low > worst_low) worst_low = low;

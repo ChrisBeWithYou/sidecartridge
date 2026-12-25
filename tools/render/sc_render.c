@@ -745,8 +745,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--space") && i + 1 < argc) {
             if (!parse_share(argv[++i], "space", &space)) return 2;
         } else if (!strcmp(argv[i], "--sweep") && i + 1 < argc) {
-            sweep = strtol(argv[++i], NULL, 10);
-            if (sweep < 0 || sweep > SC_MAX_LOOP_BARS) {
+            char *end;
+            const char *arg = argv[++i];
+            sweep = strtol(arg, &end, 10);
+            if (end == arg || *end || sweep < 0 || sweep > SC_MAX_LOOP_BARS) {
                 fprintf(stderr, "sc_render: sweep must be 0 to %d bars\n", SC_MAX_LOOP_BARS);
                 return 2;
             }
@@ -905,6 +907,7 @@ int main(int argc, char **argv)
         sc_song_set_engine(&song, (uint8_t)engine);
         song.seats[KIT_SEAT].tone = tone > 0.0 ? percent(tone) : 0;
         song.seats[KIT_SEAT].room = room > 0.0 ? percent(room) : 0;
+        song.seats[KIT_SEAT].sweep = sweep > 0 ? (uint8_t)sweep : 0;
         if (sounds) /* the style's kit */
             song.seats[KIT_SEAT].patch.voice = demo.seats[SC_SEAT_DRUMS].patch.voice;
         for (int i = 0; i < voices; ++i)

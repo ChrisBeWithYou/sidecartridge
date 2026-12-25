@@ -544,7 +544,8 @@ static void run_frame(quad_voice *v)
     }
     place += tone < p->tone_mid ? -(int)((1.0f - tone / p->tone_mid) * 2.0f + 0.5f) : (int)(up * 3.0f + 0.5f);
     place = place < 0 ? 0 : place > QUAD_ROW_LEN - 1 ? QUAD_ROW_LEN - 1 : place;
-    const float room = 0.45f * TURN / (float)bent(v->base, (float)arp);
+    /* A slide from above is heard: the wave is one for where the note is now, not where it lands. */
+    const float room = 0.45f * TURN / (float)bent(v->base, (float)arp + (v->slide > 0.0f ? v->slide : 0.0f));
     while (place > 0 && (float)k_quad_top[p->row * QUAD_ROW_LEN + place] > room)
         --place;
     v->next = (uint8_t)(p->row * QUAD_ROW_LEN + place);
