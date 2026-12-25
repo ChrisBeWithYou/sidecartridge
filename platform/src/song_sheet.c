@@ -79,12 +79,14 @@ void sheet_name_key(song_sheet *s, int button)
     default:
         return;
     }
-    if (s->pen < n)
-        for (int i = 0; i < LETTERS; ++i)
-            if (letters[i] == large(s->text[s->pen]))
-                at = i;
+    const char was = s->pen < n ? s->text[s->pen] : ' ';
+    for (int i = 0; i < LETTERS && s->pen < n; ++i)
+        if (letters[i] == large(was))
+            at = i;
     const char c = letters[(at + (button == BTN_UP ? 1 : LETTERS - 1)) % LETTERS];
-    s->text[s->pen] = s->pen == 0 || s->text[s->pen - 1] == ' ' ? c : small(c);
+    const int start = s->pen == 0 || s->text[s->pen - 1] == ' ';
+    const int letter = large(was) >= 'A' && large(was) <= 'Z'; /* one that is changed stays as large as it was */
+    s->text[s->pen] = (letter ? large(was) == was : start) ? c : small(c);
     if (s->pen == n)
         s->text[n + 1] = '\0';
 }

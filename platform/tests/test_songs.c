@@ -389,19 +389,19 @@ static void test_sheets(void)
     sheet_name_key(&h, BTN_RIGHT);
     sheet_name_key(&h, BTN_RIGHT);
     sheet_name_key(&h, BTN_DOWN);
-    CHECK(!strcmp(h.text, "D Lajor 1")); /* the first letter of a word is large */
+    CHECK(!strcmp(h.text, "D lajor 1")); /* a small letter stays small, whatever it becomes */
     sheet_name_key(&h, BTN_RIGHT);
     sheet_name_key(&h, BTN_UP);
-    CHECK(!strcmp(h.text, "D Lbjor 1"));
+    CHECK(!strcmp(h.text, "D lbjor 1"));
     sheet_name_key(&h, BTN_WEST);
-    CHECK(!strcmp(h.text, "D Ljor 1"));
+    CHECK(!strcmp(h.text, "D ljor 1"));
     for (int i = 0; i < 40; ++i)
         sheet_name_key(&h, BTN_RIGHT);
     CHECK(h.pen == 8);
     sheet_name_key(&h, BTN_WEST); /* at the end it takes the last one */
     sheet_name_key(&h, BTN_WEST);
     sheet_name_end(&h, n);
-    CHECK(!strcmp(n, "D Ljor"));
+    CHECK(!strcmp(n, "D ljor"));
     for (int i = 0; i < 60; ++i) {
         sheet_name_key(&h, BTN_RIGHT);
         sheet_name_key(&h, BTN_UP);
@@ -411,6 +411,24 @@ static void test_sheets(void)
         sheet_name_key(&h, BTN_WEST);
     sheet_name_end(&h, n);
     CHECK(!n[0]);
+    /* new ones: the first of a word is large, and also behind a figure that became a letter */
+    static const char *const word[4] = { "B", "Bb", "Bb ", "Bb B" };
+    sheet_name_begin(&h, "", 6.0);
+    for (int i = 0; i < 4; ++i) {
+        sheet_name_key(&h, i == 2 ? BTN_DOWN : BTN_UP);
+        for (int k = 0; k < 60 && strcmp(h.text, word[i]); ++k)
+            sheet_name_key(&h, i == 2 ? BTN_DOWN : BTN_UP);
+        CHECK(!strcmp(h.text, word[i]));
+        sheet_name_key(&h, BTN_RIGHT);
+    }
+    /* no letter changes its size on the way, nor does any other */
+    sheet_name_begin(&h, "C major 1", 7.0);
+    sheet_name_key(&h, BTN_RIGHT);
+    sheet_name_key(&h, BTN_RIGHT);
+    for (int k = 0; k < 12; ++k) { /* m to y */
+        sheet_name_key(&h, BTN_UP);
+        CHECK(h.text[2] == 'n' + k && !strncmp(h.text + 3, "ajor 1", 6) && h.text[0] == 'C');
+    }
     h.kind = SHEET_DELETE;
     sheet_back(&h);
     CHECK(h.kind == SHEET_SONGS);

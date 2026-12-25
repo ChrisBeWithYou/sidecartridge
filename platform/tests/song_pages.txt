@@ -41,13 +41,19 @@
 11900 Left
 12100 Left
 12300 South
-12500 Up
-12700 Up
-12900 Up
-13100 Right
-13300 Right
-13500 Up
-13700 Up
+12500 Right
+12610 West
+12720 West
+12830 Right
+12940 Up
+13050 Up
+13160 Up
+13270 Right
+13380 Up
+13490 Right
+13600 West
+13710 West
+13820 West
 14200 shot songs-11-name.bmp
 14300 South
 17000 shot songs-12-named.bmp

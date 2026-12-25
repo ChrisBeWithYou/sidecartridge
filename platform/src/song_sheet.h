@@ -28,8 +28,8 @@ void sheet_move(int *at, int button, int count, int rows);
 int  sheet_top(int at, int count, int rows);
 
 void sheet_name_begin(song_sheet *s, const char *name, double now_ms);
-/* Up and Down change the letter, Left and Right go along, West takes one out. A word's first letter is
- * a capital, the others are small. */
+/* Up and Down change the letter, Left and Right go along, West takes one out. A letter that is changed
+ * stays a capital or small, as it was; of new ones the first of a word is a capital. */
 void sheet_name_key(song_sheet *s, int button);
 /* The name without blanks at its ends; may be empty. */
 void sheet_name_end(const song_sheet *s, char out[SHEET_NAME_MAX + 1]);
