@@ -89,6 +89,8 @@ add_executable(sidecartridge
   src/print_view.c
   src/printer.c
   src/overlay.c
+  src/title_shape.c
+  src/title.c
   src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
