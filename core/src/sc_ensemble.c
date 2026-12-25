@@ -56,7 +56,7 @@ static const voicing k_voicing[V_COUNT] = {
 
 static const uint8_t k_section[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = V_THIN, [SC_ENGINE_FM] = V_ENSEMBLE, [SC_ENGINE_WAVE] = V_ENSEMBLE,
-    [SC_ENGINE_SID] = V_ENSEMBLE, [SC_ENGINE_QUAD] = V_THIN
+    [SC_ENGINE_SID] = V_ENSEMBLE, [SC_ENGINE_QUAD] = V_ENSEMBLE
 };
 
 uint8_t sc__ens_voicing(const sc_seat *st)
