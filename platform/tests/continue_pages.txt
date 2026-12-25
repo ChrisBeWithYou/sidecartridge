@@ -1,0 +1,10 @@
+# CONTINUE from another chip: the song's own cartridge goes in before the window opens. After
+# song_pages.txt and with its folder:
+#   sidecartridge --screen title --songs-dir songs-test --script continue_pages.txt
+1500 R1
+2100 shot continue-01-another-chip.bmp
+2200 South
+2250 shot continue-02-out.bmp
+2340 shot continue-03-in.bmp
+2560 shot continue-04-opening.bmp
+4000 shot continue-05-stage.bmp

@@ -6,7 +6,9 @@ engines, made to be recorded into a hardware sampler.
 This is an early build. A band plays your chords, or built-in progressions, in the style you
 pick, on the sound chip you pick. The app opens on a start screen: START plays a ready band,
 CONTINUE your last song as you left it, LOAD shows your saved songs, NEW is a blank song on the
-Chords screen. The D-pad chooses, any other button goes. CONTINUE and LOAD are only there once
+Chords screen. The cartridge changes to the next chip every few seconds, or with L1 and R1, and then
+it stays; START and NEW play on the chip you see, a saved song on its own. The D-pad chooses, any
+other button goes. CONTINUE and LOAD are only there once
 there are songs. Hold Select on the Stage for a list of buttons.
 
 Thanks to the sidecartridge contributors for creating it, and to the PortMaster team for
@@ -39,6 +41,7 @@ for that; without the setting no button leads there.
 | Button | Action |
 |--|--|
 | Start screen: D-pad | Choose START, CONTINUE, LOAD or NEW |
+| Start screen: L1 / R1 | Plug in another chip; START and NEW play on the one shown |
 | Start screen: any other button | Do it |
 | Start | Play / stop |
 | South, West, North, East | Play one note of the first chord while held |

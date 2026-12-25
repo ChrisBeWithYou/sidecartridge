@@ -108,6 +108,10 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    can you read the choices along the bottom? Press a button once it stands still, and in another run while it still falls: does the band start
    at once, and does the window open without a stutter? The log line starting `title:` says how
    long the first note took, the one starting `gfx: run total TITLE` what the frames cost.
+   Leave it alone for half a minute: do all five cartridges come round smoothly, at a good pace?
+   Then tap R1 in a rhythm: does each tap change the cartridge at once, and does it stay when you
+   stop? Press Start: does the band play on that chip? Quit, start again, go to another chip and
+   choose CONTINUE: does the song's own cartridge going in look intended?
    Result: ____________________
 
 1. **Sound plays.** Press Start: the demo loop plays from the speaker and from
