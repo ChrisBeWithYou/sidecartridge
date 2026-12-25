@@ -714,14 +714,30 @@ const char *chord_source_name(int source)
 void chord_source_text(chord_key key, int source, char *out, size_t cap)
 {
     chord_song s;
-    size_t n = 0;
     memset(&s, 0, sizeof s);
     s.key_mode = key.mode;
     take_source(&s, source);
+    chord_symbols((chord_key){ key.root, s.key_mode }, s.chord, s.count, out, cap);
+}
+
+int chord_source_16ths(int source)
+{
+    chord_song s;
+    int n = 0;
+    memset(&s, 0, sizeof s);
+    take_source(&s, source);
+    for (int i = 0; i < s.count; ++i)
+        n += s.chord[i].length_16ths;
+    return n;
+}
+
+void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, size_t cap)
+{
+    size_t n = 0;
     out[0] = '\0';
-    for (int i = 0; i < s.count; ++i) {
+    for (int i = 0; i < count; ++i) {
         char sym[SC_SYMBOL_MAX];
-        sc_chord_symbol(&s.chord[i], key.root, s.key_mode, SC_SYMBOL_GRID, sym, NULL);
+        sc_chord_symbol(&chords[i], key.root, key.mode, SC_SYMBOL_GRID, sym, NULL);
         if (n + strlen(sym) + 2 > cap)
             break;
         n += (size_t)snprintf(out + n, cap - n, "%s%s", i ? " " : "", sym);
@@ -732,6 +748,22 @@ void chord_load(chord_edit *e, int source)
 {
     step_begin(e, -1, MERGE_LOAD);
     take_source(&e->now, source);
+    e->cursor = 0;
+    e->advance = 0;
+    step_end(e);
+    cursor_keep(e);
+}
+
+void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode)
+{
+    count = count < 0 ? 0 : count > CHORD_SLOTS ? CHORD_SLOTS : count;
+    step_begin(e, -1, MERGE_LOAD);
+    memset(e->now.chord, 0, sizeof e->now.chord);
+    memset(e->now.was, 0, sizeof e->now.was);
+    memcpy(e->now.chord, chords, (size_t)count * sizeof chords[0]);
+    e->now.count = (uint8_t)count;
+    e->now.key_mode = (uint8_t)mode;
+    e->now.source = (int8_t)(count ? CHORD_SOURCE_DEMO : CHORD_SOURCE_EMPTY);
     e->cursor = 0;
     e->advance = 0;
     step_end(e);

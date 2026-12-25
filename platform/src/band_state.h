@@ -40,7 +40,8 @@ void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_so
 /* A song as it goes into a file, and back. muted: the players muted live, a bit per seat. */
 void band_to_doc(const band_state *b, const chord_edit *chords, const sc_song *song, uint32_t muted,
                  const char *name, song_doc *d);
-/* The song comes back as it was saved, not built anew: a change made by hand in the file is heard. */
+/* The song comes back as it was saved, not built anew: a change made by hand in the file is heard.
+ * One with nobody on any seat, only chords, was written by hand: the ready band sits down to it. */
 void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song *song, uint32_t *muted);
 
 #endif /* SC_BAND_STATE_H */

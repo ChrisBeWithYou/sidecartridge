@@ -56,11 +56,24 @@ static void list(song_job *j)
 {
     song_entry *e = calloc(SONGS_MAX, sizeof *e);
     song_doc *d = malloc(sizeof *d);
+    song_report report;
     char path[PATH_ROOM];
-    j->count = e && d ? song_list(j->dir, e, SONGS_MAX) : 0;
+    j->count = e && d ? song_list_newest(j->dir, e, SONGS_MAX) : 0;
     for (int i = 0; i < j->count; ++i) {
+        song_info *o = &j->list[i];
+        if (song_file_ends(e[i].file, SONG_FILE_SLIP)) { /* perhaps a song, but it was not named one */
+            song_info_make(o, e[i].file, NULL);
+            snprintf(o->name, sizeof o->name, "%s", e[i].file);
+            snprintf(o->why, sizeof o->why, "rename to .song");
+            continue;
+        }
         path_to(path, j, "", e[i].file);
-        song_info_make(&j->list[i], e[i].file, song_load(path, d, NULL) == SONG_OK ? d : NULL);
+        const bool good = song_load(path, d, &report) == SONG_OK;
+        song_info_make(o, e[i].file, good ? d : NULL);
+        if (!good && report.error.line > 0)
+            snprintf(o->why, sizeof o->why, "line %d: %.56s", report.error.line, report.error.text);
+        else if (!good)
+            snprintf(o->why, sizeof o->why, "%.70s", report.error.text[0] ? report.error.text : "the card does not give it");
     }
     j->result = SONG_OK;
     free(d);
@@ -148,7 +161,7 @@ last_song song_job_last(song_job *j)
     char path[PATH_ROOM], file[SONG_FILE_MAX];
     song_entry any;
     memset(&j->order, 0, sizeof j->order);
-    j->count = song_list(j->dir, &any, 1) > 0;
+    j->count = song_list_newest(j->dir, &any, 1) > 0;
     if (!last_read(j, file))
         return j->count ? LAST_UNKNOWN : LAST_FIRST_TIME;
     path_to(path, j, "", file);

@@ -280,21 +280,64 @@ void ui_sheet(ui_state *u, int kind)
             if (!strcmp(u->songs->list[i].file, u->songs->file))
                 s->song = i;
     }
-    s->chords = line_of_source(u->chords->now.source);
+    if (kind == SHEET_CHORDS) {
+        chord_line l[CHORD_LINES_MAX];
+        const int n = chord_lines(u->songs, l);
+        s->chords = 0;
+        for (int i = 0; i < n && chord_edit_as_loaded(u->chords); ++i)
+            if (l[i].song < 0 && l[i].source == u->chords->now.source)
+                s->chords = i;
+    }
     sheet_open(s, kind, now_ms(u));
+}
+
+chord_line ui_chord_line(const ui_state *u)
+{
+    chord_line l[CHORD_LINES_MAX];
+    const int n = chord_lines(u->songs, l);
+    return l[u->sheet.chords < n ? u->sheet.chords : n - 1];
+}
+
+void ui_mark(const ui_state *u, sheet_mark *m)
+{
+    const song_session *s = u->songs;
+    const chord_line l = ui_chord_line(u);
+    memset(m, 0, sizeof *m);
+    if (u->sheet.song < s->count)
+        snprintf(m->song, sizeof m->song, "%s", s->list[u->sheet.song].file);
+    if (l.song >= 0)
+        snprintf(m->chords, sizeof m->chords, "%s", s->list[l.song].file);
+    m->source = l.source;
+}
+
+void ui_find(ui_state *u, const sheet_mark *m)
+{
+    const song_session *s = u->songs;
+    chord_line l[CHORD_LINES_MAX];
+    const int n = chord_lines(s, l);
+    for (int i = 0; i < s->count; ++i)
+        if (!strcmp(s->list[i].file, m->song))
+            u->sheet.song = i;
+    for (int i = 0; i < n; ++i)
+        if (l[i].song >= 0 ? !strcmp(s->list[l[i].song].file, m->chords) : !m->chords[0] && l[i].source == m->source)
+            u->sheet.chords = i;
+    if (u->sheet.chords >= n)
+        u->sheet.chords = n - 1;
 }
 
 /* A direction on the open sheet. */
 static void sheet_go(ui_state *u, int button)
 {
     song_sheet *s = &u->sheet;
-    const int rows = song_sheet_rows(s->kind, u->out_h);
-    if (s->kind == SHEET_NAME)
+    if (s->kind == SHEET_NAME) {
         sheet_name_key(s, button);
-    else if (s->kind == SHEET_CHORDS)
-        sheet_move(&s->chords, button, source_lines(), rows);
-    else
-        sheet_move(&s->song, button, u->songs->count, rows);
+    } else if (s->kind == SHEET_CHORDS) {
+        chord_line l[CHORD_LINES_MAX];
+        const int n = chord_lines(u->songs, l);
+        chord_lines_move(l, n, &s->chords, button);
+    } else {
+        sheet_move(&s->song, button, u->songs->count, song_sheet_rows(s->kind, u->out_h));
+    }
 }
 
 /* The buttons chord_keys.h looks after. */
@@ -1164,6 +1207,7 @@ static const char *title_about(const ui_state *u, char *out, size_t cap)
 static void draw_sheet(ui_state *u, const layout *l)
 {
     song_view v;
+    chord_line lines[CHORD_LINES_MAX];
     if (u->sheet.song >= u->songs->count) /* the last one was deleted */
         u->sheet.song = u->songs->count ? u->songs->count - 1 : 0;
     memset(&v, 0, sizeof v);
@@ -1172,6 +1216,9 @@ static void draw_sheet(ui_state *u, const layout *l)
     v.now = now_ms(u);
     v.motion = u->motion;
     v.songs = u->songs;
+    v.folder = u->songs_dir;
+    v.lines = lines;
+    v.line_count = chord_lines(u->songs, lines);
     v.key = chord_edit_key(u->chords);
     v.source = chord_edit_as_loaded(u->chords) ? u->chords->now.source : CHORD_SOURCE_EMPTY - 1;
     song_sheet_draw(&u->g, &u->sheet, &v);

@@ -230,3 +230,66 @@ int song_list(const char *dir, song_entry *out, int max)
 #endif
     return count;
 }
+
+/* ---- The newest first ------------------------------------------------------------------ */
+
+bool song_file_ends(const char *file, const char *end)
+{
+    const size_t n = strlen(file), k = strlen(end);
+    return n > k && same_letters(file + n - k, end) == 0;
+}
+
+typedef struct dated { long long time; } dated;
+
+static int insert_dated(song_entry *out, dated *when, int count, int max, const char *file, long long time)
+{
+    if (file[0] == '.' || strlen(file) >= SONG_FILE_MAX ||
+        (!song_file_ends(file, SONG_FILE_EXT) && !song_file_ends(file, SONG_FILE_SLIP)))
+        return count;
+    int at = count;
+    while (at > 0 && (time > when[at - 1].time || (time == when[at - 1].time && strcmp(file, out[at - 1].file) < 0)))
+        --at;
+    if (at >= max)
+        return count;
+    if (count == max)
+        --count;
+    memmove(&out[at + 1], &out[at], (size_t)(count - at) * sizeof out[0]);
+    memmove(&when[at + 1], &when[at], (size_t)(count - at) * sizeof when[0]);
+    snprintf(out[at].file, sizeof out[at].file, "%s", file);
+    when[at].time = time;
+    return count + 1;
+}
+
+int song_list_newest(const char *dir, song_entry *out, int max)
+{
+    int count = 0;
+    dated *when = max > 0 ? malloc((size_t)max * sizeof *when) : NULL;
+    if (!when)
+        return 0;
+#ifdef _WIN32
+    char all[PATH_ROOM];
+    struct _finddata_t found = { 0 };
+    const int k = snprintf(all, sizeof all, "%s/*", dir);
+    const intptr_t h = k < 0 || (size_t)k >= sizeof all ? -1 : _findfirst(all, &found);
+    if (h != -1) {
+        do {
+            if (!(found.attrib & _A_SUBDIR))
+                count = insert_dated(out, when, count, max, found.name, (long long)found.time_write);
+        } while (_findnext(h, &found) == 0);
+        _findclose(h);
+    }
+#else
+    DIR *folder = opendir(dir);
+    for (const struct dirent *e = folder ? readdir(folder) : NULL; e; e = readdir(folder)) {
+        char path[PATH_ROOM];
+        struct stat st;
+        const int k = snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (k > 0 && (size_t)k < sizeof path && stat(path, &st) == 0 && !S_ISDIR(st.st_mode))
+            count = insert_dated(out, when, count, max, e->d_name, (long long)st.st_mtime);
+    }
+    if (folder)
+        closedir(folder);
+#endif
+    free(when);
+    return count;
+}

@@ -115,5 +115,12 @@ typedef struct song_entry { char file[SONG_FILE_MAX]; } song_entry;
 /* The song files in a folder in alphabetical order, at most `max` of them. 0 if there is none or
  * no folder. */
 int song_list(const char *dir, song_entry *out, int max);
+/* The same, but the newest first (by the time of the last change), and with the files that end in
+ * SONG_FILE_SLIP: a computer that hides the ends of names makes those, and they are not songs. When
+ * there are more than `max` the oldest are left out. */
+#define SONG_FILE_SLIP ".song.txt"
+int song_list_newest(const char *dir, song_entry *out, int max);
+/* Whether a file name ends like this, in capitals or not. */
+bool song_file_ends(const char *file, const char *end);
 
 #endif /* SC_SONG_FILE_H */

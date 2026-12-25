@@ -155,7 +155,7 @@ const char *song_act_about(int act)
 {
     static const char *const about[SONG_ACTS] = {
         "another song you have saved", "into this song's file, now", "go on in a copy, keep this one",
-        "a blank song, to write chords in", "take over a known progression", "give this song another name"
+        "a blank song, to write chords in", "swap the chords, keep the band", "give this song another name"
     };
     return about[act < 0 || act >= SONG_ACTS ? 0 : act];
 }

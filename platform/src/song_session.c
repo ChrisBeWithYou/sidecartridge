@@ -29,14 +29,30 @@ void session_adopt(song_session *s, const char *file, const char *name, int fore
     put(s->file, sizeof s->file, file);
     put(s->name, sizeof s->name, name);
     s->foreign = foreign;
-    s->renamed = s->let_go = s->failed = s->orphan = 0;
+    s->renamed = s->let_go = s->failed = s->orphan = s->loose = 0;
     s->t_retry = -1e9;
     s->adopt = 1;
 }
 
+void session_loose(song_session *s) { s->loose = 1; }
+
 int session_dirty(const song_session *s)
 {
     return s->on && !s->adopt && (s->now != s->saved || s->renamed);
+}
+
+/* It has something its file has not, and may be written without being asked. */
+static int due(const song_session *s)
+{
+    return session_dirty(s) && !s->loose;
+}
+
+int session_warn(song_session *s)
+{
+    if (!s->loose || s->let_go || !session_dirty(s))
+        return 0;
+    s->let_go = 1;
+    return 1;
 }
 
 static void touched(song_session *s, int was, double now)
@@ -77,6 +93,8 @@ file_state session_state(const song_session *s)
         return FILE_OFF;
     if (s->task == TASK_SAVE || s->task == TASK_SAVE_NEW)
         return FILE_SAVING;
+    if (s->loose)
+        return s->failed ? FILE_FAILED : FILE_LOOSE;
     if (session_dirty(s))
         return s->failed ? FILE_FAILED : FILE_CHANGED;
     return s->file[0] ? FILE_SAVED : FILE_NEVER;
@@ -85,7 +103,7 @@ file_state session_state(const song_session *s)
 const char *session_word(file_state f)
 {
     static const char *const word[] = { "SAVING IS OFF", "NOT SAVED YET", "SAVES ITSELF SOON", "SAVING", "SAVED",
-                                        "NOT SAVED: CARD FULL?" };
+                                        "NOT SAVED: CARD FULL?", "SAVE KEEPS IT" };
     return word[f];
 }
 
@@ -171,8 +189,10 @@ void song_info_make(song_info *o, const char *file, const song_doc *d)
     o->mode = d->song.key_mode;
     o->chords = d->song.chord_count;
     o->tempo = (int)(d->song.tempo_bpm + 0.5f);
-    for (int i = 0; i < d->song.chord_count; ++i)
+    for (int i = 0; i < d->song.chord_count && i < SC_MAX_CHORDS; ++i) {
+        o->chord[i] = d->song.chords[i];
         o->sixteenths += d->song.chords[i].length_16ths;
+    }
 }
 
 static void list_remove(song_session *s, const char *file)
@@ -187,18 +207,27 @@ static void list_remove(song_session *s, const char *file)
 
 static void list_put(song_session *s, const song_info *info)
 {
-    int at = 0;
+    const int at = 0; /* just written, so the newest */
     list_remove(s, info->file);
-    while (at < s->count && strcmp(s->list[at].file, info->file) < 0)
-        ++at;
-    if (at >= SONGS_MAX)
-        return;
     if (s->count == SONGS_MAX)
         --s->count;
     memmove(&s->list[at + 1], &s->list[at], (size_t)(s->count - at) * sizeof s->list[0]);
     s->list[at] = *info;
     ++s->count;
 }
+
+/* The same without its becoming the newest. */
+static void list_renew(song_session *s, const song_info *info)
+{
+    for (int i = 0; i < s->count; ++i)
+        if (!strcmp(s->list[i].file, info->file)) {
+            s->list[i] = *info;
+            return;
+        }
+    list_put(s, info);
+}
+
+void session_reread(song_session *s) { s->listed = 0; }
 
 void session_listed(song_session *s, const song_info *list, int count)
 {
@@ -224,7 +253,7 @@ static int save(song_session *s, song_order *o, int copy, int told, int root, in
 {
     char name[SONG_NAME_MAX] = "";
     int task = TASK_SAVE_NEW;
-    if (copy || s->foreign) {
+    if ((copy && s->file[0]) || s->foreign) { /* without a file there is nothing to copy: saved */
         if (s->name[0])
             session_copy_name(s, s->name, name);
     } else {
@@ -256,7 +285,7 @@ int session_next(song_session *s, double now, int hold, int root, int mode, song
         break;
     case ASK_NEW:
     case ASK_OPEN:
-        if (session_dirty(s) && !s->let_go)
+        if (due(s) && !s->let_go)
             return save(s, o, 0, 0, root, mode); /* the wish stays and is carried out after it */
         s->ask = ASK_NONE;
         if (ask == ASK_NEW)
@@ -274,7 +303,7 @@ int session_next(song_session *s, double now, int hold, int root, int mode, song
         s->ask = ASK_NONE;
         return save(s, o, ask == ASK_COPY, 1, root, mode);
     }
-    if (!session_dirty(s) || hold || now < s->t_retry || now - s->t_saved < SESSION_GAP_MS)
+    if (!due(s) || hold || now < s->t_retry || now - s->t_saved < SESSION_GAP_MS)
         return TASK_NONE;
     if (now - s->t_change < SESSION_SETTLE_MS && now - s->t_first < SESSION_LATEST_MS)
         return TASK_NONE;
@@ -285,7 +314,7 @@ int session_last(song_session *s, int root, int mode, song_order *o)
 {
     memset(o, 0, sizeof *o);
     s->ask = ASK_NONE;
-    return session_dirty(s) ? save(s, o, 0, 0, root, mode) : TASK_NONE;
+    return due(s) ? save(s, o, 0, 0, root, mode) : TASK_NONE;
 }
 
 static session_say save_done(song_session *s, song_result result, const song_info *info, double now)
@@ -310,7 +339,7 @@ static session_say save_done(song_session *s, song_result result, const song_inf
             put(s->name, sizeof s->name, s->writing_name);
     }
     s->renamed = strcmp(s->name, s->writing_name) != 0;
-    s->foreign = s->failed = s->let_go = 0;
+    s->foreign = s->failed = s->let_go = s->loose = 0;
     s->t_saved = now;
     if (session_dirty(s)) /* it went on while it was being written */
         s->t_first = s->t_change;
@@ -333,7 +362,7 @@ session_say session_done(song_session *s, song_result result, const song_info *i
             return SAY_NOT_OPENED;
         }
         session_adopt(s, info->file, info->name, warnings > 0);
-        list_put(s, info);
+        list_renew(s, info);
         return SAY_OPENED;
     case TASK_DELETE:
         if (!good)

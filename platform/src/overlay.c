@@ -415,7 +415,7 @@ static void tab_on_line(gfx *g, const SDL_Rect *in, int cx, int w, int top, int 
 
 static const char *song_name(const overlay_view *v)
 {
-    return v->songs->name[0] ? v->songs->name : "new song";
+    return v->songs->name[0] ? v->songs->name : v->songs->on && v->songs->loose ? "not saved" : "new song";
 }
 
 /* Name, what is in it, and what can be done with it: the chosen thing stands on the line that
