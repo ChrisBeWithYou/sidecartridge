@@ -1,5 +1,6 @@
 /* The start screen: places, letters, timeline and what buttons do on it. Plain C, no SDL. */
 #include "title_shape.h"
+#include "chip_order.h"
 #include "app.h"
 #include "stage_model.h"
 
@@ -323,7 +324,7 @@ static title_state with_chips(int motion, int first, int last)
 {
     title_state s;
     title_init(&s, 1, motion);
-    title_chips(&s, first, 5);
+    title_chips(&s, first);
     title_offer(&s, last, last);
     title_tick(&s, 1000.0);
     return s;
@@ -345,16 +346,16 @@ static void test_chips(void)
         for (int first = 0; first < 5; ++first) {
             title_state s = with_chips(m, first, 0);
             for (int k = 0; k < 12; ++k) { /* round and round, whatever happened between */
-                CHECK(title_chip(&s, begin + k * TITLE_CYCLE_MS + 1.0) == (first + k) % 5);
-                CHECK(title_chip(&s, begin + (k + 1) * TITLE_CYCLE_MS - 1.0) == (first + k) % 5);
+                CHECK(title_chip(&s, begin + k * TITLE_CYCLE_MS + 1.0) == chip_step(first, k));
+                CHECK(title_chip(&s, begin + (k + 1) * TITLE_CYCLE_MS - 1.0) == chip_step(first, k));
             }
             /* by hand: at once, both ways round, and then it stays */
             const double t = begin + 1.5 * TITLE_CYCLE_MS;
             step(&s, BTN_R1, t);
-            CHECK(title_chip(&s, t) == (first + 2) % 5 && title_chip(&s, t + 1e6) == (first + 2) % 5);
+            CHECK(title_chip(&s, t) == chip_step(first, 2) && title_chip(&s, t + 1e6) == chip_step(first, 2));
             for (int k = 0; k < 6; ++k)
                 step(&s, BTN_L1, t + 1000.0 * (k + 1));
-            CHECK(title_chip(&s, t + 1e6) == (first + 1) % 5 && s.stopped);
+            CHECK(title_chip(&s, t + 1e6) == chip_step(first, 2 - 6) && s.stopped);
         }
         for (int pick = TITLE_START; pick < TITLE_CHOICES; ++pick) {
             if (pick == TITLE_LOAD)
@@ -363,12 +364,12 @@ static void test_chips(void)
             title_state s = with_chips(m, 1, 1);
             s.choice = pick;
             CHECK(title_button(&s, BTN_SOUTH, 1, begin + 2.2 * TITLE_CYCLE_MS, &held) == TITLE_BEGIN);
-            CHECK(s.chip == (pick == TITLE_CONTINUE ? 1 : 3) && title_chip(&s, 1e7) == s.chip);
+            CHECK(s.chip == (pick == TITLE_CONTINUE ? 1 : chip_step(1, 2)) && title_chip(&s, 1e7) == s.chip);
             s = with_chips(m, 1, 1);
             s.choice = pick;
             step(&s, BTN_L1, begin + 100.0);
             CHECK(title_button(&s, BTN_START, 1, begin + 900.0, &held) == TITLE_BEGIN);
-            CHECK(s.chip == (pick == TITLE_CONTINUE ? 1 : 0));
+            CHECK(s.chip == (pick == TITLE_CONTINUE ? 1 : chip_step(1, -1)));
         }
         title_state s = with_chips(m, 2, 1); /* a song from the list brings its own */
         title_leave(&s, begin + 3.3 * TITLE_CYCLE_MS, 4);
@@ -376,6 +377,7 @@ static void test_chips(void)
     }
 
     /* the swap: out at the top, another in, and it sits; the wave sets out from there */
+    const int next = chip_step(0, 1);
     const double at0 = TITLE_DONE_MS + TITLE_CYCLE_MS;
     title_state s = with_chips(MOTION_FULL, 0, 0);
     for (int z = 0; z < SIZES; ++z) {
@@ -391,11 +393,11 @@ static void test_chips(void)
         CHECK(at(&s, z, at0 + TITLE_OUT_MS).plate.y == -l.plate.h);
         for (double t = TITLE_OUT_MS; t < TITLE_OUT_MS + TITLE_IN_MS; t += 10.0) {
             const title_pose q = at(&s, z, at0 + t);
-            CHECK(q.chip == 1 && q.plate.y >= was - l.h && q.window.y - q.plate.y == l.window.y - l.plate.y);
+            CHECK(q.chip == next && q.plate.y >= was - l.h && q.window.y - q.plate.y == l.window.y - l.plate.y);
         }
         CHECK(at(&s, z, at0 + 210.0).plate.y == l.plate.y + 4 && at(&s, z, at0 + TITLE_SWAP_MS).plate.y == l.plate.y);
         const title_pose q = at(&s, z, at0 + 400.0);
-        CHECK(complete(&q) && q.chip == 1 && q.wave_at == 1000.0 + at0 + TITLE_SWAP_MS); /* over in 0.4 s */
+        CHECK(complete(&q) && q.chip == next && q.wave_at == 1000.0 + at0 + TITLE_SWAP_MS); /* over in 0.4 s */
     }
 
     /* a rhythm on R1 faster than the swap: every press counts and the cartridge never jumps */
@@ -405,7 +407,7 @@ static void test_chips(void)
         const title_pose before = at(&s, 0, t);
         step(&s, BTN_R1, 1000.0 + t);
         const title_pose after = at(&s, 0, t);
-        CHECK(abs(after.plate.y - before.plate.y) <= 1 && title_chip(&s, 1000.0 + t) == (k + 1) % 5);
+        CHECK(abs(after.plate.y - before.plate.y) <= 1 && title_chip(&s, 1000.0 + t) == chip_step(0, k + 1));
     }
 
     /* CONTINUE from another chip: the song's cartridge goes in first, then the window opens */
@@ -413,7 +415,7 @@ static void test_chips(void)
     const double go = 1000.0 + TITLE_DONE_MS + 1.5 * TITLE_CYCLE_MS;
     title_button(&s, BTN_SOUTH, 1, go, &held);
     title_beat(&s, go + 20.0);
-    CHECK(s.t_go == go + TITLE_SWAP_MS && at(&s, 0, go - 1000.0 + 50.0).chip == 2 && at(&s, 0, go - 1000.0 + 150.0).chip == 1);
+    CHECK(s.t_go == go + TITLE_SWAP_MS && at(&s, 0, go - 1000.0 + 50.0).chip == chip_step(1, 1) && at(&s, 0, go - 1000.0 + 150.0).chip == 1);
     CHECK(title_tick(&s, go + 21.0) && !title_tick(&s, go + TITLE_SWAP_MS + TITLE_OPEN_MS - 1.0) && s.phase == TITLE_LEAVING);
     title_tick(&s, go + TITLE_SWAP_MS + TITLE_OPEN_MS);
     CHECK(s.phase == TITLE_GONE);
@@ -426,15 +428,22 @@ static void test_chips(void)
     /* while it still falls there is nothing to pull out: another one falls */
     s = with_chips(MOTION_FULL, 1, 0);
     step(&s, BTN_R1, 1100.0);
-    CHECK(at(&s, 0, 101.0).chip == 2 && s.t_swap < 0.0 && at(&s, 0, 101.0).plate.y < 32);
+    CHECK(at(&s, 0, 101.0).chip == chip_step(1, 1) && s.t_swap < 0.0 && at(&s, 0, 101.0).plate.y < 32);
     /* no motion: it is there on the next frame */
     s = with_chips(MOTION_OFF, 1, 0);
     step(&s, BTN_R1, 2000.0);
     const title_pose cut = at(&s, 0, 1000.0);
-    CHECK(complete(&cut) && cut.chip == 2 && cut.wave_at < 0.0);
+    CHECK(complete(&cut) && cut.chip == chip_step(1, 1) && cut.wave_at < 0.0);
     /* nonsense from outside */
-    title_chips(&s, 9, 5);
-    CHECK(s.chip == 0);
+    title_chips(&s, 99);
+    CHECK(s.chip == chip_at(0));
+
+    /* a first launch: from the 8-bit chip through the newer ones, and round to the oldest */
+    static const int first_time[6] = { SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_SID,
+                                       SC_ENGINE_CHIP };
+    s = with_chips(MOTION_FULL, SC_ENGINE_CHIP, 0);
+    for (int k = 0; k < 6; ++k)
+        CHECK(title_chip(&s, 1000.0 + TITLE_DONE_MS + (k + 0.5) * TITLE_CYCLE_MS) == first_time[k]);
 }
 
 static void test_rest(void)

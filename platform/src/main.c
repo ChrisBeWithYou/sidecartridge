@@ -13,6 +13,7 @@
  */
 #define SDL_MAIN_HANDLED
 #include "app.h"
+#include "chip_order.h"
 #include "audio.h"
 #include "band_state.h"
 #include "bindings.h"
@@ -356,7 +357,7 @@ static void band_requests(app *a)
     while (ui_take_request(&a->ui, &r)) {
         switch (r.type) {
         case REQ_ENGINE:
-            a->band.engine = step_wrap(a->band.engine, r.dir, 0, SC_ENGINE_COUNT - 1);
+            a->band.engine = chip_step(a->band.engine, r.dir);
             sound_picks_join(a->band.sounds, SC_MAX_SEATS);
             break;
         case REQ_DENSITY:
@@ -1895,7 +1896,7 @@ int main(int argc, char **argv)
 
     a.ui.chords = &a.chords;
     a.ui.songs = &a.songs;
-    title_chips(&a.ui.title, a.band.engine, SC_ENGINE_COUNT); /* the last song's, or the setting's */
+    title_chips(&a.ui.title, a.band.engine); /* the last song's, or the setting's */
     title_offer(&a.ui.title, a.songs.file[0] != 0, saved > 0);
     if (last == LAST_BROKEN)
         ui_say(&a.ui, "YOUR LAST SONG CANNOT BE READ");

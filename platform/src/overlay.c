@@ -1,5 +1,6 @@
 /* The picker over the Stage. See overlay.h. */
 #include "overlay.h"
+#include "chip_order.h"
 #include "bindings.h"
 #include "fx_art.h"
 #include "chord_edit.h"
@@ -540,7 +541,7 @@ static void tall_chip(gfx *g, const picker *p, const overlay_view *v, const SDL_
     chip_label(g, v, in, p->cart.to, b);
     SDL_Rect q = chip_window(in);
     const int engines = SC_ENGINE_COUNT;
-    snprintf(buf, sizeof buf, "%d OF %d", p->cart.to + 1, engines);
+    snprintf(buf, sizeof buf, "%d OF %d", chip_place(p->cart.to) + 1, engines);
     heading(g, ROW_CHIP, q.x + q.w + 24, in->y + 9, in->x + in->w - 14, buf);
 }
 
@@ -889,7 +890,7 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
             gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, sc_engine_label((uint8_t)p->cart.to));
         else
             material_name(g, material_of(p->cart.to), 4, vx, cy - 14, th->ink, sc_engine_label((uint8_t)p->cart.to));
-        snprintf(buf, sizeof buf, "%d OF %d", p->cart.to + 1, engines);
+        snprintf(buf, sizeof buf, "%d OF %d", chip_place(p->cart.to) + 1, engines);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         break;
     }

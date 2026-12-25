@@ -4,6 +4,7 @@
 #include "font.h"
 #include "motion.h"
 #include "picker.h"
+#include "chip_order.h"
 #include "press.h"
 #include "route.h"
 #include "stage_model.h"
@@ -781,6 +782,27 @@ static void test_picks(void)
     CHECK(s.patch.macros[SC_MACRO_TONE] == 0.66f && s.patch.voice == 0);
 }
 
+/* The order of the chips in every list. An engine nobody gave a place would be missing from them. */
+static void test_chip_order(void)
+{
+    static const int want[] = { SC_ENGINE_SID, SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_FM, SC_ENGINE_WAVE };
+    int seen[SC_ENGINE_COUNT] = { 0 };
+    for (int i = 0; i < SC_ENGINE_COUNT; ++i) {
+        const int e = chip_at(i);
+        CHECK(e >= 0 && e < SC_ENGINE_COUNT && !seen[e]);
+        seen[e] = 1;
+        CHECK(chip_place(e) == i);
+        CHECK(chip_step(e, 1) == chip_at(i + 1) && chip_step(e, -1) == chip_at(i - 1) && chip_step(e, 0) == e);
+        CHECK(chip_at(i + SC_ENGINE_COUNT) == e && chip_at(i - 3 * SC_ENGINE_COUNT) == e);
+    }
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e)
+        CHECK(seen[e]);
+    CHECK(chip_at(-1) == SC_ENGINE_WAVE); /* always last */
+    for (int i = 0; i < (int)(sizeof want / sizeof want[0]); ++i)
+        CHECK(chip_at(i) == want[i]);
+    CHECK(chip_place(-1) == 0 && chip_place(99) == 0);
+}
+
 /* L2 held: one player on another chip, from every chip, player and style. */
 static void test_stray(void)
 {
@@ -791,10 +813,10 @@ static void test_stray(void)
                 const sc_seat own = dressed(&p, role, e, style);
                 sc_seat s = own;
                 int bad = 0;
-                for (int k = 1; k <= SC_ENGINE_COUNT; ++k) { /* in the order of their ids, and round */
+                for (int k = 1; k <= SC_ENGINE_COUNT; ++k) { /* in the order of the lists, and round */
                     CHECK(sound_pick_change(&p, &s, e, style, REQ_CHIP) == 1);
                     s = dressed(&p, role, e, style);
-                    bad += s.patch.engine != (e + k) % SC_ENGINE_COUNT;
+                    bad += s.patch.engine != chip_step(e, k);
                     bad += s.patch.voice != own.patch.voice; /* the instrument goes along */
                     bad += !sc_voice_name(s.patch.engine, sc_seat_voice(&s));
                     bad += (p.role == PICK_NONE) != (k == SC_ENGINE_COUNT); /* the band's is no pick */
@@ -849,7 +871,7 @@ static void test_stray(void)
     s = dressed(&kit, SC_SEAT_DRUMS, SC_ENGINE_CHIP, soul);
     CHECK(sound_pick_change(&kit, &s, SC_ENGINE_CHIP, soul, REQ_CHIP) == 1);
     s = dressed(&kit, SC_SEAT_DRUMS, SC_ENGINE_CHIP, soul);
-    CHECK(s.patch.engine == SC_ENGINE_FM && sc_seat_voice(&s) == SC_VOICE_KIT + SC_KIT_HAND);
+    CHECK(s.patch.engine == SC_ENGINE_QUAD && sc_seat_voice(&s) == SC_VOICE_KIT + SC_KIT_HAND);
 
     /* another chip for the band takes everybody along, those of other styles too; sounds stay */
     sound_pick all[3] = { p, kit, { SC_SEAT_BASS, (int8_t)jazz, PICK_NONE, SC_ENGINE_SID } };
@@ -971,6 +993,7 @@ int main(void)
     test_shelf();
     test_shelf_steps();
     test_picks();
+    test_chip_order();
     test_stray();
     test_effects();
     test_fill_hold();

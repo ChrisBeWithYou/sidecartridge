@@ -1,5 +1,6 @@
 /* The band picker's state. See picker.h. No SDL. */
 #include "picker.h"
+#include "chip_order.h"
 #include "motion.h"
 #include "stage_model.h"
 
@@ -336,7 +337,7 @@ static int holds(const sound_pick *p, const sc_seat *seat, int style)
  * hand is left. */
 static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int style)
 {
-    const int next = (seat->patch.engine + 1) % SC_ENGINE_COUNT;
+    const int next = chip_step(seat->patch.engine, 1);
     if (!holds(p, seat, style)) {
         p->role = seat->role;
         p->style = (int8_t)style;

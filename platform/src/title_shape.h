@@ -14,7 +14,7 @@
  * shows the saved ones, NEW is a blank song. The last song is pointed at when there is one, else
  * START, so any button gets the band playing; only the D-pad does not: it points at another.
  *
- * Every few seconds another cartridge is plugged in, through all the chips. L1 and R1 do it by hand,
+ * Every few seconds another cartridge is plugged in, through all the chips in the order of chip_order.h. L1 and R1 do it by hand,
  * and from then on it stays. START and NEW take the chip that is shown; a saved song brings its
  * own: its cartridge takes the place of the one shown before the window opens. */
 #ifndef SC_TITLE_SHAPE_H
@@ -94,7 +94,7 @@ typedef struct title_state {
     int      phase;     /* title_phase */
     int      motion;    /* motion_level of stage_model.h */
     int      looks;     /* 1 to TITLE_LOOKS: the way to the first chip's look, as it arrives */
-    int      chips;     /* how many there are */
+    int      cycling;   /* the chips change: title_chips has been called */
     int      home;      /* the first chip shown, and that of the last song */
     int      chip;      /* plugged in; the timer's steps come on top until it stops */
     int      from;      /* the one before it */
@@ -122,8 +122,8 @@ int  title_tick(title_state *s, double now);
 /* The first beat of the band is heard. */
 void title_beat(title_state *s, double at);
 
-/* The chips there are, and the one to begin with: that of the last song when there is one. */
-void title_chips(title_state *s, int first, int count);
+/* The chip to begin with: that of the last song when there is one. */
+void title_chips(title_state *s, int first);
 /* The chip that is plugged in, or just being plugged in. After the screen was left: the one the
  * band plays on. */
 int  title_chip(const title_state *s, double now);

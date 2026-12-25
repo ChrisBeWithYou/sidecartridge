@@ -1,5 +1,6 @@
 /* The start screen's places, letters and timeline. See title_shape.h. No SDL. */
 #include "title_shape.h"
+#include "chip_order.h"
 #include "app.h"
 #include "motion.h"
 #include "stage_model.h"
@@ -150,7 +151,7 @@ void title_init(title_state *s, int on, int motion)
     memset(s, 0, sizeof *s);
     s->phase = on ? TITLE_SHOWN : TITLE_GONE;
     s->motion = motion;
-    s->looks = s->chips = 1;
+    s->looks = 1;
     s->t_swap = NEVER;
     title_offer(s, 0, 0);
     s->t0 = s->t_press = s->t_go = NEVER;
@@ -191,17 +192,17 @@ void title_beat(title_state *s, double at)
 
 /* ---- Chips ------------------------------------------------------------------------ */
 
-void title_chips(title_state *s, int first, int count)
+void title_chips(title_state *s, int first)
 {
-    s->chips = count > 0 ? count : 1;
-    s->home = s->chip = s->from = first >= 0 && first < s->chips ? first : 0;
+    s->home = s->chip = s->from = chip_step(first, 0);
+    s->cycling = 1;
 }
 
 /* How often the timer has changed the chip, and when it began to count. */
 static int cycles(const title_state *s, double now, double *since)
 {
     *since = s->t0 + (s->motion == MOTION_FULL ? TITLE_DONE_MS : 0.0);
-    return s->stopped || s->t0 < 0.0 || now < *since ? 0 : (int)((now - *since) / TITLE_CYCLE_MS);
+    return !s->cycling || s->stopped || s->t0 < 0.0 || now < *since ? 0 : (int)((now - *since) / TITLE_CYCLE_MS);
 }
 
 /* The swap that was last, under way or over. */
@@ -213,8 +214,8 @@ static swap last_swap(const title_state *s, double now)
     const int n = cycles(s, now, &since);
     swap w = { s->from, s->chip, s->t_swap };
     if (n) {
-        w.from = (s->chip + n - 1) % s->chips;
-        w.to = (s->chip + n) % s->chips;
+        w.from = chip_step(s->chip, n - 1);
+        w.to = chip_step(s->chip, n);
         w.at = s->motion == MOTION_FULL ? since + n * TITLE_CYCLE_MS : NEVER;
     }
     return w;
@@ -279,7 +280,7 @@ void title_leave(title_state *s, double at, int chip)
 {
     if (s->phase != TITLE_SHOWN)
         return;
-    plug(s, chip >= 0 && chip < s->chips ? chip : title_chip(s, at), at);
+    plug(s, chip >= 0 ? chip : title_chip(s, at), at);
     s->t_press = at;
     s->early = s->motion == MOTION_FULL && (s->t0 < 0.0 || at < s->t0 + TITLE_SEAT_MS);
     if (s->early)
@@ -297,7 +298,7 @@ title_press title_button(title_state *s, int button, int down, double at, uint32
             choose(s, button);
             what = TITLE_ATE;
         } else if (button == BTN_L1 || button == BTN_R1) {
-            plug(s, (title_chip(s, at) + (button == BTN_R1 ? 1 : s->chips - 1)) % s->chips, at);
+            plug(s, chip_step(title_chip(s, at), button == BTN_R1 ? 1 : -1), at);
             s->stepped = 1;
             what = TITLE_ATE;
         } else if (s->choice == TITLE_LOAD) {
