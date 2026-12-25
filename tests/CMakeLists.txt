@@ -70,6 +70,15 @@ else()
   add_test(NAME test_song_file COMMAND test_song_file)
 endif()
 
+# The progressions of the styles, through song files too. Under an emulator it renders every fourth style.
+add_executable(test_style_progs test_style_progs.c)
+target_link_libraries(test_style_progs PRIVATE sc_song_file sc_style_notes sc_core sc_core_internal sc_warnings)
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_style_progs COMMAND test_style_progs)
+else()
+  add_test(NAME test_style_progs COMMAND test_style_progs all)
+endif()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
 # The bundled samples: data, tables, manifest, licence texts and credits, checked by a
