@@ -273,7 +273,8 @@ typedef enum {
     SC_BAND_COMP_thumb_alt,
     SC_BAND_COMP_folk_strum,
     SC_BAND_COMP_thumb_fingers,
-    SC_BAND_COMP_reel_strum,
+    SC_BAND_COMP_jig_strum,
+    SC_BAND_COMP_jig_full,
     SC_BAND_COMP_emo_lift,
     SC_BAND_COMP_emo_lift8,
     SC_BAND_COMP_emo_hook,
@@ -352,6 +353,7 @@ typedef enum {
     SC_BAND_BASS_continuo_4,
     SC_BAND_BASS_continuo_8,
     SC_BAND_BASS_emo_tenor,
+    SC_BAND_BASS_pulse_16,
     SC_BAND_BASS_post_riff,
     SC_BAND_BASS_COUNT
 } sc_band_bass_id;
@@ -578,9 +580,11 @@ typedef enum {
     SC_BAND_DRUM_grass_train,
     SC_BAND_DRUM_city_swing16,
     SC_BAND_DRUM_folk_slow,
+    SC_BAND_DRUM_folk_jig,
     SC_BAND_DRUM_emo_half,
     SC_BAND_DRUM_emo_drive,
     SC_BAND_DRUM_prog_fusion,
+    SC_BAND_DRUM_synth_dark,
     SC_BAND_DRUM_country_12_8,
     SC_BAND_DRUM_vals,
     SC_BAND_DRUM_nola_roll,
@@ -643,6 +647,7 @@ typedef enum {
     SC_BAND_FEEL_prelude,
     SC_BAND_FEEL_rumba,
     SC_BAND_FEEL_tientos,
+    SC_BAND_FEEL_jig,
     SC_BAND_FEEL_bossa,
     SC_BAND_FEEL_drag,
     SC_BAND_FEEL_moody,
@@ -653,6 +658,7 @@ typedef enum {
     SC_BAND_FEEL_post,
     SC_BAND_FEEL_groups,
     SC_BAND_FEEL_back,
+    SC_BAND_FEEL_dark,
     SC_BAND_FEEL_COUNT
 } sc_band_feel_id;
 
@@ -673,14 +679,14 @@ typedef enum {
 #define SC_BAND_RECIPE_COUNT 317
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
-#define SC_BAND_COMP_POOL 1568
-#define SC_BAND_BASS_POOL 1036
+#define SC_BAND_COMP_POOL 1584
+#define SC_BAND_BASS_POOL 1052
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
 #define SC_BAND_STYLE_PROG_POOL 128
 #define SC_BAND_STYLE_SCALE_POOL 101
-#define SC_BAND_DRUM_POOL 12676
-#define SC_BAND_DRUM_LANE_COUNT 555
+#define SC_BAND_DRUM_POOL 12796
+#define SC_BAND_DRUM_LANE_COUNT 563
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
 #define SC_BAND_STYLE_FEEL_COUNT 123
@@ -744,6 +750,7 @@ typedef enum {
     SC_BAND_MOVES_grass,
     SC_BAND_MOVES_march,
     SC_BAND_MOVES_folk8,
+    SC_BAND_MOVES_jig,
     SC_BAND_MOVES_machine,
     SC_BAND_MOVES_vals,
     SC_BAND_MOVES_roll8,

@@ -35,8 +35,8 @@ static const uint16_t k_comp_loud[] = { /* sc_band_comp_id order */
     185, 121,  86, 105, 130, 119, 253, 367, 348,      /* waltz_pump .. rock_riff */
     312, 379, 312, 358,  86, 266, 145, 106, 131,      /* rock_half_riff .. grass_chop */
     143, 101, 118, 189, 229, 349,  86, 113, 274,      /* grass_strum .. broken_chord */
-    207, 334, 365, 336, 271, 331, 383, 246, 360,      /* prelude_16 .. emo_cross7 */
-     95,  57                                          /* brass_push .. post_scratch */
+    207, 334, 365, 336, 263, 356, 331, 383, 246,      /* prelude_16 .. emo_hook */
+    360,  95,  57                                     /* emo_cross7 .. post_scratch */
 };
 static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
     167, 136, 133, 187, 168, 179, 177, 149,  96,      /* sustained_root .. funk_pocket_16 */
@@ -46,7 +46,7 @@ static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
     149, 149, 102, 111, 128, 128, 192, 171, 167,      /* afro_low .. buleria_bass */
     117, 121, 160, 154, 191, 129, 142, 188, 148,      /* waltz_bass .. boogie_low */
     188, 163, 180, 193, 130, 142, 148,  97, 153,      /* octave_walk .. city_pops */
-    180, 177, 179, 181, 185, 189                      /* chorale_bass .. post_riff */
+    180, 177, 179, 181, 185, 155, 189                 /* chorale_bass .. post_riff */
 };
 _Static_assert(sizeof k_comp_loud / sizeof k_comp_loud[0] == SC_BAND_COMP_COUNT, "one per comp");
 _Static_assert(sizeof k_bass_loud / sizeof k_bass_loud[0] == SC_BAND_BASS_COUNT, "one per figure");

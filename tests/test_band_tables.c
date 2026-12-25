@@ -8,24 +8,24 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 109
-#define EXPECT_COMP_POOL 1568
-#define EXPECT_BASS 68
-#define EXPECT_BASS_POOL 1036
+#define EXPECT_COMP 110
+#define EXPECT_COMP_POOL 1584
+#define EXPECT_BASS 69
+#define EXPECT_BASS_POOL 1052
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
 #define EXPECT_STYLE 31
 #define EXPECT_RECIPE 317
-#define EXPECT_FEEL 62
+#define EXPECT_FEEL 64
 #define EXPECT_CELL 9
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
-#define EXPECT_DRUM 105
-#define EXPECT_DRUM_LANES 555
+#define EXPECT_DRUM 107
+#define EXPECT_DRUM_LANES 563
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 12676
+#define EXPECT_DRUM_POOL 12796
 #define EXPECT_STYLE_FEELS 123
 #define EXPECT_FEEL_NEXTS 32
 
