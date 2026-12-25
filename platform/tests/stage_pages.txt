@@ -62,3 +62,8 @@
 30200 shot readout.bmp
 30300 Start
 30900 Select
+31500 R1+
+31700 North+
+31770 shot melody-16bit.bmp
+31900 North-
+32000 R1-

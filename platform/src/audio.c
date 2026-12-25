@@ -84,6 +84,14 @@ static void SDLCALL audio_callback(void *userdata, Uint8 *stream, int len)
     atomic_max(&a->peak_bits[0], float_bits(pl));
     atomic_max(&a->peak_bits[1], float_bits(pr));
 
+    if (SDL_AtomicGet(&a->cap_on)) {
+        const uint32_t pos = (uint32_t)SDL_AtomicGet(&a->cap_pos);
+        uint32_t n = a->cap_max - pos;
+        if (n > frames) n = frames;
+        memcpy(a->cap + (size_t)pos * SC_CHANNELS, out, (size_t)n * SC_CHANNELS * sizeof(float));
+        SDL_AtomicSet(&a->cap_pos, (int)(pos + n));
+    }
+
     /* Fade-out before close: linear ramp, then silence. */
     if (SDL_AtomicGet(&a->fade) != 0) {
         for (uint32_t i = 0; i < frames; ++i) {
@@ -268,6 +276,33 @@ int audio_open(audio_state *a, const app_options *o)
                a->device_prefers_rate, a->have.freq);
     printf("audio: engine memory %zu bytes, max block %u\n", a->engine_mem_size, AUDIO_MAX_BLOCK);
     return 0;
+}
+
+void audio_capture_start(audio_state *a, unsigned seconds)
+{
+    const uint32_t want = (uint32_t)a->have.freq * seconds;
+    SDL_AtomicSet(&a->cap_on, 0);
+    SDL_LockAudioDevice(a->dev); /* the callback is not in the middle of a copy */
+    SDL_UnlockAudioDevice(a->dev);
+    if (want > a->cap_max) {
+        float *m = realloc(a->cap, (size_t)want * SC_CHANNELS * sizeof(float));
+        if (!m) return;
+        a->cap = m;
+        a->cap_max = want;
+    }
+    SDL_AtomicSet(&a->cap_pos, 0);
+    SDL_AtomicSet(&a->cap_on, 1);
+}
+
+uint32_t audio_capture_stop(audio_state *a, const float **out)
+{
+    if (!SDL_AtomicGet(&a->cap_on))
+        return 0;
+    SDL_AtomicSet(&a->cap_on, 0);
+    SDL_LockAudioDevice(a->dev);
+    SDL_UnlockAudioDevice(a->dev);
+    *out = a->cap;
+    return (uint32_t)SDL_AtomicGet(&a->cap_pos);
 }
 
 void audio_fade_out(audio_state *a)

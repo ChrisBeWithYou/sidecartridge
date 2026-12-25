@@ -140,15 +140,17 @@ static void block_mat_burst(gfx *g, float cx, float cy, float size, float dist, 
 
 static const material block = {
     "block", block_pose, block_mat_fill, block_mat_edge, block_mat_ring, block_mat_burst,
-    NULL, NULL
+    NULL, NULL, NULL, NULL, NULL, 0
 };
 
 /* ---- Table ----------------------------------------------------------------------- */
 
 const material *material_get(int family)
 {
-    static const material *const table[FAMILY_COUNT] = { &block, &material_ramp };
-    if (family < 0 || family >= FAMILY_COUNT || !table[family])
+    static const material *const table[FAMILY_LOOKS] = {
+        [FAMILY_CHIP] = &block, [FAMILY_FM] = &material_ramp, [FAMILY_WAVE] = &material_glow
+    };
+    if (family < 0 || family >= FAMILY_LOOKS || !table[family])
         return &block;
     return table[family];
 }

@@ -77,12 +77,16 @@ static void test_players(void)
     CHECK(c[1].state == CHAIR_EMPTY && c[4].state == CHAIR_EMPTY && c[2].state == CHAIR_MUTED);
     CHECK(c[0].state == CHAIR_PLAYING && c[3].state == CHAIR_PLAYING && c[5].state == CHAIR_PLAYING);
 
-    /* the band's engine is that of its first player */
+    /* live mutes come on top of the song, and an empty chair stays empty */
+    for (int i = 0; i < 8; ++i) {
+        s.seats[i].enabled = i != 5;
+        s.seats[i].muted = i == 2;
+    }
+    stage_seat_players(&s, c);
+    stage_mute_players(c, (1u << 0) | (1u << 5));
     for (int i = 0; i < 8; ++i)
-        s.seats[i].patch.engine = SC_ENGINE_CHIP;
-    s.seats[stage_chair_seat(0)].enabled = 0;
-    s.seats[stage_chair_seat(2)].patch.engine = SC_ENGINE_FM;
-    CHECK(stage_song_engine(&s) == SC_ENGINE_FM && stage_song_engine(NULL) == 0);
+        CHECK(c[i].state == (c[i].seat == 5 ? CHAIR_EMPTY
+                                  : c[i].seat == 0 || c[i].seat == 2 ? CHAIR_MUTED : CHAIR_PLAYING));
 
     /* a style's own band fills four chairs, or five when it has a section */
     for (int k = 0; k < sc_style_count(); ++k) {
@@ -366,6 +370,46 @@ static void test_events(void)
     CHECK(m.t_change == 2000.0 && m.old.petals == a.petals && m.cur.petals == b.petals);
 }
 
+static void test_levels(void)
+{
+    static const uint8_t roles[4] = { SC_SEAT_BASS, SC_SEAT_DRUMS, SC_SEAT_CHORDS, SC_SEAT_LEAD };
+    sc_song s;
+    stage_model m;
+    stage_levels l, at;
+    sc_ui_event e;
+    sc_song_demo(&s);
+    lineup(&s, roles, 4);
+    stage_init(&m);
+    stage_levels_at(&m, &s, 0u, 0.0, 500.0, &l);
+    CHECK(l.bass == 0.0f && l.drums == 0.0f && l.chords == 0.0f && l.loudest == 0.0f);
+    stage_levels_at(&m, NULL, 0u, 0.0, 500.0, &l);
+    CHECK(l.loudest == 0.0f);
+
+    e = note(0, 36);
+    stage_event(&m, &e, &s, 100.0);
+    e = note(2, 60);
+    e.velocity = 65535 / 4;
+    stage_event(&m, &e, &s, 100.0);
+    e = note(3, 72);
+    e.velocity = 65535 / 2;
+    stage_event(&m, &e, &s, 100.0);
+    stage_levels_at(&m, &s, 0u, 100.0, 500.0, &l); /* by role, not by seat */
+    CHECK(l.bass == 1.0f && l.drums == 0.0f);
+    CHECK(approx((double)l.chords, 0.25, 1e-3) && approx((double)l.loudest, 0.5, 1e-3));
+    stage_levels_at(&m, &s, 1u << 3, 100.0, 500.0, &l); /* the lead muted: the chords lead */
+    CHECK(l.loudest == l.chords);
+    stage_levels_at(&m, &s, 0u, 225.0, 500.0, &at);
+    CHECK(at.bass < 1.0f && at.bass > 0.0f);
+
+    memset(&at, 0, sizeof at); /* follows without passing, and arrives */
+    stage_levels_follow(&at, &l, 0.0);
+    CHECK(at.bass == 0.0f);
+    stage_levels_follow(&at, &l, STAGE_LEVEL_MS);
+    CHECK(at.bass > 0.6f && at.bass < 0.7f);
+    stage_levels_follow(&at, &l, 1000.0);
+    CHECK(approx((double)at.bass, 1.0, 1e-3) && approx((double)at.chords, (double)l.chords, 1e-3));
+}
+
 /* ---- Block geometry -------------------------------------------------------------- */
 
 static long area(const block_rect *q, int n)
@@ -471,6 +515,7 @@ int main(void)
     test_symbols();
     test_hits();
     test_events();
+    test_levels();
     test_blocks();
     printf("test_stage: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

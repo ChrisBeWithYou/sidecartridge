@@ -22,9 +22,18 @@ void keys_draw_center(gfx *g, uint32_t buttons, int cx, int cy, int size, uint32
 #define HINT_BAR_H 18
 /* One row along the bottom edge: the context's hints in order, as many as fit. */
 void hint_bar_draw(gfx *g, int w, int h, int ctx, int playing, int band);
+/* The same for what holds while the button `with` is held. */
+void hint_layer_draw(gfx *g, int w, int h, int ctx, int with, int playing, int band);
 
-/* While L1 is held: what to press, on a plate centred at cx. */
-void mute_note_draw(gfx *g, int cx, int y);
+/* One line on a plate centred at cx: what to press while L1 is held, or why a button did
+ * nothing. */
+void note_draw(gfx *g, int cx, int y, const char *text);
+
+/* The melody strip while R1 is held: which button plays which note. names: the notes of the
+ * eight slots of melody.h; chord notes carry the chord's colour, held ones light up. hidden: no lead sits on the Stage. */
+#define MELODY_STRIP_H 92
+void melody_strip_draw(gfx *g, int cx, int y, const char names[][4], unsigned held, uint32_t colour,
+                       const char *sound, int hidden, int octave, const char *chord);
 
 /* The whole screen: every button of the context, in two columns. */
 void help_draw(gfx *g, int w, int h, int ctx);

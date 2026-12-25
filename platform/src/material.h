@@ -8,6 +8,7 @@
 #define SC_MATERIAL_H
 
 #include "gfx.h"
+#include "stage_model.h"
 
 typedef struct mat_shape {
     const float *pts;    /* convex polygon, n (x, y) pairs */
@@ -33,6 +34,9 @@ typedef struct mat_scene {
     double   beats;          /* beats played so far, running on smoothly; still when stopped */
     uint32_t ground, glow;   /* the family's ground; the colour of the chord */
     int      degrade;
+    float    cx, cy, scale;  /* the flower's place, and the scale of its radii */
+    float    table;          /* where the chords' sound stands in its table, 0..1 */
+    stage_levels level;      /* how loud the band is now */
 } mat_scene;
 
 typedef struct material {
@@ -50,19 +54,30 @@ typedef struct material {
     void (*back)(gfx *g, const mat_scene *c);
     /* The shadow of something size wide standing on (cx, feet), lift pixels up. NULL: none. */
     void (*shadow)(gfx *g, float cx, float feet, float size, float lift);
+    /* Three more the Stage draws plainly when they are NULL: the ring around the player you
+     * play, one ray of a fill (root, tip, root), and small dots. */
+    void (*chosen)(gfx *g, float cx, float cy, float r, uint32_t argb);
+    void (*ray)(gfx *g, const float *pts, uint32_t argb);
+    void (*dot)(gfx *g, float cx, float cy, float r, uint32_t argb);
+    int smooth; /* 1: no pixel lettering on the Stage either */
 } material;
 
 /* Dithered shading on a finer grid, for the 16-bit engines (material_ramp.c). */
 extern const material material_ramp;
+/* Shapes lit from inside in front of the waves of a table, for the wavetable engine
+ * (material_glow.c). */
+extern const material material_glow;
 
 /* Puts the materials' sprites into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when all of them fit. */
 int material_build(gfx *g);
+/* The part of it that needs no atlas: the glow material's waves. */
+void material_glow_build(void);
 
 /* a and b in proportion u, opaque. */
 uint32_t material_mix(uint32_t a, uint32_t b, double u);
 
-/* The material of an engine family (family_id in theme.h). Never NULL. */
+/* The material of a look (family_id in theme.h). Never NULL. */
 const material *material_get(int family);
 
 #endif /* SC_MATERIAL_H */

@@ -1,0 +1,335 @@
+/* The Print page: its rows, what it promises, who is left out, the progress of a live print, and
+ * files: named, never replaced, and the same bytes as sc_render makes. Plain C, no SDL.
+ *
+ * usage: test_print_page [path to sc_render]   (without it the byte comparison is left out) */
+#include "print_page.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static int checks, failures;
+
+#define CHECK(c)                                                                  \
+    do {                                                                          \
+        ++checks;                                                                 \
+        if (!(c)) {                                                               \
+            ++failures;                                                           \
+                }                                                                         \
+    } while (0)
+
+#define DIR_OUT "print_page_out"
+#define BIT(i) (1u << (i))
+#define DRUMMER 7 /* the demo's seat for drums; the others sit in the order of the roles */
+
+/* A style's band as sc_render sets it up, with the drummer for hire. */
+static void band(sc_song *s, const char *style, int engine)
+{
+    sc_song_demo(s);
+    for (int i = 0; i < sc_style_count(); ++i)
+        if (!strcmp(sc_style_id(i), style))
+            sc_song_apply_style(s, i, 0, 1, false);
+    s->seats[SC_SEAT_ARP].enabled = 0;
+    sc_song_set_engine(s, (uint8_t)engine);
+    sc_song_compile(s);
+}
+
+/* ---- Rows ------------------------------------------------------------------------- */
+
+static void test_rows(void)
+{
+    print_page p;
+    char v[24];
+    print_page_init(&p);
+    CHECK(!p.open && p.row == PROW_WHAT && p.what == WHAT_LOOP && !p.to_file && p.drums);
+    print_page_toggle(&p, 5.0);
+    CHECK(p.open && p.t_open == 5.0);
+
+    for (int w = 0; w < WHAT_COUNT; ++w) {
+        for (int file = 0; file < 2; ++file) {
+            print_page_init(&p);
+            for (int i = 0; i < w; ++i)
+                print_page_change(&p, 1, 0.0);
+            CHECK(p.what == w);
+            p.to_file = file;
+            const int shots = w >= WHAT_DRUM_SHOTS, always = w >= WHAT_SESSION;
+            CHECK(print_page_to_file(&p) == (file || always));
+            CHECK(print_row_applies(&p, PROW_WHAT));
+            CHECK(print_row_applies(&p, PROW_AMOUNT) == !shots);
+            CHECK(print_row_applies(&p, PROW_DRUMS) == !shots);
+            CHECK(print_row_applies(&p, PROW_COUNT_IN) == !(file || always));
+            CHECK(print_row_applies(&p, PROW_TO) == !always);
+            /* down visits what applies, once each, and up is the way back */
+            unsigned seen = 0, want = 0;
+            for (int r = 0; r < PROW_COUNT; ++r)
+                want |= print_row_applies(&p, r) ? BIT(r) : 0u;
+            do {
+                const int was = p.row;
+                seen |= BIT(was);
+                print_page_move(&p, 1, 1.0);
+                CHECK(print_row_applies(&p, p.row));
+                print_page_move(&p, -1, 1.0);
+                CHECK(p.row == was);
+                print_page_move(&p, 1, 1.0);
+            } while (p.row != PROW_WHAT);
+            CHECK(seen == want);
+            for (int r = 0; r < PROW_COUNT; ++r) {
+                print_row_value(&p, r, v, sizeof v);
+                CHECK(v[0] && print_row_name(&p, r)[0] && print_row_note(&p, r)[0]);
+            }
+        }
+    }
+
+    /* the amount keeps its own place for each kind of print */
+    print_page_init(&p);
+    p.row = PROW_AMOUNT;
+    CHECK(!strcmp(print_row_name(&p, PROW_AMOUNT), "LOOPS"));
+    print_page_change(&p, 1, 0.0);
+    print_row_value(&p, PROW_AMOUNT, v, sizeof v);
+    CHECK(!strcmp(v, "4"));
+    p.what = WHAT_CHOPS;
+    CHECK(!strcmp(print_row_name(&p, PROW_AMOUNT), "SLICES"));
+    print_row_value(&p, PROW_AMOUNT, v, sizeof v);
+    CHECK(!strcmp(v, "16"));
+    print_page_change(&p, 1, 0.0);
+    print_page_change(&p, 1, 0.0); /* round the end */
+    print_row_value(&p, PROW_AMOUNT, v, sizeof v);
+    CHECK(!strcmp(v, "4"));
+    p.what = WHAT_SESSION;
+    CHECK(!strcmp(print_row_name(&p, PROW_AMOUNT), "TAKES"));
+    p.what = WHAT_LOOP;
+    print_row_value(&p, PROW_AMOUNT, v, sizeof v);
+    CHECK(!strcmp(v, "4"));
+}
+
+/* ---- What it promises ----------------------------------------------------------------- */
+
+static void test_summary(void)
+{
+    static sc_song s;
+    print_page p;
+    print_summary m;
+    band(&s, "soul", SC_ENGINE_CHIP);
+    s.tempo_bpm = 90.0f;
+    print_page_init(&p);
+    p.drums = 0; /* switched out on the page */
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.bars == 4.0 && m.loops == 2 && !m.moved);
+    CHECK(m.seconds > 21.33 && m.seconds < 21.34);
+    CHECK(m.seat[SC_SEAT_CHORDS] == IN_PRINT && m.seat[SC_SEAT_BASS] == IN_PRINT);
+    CHECK(m.seat[SC_SEAT_LEAD] == OUT_LEAD && m.seat[DRUMMER] == OUT_DRUMS);
+    CHECK(m.seat[SC_SEAT_ARP] == OUT_EMPTY);
+    p.drums = 1;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.seat[DRUMMER] == IN_PRINT);
+
+    /* a player muted now is left out, the drummer too although drums are asked for */
+    print_page_summary(&p, &s, BIT(SC_SEAT_BASS) | BIT(DRUMMER), "soul", 48000, &m);
+    CHECK(m.ok && m.seat[SC_SEAT_BASS] == OUT_MUTED && m.seat[DRUMMER] == OUT_MUTED);
+    CHECK(m.seat[SC_SEAT_CHORDS] == IN_PRINT);
+    CHECK(s.seats[SC_SEAT_BASS].print); /* the band itself is not touched */
+    print_page_summary(&p, &s, 0xFFu, "soul", 48000, &m);
+    CHECK(!m.ok && m.why[0]);
+
+    /* a tempo at which 32 slices are not whole frames moves, and says so */
+    p.what = WHAT_CHOPS;
+    p.to_file = 1;
+    s.tempo_bpm = 93.0f;
+    p.slices = 3;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    sc_print_plan plan;
+    print_job j;
+    print_page_job(&p, &s, 0, "soul", &j);
+    CHECK(j.kind == PRINT_CHOP && j.p.regions == 32 && j.p.start == SC_PRINT_START_CLEAN);
+    CHECK(sc_print_plan_make(&s, &j.p, PRINT_FILE_RATE, &plan));
+    CHECK(m.moved == (plan.tempo_bpm != 93.0f));
+    CHECK(m.fitted == plan.tempo_bpm && m.tempo == 93.0f && plan.regions_equal);
+    CHECK(!strcmp(m.name, "soul_93_Cmaj_4bar_32sl"));
+
+    p.what = WHAT_SESSION;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.loops == 8 && m.seconds > 8.0 * 10.0);
+    p.what = WHAT_DRUM_SHOTS;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.loops == 16 && m.seconds == 32.0 && m.seat[DRUMMER] == IN_PRINT);
+    CHECK(m.seat[SC_SEAT_CHORDS] == OUT_NOT_USED);
+    p.what = WHAT_CHORD_SHOTS;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.loops == 8 && m.seat[SC_SEAT_CHORDS] == IN_PRINT);
+    s.seats[SC_SEAT_CHORDS].enabled = 0;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(!m.ok);
+}
+
+/* ---- A live print ------------------------------------------------------------------------- */
+
+static void test_live(void)
+{
+    static sc_song s;
+    print_page p;
+    print_job j;
+    sc_print_plan plan;
+    live_print l;
+    band(&s, "soul", SC_ENGINE_CHIP);
+    s.tempo_bpm = 120.0f; /* a beat is 24000 frames, a bar 96000 */
+    print_page_init(&p);
+    p.count_in = 1;
+    print_page_job(&p, &s, 0, NULL, &j);
+    CHECK(sc_print_plan_make(&s, &j.p, 48000, &plan));
+    CHECK(plan.preroll_frames % 96000u == 0 && plan.preroll_frames >= 2u * 96000u);
+    const double down = 1000000.0, beat = 24000.0;
+    const uint64_t d = 1000000u, end = d + plan.frames;
+    const int beats = (int)(plan.preroll_frames / 24000u);
+
+    print_live_at(&plan, 1, 0, 0, 5.0, &l);
+    CHECK(l.phase == LIVE_WAIT);
+    for (int b = beats; b > 0; --b) { /* the number changes on the beat */
+        print_live_at(&plan, 1, d, end, down - b * beat + 10.0, &l);
+        CHECK(l.beats_to_go == b);
+        CHECK(l.phase == (b > beats - 4 ? LIVE_CLICKS : LIVE_ARM)); /* clicks for one bar only */
+        print_live_at(&plan, 0, d, end, down - b * beat + 10.0, &l);
+        CHECK(l.phase == LIVE_ARM); /* without them it is silent throughout */
+    }
+    print_live_at(&plan, 0, d, end, down, &l);
+    CHECK(l.phase == LIVE_PLAYING && l.bar == 1 && l.loop == 1 && l.since_downbeat == 0.0);
+    CHECK(l.bars == 4 && l.loops == 2 && l.done == 0.0);
+    print_live_at(&plan, 0, d, end, down + 3.0 * 4.0 * beat + 1.0, &l);
+    CHECK(l.bar == 4 && l.loop == 1);
+    print_live_at(&plan, 0, d, end, down + 4.0 * 4.0 * beat + 1.0, &l);
+    CHECK(l.bar == 1 && l.loop == 2 && l.done > 0.5 && l.done < 0.51);
+    print_live_at(&plan, 0, d, end, (double)end - 1.0, &l);
+    CHECK(l.phase == LIVE_PLAYING && l.bar == 4 && l.loop == 2);
+    print_live_at(&plan, 0, d, end, (double)end, &l);
+    CHECK(l.phase == LIVE_DONE && l.done == 1.0);
+}
+
+/* ---- Files ------------------------------------------------------------------------------------ */
+
+static long size_of(const char *path)
+{
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return -1;
+    fseek(f, 0, SEEK_END);
+    const long n = ftell(f);
+    fclose(f);
+    return n;
+}
+
+static int same_file(const char *a, const char *b)
+{
+    static unsigned char x[65536], y[65536];
+    FILE *f = fopen(a, "rb"), *g = fopen(b, "rb");
+    int same = f && g;
+    while (same) {
+        const size_t n = fread(x, 1, sizeof x, f), m = fread(y, 1, sizeof y, g);
+        same = n == m && !memcmp(x, y, n);
+        if (n < sizeof x)
+            break;
+    }
+    if (f) fclose(f);
+    if (g) fclose(g);
+    return same;
+}
+
+static void path_of(const save_job *s, char *out, size_t cap)
+{
+    snprintf(out, cap, "%s/%s", s->dir, s->name);
+}
+
+static int stop_at_half(void *user, double done)
+{
+    *(double *)user = done;
+    return done < 0.5;
+}
+
+static void test_files(void)
+{
+    static sc_song s;
+    static save_job a, b;
+    print_page p;
+    char pa[PRINT_PATH_MAX], pb[PRINT_PATH_MAX];
+    band(&s, "soul", SC_ENGINE_CHIP);
+    print_page_init(&p);
+    p.loops = 0;
+    p.to_file = 1;
+
+    save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+    CHECK(save_job_run(&a) == SAVE_OK); /* makes the folder too */
+    path_of(&a, pa, sizeof pa);
+    const long size = size_of(pa);
+    CHECK(size == 44 + 6 * (long)print_job_frames(&a.job, &a.song, PRINT_FILE_RATE));
+    save_job_set(&b, &p, &s, 0, "soul", DIR_OUT); /* the same again goes beside it */
+    CHECK(save_job_run(&b) == SAVE_OK && strcmp(a.name, b.name) != 0);
+    path_of(&b, pb, sizeof pb);
+    CHECK(strstr(b.name, "-2.wav") && size_of(pa) == size && same_file(pa, pb));
+    remove(pb);
+
+    /* a player left out is not in the file */
+    save_job_set(&b, &p, &s, BIT(SC_SEAT_BASS), "soul", DIR_OUT);
+    CHECK(save_job_run(&b) == SAVE_OK);
+    path_of(&b, pb, sizeof pb);
+    CHECK(size_of(pb) == size && !same_file(pa, pb));
+    remove(pb);
+    remove(pa);
+
+    /* stopped: nothing is left behind */
+    double seen = 0.0;
+    save_job_set(&b, &p, &s, 0, "soul", DIR_OUT);
+    b.progress = stop_at_half;
+    b.user = &seen;
+    CHECK(save_job_run(&b) == SAVE_STOPPED && seen >= 0.5 && seen < 0.6);
+    path_of(&b, pb, sizeof pb);
+    CHECK(size_of(pb) == -1);
+
+    /* no folder to be had: its parent is not there */
+    save_job_set(&b, &p, &s, 0, "soul", DIR_OUT "/no/where");
+    CHECK(save_job_run(&b) == SAVE_NO_FOLDER);
+    for (int r = SAVE_OK; r <= SAVE_EMPTY; ++r)
+        CHECK(save_text((save_result)r)[0]);
+}
+
+/* What the page saves and what sc_render prints, byte for byte. */
+static void test_same_as_render(const char *render)
+{
+    static const struct { int what, drums, engine; const char *args; } k[] = {
+        { WHAT_LOOP, 0, SC_ENGINE_CHIP, "--print loop --loops 2" },
+        { WHAT_LOOP, 1, SC_ENGINE_FM, "--print loop --loops 2 --drums --engine fm" },
+        { WHAT_CHOPS, 0, SC_ENGINE_FM, "--print chop --regions 16 --engine fm" },
+        { WHAT_SESSION, 0, SC_ENGINE_CHIP, "--print session --takes 2" },
+        { WHAT_DRUM_SHOTS, 0, SC_ENGINE_CHIP, "--print drum-shots" },
+        { WHAT_CHORD_SHOTS, 0, SC_ENGINE_FM, "--print chord-shots --engine fm" },
+    };
+    static sc_song s;
+    static save_job a;
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
+        print_page p;
+        char pa[PRINT_PATH_MAX], cmd[1024];
+        band(&s, "soul", k[i].engine);
+        print_page_init(&p);
+        p.what = k[i].what;
+        p.drums = k[i].drums;
+        p.takes = 0;
+        p.to_file = 1;
+        save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+        CHECK(save_job_run(&a) == SAVE_OK);
+        path_of(&a, pa, sizeof pa);
+        snprintf(cmd, sizeof cmd, "\"%s\" --style soul %s -o %s/other.wav", render, k[i].args, DIR_OUT);
+        CHECK(system(cmd) == 0);
+        CHECK(same_file(pa, DIR_OUT "/other.wav"));
+        remove(pa);
+        remove(DIR_OUT "/other.wav");
+    }
+}
+
+int main(int argc, char **argv)
+{
+    test_rows();
+    test_summary();
+    test_live();
+    test_files();
+    if (argc > 1)
+        test_same_as_render(argv[1]);
+    printf("test_print_page: %d checks, %d failures\n", checks, failures);
+    return failures ? 1 : 0;
+}

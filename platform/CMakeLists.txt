@@ -72,17 +72,23 @@ add_executable(sidecartridge
   src/block_shape.c
   src/material.c
   src/material_ramp.c
+  src/material_glow.c
+  src/glow_shape.c
   src/stage_model.c
   src/stage.c
   src/press.c
   src/bindings.c
   src/keys.c
   src/picker.c
+  src/melody.c
+  src/print_page.c
+  src/print_view.c
+  src/printer.c
   src/overlay.c
   src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
-target_link_libraries(sidecartridge PRIVATE sc_core ${SC_SDL2_LIBS} sc_warnings)
+target_link_libraries(sidecartridge PRIVATE sc_print_file sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
 if(NOT WIN32)
   target_link_libraries(sidecartridge PRIVATE m)
 endif()
@@ -118,14 +124,44 @@ if(SC_BUILD_TESTS)
   endif()
   add_test(NAME test_stage COMMAND test_stage)
 
+  # The glow material's geometry. No SDL.
+  add_executable(test_glow tests/test_glow.c src/glow_shape.c)
+  target_include_directories(test_glow PRIVATE src)
+  target_link_libraries(test_glow PRIVATE sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_glow PRIVATE m)
+  endif()
+  add_test(NAME test_glow COMMAND test_glow)
+
   # The press grammar (tap or hold), the band picker's state, the binding table behind the
   # hints and the help page, and which sound output is put back at exit. No SDL.
   add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/bindings.c
-    src/route.c src/stage_model.c src/motion.c)
+    src/route.c src/stage_model.c src/motion.c src/font.c src/font_data.c)
   target_include_directories(test_picker PRIVATE src)
   target_link_libraries(test_picker PRIVATE sc_core sc_warnings)
   if(NOT WIN32)
     target_link_libraries(test_picker PRIVATE m)
   endif()
   add_test(NAME test_picker COMMAND test_picker)
+
+  # Which notes the melody buttons play. No SDL.
+  add_executable(test_melody tests/test_melody.c src/melody.c)
+  target_include_directories(test_melody PRIVATE src)
+  target_link_libraries(test_melody PRIVATE sc_core sc_warnings)
+  add_test(NAME test_melody COMMAND test_melody)
+
+  # The Print page: rows, summary, progress, and files compared with those of sc_render. That
+  # one is run as a program, so not when it was built for another machine. No SDL.
+  add_executable(test_print_page tests/test_print_page.c src/print_page.c)
+  target_include_directories(test_print_page PRIVATE src)
+  target_link_libraries(test_print_page PRIVATE sc_print_file sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_print_page PRIVATE m)
+  endif()
+  if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME test_print_page COMMAND test_print_page $<TARGET_FILE:sc_render>)
+    add_dependencies(test_print_page sc_render)
+  else()
+    add_test(NAME test_print_page COMMAND test_print_page)
+  endif()
 endif()

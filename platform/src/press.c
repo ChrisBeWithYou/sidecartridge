@@ -37,8 +37,12 @@ int press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2]
         if (bit & SHOULDERS) {
             if (!(s->held & (SHOULDERS | BIT(BTN_SELECT))))
                 s->clean = bit;
-            if (s->first == PRESS_NO_LAYER)
+            if (s->held & BIT(BTN_SELECT))
+                s->first = PRESS_SPENT;
+            else if (s->first == PRESS_NO_LAYER || s->first == PRESS_SPENT)
                 s->first = (uint8_t)button;
+            else
+                layer = s->first; /* a second shoulder is a button of the first one's layer */
         } else {
             layer = s->first;
         }
@@ -64,9 +68,10 @@ int press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2]
     s->layer[button] = PRESS_NO_LAYER;
     if (s->repeat_button == button)
         s->repeat_button = PRESS_NO_LAYER;
-    if (s->first == button) /* the other shoulder, if still down, takes over */
-        s->first = s->held & BIT(BTN_L1) ? (uint8_t)BTN_L1
-                 : s->held & BIT(BTN_R1) ? (uint8_t)BTN_R1 : (uint8_t)PRESS_NO_LAYER;
+    if (!(s->held & SHOULDERS))
+        s->first = PRESS_NO_LAYER;
+    else if (s->first == button) /* one shoulder is still down, but it was not alone */
+        s->first = button == BTN_L1 ? (uint8_t)BTN_R1 : (uint8_t)PRESS_SPENT;
     put(out, PRESS_UP, button, layer);
     if (tap)
         put(out + 1, PRESS_TAP, button, PRESS_NO_LAYER);

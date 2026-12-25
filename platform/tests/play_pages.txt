@@ -1,0 +1,111 @@
+100 Start
+1500 R1+
+1900 shot melody-8bit.bmp
+2000 South+
+2060 shot melody-note.bmp
+2200 Up+
+2260 shot melody-two-notes.bmp
+2400 South-
+2500 Up-
+2600 L1+
+2700 West+
+2800 shot melody-octave.bmp
+2900 West-
+3000 L1-
+3100 R1-
+3300 R2+
+3700 shot fill.bmp
+3750 R2-
+6000 L1+
+6400 Down
+6700 Right
+7000 shot mutes.bmp
+7100 L1-
+7400 R1
+8000 shot print-loop.bmp
+8100 Right
+8600 shot print-chops.bmp
+8700 Right
+9200 shot print-session.bmp
+9220 South
+9240 shot print-saving.bmp
+9260 South
+9300 Right
+9800 shot print-drum-hits.bmp
+9900 Right
+10400 shot print-chord-hits.bmp
+10500 Right
+10600 Down
+10700 Down
+10800 Right
+10900 Down
+11000 Right
+11500 shot print-count-in.bmp
+11600 Left
+11700 Down
+11800 Right
+12300 shot print-to-file.bmp
+12400 South
+17000 shot print-saved.bmp
+17100 Right
+17200 Select+
+18000 Select-
+18200 shot help-print.bmp
+18300 East
+18500 South
+19600 shot live-arm.bmp
+25000 shot live-playing.bmp
+50000 shot live-done.bmp
+50100 East
+50400 East
+50600 Select+
+50700 L1
+50900 Select-
+51200 shot all-in.bmp
+51300 Start
+51500 L1
+52000 Up
+52200 Right
+52400 Right
+52600 Right
+53000 shot players-lead.bmp
+53100 West
+53150 shot players-sound-moving.bmp
+53500 shot players-sound.bmp
+53600 West
+53800 West
+54000 West
+54200 West
+57000 shot players-sound-fixed.bmp
+57100 R1+
+57600 shot melody-picker.bmp
+57700 R1-
+57800 North
+60500 shot players-nobody.bmp
+61000 L1
+61200 R1+
+61700 shot melody-no-lead.bmp
+61800 R1-
+62000 Select+
+62800 Select-
+63000 shot help-stage.bmp
+63100 East
+64000 Up
+64200 R1
+64500 Up
+64600 Right
+64700 South
+65900 shot live-count-in.bmp
+66000 East
+66200 Up
+66300 Up
+66400 Up
+66500 Right
+67100 shot print-tempo-moved.bmp
+67200 East
+67400 Start
+67600 L1+
+67800 Left
+67900 L1-
+68600 R2
+69000 shot no-drummer.bmp

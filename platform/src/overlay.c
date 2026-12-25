@@ -253,7 +253,7 @@ static void record(gfx *g, const overlay_view *v, int style, float cx, float cy,
             spoke(g, cx, cy, i, row_r[row] * R, (row_r[row] + reach[hit]) * R + (i == now ? 2.0f : 0.0f),
                   hit ? c : SC_ALPHA(c, i == now ? 200 : 60));
         }
-    gfx_disc(g, cx, cy, 0.55f * R, 48, stage_ground[stage_band(stage_song_engine(v->heard))]);
+    gfx_disc(g, cx, cy, 0.55f * R, 48, stage_ground[stage_band(v->engine_heard)]);
 }
 
 static void pips(gfx *g, int x, int y, int size, int density, uint32_t on, uint32_t off)
@@ -333,16 +333,69 @@ static void heading(gfx *g, int row, int x, int y, int right, const char *count)
 
 /* ---- The rows, tall ------------------------------------------------------------------ */
 
+/* A rectangle `out` pixels around r, as an outline for gfx_shade. */
+static void around(const SDL_Rect *r, float out, float pts[8])
+{
+    const float x0 = (float)r->x - out, y0 = (float)r->y - out;
+    const float x1 = (float)(r->x + r->w) + out, y1 = (float)(r->y + r->h) + out;
+    const float p[8] = { x0, y0, x1, y0, x1, y1, x0, y1 };
+    memcpy(pts, p, sizeof p);
+}
+
+/* The window of a modern cartridge: a tube of light around it. */
+static void lit_frame(gfx *g, const SDL_Rect *r, uint32_t c)
+{
+    static const struct { float in, out; uint8_t a, b; } part[4] = {
+        { -14.0f, 1.0f, 0, 90 }, { 4.0f, 14.0f, 120, 0 }, { 0.0f, 1.0f, 0, 255 }, { 4.0f, 5.0f, 255, 0 }
+    };
+    const uint32_t line = material_mix(c, SC_RGB(0xFFFFFF), 0.45);
+    float a[8], b[8];
+    for (int i = 0; i < 4; ++i) {
+        const uint32_t tone = i < 2 ? c : line;
+        around(r, part[i].in, a);
+        around(r, part[i].out, b);
+        gfx_shade(g, a, b, 4, 1, SC_ALPHA(tone, part[i].a), SC_ALPHA(tone, part[i].b));
+    }
+    around(r, 1.0f, a);
+    around(r, 4.0f, b);
+    gfx_shade(g, a, b, 4, 1, line, line);
+}
+
+static int is_smooth(int engine)
+{
+    return material_get(stage_family(engine))->smooth;
+}
+
+/* The era of a modern cartridge in smooth letters, a long word in two lines. */
+static void smooth_era(gfx *g, int x, int cy, int max_w, uint32_t ink, uint32_t tint, const char *era)
+{
+    char a[32];
+    const char *cut = strchr(era, ' ');
+    if (!cut)
+        cut = strstr(era, "TABLE");
+    size_t n = cut ? (size_t)(cut - era) : 0;
+    if (font_measure(FONT_XL, era) <= max_w || !n || n >= sizeof a) {
+        big_name(g, x, cy - 40, max_w, ink, era);
+        return;
+    }
+    memcpy(a, era, n);
+    a[n] = '\0';
+    big_name(g, x, cy - 72, max_w, ink, a);
+    big_name(g, x, cy - 8, max_w, tint, *cut == ' ' ? cut + 1 : cut);
+}
+
 static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int engine, int dx)
 {
     const theme *th = &theme_dark;
-    int stairs = stage_family(engine) == FAMILY_CHIP;
-    int same = engine == stage_song_engine(v->heard);
+    int stairs = stage_family(engine) == FAMILY_CHIP, smooth = is_smooth(engine);
+    int same = engine == v->engine_heard;
     uint32_t shell = th->shell[stage_family(engine)];
     SDL_Rect q = chip_window(in);
     q.x += dx;
     /* the frame of the window, in the cartridge's own manner */
-    if (stairs) {
+    if (smooth) {
+        lit_frame(g, &q, shell);
+    } else if (stairs) {
         gfx_rect(g, q.x, q.y - 4, q.w, 4, shell);
         gfx_rect(g, q.x, q.y + q.h, q.w, 4, shell);
         gfx_rect(g, q.x - 4, q.y, 4, q.h, shell);
@@ -367,18 +420,23 @@ static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int en
     char era[32], *second;
     int x = q.x + q.w + 24, max_w = in->x + in->w + dx - x, y = q.y + q.h / 2 - 48;
     uint32_t ink = landed(th->ink, same, v->playing);
+    uint32_t tint = landed(material_mix(shell, SC_RGB(0xFFFFFF), 0.35), same, v->playing);
     snprintf(era, sizeof era, "%s", sc_engine_label((uint8_t)engine));
-    second = strchr(era, ' ');
-    if (second)
-        *second++ = '\0';
-    int s = 8;
-    while (s > 2 && pix_measure(era, s) > max_w)
-        --s;
-    if (!second)
-        y += 4 * s;
-    gfx_pix(g, s, x, y, ink, era);
-    if (second)
-        gfx_pix(g, s, x, y + 9 * s, landed(material_mix(shell, SC_RGB(0xFFFFFF), 0.35), same, v->playing), second);
+    if (smooth) {
+        smooth_era(g, x, q.y + q.h / 2, max_w, ink, tint, era);
+    } else {
+        second = strchr(era, ' ');
+        if (second)
+            *second++ = '\0';
+        int s = 8;
+        while (s > 2 && pix_measure(era, s) > max_w)
+            --s;
+        if (!second)
+            y += 4 * s;
+        gfx_pix(g, s, x, y, ink, era);
+        if (second)
+            gfx_pix(g, s, x, y + 9 * s, tint, second);
+    }
     if (!same && v->playing)
         gfx_text(g, FONT_UI_M, x, q.y + q.h - 14, th->focus, "FROM THE NEXT BAR");
 
@@ -453,12 +511,12 @@ static void tall_busy(gfx *g, const overlay_view *v, const SDL_Rect *in, int fro
         SDL_Rect q = busy_panel(in, d);
         int cx = q.x + q.w / 2;
         if (!front) {
-            uint32_t c = th->shell[stage_family(stage_song_engine(v->want))];
+            uint32_t c = th->shell[stage_family(v->engine)];
             gfx_rect(g, q.x, q.y, q.w, q.h, sel ? material_mix(c, SC_RGB(0x08090C), 0.78) : SC_ALPHA(0x000000, 120));
             if (sel)
                 gfx_rect_outline(g, q.x, q.y, q.w, q.h, 3, th->ink);
             else /* the chosen one's flower is the living one */
-                stage_draw_density(g, stage_song_engine(v->want), (float)cx, (float)(q.y + 70 + (q.h - 96) / 2),
+                stage_draw_density(g, v->engine, (float)cx, (float)(q.y + 70 + (q.h - 96) / 2),
                                    0.9f * busy_scale(&q), d, v->model->cur.hue);
             continue;
         }
@@ -475,6 +533,7 @@ static void chair(gfx *g, const overlay_view *v, int i, int cx, int feet, int si
 {
     int seat = stage_chair_seat(i), role = sits(v->want, seat);
     const sc_seat *s = &v->want->seats[seat];
+    const int muted = s->muted || ((v->muted >> seat) & 1u);
     double hit = 0.0;
     if (role < 0) {
         int q = size > 32 ? 24 : 16;
@@ -482,71 +541,106 @@ static void chair(gfx *g, const overlay_view *v, int i, int cx, int feet, int si
             gfx_rect(g, k & 1 ? cx + q / 2 - 5 : cx - q / 2, k & 2 ? feet - 4 : feet - q, 5, 3, theme_dark.sec);
         return;
     }
-    if (v->playing && !s->muted && v->heard->seats[seat].enabled && v->motion != MOTION_OFF)
+    if (v->playing && !muted && v->heard->seats[seat].enabled && v->motion != MOTION_OFF)
         hit = stage_hit(v->now, v->model->t_seat[seat], v->beat_ms) * (v->motion == MOTION_CALM ? 0.5 : 1.0);
     stage_draw_figure(g, (int)stage_player_for_role((uint8_t)role), s->patch.engine, (float)cx,
                       (float)feet - (float)size * 0.12f * (float)hit, (float)size * (1.0f + 0.12f * (float)hit),
-                      s->muted, hit);
+                      muted, hit);
+}
+
+/* One of the two lines about the chosen chair: its name, its button, and a value that slides
+ * sideways when it is changed. Returns where the value ends. */
+#define LINE_H   58
+#define VALUE_AT 126
+static int player_line(gfx *g, const overlay_view *v, const SDL_Rect *r, const char *name,
+                       uint32_t buttons, const label_slide *s, const char *value, int dy, uint32_t ink)
+{
+    const theme *th = &theme_dark;
+    int a, b;
+    (void)slide(s, v, 40.0, &a, &b);
+    gfx_rect(g, r->x, r->y, r->w, r->h, SC_ALPHA(th->focus, 26));
+    gfx_text(g, FONT_UI_M, r->x + 10, r->y + r->h / 2 - 9, th->focus, name);
+    keys_draw(g, buttons, r->x + 86, r->y + r->h / 2 - 14, 28, th->focus, th->sec);
+    return r->x + VALUE_AT + b +
+           gfx_text(g, FONT_UI_L, r->x + VALUE_AT + b, r->y + dy, ink, value);
 }
 
 static void tall_players(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in)
 {
     const theme *th = &theme_dark;
-    const int pitch = in->w / SC_MAX_SEATS, x0 = in->x + pitch / 2, mid = in->y + in->h / 2 + 4;
-    int seat = stage_chair_seat(p->chair), role = sits(v->want, seat), home = picker_home_role(seat);
-    int engine = v->want->seats[seat].patch.engine, x = x0 + p->chair * pitch, old_dx, new_dx;
-    int moving = slide(&p->who, v, 62.0, &old_dx, &new_dx), right = p->chair < SC_MAX_SEATS / 2;
+    const int pitch = in->w / SC_MAX_SEATS, x0 = in->x + pitch / 2;
+    const int seat = stage_chair_seat(p->chair), role = sits(v->want, seat);
+    const int home = picker_home_role(seat), x = x0 + p->chair * pitch;
+    const sc_seat *s = &v->want->seats[seat], *h = &v->heard->seats[seat];
+    /* on a tall screen the two lines and the chairs stand apart */
+    const int spare = in->h - 30 - 84 - 2 * LINE_H - 16, air = spare > 0 ? spare / 3 : 0;
+    const int feet = in->y + 30 + air + 58;
     char buf[32];
 
-    int waiting = v->playing && role != sits(v->heard, seat);
-    snprintf(buf, sizeof buf, waiting ? "FROM THE NEXT BAR" : "CHAIR %d OF %d", p->chair + 1, SC_MAX_SEATS);
-    heading(g, ROW_PLAYERS, in->x, in->y + 9, in->x + in->w, buf);
-    int nx = in->x + font_measure(FONT_UI_M, row_name[ROW_PLAYERS]) + 16;
-    gfx_text(g, FONT_UI_L, nx, in->y, landed(th->ink, !waiting, 1), role_name(role));
+    const int waiting = v->playing && (role != sits(v->heard, seat) ||
+                                       (role >= 0 && (s->patch.engine != h->patch.engine ||
+                                                      sc_seat_voice_role(s) != sc_seat_voice_role(h))));
+    const int nx = in->x + gfx_text(g, FONT_UI_M, in->x, in->y + 6, th->focus, row_name[ROW_PLAYERS]) + 20;
+    keys_draw(g, (1u << BTN_LEFT) | (1u << BTN_RIGHT), nx, in->y + 3, KEYS_L, th->focus, th->sec);
+    snprintf(buf, sizeof buf, "CHAIR %d OF %d", p->chair + 1, SC_MAX_SEATS);
+    gfx_text(g, FONT_UI_M, nx + KEYS_L + 8, in->y + 6, th->ink, buf);
+    if (waiting)
+        gfx_text_right(g, FONT_UI_M, in->x + in->w, in->y + 6, th->focus, "FROM THE NEXT BAR");
 
-    /* the wheel: a lit column through the chosen chair, the next one below, the last above */
-    gfx_rect(g, x - pitch / 2, mid - 84, pitch, 168, SC_ALPHA(th->focus, 40));
-    gfx_rect_outline(g, x - pitch / 2, mid - 32, pitch, 64, 3, th->focus);
+    /* the chairs, the chosen one standing on the two lines about it */
+    SDL_Rect who = { in->x, feet + 24 + air, in->w, LINE_H };
+    SDL_Rect snd = { in->x, who.y + LINE_H + 4, in->w, in->y + in->h - who.y - LINE_H - 8 };
+    if (snd.h > LINE_H + 10)
+        snd.h = LINE_H + 10;
+    gfx_rect(g, x - pitch / 2, feet - 56, pitch, who.y - feet + 56, SC_ALPHA(th->focus, 26));
+    gfx_rect(g, x - pitch / 2, feet - 56, pitch, 3, th->focus);
+    gfx_rect(g, x - pitch / 2, feet - 56, 3, who.y - feet + 56, th->focus);
+    gfx_rect(g, x + pitch / 2 - 3, feet - 56, 3, who.y - feet + 56, th->focus);
+    gfx_rect(g, in->x, who.y - 3, x - pitch / 2 + 3 - in->x, 3, th->focus);
+    gfx_rect(g, x + pitch / 2 - 3, who.y - 3, in->x + in->w - x - pitch / 2 + 3, 3, th->focus);
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         char num[2] = { (char)('1' + i), '\0' };
         int cx = x0 + i * pitch;
-        if (i != p->chair) {
-            chair(g, v, i, cx, mid + 20, 40);
-            gfx_text_center(g, FONT_UI_M, cx, mid + 28, th->sec, num);
-        } else if (!moving) {
-            chair(g, v, i, cx, mid + 22, 46);
-        }
+        chair(g, v, i, cx, feet, i == p->chair ? 46 : 38);
+        gfx_text_center(g, FONT_UI_M, cx, feet + 4, i == p->chair ? th->ink : th->sec, num);
     }
-    for (int k = moving ? -2 : -1; k <= (moving ? 2 : 1); ++k) {
-        int r = role;
-        if (!k && !moving)
-            continue;
-        for (int j = 0; j < (k < 0 ? -k : k); ++j)
-            r = picker_next_role(r, home, k);
-        int cy = mid + k * 62 + (moving ? new_dx : 0), size = k ? 32 : 46;
-        if (cy < mid - 70 || cy > mid + 70)
-            continue;
-        stage_draw_figure(g, r < 0 ? -1 : (int)stage_player_for_role((uint8_t)r), engine, (float)x,
-                          (float)(cy + size / 2), (float)size, 0, 0.0);
+
+    /* who: the one before and the one after beside it, with the button that brings them */
+    (void)player_line(g, v, &who, "WHO", (1u << BTN_NORTH) | (1u << BTN_SOUTH), &p->who,
+                      role_name(role), 10, landed(th->ink, role == sits(v->heard, seat), v->playing));
+    for (int k = -1; k <= 1; k += 2) {
+        const char *name = role_name(picker_next_role(role, home, k));
+        int cx = who.x + who.w - (k < 0 ? 208 : 100), cy = who.y + 21;
+        keys_draw(g, 1u << (k < 0 ? BTN_NORTH : BTN_SOUTH), cx, cy - 1, KEYS_S, th->focus, th->sec);
+        gfx_text(g, FONT_UI_M, cx + KEYS_S + 5, cy - 1, th->sec, name);
     }
-    { /* in words, under it all */
-        static const char text[] = "changes who sits in this chair";
-        int w = KEYS_L + 8 + font_measure(FONT_UI_M, text), tx = in->x + (in->w - w) / 2, ty = in->y + in->h - 28;
-        keys_draw(g, (1u << BTN_NORTH) | (1u << BTN_SOUTH), tx, ty, KEYS_L, th->focus, th->sec);
-        gfx_text(g, FONT_UI_M, tx + KEYS_L + 8, ty + 3, th->ink, text);
+
+    /* the sound: every one there is as a dot, those of one chip side by side */
+    if (role < 0) {
+        gfx_text(g, FONT_UI_M, snd.x + 10, snd.y + LINE_H / 2 - 9, th->sec, "SOUND");
+        gfx_text(g, FONT_UI_M, snd.x + VALUE_AT, snd.y + LINE_H / 2 - 9, th->sec, "nobody sits here");
+        return;
     }
-    for (int k = -1; k <= 1; k += 2) { /* which button brings whom */
-        uint32_t button = 1u << (k < 0 ? BTN_NORTH : BTN_SOUTH);
-        const char *who = role_name(picker_next_role(role, home, k));
-        int cy = mid + k * 62, bx = right ? x + pitch / 2 + 8 : x - pitch / 2 - 8 - KEYS_L;
-        gfx_rect(g, right ? bx - 4 : bx - 8 - font_measure(FONT_UI_M, who), cy - 14,
-                 KEYS_L + font_measure(FONT_UI_M, who) + 14, 28, SC_ALPHA(0x08090C, 200));
-        keys_draw(g, button, bx, cy - KEYS_L / 2, KEYS_L, th->focus, th->sec);
-        if (right)
-            gfx_text(g, FONT_UI_M, bx + KEYS_L + 6, cy - 9, th->ink, who);
+    const picker_tone t = { s->patch.engine, sc_seat_voice_role(s) };
+    const char *name = sc_voice_label((uint8_t)t.engine, (uint8_t)t.voice);
+    (void)player_line(g, v, &snd, "SOUND", 1u << BTN_WEST, &p->sound, name ? name : "", 3,
+                      landed(th->ink, !waiting, v->playing));
+    const int n = picker_sound_count(role), per = n / (int)SC_ENGINE_COUNT, at = picker_sound_index(role, t);
+    const int apart = n > 10 ? 8 : 12, dot = apart - 3; /* clear of the line on the left */
+    int dx = snd.x + snd.w - 10 - n * apart - ((int)SC_ENGINE_COUNT - 1) * 10;
+    for (int i = 0; i < n; ++i, dx += apart) {
+        if (i && i % per == 0)
+            dx += 10;
+        if (i == at)
+            gfx_rect(g, dx - 1, snd.y + 38, dot + 2, 16, th->focus);
         else
-            gfx_text_right(g, FONT_UI_M, bx - 6, cy - 9, th->ink, who);
+            gfx_rect(g, dx, snd.y + 42, dot, 9, SC_ALPHA(th->ink, 110));
     }
+    if (t.engine == v->engine)
+        snprintf(buf, sizeof buf, "goes along with the chip");
+    else
+        snprintf(buf, sizeof buf, "stays %s", sc_engine_label((uint8_t)t.engine));
+    gfx_text(g, FONT_UI_M, snd.x + VALUE_AT, snd.y + 37, t.engine == v->engine ? th->sec : th->focus, buf);
 }
 
 /* ---- The rows, as strips -------------------------------------------------------------- */
@@ -561,7 +655,10 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
     case ROW_CHIP: {
         const int engines = SC_ENGINE_COUNT;
         stage_draw_emblem(g, p->cart.to, (float)ax, (float)cy, 19.0f, 0.39f);
-        gfx_pix(g, 4, vx, cy - 14, th->ink, sc_engine_label((uint8_t)p->cart.to));
+        if (is_smooth(p->cart.to))
+            gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, sc_engine_label((uint8_t)p->cart.to));
+        else
+            gfx_pix(g, 4, vx, cy - 14, th->ink, sc_engine_label((uint8_t)p->cart.to));
         snprintf(buf, sizeof buf, "%d OF %d", p->cart.to + 1, engines);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         break;

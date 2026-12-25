@@ -1,7 +1,7 @@
 /* The picker over the Stage: four rows on one page, all of them readable at once. The
  * highlighted row is tall and shows its thing in full: the chip a label with a window, the
  * style a sleeve with its rhythm pressed into it, the busyness its three patterns, the
- * players their chairs. Window and sleeve are cut around the living picture: the flower goes
+ * players their chairs with who sits there and which sound that player has. Window and sleeve are cut around the living picture: the flower goes
  * on dancing inside. Every other row is a strip with its name and value. */
 #ifndef SC_OVERLAY_H
 #define SC_OVERLAY_H
@@ -20,6 +20,8 @@ typedef struct overlay_view {
     const stage_model *model;
     /* what was picked, and what is heard until the next bar line */
     const sc_song *want, *heard;
+    int    engine, engine_heard;  /* of the band */
+    uint32_t muted;               /* seats muted live */
     int    style, style_heard;    /* -1 = none */
     int    density, density_heard;
 } overlay_view;

@@ -42,6 +42,11 @@ typedef struct audio_state {
     SDL_atomic_t cb_total_us, cb_count, cb_max_us, cb_worst_us, overruns, late;
     SDL_atomic_t peak_bits[2];
 
+    /* Debug capture of what goes to the device (see audio_capture_start). */
+    SDL_atomic_t cap_on, cap_pos; /* cap_pos in frames */
+    float       *cap;
+    uint32_t     cap_max;         /* frames */
+
     /* callback-private */
     Uint64 last_start;
     double phase, phase_inc;
@@ -71,5 +76,12 @@ void audio_fade_out(audio_state *a);
 void audio_snapshot_take(audio_state *a, audio_snapshot *s);
 /* Output peak per channel since the previous call, measured after the test tone. */
 void audio_peaks_take(audio_state *a, float peak[2]);
+
+/* Debug: keeps a copy of what the callback sends to the device, from now on, for at most
+ * `seconds`. The callback only copies into memory taken here. Main thread only. */
+void audio_capture_start(audio_state *a, unsigned seconds);
+/* Stops the copy and gives what was kept: frames, and the stereo samples through *out (owned
+ * by the audio state, good until the next start). 0 when nothing was being kept. */
+uint32_t audio_capture_stop(audio_state *a, const float **out);
 
 #endif /* SC_AUDIO_H */

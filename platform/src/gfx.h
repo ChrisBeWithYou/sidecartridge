@@ -86,6 +86,10 @@ void gfx_line(gfx *g, float x0, float y0, float x1, float y1, float thick, uint3
 void gfx_fan(gfx *g, float cx, float cy, const float *pts, int n, uint32_t argb);
 /* The band between two closed outlines of n points each. */
 void gfx_band(gfx *g, const float *outer, const float *inner, int n, uint32_t argb);
+/* The strip between two lines of n points each, blending from colour ca along a to cb along b.
+ * closed: the lines are outlines, joined at their ends. */
+void gfx_shade(gfx *g, const float *a, const float *b, int n, int closed, uint32_t ca,
+               uint32_t cb);
 void gfx_disc(gfx *g, float cx, float cy, float r, int segs, uint32_t argb);
 void gfx_ring(gfx *g, float cx, float cy, float r_in, float r_out, int segs, uint32_t argb);
 

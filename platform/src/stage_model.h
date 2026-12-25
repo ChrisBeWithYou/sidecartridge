@@ -44,8 +44,8 @@ int stage_seat_chair(int seat);
  * fewest that hold them all. */
 int stage_seat_players(const sc_song *song, stage_chair out[STAGE_MAX_CHAIRS]);
 
-/* The engine the band as a whole plays: that of the first occupied chair. */
-int stage_song_engine(const sc_song *song);
+/* Players that are muted live (a bit per seat), on top of what the song says. */
+void stage_mute_players(stage_chair chairs[STAGE_MAX_CHAIRS], uint32_t seats);
 
 /* ---- Layout -------------------------------------------------------------------- */
 
@@ -132,6 +132,9 @@ typedef struct stage_model {
     uint32_t   beats;                   /* beats heard, turns the flower */
     stage_copy copy[STAGE_COPIES];
     int        copy_next;
+    int        fill;                    /* the drummer is playing a fill */
+    double     t_fill;                  /* when it began or ended */
+    uint32_t   hits;                    /* drum hits heard, turns the star of a fill */
 
     flower_spec cur, old;
     int        chord;                   /* slot shown, -1 before the first */
@@ -165,5 +168,22 @@ double stage_pitch_height(uint8_t pitch);
 /* A drum hit's blocks: distance from the player's edge in pixels, t ms after the hit. They
  * fly out and are back after STAGE_COPY_MS. */
 double stage_burst(double t_ms);
+/* The star behind a drummer who plays a fill: how far it is out, 0..1. It opens when the fill
+ * begins and closes when it lands. */
+double stage_fill_star(const stage_model *m, double now_ms);
+
+/* How loud parts of the band are, 0..1, guessed from their last notes: the engine reports no
+ * level per seat. */
+typedef struct stage_levels {
+    float chords, bass, drums;
+    float loudest; /* of everything with a tune: chords, section, arp and lead */
+} stage_levels;
+
+/* Now, for the song that is heard; seats muted live (a bit each) are silent. */
+void stage_levels_at(const stage_model *m, const sc_song *song, uint32_t muted, double now_ms,
+                     double beat_ms, stage_levels *out);
+/* Moves *l towards `want` for dt ms, so that a note does not make the scenery jump. */
+#define STAGE_LEVEL_MS 45.0
+void stage_levels_follow(stage_levels *l, const stage_levels *want, double dt_ms);
 
 #endif /* SC_STAGE_MODEL_H */

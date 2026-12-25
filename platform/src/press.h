@@ -7,9 +7,14 @@
  *  - Tapped, it fires on release, and only if no other button went down while it was held
  *    and the press was shorter than the tap window.
  *  - A long press with nothing else does nothing, so changing your mind costs nothing.
- * Two shoulders held together are neither: both give up their tap, and the one that went
- * down first keeps the layer. A shoulder pressed while Select is held is part of a Select
- * combination, never a tap.
+ * Two shoulders held together: neither is a tap any more, and the one that went down first
+ * keeps the layer. The other is only a button inside it (R1 then L1 is the melody an octave up,
+ * never a mute). When the first is let go:
+ *  - L1 first: R1 takes over, so sliding from the mutes into the melody works;
+ *  - R1 first: L1 is spent, and buttons do nothing until it is up too. It was held as an
+ *    octave, and the next press must not turn into a mute or a tempo change.
+ * A shoulder pressed while Select is held is part of a Select combination, never a tap, and is
+ * spent in the same way.
  *
  * A button keeps the meaning it had when it went down: its release carries the same layer,
  * whichever is let go first. */
@@ -19,6 +24,7 @@
 #include "app.h"
 
 #define PRESS_NO_LAYER   0xFF
+#define PRESS_SPENT      0xFE /* inside the hold of a shoulder that means nothing any more */
 #define PRESS_TAP_MS     250 /* default tap window */
 #define PRESS_TAP_MIN_MS 80
 #define PRESS_TAP_MAX_MS 600
@@ -35,7 +41,8 @@ typedef enum { PRESS_DOWN = 0, PRESS_UP, PRESS_TAP } press_kind;
 typedef struct press {
     uint8_t kind;    /* press_kind */
     uint8_t button;  /* app_button */
-    uint8_t layer;   /* BTN_L1 or BTN_R1 when it was pressed inside that hold */
+    uint8_t layer;   /* BTN_L1 or BTN_R1 when it was pressed inside that hold, or one of the
+                        two above */
 } press;
 
 typedef struct press_state {
@@ -44,7 +51,7 @@ typedef struct press_state {
     uint32_t held;
     uint32_t clean;             /* shoulders that may still be a tap */
     uint8_t  layer[BTN_COUNT];  /* of each held button */
-    uint8_t  first;             /* the shoulder that owns the layer, PRESS_NO_LAYER if none */
+    uint8_t  first;             /* the shoulder that owns the layer, or PRESS_NO_LAYER, PRESS_SPENT */
     uint64_t t_repeat;
     uint8_t  repeat_button;
     uint8_t  alone;             /* held button that went down alone and still is */

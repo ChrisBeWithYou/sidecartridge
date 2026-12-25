@@ -167,6 +167,7 @@ int material_build(gfx *g)
     bake_ramps(g);
     bake_scenery(g);
     bake_small(g);
+    material_glow_build();
     return art.ok ? 0 : -1;
 }
 
@@ -419,5 +420,6 @@ static void ramp_shadow(gfx *g, float cx, float feet, float size, float lift)
 }
 
 const material material_ramp = {
-    "ramp", ramp_pose, ramp_fill, ramp_edge, ramp_ring, ramp_burst, ramp_back, ramp_shadow
+    "ramp", ramp_pose, ramp_fill, ramp_edge, ramp_ring, ramp_burst, ramp_back, ramp_shadow,
+    NULL, NULL, NULL, 0
 };

@@ -59,12 +59,11 @@ int stage_seat_players(const sc_song *song, stage_chair out[STAGE_MAX_CHAIRS])
     return last <= 4 ? 4 : last <= 6 ? 6 : 8;
 }
 
-int stage_song_engine(const sc_song *song)
+void stage_mute_players(stage_chair chairs[STAGE_MAX_CHAIRS], uint32_t seats)
 {
-    for (int i = 0; song && i < STAGE_MAX_CHAIRS; ++i)
-        if (song->seats[chair_seat[i]].enabled)
-            return song->seats[chair_seat[i]].patch.engine;
-    return song ? song->seats[0].patch.engine : 0;
+    for (int i = 0; i < STAGE_MAX_CHAIRS; ++i)
+        if (chairs[i].state == CHAIR_PLAYING && ((seats >> chairs[i].seat) & 1u))
+            chairs[i].state = CHAIR_MUTED;
 }
 
 /* ---- Layout -------------------------------------------------------------------- */
@@ -238,7 +237,7 @@ void stage_init(stage_model *m)
         m->t_pc[i] = LONG_AGO;
     for (int i = 0; i < STAGE_COPIES; ++i)
         m->copy[i].t = LONG_AGO;
-    m->t_bass = m->t_beat = m->t_bar = m->t_change = m->t_skin = LONG_AGO;
+    m->t_bass = m->t_beat = m->t_bar = m->t_change = m->t_skin = m->t_fill = LONG_AGO;
     m->chord = -1;
     m->cur.root = m->old.root = -1;
 }
@@ -255,6 +254,8 @@ void stage_event(stage_model *m, const sc_ui_event *ev, const sc_song *song, dou
         player_kind kind = stage_player_for_role(s->role);
         m->t_seat[ev->seat] = at;
         m->v_seat[ev->seat] = (float)ev->velocity / 65535.0f;
+        if (kind == PLAYER_DRUMS)
+            m->hits++;
         if (kind == PLAYER_BASS)
             m->t_bass = at;
         else if (kind != PLAYER_DRUMS)
@@ -277,6 +278,18 @@ void stage_event(stage_model *m, const sc_ui_event *ev, const sc_song *song, dou
         c->used = 1;
         break;
     }
+    case SC_UI_FILL:
+        if (ev->flags & SC_UI_FLAG_REFUSED)
+            break;
+        m->fill = ev->pitch != 0;
+        m->t_fill = at;
+        break;
+    case SC_UI_TRANSPORT:
+        if (m->fill && !ev->pitch) {
+            m->fill = 0;
+            m->t_fill = at;
+        }
+        break;
     case SC_UI_BEAT:
         m->t_beat = at;
         m->beats++;
@@ -340,10 +353,45 @@ double stage_pitch_height(uint8_t pitch)
     return ease_clamp(((double)pitch - 36.0) / 60.0); /* five octaves from the low C */
 }
 
+double stage_fill_star(const stage_model *m, double now)
+{
+    return m->fill ? ease_out(motion_progress(now, m->t_fill, T_S))
+                   : 1.0 - ease_in(motion_progress(now, m->t_fill, T_M));
+}
+
 double stage_burst(double t)
 {
     if (t < 0.0 || t >= STAGE_COPY_MS)
         return 0.0;
     double u = t / STAGE_COPY_MS;
     return 24.0 * 4.0 * u * (1.0 - u);
+}
+
+/* ---- Levels -------------------------------------------------------------------- */
+
+void stage_levels_at(const stage_model *m, const sc_song *song, uint32_t muted, double now,
+                     double beat_ms, stage_levels *out)
+{
+    memset(out, 0, sizeof *out);
+    for (int i = 0; song && i < SC_MAX_SEATS; ++i) {
+        const sc_seat *s = &song->seats[i];
+        if (!s->enabled || s->muted || ((muted >> i) & 1u))
+            continue;
+        const float v = m->v_seat[i] * (float)stage_hit(now, m->t_seat[i], beat_ms);
+        float *part = s->role == SC_SEAT_BASS ? &out->bass
+                      : s->role == SC_SEAT_DRUMS ? &out->drums : &out->loudest;
+        if (v > *part)
+            *part = v;
+        if (s->role == SC_SEAT_CHORDS && v > out->chords)
+            out->chords = v;
+    }
+}
+
+void stage_levels_follow(stage_levels *l, const stage_levels *want, double dt)
+{
+    const float u = dt > 0.0 ? (float)(1.0 - motion_exp(-dt / STAGE_LEVEL_MS)) : 0.0f;
+    l->chords += (want->chords - l->chords) * u;
+    l->bass += (want->bass - l->bass) * u;
+    l->drums += (want->drums - l->drums) * u;
+    l->loudest += (want->loudest - l->loudest) * u;
 }

@@ -18,11 +18,14 @@
 #define BUDGET_MS 14.0   /* a frame over this for 30 frames in a row degrades effects */
 
 typedef char screens_are_contexts[SCREEN_STAGE + 0 == CTX_STAGE + 0 ? 1 : -1];
+typedef char print_is_a_context[CTX_PRINT == CTX_PLAYERS + 1 ? 1 : -1];
 typedef char rows_are_contexts[CTX_PLAYERS - CTX_CHIP == ROW_PLAYERS + 0 ? 1 : -1];
 
 /* Which part of the binding table holds now. */
 static int context(const ui_state *u)
 {
+    if (u->screen == SCREEN_STAGE && u->print.open)
+        return CTX_PRINT;
     return u->screen == SCREEN_STAGE && u->pick.open ? CTX_CHIP + u->pick.row : u->screen;
 }
 
@@ -92,6 +95,8 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
     u->motion = o->motion;
     press_init(&u->press, o->tap_ms);
     picker_init(&u->pick);
+    print_page_init(&u->print);
+    u->t_note = -1e9;
     u->heard.style_i = -1;
     u->engine_dir = u->style_dir = 1;
     u->ok = 1;
@@ -197,8 +202,35 @@ static void toggle_picker(ui_state *u)
     u->walk_later = 0;
 }
 
+void ui_say(ui_state *u, const char *text)
+{
+    snprintf(u->note, sizeof u->note, "%s", text);
+    u->t_note = now_ms(u);
+}
+
+/* One page at a time: opening one closes the other. */
+static void toggle_print(ui_state *u)
+{
+    if (u->pick.open)
+        toggle_picker(u);
+    print_page_toggle(&u->print, now_ms(u));
+}
+
+static void change_row(ui_state *u, int dir)
+{
+    double t = now_ms(u);
+    picker_request r;
+    if (u->print.open) {
+        print_page_change(&u->print, dir, t);
+    } else if (picker_change(&u->pick, dir, t, &r)) {
+        if (r.type == REQ_ENGINE) u->engine_dir = r.dir;
+        if (r.type == REQ_STYLE) u->style_dir = r.dir;
+        request(u, &r);
+    }
+}
+
 /* Carries out the interface's own actions; the others are handed back for main.c. */
-static int do_action(ui_state *u, int action, int button)
+static int do_action(ui_state *u, int action)
 {
     double t = now_ms(u);
     picker_request r;
@@ -208,6 +240,8 @@ static int do_action(ui_state *u, int action, int button)
          * both, --screen still opens them. */
         if (u->pick.open)
             toggle_picker(u);
+        if (u->print.open)
+            toggle_print(u);
         u->screen = u->screen == SCREEN_HUD ? SCREEN_STAGE : SCREEN_HUD;
         printf("ui: screen %s\n", screen_names[u->screen]);
         break;
@@ -215,25 +249,29 @@ static int do_action(ui_state *u, int action, int button)
     case ACT_SWAP_PREV: start_swap(u, -1); break;
     case ACT_SWAP_NEXT: start_swap(u, +1); break;
     case ACT_THEME:     u->dark = !u->dark; break;
-    case ACT_PICKER:    toggle_picker(u); break;
-    case ACT_ROW_PREV:  picker_move_row(&u->pick, -1, t); break;
-    case ACT_ROW_NEXT:  picker_move_row(&u->pick, 1, t); break;
-    case ACT_PREV:
-    case ACT_NEXT:
-        if (picker_change(&u->pick, action == ACT_NEXT ? 1 : -1, t, &r)) {
-            if (r.type == REQ_ENGINE) u->engine_dir = r.dir;
-            if (r.type == REQ_STYLE) u->style_dir = r.dir;
-            request(u, &r);
-        }
+    case ACT_PICKER:
+        if (u->print.open)
+            toggle_print(u);
+        toggle_picker(u);
         break;
+    case ACT_PRINT:     toggle_print(u); break;
+    case ACT_ROW_PREV:
+    case ACT_ROW_NEXT:
+        if (u->print.open)
+            print_page_move(&u->print, action == ACT_ROW_NEXT ? 1 : -1, t);
+        else
+            picker_move_row(&u->pick, action == ACT_ROW_NEXT ? 1 : -1, t);
+        break;
+    case ACT_PREV:      change_row(u, -1); break;
+    case ACT_NEXT:      change_row(u, 1); break;
     case ACT_SIT_PREV:
     case ACT_SIT_NEXT:
         if (picker_sit(&u->pick, action == ACT_SIT_NEXT ? 1 : -1, t, &r))
             request(u, &r);
         break;
-    case ACT_MUTE:
-        if (picker_mute_seat(button) >= 0)
-            u->pick.mutes ^= 1u << picker_mute_seat(button);
+    case ACT_SOUND:
+        if (picker_sound(&u->pick, 1, t, &r))
+            request(u, &r);
         break;
     default:
         return action >= ACT_FOR_MAIN ? action : ACT_NONE;
@@ -250,6 +288,11 @@ static const ui_binding *find_binding(const ui_state *u, int key, int with)
 
 static int button_down(ui_state *u, int button, int layer, int select)
 {
+    if (u->printing) { /* nothing but the end of it; the button means nothing else */
+        u->eaten |= 1u << button;
+        u->select_armed = 0;
+        return ACT_PRINT_STOP;
+    }
     if (u->help) {
         /* Any button closes the page and does nothing else, except a Select combination
          * when Select has been held since it opened: the page has just shown them. */
@@ -266,7 +309,7 @@ static int button_down(ui_state *u, int button, int layer, int select)
     if (select)
         u->select_armed = 0;
     const ui_binding *b = find_binding(u, button, layer >= 0 ? layer : select ? BTN_SELECT : -1);
-    return b ? do_action(u, b->action, button) : ACT_NONE;
+    return b ? do_action(u, b->action) : ACT_NONE;
 }
 
 static int button_up(ui_state *u, int button, int tap)
@@ -277,18 +320,10 @@ static int button_up(ui_state *u, int button, int tap)
         tap = u->select_armed;
         u->select_armed = 0;
     }
-    if (button == BTN_L1 && u->pick.mutes) { /* what was gathered lands together */
-        picker_request r;
-        memset(&r, 0, sizeof r);
-        r.type = REQ_MUTES;
-        r.seats = u->pick.mutes;
-        request(u, &r);
-        u->pick.mutes = 0;
-    }
-    if (!tap || eaten || u->help)
+    if (!tap || eaten || u->help || u->printing)
         return ACT_NONE;
     const ui_binding *b = binding_find(context(u), KEY_TAP | button, -1);
-    return b ? do_action(u, b->action, button) : ACT_NONE;
+    return b ? do_action(u, b->action) : ACT_NONE;
 }
 
 int ui_button(ui_state *u, const input_event *e, uint32_t held)
@@ -305,19 +340,27 @@ int ui_button(ui_state *u, const input_event *e, uint32_t held)
 
 /* ---- Audio clock and heard events ---------------------------------------------- */
 
-void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density)
+/* A style's id as words in capitals; empty without a style. */
+static void style_label(int style, char *out, size_t cap)
+{
+    size_t n = 0;
+    for (const char *id = sc_style_id(style); id && *id && n + 1 < cap; ++id) {
+        char c = *id;
+        out[n++] = c >= 'a' && c <= 'z' ? (char)(c - 'a' + 'A') : c == '_' || c == '-' ? ' ' : c;
+    }
+    out[n] = '\0';
+}
+
+void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density,
+                    int engine)
 {
     ui_posted *p = &u->posted[serial % UI_POSTED];
     p->serial = serial;
     p->song = *song;
     p->style_i = style;
     p->density = density;
-    size_t n = 0;
-    for (const char *id = sc_style_id(style); id && *id && n + 1 < sizeof p->style; ++id) {
-        char c = *id;
-        p->style[n++] = c >= 'a' && c <= 'z' ? (char)(c - 'a' + 'A') : c == '_' || c == '-' ? ' ' : c;
-    }
-    p->style[n] = '\0';
+    p->engine = engine;
+    style_label(style, p->style, sizeof p->style);
 }
 
 /* The posted song with this serial is what is heard since `at`: whatever is new about the
@@ -327,7 +370,7 @@ static void song_heard(ui_state *u, uint32_t serial, double at)
     const ui_posted *p = &u->posted[serial % UI_POSTED];
     if (!serial || p->serial != serial)
         return;
-    int first = !u->heard.serial, was = stage_song_engine(&u->heard.song);
+    int first = !u->heard.serial, was = u->heard.engine;
     uint32_t walk = first ? 0u : u->heard.style_i != p->style_i ? 0xFFu : 0u;
     for (int i = 0; i < SC_MAX_SEATS && !first; ++i) {
         const sc_seat *a = &u->heard.song.seats[i], *b = &p->song.seats[i];
@@ -339,7 +382,7 @@ static void song_heard(ui_state *u, uint32_t serial, double at)
         u->walk_later = 1;
     else if (walk)
         stage_walk_on(&u->stage, walk & seats_on(&p->song), at);
-    if (!first && was != stage_song_engine(&p->song))
+    if (!first && was != p->engine)
         stage_reskin(&u->stage, at);
 }
 
@@ -395,6 +438,12 @@ static void events_pump(ui_state *u, const sc_stats *st, double tnow)
             u->beat_tick = 0.0;
         } else if (e->type == SC_UI_SONG) {
             song_heard(u, e->serial, at);
+        } else if (e->type == SC_UI_MUTE && e->seat < SC_MAX_SEATS) {
+            u->heard_mutes &= ~(1u << e->seat);
+            if (e->pitch)
+                u->heard_mutes |= 1u << e->seat;
+        } else if (e->type == SC_UI_FILL && (e->flags & SC_UI_FLAG_REFUSED)) {
+            ui_say(u, u->heard_playing ? "NO DRUMMER TO PLAY A FILL" : "FILL: PRESS START FIRST");
         }
         bloom_event(&u->bl, e, tnow);
         stage_event(&u->stage, e, u->heard.serial ? &u->heard.song : NULL, at);
@@ -404,6 +453,8 @@ static void events_pump(ui_state *u, const sc_stats *st, double tnow)
     /* The song event itself was lost (ring full): catch up once nothing is waiting. */
     if (u->pend_count == 0 && u->heard.serial != st->song_serial)
         song_heard(u, st->song_serial, tnow);
+    if (u->pend_count == 0)
+        u->heard_mutes = st->live_mutes;
 }
 
 /* ---- Demo screen --------------------------------------------------------------- */
@@ -636,22 +687,82 @@ static double heard_tick(const ui_state *u, const sc_song *song)
     return u->beat_tick + ms * ticks_per_ms(song);
 }
 
-/* Seats that are, or once L1 is let go will be, muted; and seats that differ from what is
- * heard, whose numbers blink until the bar line. */
-static void pending_seats(const ui_state *u, const sc_song *edit, const sc_song *heard,
+const sc_harmony_frame *ui_heard_frame(const ui_state *u, const sc_song *fallback)
+{
+    const sc_song *song = u->heard.serial ? &u->heard.song : fallback;
+    stage_position pos;
+    stage_position_at(song, heard_tick(u, song), &pos);
+    return &song->frames[pos.chord < 0 ? 0 : pos.chord];
+}
+
+int ui_octave(const ui_state *u)
+{
+    if (u->press.first != BTN_R1)
+        return 0;
+    return (int)((u->press.held >> BTN_L1) & 1u) - (int)((u->press.held >> BTN_L2) & 1u);
+}
+
+/* Seats that are muted, or asked to be; and seats that differ from what is heard, whose
+ * numbers blink until they are the same. */
+static void pending_seats(const ui_state *u, const ui_band *band, const sc_song *heard,
                           uint32_t *muted, uint32_t *waiting)
 {
     *muted = *waiting = 0;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
-        const sc_seat *a = &edit->seats[i], *b = &heard->seats[i];
-        int m = a->muted != 0;
-        if (a->enabled && ((u->pick.mutes >> i) & 1u))
-            m = !m;
-        if (a->enabled && m)
+        const sc_seat *a = &band->song->seats[i], *b = &heard->seats[i];
+        const uint32_t want = (band->muted >> i) & 1u;
+        if (a->enabled && (want || a->muted))
             *muted |= 1u << i;
-        if (a->enabled != b->enabled || (a->enabled && (a->role != b->role || m != (b->muted != 0))))
+        if (a->enabled != b->enabled ||
+            (a->enabled && (a->role != b->role || want != ((u->heard_mutes >> i) & 1u))))
             *waiting |= 1u << i;
     }
+}
+
+/* The strip that says which button plays what, over the lower part of the flower. */
+static void draw_melody(ui_state *u, const ui_band *band, const stage_view *v, int y)
+{
+    const sc_harmony_frame *f = &v->song->frames[v->pos.chord < 0 ? 0 : v->pos.chord];
+    melody_map map;
+    char names[MELODY_SLOTS][4];
+    melody_map_make(f, ui_octave(u), &map);
+    for (int i = 0; i < MELODY_SLOTS; ++i)
+        melody_note_name(f, v->chord, map.pitch[i], names[i]);
+    melody_strip_draw(&u->g, v->w / 2, y, (const char (*)[4])names, band->melody,
+                      flower_colour[u->stage.cur.hue], band->lead_sound, band->lead_hidden,
+                      ui_octave(u), v->chord);
+}
+
+/* The Print page, or a live print under way, over the Stage. */
+static void draw_print(ui_state *u, const layout *l, const ui_band *band, const stage_view *sv,
+                       double step)
+{
+    print_view v;
+    memset(&v, 0, sizeof v);
+    v.w = l->out_w;
+    v.h = l->out_h;
+    v.now = now_ms(u);
+    v.motion = sv->motion;
+    v.playing = sv->playing;
+    v.step = step;
+    v.beat_ms = sv->beat_ms;
+    v.song = band->song;
+    v.sum = &u->sum;
+    v.st = band->print;
+    char style[24];
+    style_label(band->style, style, sizeof style);
+    v.style = style;
+    if (u->printing) {
+        live_print at;
+        print_live_at(&v.st->plan, v.st->count_in, v.st->downbeat, v.st->end, u->heard_frame, &at);
+        print_live_draw(&u->g, &v, &at);
+        return;
+    }
+    if (!print_page_visible(&u->print, &v))
+        return;
+    print_page_summary(&u->print, band->song, band->muted, sc_style_id(band->style),
+                       (uint32_t)u->sample_rate, &u->sum);
+    print_page_draw(&u->g, &u->print, &v);
 }
 
 static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const stage_pose *pose)
@@ -666,6 +777,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.w = l->out_w;
     v.h = l->out_h;
     v.song = song;
+    v.engine = u->heard.serial ? u->heard.engine : band->engine;
+    v.muted = u->heard_mutes;
     v.playing = u->heard_playing && !pose->stopped;
     v.beat_ms = motion_beat_ms(song->tempo_bpm);
     v.style = u->heard.serial ? u->heard.style : "";
@@ -674,11 +787,20 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.motion = pose->motion;
     v.degrade = u->degrade;
     v.mute_hint = press_layer_open(&u->press, BTN_L1, u->now_us);
-    pending_seats(u, edit, song, &v.want_muted, &v.waiting);
+    const int melody = !u->printing && !u->print.open && press_layer_open(&u->press, BTN_R1, u->now_us);
+    v.lead_seat = melody && !band->lead_hidden ? band->lead : -1;
+    pending_seats(u, band, song, &v.want_muted, &v.waiting);
 
     double per_ms = ticks_per_ms(song), tick = pose->stopped ? 0.0 : heard_tick(u, song);
     stage_position_at(song, tick, &v.pos);
     v.next_ms = v.pos.to_next / per_ms;
+    if (!pose->stopped) {
+        stage_levels want;
+        stage_levels_at(&u->stage, song, u->heard_mutes, tnow, v.beat_ms, &want);
+        stage_levels_follow(&u->level, &want, tnow - u->t_level);
+        u->t_level = tnow;
+        v.level = u->level;
+    }
     stage_model rest, *model = &u->stage;
     if (pose->stopped) { /* as it looks once everything has settled */
         stage_init(&rest);
@@ -714,6 +836,9 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.beat_ms = v.beat_ms;
     o.model = model;
     o.want = edit;
+    o.engine = band->engine;
+    o.engine_heard = v.engine;
+    o.muted = band->muted;
     o.heard = song;
     o.style = band->style;
     o.style_heard = u->heard.serial ? u->heard.style_i : band->style;
@@ -741,6 +866,10 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.show = STAGE_SHOW_ALL;
     if (pk->open)
         v.show = below ? STAGE_SHOW_PLAYERS : 0;
+    if (u->print.open)
+        v.show = STAGE_SHOW_FLOWER;
+    if (u->printing) /* the words belong to the print now, the band dances on behind it */
+        v.show = STAGE_SHOW_FLOWER | STAGE_SHOW_PLAYERS | STAGE_SHOW_WAVES;
     stage_draw(model, &u->g, &v, tnow);
     if (overlay_visible(pk, &o)) {
         overlay_window win;
@@ -767,8 +896,20 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
             gfx_rect(&u->g, 0, top - 24, v.w, v.h, SC_RGB(0x08090C));
             stage_draw_players(model, &u->g, &v, tnow);
         }
-        mute_note_draw(&u->g, v.w / 2, pk->open && below ? top - 36 : top - 24); /* over the row's own words */
+        note_draw(&u->g, v.w / 2, pk->open && below ? top - 36 : top - 24, /* over the row's own words */
+                  "MUTE: press the button under a player");
+    } else if (tnow - u->t_note < 1600.0 && !u->printing) {
+        stage_layout sl;
+        stage_layout_compute(&sl, v.w, v.h, v.chairs);
+        note_draw(&u->g, v.w / 2, pk->open || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
+                  u->note);
     }
+    if (melody) {
+        stage_layout sl;
+        stage_layout_compute(&sl, v.w, v.h, v.chairs);
+        draw_melody(u, band, &v, pk->open ? v.h - HINT_BAR_H - MELODY_STRIP_H - 4 : sl.feet_y - sl.hit - 32 - MELODY_STRIP_H);
+    }
+    draw_print(u, l, band, &v, o.step);
 }
 
 static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band *band, int dark,
@@ -788,7 +929,11 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
     int ctx = screen == SCREEN_STAGE ? context(u) : screen;
     if (u->help)
         help_draw(&u->g, l->out_w, l->out_h, ctx);
-    else if (screen != SCREEN_STAGE || !press_layer_open(&u->press, BTN_L1, u->now_us))
+    else if (screen == SCREEN_STAGE && (u->printing || press_layer_open(&u->press, BTN_L1, u->now_us)))
+        return; /* the screen itself says what to press */
+    else if (screen == SCREEN_STAGE && !u->print.open && press_layer_open(&u->press, BTN_R1, u->now_us))
+        hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing, band->style >= 0);
+    else
         hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing, band->style >= 0);
 }
 
@@ -903,7 +1048,7 @@ static void timing_add(ui_timing *t, double draw, double gap, const gfx_stats *s
 static void picker_service(ui_state *u, const ui_band *band)
 {
     double t = now_ms(u);
-    int engine = stage_song_engine(band->song), hidden = u->screen != SCREEN_STAGE;
+    int engine = band->engine, hidden = u->screen != SCREEN_STAGE;
     int shown = !hidden && u->pick.open;
     if (engine != u->pick.cart.to) {
         if (!shown || u->pick.row != ROW_CHIP)
@@ -920,13 +1065,16 @@ static void picker_service(ui_state *u, const ui_band *band)
     if (shown && !u->help && u->pick.row == ROW_STYLE) { /* flipping through on a held direction */
         int b = press_repeat(&u->press, (1u << BTN_LEFT) | (1u << BTN_RIGHT), u->now_us);
         if (b >= 0 && !(u->eaten & (1u << b))) /* not the press that closed the help page */
-            do_action(u, b == BTN_RIGHT ? ACT_NEXT : ACT_PREV, b);
+            do_action(u, b == BTN_RIGHT ? ACT_NEXT : ACT_PREV);
     }
+    if (shown && !u->help && u->pick.row == ROW_PLAYERS && /* and through the sounds */
+        press_repeat(&u->press, 1u << BTN_WEST, u->now_us) == BTN_WEST && !(u->eaten & (1u << BTN_WEST)))
+        do_action(u, ACT_SOUND);
     if (press_long(&u->press, BTN_SELECT, u->now_us) && u->select_armed) {
         const ui_binding *b = binding_find(context(u), KEY_LONG | BTN_SELECT, -1);
         u->select_armed = 0;
         if (b)
-            do_action(u, b->action, BTN_SELECT);
+            do_action(u, b->action);
     }
 }
 
@@ -938,6 +1086,7 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
     double tnow = now_ms(u);
     u->now_us = t_start;
     u->out_h = l->out_h;
+    u->printing = band->print->live && u->screen == SCREEN_STAGE;
     if (audio_ok)
         events_pump(u, st, tnow);
     picker_service(u, band);

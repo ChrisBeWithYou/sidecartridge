@@ -26,6 +26,8 @@ typedef struct stage_view {
     int    w, h;             /* output size */
     int    show;             /* STAGE_SHOW_* */
     const sc_song *song;     /* the song being heard, never NULL */
+    int    engine;           /* the band's own, whatever single players sound like */
+    uint32_t muted;          /* seats muted live, a bit each */
     int    playing;
     double beat_ms;
     stage_position pos;
@@ -39,9 +41,11 @@ typedef struct stage_view {
     double chairs_u;         /* 0..1, 1 = arrived */
     int    selected;         /* chair drawn as selected, -1 = none */
     int    mute_hint;        /* 1: the numbers give way to the buttons that mute */
+    int    lead_seat;        /* seat that plays the melody while R1 is held, -1 = none */
     uint32_t want_muted;     /* seats that are or will be muted; the number is struck */
     uint32_t waiting;        /* seats with a change on its way: the number blinks */
     float  flower_cx, flower_cy, flower_scale; /* in the picker's window; scale 0: at home */
+    stage_levels level;      /* how loud the band is, smoothed; for the scenery */
     int    motion;           /* motion_level */
     int    degrade;          /* over the frame budget */
 } stage_view;

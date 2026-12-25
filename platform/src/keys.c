@@ -1,8 +1,10 @@
 /* Button pictures, hint bar and help page. See keys.h. */
 #include "keys.h"
 #include "bindings.h"
+#include "melody.h"
 #include "theme.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #define BIT(b) (1u << (b))
@@ -109,37 +111,108 @@ static int hint(gfx *g, const ui_binding *b, const char *label, int x, int y)
     return pen + font_measure(FONT_UI_M, label) - x;
 }
 
+/* Two uses of one button share its picture: "L1 band hold mute". */
+static int same_button(const ui_binding *a, const ui_binding *b)
+{
+    return a && KEY_BUTTON(a->key) != KEY_BUTTON(b->key) && b->hold == KEY_BUTTON(a->key) &&
+           (a->key & KEY_TAP);
+}
+
 void hint_bar_draw(gfx *g, int w, int h, int ctx, int playing, int band)
 {
-    const int gap = 16, y = h - HINT_BAR_H + 1;
+    const int gap = 11, y = h - HINT_BAR_H + 1;
     const ui_binding *b;
-    int n = 0, width = 0;
-    for (; (b = binding_hint(ctx, n + 1)) != NULL; ++n) {
-        int one = hint(NULL, b, binding_label(b, playing, band), 0, 0);
-        if (width + (n ? gap : 0) + one > w - 16)
-            break;
-        width += (n ? gap : 0) + one;
-    }
+    int n = 99;
     gfx_rect(g, 0, h - HINT_BAR_H, w, HINT_BAR_H, SC_ALPHA(0x08090C, 224));
-    int x = (w - width) / 2;
-    for (int i = 1; i <= n; ++i) {
-        b = binding_hint(ctx, i);
-        x += hint(g, b, binding_label(b, playing, band), x, y) + gap;
+    for (int pass = 0, x = 0; pass < 2; ++pass) { /* the first only measures */
+        const ui_binding *was = NULL;
+        int width = 0, i = 1;
+        for (; i <= n && (b = binding_hint(ctx, i)) != NULL; ++i) {
+            const char *label = binding_label(b, playing, band);
+            const int joined = same_button(was, b), pad = !was ? 0 : joined ? 7 : gap;
+            const int one = joined ? font_measure(FONT_UI_M, "hold") + 5 + font_measure(FONT_UI_M, label)
+                                   : hint(NULL, b, label, 0, 0);
+            if (!pass && width + pad + one > w - 8)
+                break;
+            if (pass && joined) {
+                const int ty = text_y(y, KEYS_S);
+                const int hold = gfx_text(g, FONT_UI_M, x + width + pad, ty, theme_dark.sec, "hold");
+                gfx_text(g, FONT_UI_M, x + width + pad + hold + 5, ty, theme_dark.ink, label);
+            } else if (pass) {
+                hint(g, b, label, x + width + pad, y);
+            }
+            width += pad + one;
+            was = b;
+        }
+        n = i - 1;
+        x = (w - width) / 2;
     }
 }
 
-void mute_note_draw(gfx *g, int cx, int y)
+void hint_layer_draw(gfx *g, int w, int h, int ctx, int with, int playing, int band)
 {
-    static const char text[] = "MUTE: press the button under a player";
+    const int gap = 20, y = h - HINT_BAR_H + 1;
+    const ui_binding *b;
+    for (int pass = 0, x = 0; pass < 2; ++pass) {
+        int width = 0;
+        for (int i = 0; (b = binding_layer(ctx, with, i)) != NULL; ++i) {
+            const char *label = binding_label(b, playing, band);
+            const int one = keys_measure(b->show, KEYS_S) + 5 + font_measure(FONT_UI_M, label);
+            if (pass) {
+                keys_draw(g, b->show, x, y, KEYS_S, theme_dark.ink, DIM);
+                gfx_text(g, FONT_UI_M, x + keys_measure(b->show, KEYS_S) + 5, text_y(y, KEYS_S),
+                         theme_dark.ink, label);
+                x += one + gap;
+            }
+            width += one + (i ? gap : 0);
+        }
+        if (!pass) {
+            gfx_rect(g, 0, h - HINT_BAR_H, w, HINT_BAR_H, SC_ALPHA(0x08090C, 224));
+            x = (w - width) / 2;
+        }
+    }
+}
+
+void note_draw(gfx *g, int cx, int y, const char *text)
+{
     int w = font_measure(FONT_UI_M, text) + 24;
     gfx_rect(g, cx - w / 2, y, w, 24, SC_ALPHA(0x08090C, 224));
     gfx_rect(g, cx - w / 2, y + 22, w, 2, theme_dark.focus);
     gfx_text_center(g, FONT_UI_M, cx, text_y(y, 22), theme_dark.ink, text);
 }
 
+void melody_strip_draw(gfx *g, int cx, int y, const char names[][4], unsigned held, uint32_t colour,
+                       const char *sound, int hidden, int octave, const char *chord)
+{
+    enum { SLOT = 66, SPLIT = 28 };
+    const theme *th = &theme_dark;
+    const int w = 8 * SLOT + SPLIT + 20, x = cx - w / 2;
+    char line[64];
+    gfx_rect(g, x, y, w, MELODY_STRIP_H, SC_ALPHA(0x08090C, 232));
+    gfx_rect(g, x, y, w, 2, th->focus);
+    snprintf(line, sizeof line, "MELODY  %s", sound);
+    gfx_text(g, FONT_UI_M, x + 10, y + 5, th->focus, line);
+    const char *side = octave > 0 ? "OCTAVE UP" : octave < 0 ? "OCTAVE DOWN" : hidden ? "NO LEAD SITS" : "";
+    const int from = x + 10 + 4 * SLOT + SPLIT, room = x + w - 24 - from - font_measure(FONT_UI_M, side);
+    snprintf(line, sizeof line, "NOTES OF %s", chord);
+    gfx_text(g, FONT_UI_M, from, y + 5, th->ink, font_measure(FONT_UI_M, line) <= room ? line : chord);
+    gfx_text_right(g, FONT_UI_M, x + w - 10, y + 5, th->focus, side);
+    for (int i = 0; i < MELODY_SLOTS; ++i) {
+        const int on = (int)((held >> i) & 1u), face = i >= MELODY_STEPS;
+        const int sx = x + 10 + i * SLOT + (face ? SPLIT : 0), sy = y + 26;
+        const uint32_t base = face ? colour : th->ink;
+        gfx_rect(g, sx, sy, SLOT - 4, 60, on ? th->flash : SC_ALPHA(base, face ? 60 : 28));
+        gfx_rect(g, sx, sy + 57, SLOT - 4, 3, base);
+        const uint32_t ink = on ? th->label_ink : th->ink;
+        gfx_text_center(g, FONT_UI_L, sx + SLOT / 2 - 2, sy - 3, ink, names[i]);
+        keys_draw(g, BIT(melody_button(i)), sx + SLOT / 2 - 2 - 10, sy + 34, 20, on ? th->label_ink : th->focus,
+                  on ? SC_ALPHA(0x08090C, 70) : th->sec);
+    }
+}
+
 /* ---- Help page --------------------------------------------------------------------- */
 
-#define KEY_COL 148
+#define KEY_COL 148 /* leaves the sentence as much again on a 640 screen (test_bindings) */
 #define LINE    18
 
 /* Words over as many lines as they need. Returns the lines; g NULL only counts. */
@@ -147,14 +220,7 @@ static int wrapped(gfx *g, int x, int y, int max_w, uint32_t c, const char *s)
 {
     int lines = 0;
     while (*s) {
-        int n = font_fit(FONT_UI_M, s, max_w);
-        if (s[n]) { /* back to the last space */
-            int k = n;
-            while (k > 0 && s[k] != ' ')
-                --k;
-            if (k > 0)
-                n = k;
-        }
+        const int n = font_line(FONT_UI_M, s, max_w);
         if (n <= 0)
             break;
         if (g) {

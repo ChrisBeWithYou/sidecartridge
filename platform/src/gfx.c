@@ -409,6 +409,54 @@ void gfx_band(gfx *g, const float *outer, const float *inner, int n, uint32_t ar
     }
 }
 
+/* Fallback for a blended strip: three flat ones side by side. */
+static void shade_flat(gfx *g, const float *a, const float *b, int n, int closed, uint32_t ca,
+                       uint32_t cb)
+{
+    enum { STEPS = 3 };
+    for (int s = 0; s < STEPS; ++s) {
+        const float u0 = (float)s / (float)STEPS, u1 = (float)(s + 1) / (float)STEPS;
+        uint32_t c = 0;
+        for (int sh = 0; sh <= 24; sh += 8) {
+            float x = (float)((ca >> sh) & 255u), y = (float)((cb >> sh) & 255u);
+            c |= (uint32_t)(x + (y - x) * 0.5f * (u0 + u1) + 0.5f) << sh;
+        }
+        for (int i = closed ? 0 : 1, j = closed ? n - 1 : 0; i < n; j = i++) {
+            float q[8];
+            for (int k = 0; k < 2; ++k) {
+                const float p0 = a[2 * j + k], p1 = a[2 * i + k];
+                const float d0 = b[2 * j + k] - p0, d1 = b[2 * i + k] - p1;
+                q[k] = p0 + d0 * u0;
+                q[2 + k] = p1 + d1 * u0;
+                q[4 + k] = p1 + d1 * u1;
+                q[6 + k] = p0 + d0 * u1;
+            }
+            gfx_poly(g, q, 4, c);
+        }
+    }
+}
+
+void gfx_shade(gfx *g, const float *a, const float *b, int n, int closed, uint32_t ca,
+               uint32_t cb)
+{
+    if (n < 2 || ((ca | cb) >> 24) == 0)
+        return;
+    if (!g->geometry) {
+        shade_flat(g, a, b, n, closed, ca, cb);
+        return;
+    }
+    const int strips = closed ? n : n - 1;
+    if (!reserve(g, 2 * n, 6 * strips))
+        return;
+    g->cur.tris += 2u * (uint32_t)strips;
+    const int p = solid(g, a, n, to_color(ca)), q = solid(g, b, n, to_color(cb));
+    for (int i = closed ? 0 : 1, j = closed ? n - 1 : 0; i < n; j = i++) {
+        const int t[6] = { p + j, p + i, q + i, p + j, q + i, q + j };
+        for (int k = 0; k < 6; ++k)
+            g->idx[g->ni++] = t[k];
+    }
+}
+
 void gfx_disc(gfx *g, float cx, float cy, float r, int segs, uint32_t argb)
 {
     float p[128];

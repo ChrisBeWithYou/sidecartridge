@@ -1,0 +1,43 @@
+100 Start
+400 L1
+700 Right
+1000 Right
+1090 shot wave-chip-swap.bmp
+5000 shot wave-chip.bmp
+5100 Down
+5700 shot wave-style.bmp
+5800 Down
+6400 shot wave-busy.bmp
+6500 Down
+7100 shot wave-players.bmp
+7200 East
+7300 shot wave-closing.bmp
+10000 shot wave-stage-1.bmp
+10120 shot wave-stage-2.bmp
+10400 shot wave-stage-3.bmp
+10900 shot wave-stage-4.bmp
+11300 shot wave-stage-5.bmp
+12000 L1+
+12300 Up
+12500 Right
+12600 shot wave-mute-page.bmp
+12700 L1-
+14800 shot wave-muted.bmp
+15000 Select+
+15100 L1
+15200 Select-
+17500 R1+
+17900 shot wave-melody.bmp
+18000 South+
+18060 shot wave-melody-note.bmp
+18300 South-
+18400 R1-
+19000 R2+
+19500 shot wave-fill-1.bmp
+19900 shot wave-fill-2.bmp
+20000 R2-
+23000 R1
+23600 shot wave-print.bmp
+23700 R1
+24500 Start
+25500 shot wave-stopped.bmp

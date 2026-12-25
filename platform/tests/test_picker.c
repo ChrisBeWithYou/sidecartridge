@@ -1,6 +1,7 @@
 /* The press grammar, the band picker's state, the binding table and the output put back at
  * exit. Plain C, no SDL. */
 #include "bindings.h"
+#include "font.h"
 #include "motion.h"
 #include "picker.h"
 #include "press.h"
@@ -45,7 +46,7 @@ static const char *replay(int tap_ms, const step *q, int n)
                                     names[out[j].button], "+-!"[out[j].kind]);
             if (out[j].layer != PRESS_NO_LAYER)
                 len += (size_t)snprintf(text + len, sizeof text - len, "/%s",
-                                        names[out[j].layer]);
+                                        out[j].layer == PRESS_SPENT ? "-" : names[out[j].layer]);
         }
     }
     CHECK(s.held != 0 || (s.first == PRESS_NO_LAYER && s.clean == 0)); /* nothing sticks */
@@ -93,13 +94,28 @@ static void test_press(void)
 
     /* both shoulders, in every order of release: never a tap; the first keeps the layer and
      * hands it over when it goes */
-    REPLAY("L1+ R1+ R1- L1-", { 0, BTN_L1, 1 }, { 20, BTN_R1, 1 }, { 60, BTN_R1, 0 },
+    REPLAY("L1+ R1+/L1 R1-/L1 L1-", { 0, BTN_L1, 1 }, { 20, BTN_R1, 1 }, { 60, BTN_R1, 0 },
            { 90, BTN_L1, 0 });
-    REPLAY("L1+ R1+ L1- R1-", { 0, BTN_L1, 1 }, { 20, BTN_R1, 1 }, { 60, BTN_L1, 0 },
+    REPLAY("L1+ R1+/L1 L1- R1-/L1", { 0, BTN_L1, 1 }, { 20, BTN_R1, 1 }, { 60, BTN_L1, 0 },
            { 90, BTN_R1, 0 });
-    REPLAY("L1+ R1+ N+/L1 L1- W+/R1 N-/L1 W-/R1 R1-", { 0, BTN_L1, 1 }, { 20, BTN_R1, 1 },
+    REPLAY("L1+ R1+/L1 N+/L1 L1- W+/R1 N-/L1 W-/R1 R1-/L1", { 0, BTN_L1, 1 }, { 20, BTN_R1, 1 },
            { 50, BTN_NORTH, 1 }, { 80, BTN_L1, 0 }, { 120, BTN_WEST, 1 }, { 140, BTN_NORTH, 0 },
            { 160, BTN_WEST, 0 }, { 200, BTN_R1, 0 });
+
+    /* the melody first: L1 is its octave, never the mutes, and the notes go on in it */
+    REPLAY("R1+ S+/R1 L1+/R1 W+/R1 S-/R1 L1-/R1 W-/R1 R1-", { 0, BTN_R1, 1 }, { 50, BTN_SOUTH, 1 },
+           { 90, BTN_L1, 1 }, { 120, BTN_WEST, 1 }, { 150, BTN_SOUTH, 0 }, { 170, BTN_L1, 0 },
+           { 180, BTN_WEST, 0 }, { 200, BTN_R1, 0 });
+    REPLAY("R1+ L1+/R1 L1-/R1 R1-", { 0, BTN_R1, 1 }, { 30, BTN_L1, 1 }, { 60, BTN_L1, 0 },
+           { 90, BTN_R1, 0 }); /* and no tap of either comes out of it */
+    /* R1 let go first: the L1 still held opens no mutes until it is up and pressed again */
+    REPLAY("R1+ L1+/R1 R1- S+/- S-/- L1-/R1 L1+ S+/L1 S-/L1 L1-", { 0, BTN_R1, 1 },
+           { 30, BTN_L1, 1 }, { 200, BTN_R1, 0 }, { 230, BTN_SOUTH, 1 }, { 260, BTN_SOUTH, 0 },
+           { 300, BTN_L1, 0 }, { 400, BTN_L1, 1 }, { 430, BTN_SOUTH, 1 }, { 460, BTN_SOUTH, 0 },
+           { 500, BTN_L1, 0 });
+    /* both taps */
+    REPLAY("R1+ R1- R1! L1+ L1- L1!", { 0, BTN_R1, 1 }, { 90, BTN_R1, 0 }, { 150, BTN_L1, 1 },
+           { 240, BTN_L1, 0 });
 
     /* Select combinations are never taps, whichever goes down first */
     REPLAY("Select+ L1+ L1- Select-", { 0, BTN_SELECT, 1 }, { 60, BTN_L1, 1 }, { 100, BTN_L1, 0 },
@@ -204,9 +220,10 @@ static void test_rows(void)
             p.row = want[i].row;
             memset(&r, 0xFF, sizeof r);
             CHECK(picker_change(&p, dir, 50.0, &r) == 1);
-            CHECK(r.type == want[i].type && r.dir == dir && r.seats == 0);
+            CHECK(r.type == want[i].type && r.dir == dir);
             CHECK(p.row == want[i].row && p.nudge == dir && p.t_nudge == 50.0);
-            CHECK(picker_sit(&p, dir, 50.0, &r) == 0); /* South and North are the players row's */
+            CHECK(picker_sit(&p, dir, 50.0, &r) == 0); /* the face buttons are the players row's */
+            CHECK(picker_sound(&p, dir, 50.0, &r) == 0);
         }
 
     /* on the players row Left and Right only point, round at both ends */
@@ -219,6 +236,8 @@ static void test_rows(void)
         CHECK(picker_sit(&p, i & 1 ? 1 : -1, 70.0, &r) == 1);
         CHECK(r.type == REQ_PLAYER && r.dir == (i & 1 ? 1 : -1) && r.seat == stage_chair_seat(i));
         CHECK(p.chair == i && p.who.len <= T_S); /* the chair stays put, the wheel turns */
+        CHECK(picker_sound(&p, 1, 70.5, &r) == 1);
+        CHECK(r.type == REQ_SOUND && r.dir == 1 && r.seat == stage_chair_seat(i) && p.chair == i);
         picker_change(&p, 1, 71.0, &r);
     }
 }
@@ -294,7 +313,8 @@ static void test_bindings(void)
             int told = 0;
             const ui_binding *s;
             for (int k = 0; (s = binding_shown(c, k)) != NULL; ++k)
-                told |= (s->hold == b->hold || (b->action == ACT_PLAY && s->action == ACT_PLAY)) &&
+                told |= (s->hold == b->hold || /* these two work whatever is held */
+                         ((b->action == ACT_PLAY || b->action == ACT_FILL) && s->action == b->action)) &&
                         ((s->show >> KEY_BUTTON(b->key)) & 1u) && (s->key & 0xC0) == (b->key & 0xC0);
             CHECK(told);
         }
@@ -303,12 +323,19 @@ static void test_bindings(void)
         int n = 0;
         for (; (s = binding_shown(c, n)) != NULL; ++n) {
             CHECK(s->label && strlen(s->label) <= 12);
-            CHECK(!s->help || strlen(s->help) <= 48);
+            if (s->help) { /* it has two lines of 148 pixels beside the button on the help page */
+                const char *rest = s->help;
+                for (int line = 0; line < 2 && *rest; ++line)
+                    rest += font_line(FONT_UI_M, rest, 148) + (rest[font_line(FONT_UI_M, rest, 148)] == ' ');
+                if (*rest)
+                    printf("too long for help: %s\n", s->help);
+                CHECK(!*rest);
+            }
             for (int k = 0; k < BTN_COUNT; ++k)
                 if ((s->show >> k) & 1u)
                     CHECK(s->hold == BTN_MENU || binding_find(c, (s->key & 0xC0) | k, s->hold));
         }
-        CHECK(n >= 5 && n <= 14); /* two columns of seven */
+        CHECK(n >= 5 && n <= 20); /* two columns of ten rows of two lines */
         CHECK(binding_place(c)[0]);
 
         /* help opens everywhere, and the way there is in the hint bar */
@@ -332,7 +359,33 @@ static void test_bindings(void)
             CHECK(binding_find(c, picker_mute_button(seat), BTN_L1)->action == ACT_MUTE);
         CHECK(binding_find(c, BTN_START, -1)->action == ACT_PLAY);
         CHECK(binding_find(c, BTN_START, BTN_SELECT)->action == ACT_TAKE);
+        /* the other shoulder: tapped the Print page, held the melody on the same eight */
+        CHECK(binding_find(c, KEY_TAP | BTN_R1, -1)->action == ACT_PRINT);
+        CHECK(!binding_find(c, BTN_R1, -1));
+        for (int seat = 0; seat < SC_MAX_SEATS; ++seat)
+            CHECK(binding_find(c, picker_mute_button(seat), BTN_R1)->action == ACT_MELODY);
+        CHECK(binding_find(c, BTN_L1, BTN_R1)->action == ACT_OCTAVE);
+        CHECK(binding_find(c, BTN_L2, BTN_R1)->action == ACT_OCTAVE);
+        CHECK(!binding_find(c, BTN_R1, BTN_L1)); /* mutes first: R1 adds nothing */
+        /* the fill is there whatever else is held, home only with Select */
+        CHECK(binding_find(c, BTN_R2, -1)->action == ACT_FILL);
+        CHECK(binding_find(c, BTN_R2, BTN_L1)->action == ACT_FILL);
+        CHECK(binding_find(c, BTN_R2, BTN_R1)->action == ACT_FILL);
+        CHECK(binding_find(c, BTN_L1, BTN_SELECT)->action == ACT_HOME);
+        CHECK(!binding_find(c, BTN_L2, -1)); /* free */
+        /* a spent shoulder does nothing at all */
+        for (int k = 0; k < BTN_COUNT; ++k)
+            CHECK(!binding_find(c, k, PRESS_SPENT));
+        int n = 0;
+        while (binding_layer(c, BTN_R1, n))
+            CHECK(binding_layer(c, BTN_R1, n++)->hold == BTN_R1);
+        CHECK(n == 2); /* the melody and its octaves */
     }
+    CHECK(binding_find(CTX_PRINT, BTN_SOUTH, -1)->action == ACT_PRINT_GO);
+    CHECK(binding_find(CTX_PRINT, BTN_EAST, -1)->action == ACT_PRINT);
+    CHECK(binding_find(CTX_PRINT, KEY_TAP | BTN_R1, -1)->action == ACT_PRINT);
+    CHECK(binding_find(CTX_PRINT, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
+    CHECK(!binding_find(CTX_PRINT, BTN_SOUTH, BTN_R1) && !binding_find(CTX_PRINT, BTN_SOUTH, BTN_L1));
     for (int c = CTX_CHIP; c <= CTX_PLAYERS; ++c) {
         CHECK(binding_find(c, BTN_UP, -1)->action == ACT_ROW_PREV);
         CHECK(binding_find(c, BTN_DOWN, -1)->action == ACT_ROW_NEXT);
@@ -438,6 +491,79 @@ static void test_post_window(void)
     CHECK(in >= 4);
 }
 
+/* The sounds of a chair: fifteen for a player, three kits for a drummer, each reached and named. */
+static void test_sounds(void)
+{
+    for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role) {
+        const int n = picker_sound_count(role);
+        CHECK(n == (role == SC_SEAT_DRUMS ? SC_ENGINE_COUNT : SC_ENGINE_COUNT * SC_SEAT_DRUMS));
+        picker_tone t = { SC_ENGINE_CHIP, role };
+        uint32_t seen = 0;
+        for (int i = 0; i < n; ++i) {
+            const picker_tone back = picker_sound_step(role, picker_sound_step(role, t, 1), -1);
+            CHECK(back.engine == t.engine && back.voice == t.voice);
+            CHECK(sc_voice_label((uint8_t)t.engine, (uint8_t)t.voice) != NULL);
+            CHECK((t.voice == SC_SEAT_DRUMS) == (role == SC_SEAT_DRUMS));
+            seen |= 1u << picker_sound_index(role, t);
+            t = picker_sound_step(role, t, 1);
+        }
+        CHECK(seen == (1u << n) - 1u && t.engine == SC_ENGINE_CHIP && t.voice == role);
+    }
+
+    sound_pick p;
+    memset(&p, 0, sizeof p);
+    p.role = PICK_NONE;
+    picker_tone t = sound_pick_get(&p, SC_SEAT_LEAD, SC_ENGINE_FM);
+    CHECK(t.engine == SC_ENGINE_FM && t.voice == SC_SEAT_LEAD);
+    /* a voice of the band's chip goes along when that is swapped */
+    const picker_tone pluck = { SC_ENGINE_FM, SC_SEAT_ARP };
+    sound_pick_set(&p, SC_SEAT_LEAD, SC_ENGINE_FM, pluck);
+    t = sound_pick_get(&p, SC_SEAT_LEAD, SC_ENGINE_CHIP);
+    CHECK(t.engine == SC_ENGINE_CHIP && t.voice == SC_SEAT_ARP);
+    /* one of the other chip stays */
+    sound_pick_set(&p, SC_SEAT_LEAD, SC_ENGINE_CHIP, pluck);
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
+        t = sound_pick_get(&p, SC_SEAT_LEAD, e);
+        CHECK(t.engine == SC_ENGINE_FM && t.voice == SC_SEAT_ARP);
+    }
+    /* a drummer in the lead's chair does not inherit it, and the lead finds it again */
+    t = sound_pick_get(&p, SC_SEAT_DRUMS, SC_ENGINE_CHIP);
+    CHECK(t.engine == SC_ENGINE_CHIP && t.voice == SC_SEAT_DRUMS);
+    sc_seat s;
+    sc_seat_default(&s, SC_SEAT_LEAD);
+    sound_pick_apply(&p, &s, SC_ENGINE_CHIP);
+    CHECK(s.role == SC_SEAT_LEAD && s.patch.engine == SC_ENGINE_FM && sc_seat_voice_role(&s) == SC_SEAT_ARP);
+    /* the role's own voice leaves the macros a style has set */
+    p.role = PICK_NONE;
+    sc_seat_default(&s, SC_SEAT_CHORDS);
+    s.patch.macros[SC_MACRO_SHAPE] = 0.77f;
+    sound_pick_apply(&p, &s, SC_ENGINE_CHIP);
+    CHECK(s.patch.macros[SC_MACRO_SHAPE] == 0.77f && s.patch.voice == 0);
+}
+
+/* A held fill button: plays the presses against a bar of 2 s at 60 frames a second. Returns the
+ * bars asked for; `down` and `up` are ms from the start of a bar. */
+static int fill_bars(double down, double up)
+{
+    int asked = 0, n = 0;
+    for (double t = down; t < up; t += T_FRAME) {
+        const double since = t - 2000.0 * (double)(int)(t / 2000.0);
+        n += picker_fill_more(&asked, t - down, since, 2000.0 - since);
+    }
+    return n;
+}
+
+static void test_fill_hold(void)
+{
+    CHECK(fill_bars(500.0, 600.0) == 0);    /* a tap */
+    CHECK(fill_bars(500.0, 1500.0) == 0);   /* let go well before the line */
+    CHECK(fill_bars(500.0, 2100.0) == 1);   /* over the line: one more bar */
+    CHECK(fill_bars(500.0, 3500.0) == 1);
+    CHECK(fill_bars(500.0, 6100.0) == 3);   /* and one per line after that */
+    CHECK(fill_bars(1950.0, 2040.0) == 0);  /* a short press across the line is still a tap */
+    CHECK(fill_bars(2010.0, 2500.0) == 0);  /* pressed after the line: that fill runs to the next */
+}
+
 int main(void)
 {
     test_press();
@@ -451,6 +577,8 @@ int main(void)
     test_slide();
     test_roles_and_mutes();
     test_post_window();
+    test_sounds();
+    test_fill_hold();
     printf("test_picker: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

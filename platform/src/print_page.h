@@ -1,0 +1,135 @@
+/* The Print page's state and arithmetic: what is chosen, what will come out, and where a live
+ * print is. No drawing, no SDL, unit tested.
+ *
+ * A print contains what is heard: players muted live are left out of it, though they still
+ * play unheard, so the others keep the notes they have beside them. */
+#ifndef SC_PRINT_PAGE_H
+#define SC_PRINT_PAGE_H
+
+#include "print_file.h"
+#include "sc/sc.h"
+
+typedef enum {
+    PROW_WHAT = 0, PROW_AMOUNT, PROW_DRUMS, PROW_COUNT_IN, PROW_TO, PROW_COUNT
+} print_row;
+
+typedef enum {
+    WHAT_LOOP = 0, WHAT_CHOPS, WHAT_SESSION, WHAT_DRUM_SHOTS, WHAT_CHORD_SHOTS, WHAT_COUNT
+} print_what;
+
+#define PRINT_FILE_RATE 44100u /* what samplers run at */
+#define PRINT_FILE_BITS 24u
+#define PRINT_PREROLL_BARS 2   /* live: time to arm the sampler */
+
+typedef struct print_page {
+    int    open;
+    double t_open;
+    int    row;              /* print_row highlighted, never one that does not apply */
+    double t_row;
+    int    nudge;            /* the last Left (-1) or Right (1), for its arrow */
+    double t_nudge;
+
+    int    what;             /* print_what */
+    int    loops, slices, takes; /* places in their lists */
+    int    drums, count_in, to_file;
+} print_page;
+
+void print_page_init(print_page *p);
+void print_page_toggle(print_page *p, double now_ms);
+/* The next row that can be changed, round at the ends. */
+void print_page_move(print_page *p, int dir, double now_ms);
+void print_page_change(print_page *p, int dir, double now_ms);
+/* Whether a row can be changed for what is being printed. */
+int  print_row_applies(const print_page *p, int row);
+/* Sessions and one-shots are always files. */
+int  print_page_to_file(const print_page *p);
+
+const char *print_row_name(const print_page *p, int row);
+/* The row's value in a word or two, and a few words about it. */
+void print_row_value(const print_page *p, int row, char *out, size_t cap);
+const char *print_row_note(const print_page *p, int row);
+
+/* ---- What will come out ------------------------------------------------------------- */
+
+typedef enum { IN_PRINT = 0, OUT_MUTED, OUT_DRUMS, OUT_LEAD, OUT_NOT_USED, OUT_EMPTY } print_seat;
+
+/* The song to print: `edit` with the players muted live marked as left out. */
+void print_page_song(const sc_song *edit, uint32_t muted, sc_song *out);
+/* The job for it. style: id, or NULL. */
+void print_page_job(const print_page *p, const sc_song *song, uint32_t muted, const char *style,
+                    print_job *out);
+
+typedef struct print_summary {
+    int      ok;             /* 0: nothing would come out; `why` says it */
+    const char *why;
+    float    tempo;          /* the song's */
+    float    fitted;         /* the one printed at */
+    int      moved;          /* the two differ, if only in the fourth decimal: shown, not hidden */
+    double   bars;           /* of one loop */
+    int      loops;          /* loops, takes, or slices of a one-shot print */
+    double   seconds;        /* from the downbeat to the end */
+    uint8_t  seat[SC_MAX_SEATS]; /* print_seat */
+    char     name[SC_PRINT_NAME_MAX]; /* a file's, without extension */
+} print_summary;
+
+/* rate: of the audio device; files are PRINT_FILE_RATE. */
+void print_page_summary(const print_page *p, const sc_song *edit, uint32_t muted,
+                        const char *style, uint32_t rate, print_summary *out);
+
+/* ---- A live print under way ------------------------------------------------------------ */
+
+typedef enum {
+    LIVE_WAIT = 0,           /* asked for, not begun */
+    LIVE_CLICKS,             /* the count-in: an armed sampler would start on it */
+    LIVE_ARM,                /* silence: arm the sampler */
+    LIVE_PLAYING,
+    LIVE_DONE
+} live_phase;
+
+typedef struct live_print {
+    int      phase;          /* live_phase */
+    int      beats_to_go;    /* until the downbeat */
+    int      bar, bars;      /* from 1, within the loop */
+    int      loop, loops;    /* from 1 */
+    double   done;           /* 0..1 of the part that is recorded */
+    double   seconds_left;
+    double   since_downbeat; /* ms, negative before it */
+} live_print;
+
+/* Where a print is at `heard`, the frame being heard now. downbeat and end are those of
+ * sc_stats; downbeat 0 = not known yet. */
+void print_live_at(const sc_print_plan *plan, int count_in, uint64_t downbeat, uint64_t end,
+                   double heard, live_print *out);
+
+/* ---- Files ------------------------------------------------------------------------------ */
+
+typedef enum {
+    SAVE_OK = 0, SAVE_STOPPED, SAVE_NO_FOLDER, SAVE_CANNOT_CREATE, SAVE_CANNOT_WRITE,
+    SAVE_NO_MEMORY, SAVE_EMPTY
+} save_result;
+
+const char *save_text(save_result r);
+
+#define PRINT_PATH_MAX 640
+typedef struct save_job {
+    print_job job;
+    sc_song   song;          /* its own copy */
+    char      style[48];     /* what job.style points at */
+    char      dir[PRINT_PATH_MAX - 64];
+    /* Told now and then how far it is, 0..1. Return 0 to stop. May be NULL. */
+    int     (*progress)(void *user, double done);
+    void     *user;
+
+    /* result */
+    save_result result;
+    char      name[SC_PRINT_NAME_MAX + 16]; /* with counter and extension */
+} save_job;
+
+void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_t muted,
+                  const char *style, const char *dir);
+/* Renders and writes the file; takes as long as it takes, so call it from a worker. Makes the
+ * folder, never replaces a file (a counter is added: name-2.wav), and leaves no half-written
+ * file behind. */
+save_result save_job_run(save_job *s);
+
+#endif /* SC_PRINT_PAGE_H */

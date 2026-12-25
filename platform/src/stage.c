@@ -46,12 +46,12 @@ typedef struct painter {
 
 int stage_family(int engine)
 {
-    return engine == SC_ENGINE_FM ? FAMILY_FM : FAMILY_CHIP;
+    return engine == SC_ENGINE_FM ? FAMILY_FM : engine == SC_ENGINE_WAVE ? FAMILY_WAVE : FAMILY_CHIP;
 }
 
 int stage_band(int engine)
 {
-    return engine == SC_ENGINE_FM ? BAND_16FM : BAND_8BIT;
+    return engine == SC_ENGINE_FM ? BAND_16FM : engine == SC_ENGINE_WAVE ? BAND_WAVE : BAND_8BIT;
 }
 
 static mat_shape shape_of(const painter *p, const float *pts, int n, uint32_t colour)
@@ -141,6 +141,10 @@ static void draw_flower(const painter *p, const stage_model *m, const flower_spe
             if (u < 0.9)
                 continue; /* seeds only on an open flower */
             float a = turn + 0.5f * step * (float)j, r = SEED_R * scale;
+            if (p->mat->dot) {
+                p->mat->dot(p->g, cx + sinf(a) * r, cy - cosf(a) * r, 4.0f, hue);
+                continue;
+            }
             int x = (int)floorf((cx + sinf(a) * r) / 4.0f) * 4, y = (int)floorf((cy - cosf(a) * r) / 4.0f) * 4;
             gfx_rect(p->g, x - 4, y - 4, 8, 8, hue);
         }
@@ -191,6 +195,10 @@ static void draw_bud(const painter *p, const flower_spec *f, float cx, float cy,
         mat_shape s = shape_of(p, pts, PETAL_PTS, flower_colour[f->hue]);
         p->mat->fill(p->g, &s);
     }
+    if (p->mat->dot) {
+        p->mat->dot(p->g, cx, cy, r / 6.0f, p->th->ink);
+        return;
+    }
     int c = (int)(r / 12.0f + 0.5f) * 2;
     gfx_rect(p->g, (int)cx - c, (int)cy - c, 2 * c, 2 * c, p->th->ink);
 }
@@ -234,7 +242,8 @@ static float duty_of(const sc_seat *s)
 {
     static const float duty[4] = { 0.125f, 0.25f, 0.5f, 0.75f };
     float tone = s->patch.macros[SC_MACRO_TONE];
-    if (tone >= 0.8f || s->role == SC_SEAT_BASS || s->role == SC_SEAT_DRUMS)
+    const uint8_t voice = sc_seat_voice_role(s);
+    if (tone >= 0.8f || voice == SC_SEAT_BASS || voice == SC_SEAT_DRUMS)
         return 0.0f; /* noise, triangle and the drum kit have no pulse */
     int zone = tone > 0.0f ? (int)(tone * 5.0f) : 0;
     return duty[zone > 3 ? 3 : zone];
@@ -261,6 +270,24 @@ static void brackets(gfx *g, int x, int y, int w, int h, uint32_t c)
     }
 }
 
+/* Behind the drummer while a fill goes on: rays that turn with every hit. */
+static void fill_star(const painter *p, const stage_model *m, float cx, float cy, float size,
+                      float out, float hit)
+{
+    const float turn = 0.13f * (float)(m->hits % 48u) + 0.12f * hit;
+    for (int i = 0; i < 12; ++i) {
+        const float a = turn + 2.0f * PI_F * (float)i / 12.0f, w = i & 1 ? 0.07f : 0.10f;
+        const float r0 = 0.62f * size, r1 = r0 + size * out * ((i & 1 ? 0.30f : 0.48f) + 0.22f * hit);
+        const float ray[6] = { cx + sinf(a - w) * r0, cy - cosf(a - w) * r0, cx + sinf(a) * r1,
+                               cy - cosf(a) * r1, cx + sinf(a + w) * r0, cy - cosf(a + w) * r0 };
+        const uint32_t c = i & 1 ? p->th->flash : p->th->focus;
+        if (p->mat->ray)
+            p->mat->ray(p->g, ray, c);
+        else
+            gfx_poly(p->g, ray, 3, c);
+    }
+}
+
 static const material *material_of(int engine)
 {
     return material_get(stage_family(engine));
@@ -280,7 +307,9 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
     if (v->motion == MOTION_FULL && !v->degrade) {
         for (int i = 0; i < l->chairs; ++i) {
             const stage_chair *c = &chairs[i];
-            if (c->state != CHAIR_PLAYING || c->kind == PLAYER_DRUMS)
+            /* a muted lead has rested, not lost its instrument: what you play still flies */
+            if ((c->state != CHAIR_PLAYING && c->seat != v->lead_seat) || c->state == CHAIR_EMPTY ||
+                c->kind == PLAYER_DRUMS)
                 continue;
             for (int k = 0; k < STAGE_COPIES; ++k) {
                 const stage_copy *cp = &m->copy[k];
@@ -327,7 +356,9 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
         if (walk <= 0.0)
             continue; /* still in the wings */
         uint32_t colour = player_colour[c->kind];
-        int muted = c->state == CHAIR_MUTED;
+        int muted = c->state == CHAIR_MUTED && c->seat != v->lead_seat;
+        double star = c->kind == PLAYER_DRUMS && !muted && v->motion != MOTION_OFF
+                          ? stage_fill_star(m, p->now) : 0.0;
         double hit = muted || walk < 1.0 || v->motion == MOTION_OFF ? 0.0
                      : mat->pose(stage_hit(p->now, m->t_seat[c->seat], v->beat_ms));
         double jump = hit;
@@ -343,6 +374,12 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
         s.hit = hit;
         s.keyline = 1;
         s.trait = seat->patch.engine == SC_ENGINE_CHIP ? duty_of(seat) : 0.0f;
+        if (star > 0.0)
+            fill_star(p, m, (float)x, feet - 0.5f * size, (float)l->hit, (float)star, (float)hit);
+        if (c->seat == v->lead_seat && mat->chosen) /* your player: the melody is yours now */
+            mat->chosen(g, (float)x, feet - 0.5f * size, 0.68f * size, p->th->focus);
+        else if (c->seat == v->lead_seat)
+            gfx_ring(g, (float)x, feet - 0.5f * size, 0.68f * size, 0.68f * size + 4.0f, 40, p->th->focus);
         if (muted) {
             mat->edge(g, &s);
         } else {
@@ -401,9 +438,12 @@ static void draw_text(const painter *p, const stage_layout *l)
             gfx_rect_outline(g, rx, 92, 8, 8, 2, th->sec);
         rx -= 4;
     }
-    const char *era = sc_engine_label((uint8_t)stage_song_engine(v->song));
-    rx -= 8 + pix_measure(era, 2);
-    gfx_pix(g, 2, rx, 89, th->ink, era);
+    const char *era = sc_engine_label((uint8_t)v->engine);
+    rx -= 8;
+    if (p->mat->smooth)
+        gfx_text_right(g, FONT_UI_M, rx, 88, th->ink, era);
+    else
+        gfx_pix(g, 2, rx - pix_measure(era, 2), 89, th->ink, era);
 
     int nx = l->right - 64;
     if (!v->playing) {
@@ -481,6 +521,7 @@ void stage_draw_emblem(gfx *g, int engine, float cx, float cy, float r, float tu
 static void chairs_and_layout(const stage_view *v, stage_chair *chairs, stage_layout *l)
 {
     int n = stage_seat_players(v->song, chairs);
+    stage_mute_players(chairs, v->muted);
     stage_layout_blend(l, v->w, v->h, v->chairs_from ? v->chairs_from : n,
                        v->chairs ? v->chairs : n, v->motion == MOTION_OFF ? 1.0 : v->chairs_u);
 }
@@ -490,7 +531,7 @@ void stage_draw_players(const stage_model *m, gfx *g, const stage_view *v, doubl
     stage_chair chairs[STAGE_MAX_CHAIRS];
     stage_layout l;
     painter p;
-    painter_init(&p, g, v, stage_song_engine(v->song), now);
+    painter_init(&p, g, v, v->engine, now);
     chairs_and_layout(v, chairs, &l);
     draw_players(&p, m, &l, chairs);
 }
@@ -498,7 +539,7 @@ void stage_draw_players(const stage_model *m, gfx *g, const stage_view *v, doubl
 void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
 {
     painter p;
-    painter_init(&p, g, v, stage_song_engine(v->song), now);
+    painter_init(&p, g, v, v->engine, now);
 
     stage_chair chairs[STAGE_MAX_CHAIRS];
     stage_layout l;
@@ -526,6 +567,16 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         c.glow = material_mix(flower_colour[m->old.hue], flower_colour[m->cur.hue],
                               motion_progress(now, m->t_change, T_L));
         c.degrade = v->degrade;
+        c.cx = l.cx;
+        c.cy = l.cy;
+        c.scale = l.scale;
+        const int chords = sc_song_find_seat(v->song, SC_SEAT_CHORDS);
+        c.table = chords >= 0 ? v->song->seats[chords].patch.macros[SC_MACRO_SHAPE] : 0.0f;
+        const float keep = v->motion == MOTION_OFF ? 0.0f : v->motion == MOTION_CALM ? 0.5f : 1.0f;
+        c.level.chords = keep * v->level.chords;
+        c.level.bass = keep * v->level.bass;
+        c.level.drums = keep * v->level.drums;
+        c.level.loudest = keep * v->level.loudest;
         p.mat->back(g, &c);
         if (p.mat->shadow && (v->show & STAGE_SHOW_FLOWER))
             p.mat->shadow(g, l.cx, (float)c.horizon + 34.0f, 150.0f * l.scale, 0.0f);

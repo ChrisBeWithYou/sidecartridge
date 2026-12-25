@@ -15,8 +15,11 @@
 #include "cart.h"
 #include "gfx.h"
 #include "input.h"
+#include "melody.h"
 #include "picker.h"
 #include "press.h"
+#include "print_page.h"
+#include "print_view.h"
 #include "stage_model.h"
 #include "sc/sc.h"
 #include "sc/sc_events.h"
@@ -42,12 +45,20 @@ typedef struct ui_posted {
     char     style[24];  /* ASCII label, empty without a style */
     int      style_i;    /* its number, -1 without one */
     int      density;    /* 0 sparse, 1 groove, 2 full */
+    int      engine;     /* of the band; single players may have another */
 } ui_posted;
 
 /* The band as it is being edited; what is heard follows at a bar line. */
 typedef struct ui_band {
     const sc_song *song;
     int            style, density; /* style -1 = none */
+    int            engine;
+    uint32_t       muted;      /* seats asked to be muted live, a bit each */
+    int            lead;       /* seat that plays the melody */
+    const char    *lead_sound; /* what it sounds like */
+    int            lead_hidden; /* nobody sits there: only the sound is there */
+    unsigned       melody;     /* slots of melody.h being held */
+    const print_status *print;
 } ui_band;
 
 #define UI_REQUESTS 16
@@ -78,6 +89,13 @@ typedef struct ui_state {
     picker_request req[UI_REQUESTS];
     int        req_head, req_count;
 
+    print_page print;        /* the Print page, never open with the picker */
+    print_summary sum;       /* what it would make now */
+    int        printing;     /* a live print has the screen: any button ends it */
+
+    char       note[56];     /* a line over the players for a moment */
+    double     t_note;
+
     /* chords-part cartridge and its swap */
     int        family, from_family, swap_dir, swap_quick;
     double     swap_t0;      /* ms; negative = idle */
@@ -96,9 +114,12 @@ typedef struct ui_state {
     int        heard_bar, heard_beat, heard_playing;
     double     heard_frame;               /* engine frame being heard now */
     double     beat_frame, beat_tick;     /* the last beat heard: where and when */
+    uint32_t   heard_mutes;               /* seats muted live, as heard */
 
     /* the Stage */
     stage_model stage;
+    stage_levels level;                   /* smoothed, for the scenery */
+    double     t_level;
     ui_posted  posted[UI_POSTED];
     ui_posted  heard;                     /* serial 0 until a song has been heard */
     int        motion;                    /* motion_level */
@@ -125,7 +146,14 @@ void ui_reset(ui_state *u);
 void ui_attach(ui_state *u, sc_engine *e, int sample_rate, int buffer_frames);
 /* Tells the interface about a song just posted to the engine. serial: the value
  * sc_stats.song_serial takes when it becomes audible. The song is copied. */
-void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density);
+void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density,
+                    int engine);
+/* The chord being heard, compiled; of `fallback` before any song has been heard. */
+const sc_harmony_frame *ui_heard_frame(const ui_state *u, const sc_song *fallback);
+/* The octave L1 and L2 ask for while R1 is held: -1, 0 or 1. */
+int  ui_octave(const ui_state *u);
+/* Shows a line over the players for a moment. */
+void ui_say(ui_state *u, const char *text);
 /* Takes the next change the picker asks for. Returns 0 when there is none. Ask after every
  * button and once per frame. */
 int  ui_take_request(ui_state *u, picker_request *out);

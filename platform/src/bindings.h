@@ -9,10 +9,10 @@
 #include <stddef.h>
 
 /* Where a binding holds: the screens in the order of ui_screen, then the rows of the picker
- * in the order of picker_row. */
+ * in the order of picker_row, then the Print page. */
 typedef enum {
     CTX_HUD = 0, CTX_DEMO, CTX_BLOOM, CTX_STAGE,
-    CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS,
+    CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_PRINT,
     CTX_COUNT
 } binding_context;
 
@@ -20,15 +20,18 @@ typedef enum {
     ACT_NONE = 0,
     /* the interface's own */
     ACT_SCREEN, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
-    ACT_PICKER,                      /* opens the picker, or closes it */
-    ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT,
-    ACT_MUTE,
+    ACT_PICKER, ACT_PRINT,           /* opens this page over the Stage, or closes it */
+    ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT, ACT_SOUND,
+    ACT_OCTAVE,                      /* works while it is held (melody.h) */
     /* main.c's: they change the band, the transport or the sound output */
     ACT_FOR_MAIN,
     ACT_PLAY = ACT_FOR_MAIN, ACT_NOTE, ACT_TEMPO_UP, ACT_TEMPO_DOWN,
     ACT_LESS, ACT_MORE,              /* how much the band plays; without a style, the tone */
     ACT_STYLE_PREV, ACT_STYLE_NEXT, ACT_OUT_PREV, ACT_OUT_NEXT,
     ACT_TAKE, ACT_RICH_LESS, ACT_RICH_MORE, ACT_DRUMS, ACT_CHORDS, ACT_TEST_PREV, ACT_TEST_NEXT,
+    ACT_MUTE, ACT_FILL, ACT_HOME, ACT_MELODY,
+    ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
+    ACT_PRINT_STOP,                  /* any button during a live print; not in the table */
     ACT_QUIT                         /* shown only: main.c watches the function button itself */
 } binding_action;
 
@@ -44,7 +47,7 @@ typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND } binding_alt;
 
 typedef struct ui_binding {
     uint16_t    where;   /* a bit per binding_context */
-    int8_t      hold;    /* L1 or Select it is pressed with, -1 = none */
+    int8_t      hold;    /* L1, R1 or Select it is pressed with, -1 = none */
     uint8_t     key;     /* app_button, perhaps with KEY_TAP or KEY_LONG */
     uint8_t     action;
     uint16_t    show;    /* buttons drawn for it, a bit each; 0 = told by the entry before */
@@ -63,12 +66,14 @@ int binding_count(void);
 const ui_binding *binding_find(int ctx, int key, int with);
 /* The entry shown at place n (from 1) of the hint bar, or NULL. */
 const ui_binding *binding_hint(int ctx, int n);
+/* The n-th entry (from 0) that holds while `with` is held, for the hint bar meanwhile. */
+const ui_binding *binding_layer(int ctx, int with, int n);
 /* The i-th entry of a context that has something to show, or NULL past the last. */
 const ui_binding *binding_shown(int ctx, int i);
 const char *binding_label(const ui_binding *b, int playing, int band);
 /* The keys in words, for the debug readout: "L1", "hold Select", "Select+Up". */
 void binding_keys(const ui_binding *b, char *out, size_t cap);
-/* "Stage", "Band, style row"... */
+/* "STAGE", "BAND, STYLE ROW"... */
 const char *binding_place(int ctx);
 
 #endif /* SC_BINDINGS_H */

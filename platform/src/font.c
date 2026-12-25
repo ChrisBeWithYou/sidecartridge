@@ -54,6 +54,16 @@ int font_fit(int face, const char *s, int max_w)
     return i;
 }
 
+int font_line(int face, const char *s, int max_w)
+{
+    const int n = font_fit(face, s, max_w);
+    if (s[n]) /* back to the last space */
+        for (int k = n; k > 0; --k)
+            if (s[k] == ' ')
+                return k;
+    return n;
+}
+
 /* ---- PIX ---------------------------------------------------------------------- */
 
 #define R(a, b, c, d, e, f, g) { 0x##a, 0x##b, 0x##c, 0x##d, 0x##e, 0x##f, 0x##g }

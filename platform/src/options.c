@@ -54,13 +54,19 @@ static void usage(FILE *f)
         "  --motion full|calm|off   how much the Stage moves (default full)\n"
         "  --theme light|dark       editing-screen theme (default light)\n"
         "Other\n"
+        "  --prints-dir DIR         where file prints go (default: prints/ beside the program)\n"
+        "  --bench                  time the heaviest band the engine can play (all seats, all\n"
+        "                           effects, full voice pool), print the result and exit\n"
+        "  --capture-prints         also keep every live print as a WAV file: what was sent to\n"
+        "                           the sound output, silence included\n"
+        "  --captures-dir DIR       where those go (default: captures/ beside the program)\n"
         "  --config FILE            read settings from FILE (default: conf/" DEFAULT_CONFIG
         ", then ./" DEFAULT_CONFIG ")\n"
         "  --version, -h, --help\n"
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
         "sample_rate, buffer, size, cell, fullscreen, face_swap, tap_ms, fast_input, style, keyboard, log_input, screen,\n"
-        "theme, motion.\n");
+        "theme, motion, capture_prints, bench.\n");
 }
 
 static void copy_str(char *dst, size_t cap, const char *src)
@@ -133,6 +139,8 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "tap_ms"))
         return parse_int(val, PRESS_TAP_MIN_MS, PRESS_TAP_MAX_MS, &o->tap_ms);
     if (!strcmp(key, "fast_input")) return parse_bool(val, &o->fast_input);
+    if (!strcmp(key, "capture_prints")) return parse_bool(val, &o->capture_prints);
+    if (!strcmp(key, "bench"))      return parse_bool(val, &o->bench);
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
     if (!strcmp(key, "screen")) {
@@ -286,6 +294,14 @@ int options_parse(app_options *o, int argc, char **argv)
             copy_str(o->script, sizeof o->script, argv[++i]);
             o->self_test = 1;
             o->quiet = 1;
+        } else if (!strcmp(a, "--prints-dir") && next) {
+            copy_str(o->prints_dir, sizeof o->prints_dir, argv[++i]);
+        } else if (!strcmp(a, "--bench")) {
+            o->bench = 1;
+        } else if (!strcmp(a, "--capture-prints")) {
+            o->capture_prints = 1;
+        } else if (!strcmp(a, "--captures-dir") && next) {
+            copy_str(o->captures_dir, sizeof o->captures_dir, argv[++i]);
         } else if (!strcmp(a, "--tap-ms") && next) {
             bad = apply(o, "tap_ms", argv[++i]);
         } else if (!strcmp(a, "--screen") && next) {

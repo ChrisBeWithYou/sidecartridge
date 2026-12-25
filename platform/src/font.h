@@ -49,6 +49,8 @@ int font_measure_n(int face, const char *s, int n);
 int font_measure(int face, const char *s);
 /* Largest prefix of s, in bytes, that fits in max_w pixels. */
 int font_fit(int face, const char *s, int max_w);
+/* The same, but ending at a space where there is one: the first of the lines s wraps to. */
+int font_line(int face, const char *s, int max_w);
 
 /* ---- PIX: own pixel face, 5x7 glyphs on a 6x8 cell ------------------------- */
 

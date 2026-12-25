@@ -15,14 +15,18 @@
 #include "app.h"
 #include "audio.h"
 #include "bindings.h"
+#include "sc_bench.h"
 #include "hud.h"
 #include "input.h"
+#include "melody.h"
 #include "motion.h"
+#include "printer.h"
 #include "route.h"
 #include "ui.h"
 #include "sc/sc.h"
 
 #include <SDL.h>
+#include <errno.h>
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -81,6 +85,9 @@ typedef struct app {
     uint8_t       chord_notes[4]; /* South, West, North, East */
     uint8_t       chord_seat[4];  /* seat each held note was sent to */
     uint8_t       chord_on[4];    /* a note was started by this face button */
+    melody_hold   melody;         /* notes held with R1 */
+    uint8_t       lead;           /* seat they play on */
+    int           lead_hidden;    /* nobody sits there; the engine's copy has a silent player */
     uint32_t      post_failures;
 
     sc_stats      stats;
@@ -108,8 +115,22 @@ typedef struct app {
      * is playing: another style brings its own players, all of them heard. */
     int           band_engine;               /* sc_engine_id for every seat */
     int8_t        chair_role[SC_MAX_SEATS];  /* a role, or one of the two below */
-    uint32_t      band_mutes;                /* a bit per seat */
+    sound_pick    sounds[SC_MAX_SEATS];      /* by chair; these outlast a change of style */
+    uint32_t      mute_want;                 /* seats asked to be muted live, a bit each. The
+                                                engine keeps the mutes, not the song */
+    int           fill_held, fill_asked;     /* the fill button is down; a further bar is ordered */
+    uint64_t      fill_us;
     float         band_tone;                 /* Tone of the chords seat, below 0 = the demo's */
+
+    /* Prints. A live one takes the output over: its song goes in a slot of its own and the
+     * edit copy waits until it is done. */
+    int           live_print;                /* live_state */
+    sc_song       print_song;
+    print_job     print_req;
+    print_status  print;
+    printer       printer;
+    double        result_row, result_nudge;  /* the page as it was when a file was done */
+
     int           out_index;     /* -1 = system default, else index in SDL's output list */
     uint64_t      audio_started_us;
     /* Output routing through the firmware's sound server (see route.h). */
@@ -122,6 +143,7 @@ typedef struct app {
 } app;
 
 enum { CHAIR_AS_STYLE = -1, CHAIR_NOBODY = -2 };
+typedef enum { LIVE_OFF = 0, LIVE_ASKED, LIVE_RUNNING } live_state;
 
 /* ---- Engine commands -------------------------------------------------------- */
 
@@ -151,14 +173,46 @@ static void post_live(app *a, uint8_t type, uint8_t seat, uint8_t pitch)
     post(a, &c);
 }
 
-/* The seat that plays the face buttons: the lead, or the chords when nobody sits there. */
-static uint8_t live_seat(const app *a)
+/* Finds the seat that plays the face buttons and the melody: the lead, or a free seat for a
+ * player nobody sees, or the chords when every chair is taken. */
+static void lead_find(app *a)
 {
-    if (a->edit.seats[LIVE_PART].enabled && a->edit.seats[LIVE_PART].role == SC_SEAT_LEAD)
-        return LIVE_PART;
-    int i = sc_song_find_seat(&a->edit, SC_SEAT_LEAD);
+    const sc_seat *s = a->edit.seats;
+    int i = s[LIVE_PART].enabled && s[LIVE_PART].role == SC_SEAT_LEAD
+                ? (int)LIVE_PART : sc_song_find_seat(&a->edit, SC_SEAT_LEAD);
+    a->lead_hidden = i < 0;
+    for (int k = 0; i < 0 && k < SC_MAX_SEATS; ++k) {
+        const int seat = ((int)LIVE_PART + k) % SC_MAX_SEATS;
+        if (!s[seat].enabled) i = seat;
+    }
     if (i < 0) i = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
-    return (uint8_t)(i < 0 ? LIVE_PART : i);
+    a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
+}
+
+/* The hidden player of the melody when no lead sits on the Stage: only in the engine's copy of
+ * the song. It has the sound picked for the lead's chair. */
+static void lead_hide(const app *a, sc_song *song)
+{
+    sc_seat *s = &song->seats[a->lead];
+    if (!a->lead_hidden || s->enabled) return;
+    sc_seat_default(s, SC_SEAT_LEAD);
+    s->level = LIVE_LEVEL;
+    s->print = 0;
+    s->patch.macros[SC_MACRO_TONE] = LIVE_TONE;
+    sound_pick_apply(&a->sounds[LIVE_PART], s, a->band_engine);
+}
+
+/* The name of what the melody sounds like. */
+static const char *lead_sound(const app *a)
+{
+    const sc_seat *s = &a->edit.seats[a->lead];
+    picker_tone t = sound_pick_get(&a->sounds[LIVE_PART], SC_SEAT_LEAD, a->band_engine);
+    if (s->enabled) {
+        t.engine = s->patch.engine;
+        t.voice = sc_seat_voice_role(s);
+    }
+    const char *name = sc_voice_label((uint8_t)t.engine, (uint8_t)t.voice);
+    return name ? name : "";
 }
 
 /* Whether a changed song should go to the engine now. The engine holds one waiting song and
@@ -184,9 +238,10 @@ static void song_service(app *a)
         a->song_pending = 0;
         a->next_slot ^= 1; /* the slot before the one now playing is free */
     }
-    if (!a->song_dirty || a->song_pending || !post_now(a)) return;
+    if (!a->song_dirty || a->song_pending || a->live_print || !post_now(a)) return;
     sc_song *slot = &a->slots[a->next_slot];
     *slot = a->edit;
+    lead_hide(a, slot);
     sc_song_compile(slot); /* frames are built here, never on the audio thread */
     sc_cmd c;
     memset(&c, 0, sizeof c);
@@ -198,7 +253,7 @@ static void song_service(app *a)
         a->song_dirty = 0;
         ++a->songs_posted;
         /* one song is posted at a time and each one is adopted, so the count is its serial */
-        ui_song_posted(&a->ui, slot, a->songs_posted, a->band_style, a->band_tier);
+        ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band_style, a->band_tier, a->band_engine);
     } else {
         ++a->post_failures; /* try again next frame */
     }
@@ -236,7 +291,7 @@ static void lineup_fill(app *a)
     }
 }
 
-/* Seats whoever was picked by hand, then the mutes and the cartridge. */
+/* Seats whoever was picked by hand, then the cartridge and the sounds picked by hand. */
 static void band_apply_picks(app *a)
 {
     int style = a->band_style;
@@ -252,10 +307,12 @@ static void band_apply_picks(app *a)
             if (a->band_rich >= 0)
                 s->richness = (uint8_t)a->band_rich;
         }
-        if (s->enabled && ((a->band_mutes >> i) & 1u))
-            s->muted = 1;
     }
     sc_song_set_engine(&a->edit, (uint8_t)a->band_engine);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (a->edit.seats[i].enabled)
+            sound_pick_apply(&a->sounds[i], &a->edit.seats[i], a->band_engine);
+    lead_find(a);
 }
 
 /* Rebuilds the edited song from the band audition settings, keeping tempo and the
@@ -307,12 +364,32 @@ static int step_wrap(int v, int d, int lo, int hi) /* lo..hi inclusive */
     return v;
 }
 
+static void post_mute(app *a, int seat, int on, uint8_t quantize)
+{
+    sc_cmd c;
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_SEAT_MUTE;
+    c.u.mute.seat = (uint8_t)seat;
+    c.u.mute.on = (uint8_t)on;
+    c.u.mute.quantize = quantize;
+    post(a, &c);
+    a->mute_want = (a->mute_want & ~(1u << seat)) | ((uint32_t)on << seat);
+}
+
+/* Somebody new on these seats is heard, from the bar line they come in on. */
+static void unmute_new(app *a, uint32_t seats)
+{
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (((a->mute_want & seats) >> i) & 1u)
+            post_mute(a, i, 0, SC_QUANT_BAR);
+}
+
 /* Another style: its own players, nobody muted. */
 static void band_set_style(app *a, int style)
 {
     a->band_style = style;
     memset(a->chair_role, CHAIR_AS_STYLE, sizeof a->chair_role);
-    a->band_mutes = 0;
+    unmute_new(a, ~0u);
     band_apply(a);
 }
 
@@ -332,17 +409,20 @@ static void band_requests(app *a)
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
             int role = picker_next_role(s->enabled ? s->role : -1, picker_home_role(r.seat), r.dir);
             a->chair_role[r.seat % SC_MAX_SEATS] = (int8_t)(role < 0 ? CHAIR_NOBODY : role);
-            a->band_mutes &= ~(1u << r.seat); /* somebody new is heard */
+            unmute_new(a, 1u << r.seat);
             break;
         }
         case REQ_STYLE:
             band_set_style(a, step_wrap(a->band_style, r.dir, 0, sc_style_count() - 1));
             continue;
-        case REQ_MUTES:
-            for (int i = 0; i < SC_MAX_SEATS; ++i)
-                if (((r.seats >> i) & 1u) && a->edit.seats[i].enabled)
-                    a->band_mutes ^= 1u << i;
+        case REQ_SOUND: {
+            const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
+            sound_pick *p = &a->sounds[r.seat % SC_MAX_SEATS];
+            if (!s->enabled) continue;
+            sound_pick_set(p, s->role, a->band_engine,
+                           picker_sound_step(s->role, sound_pick_get(p, s->role, a->band_engine), r.dir));
             break;
+        }
         default:
             continue;
         }
@@ -390,11 +470,307 @@ static void output_step(app *a, int dir)
     audio_switch(&a->audio, i < 0 ? NULL : SDL_GetAudioDeviceName(i, 0));
 }
 
+static void post_fill(app *a, uint8_t length)
+{
+    sc_cmd c;
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_FILL;
+    c.u.fill.length = length;
+    c.u.fill.energy = 1;
+    post(a, &c);
+}
+
+/* Keeps the drummer filling, a bar at a time, while the button stays down. */
+static void fill_service(app *a)
+{
+    if (!a->fill_held || !a->stats.playing) return;
+    const double beat = motion_beat_ms(a->edit.tempo_bpm);
+    const double since = beat * ((double)a->stats.beat + (double)a->stats.tick_in_beat / SC_PPQ);
+    if (picker_fill_more(&a->fill_asked, (double)(clock_us() - a->fill_us) / 1000.0, since,
+                         4.0 * beat - since))
+        post_fill(a, SC_FILL_ONE_BAR);
+}
+
+static void melody_down(app *a, int button)
+{
+    const int slot = melody_slot(button);
+    melody_map map;
+    melody_note end;
+    if (slot < 0) return;
+    melody_map_make(ui_heard_frame(&a->ui, &a->edit), ui_octave(&a->ui), &map);
+    if (melody_press(&a->melody, slot, a->lead, map.pitch[slot], &end))
+        post_live(a, SC_CMD_NOTE_OFF, end.seat, end.pitch);
+    post_live(a, SC_CMD_NOTE_ON, a->lead, map.pitch[slot]);
+}
+
+static void melody_up(app *a, int button)
+{
+    melody_note end;
+    for (int i = 0; i < MELODY_SLOTS; ++i) /* R1 itself ends them all */
+        if ((button == BTN_R1 || melody_button(i) == button) && melody_release(&a->melody, i, &end))
+            post_live(a, SC_CMD_NOTE_OFF, end.seat, end.pitch);
+}
+
+/* ---- Prints ------------------------------------------------------------------ */
+
+/* The log of a live print: what was asked, every change of phase, and once a second what the
+ * engine plays and how loud it is. For finding out why a print was silent on a device. */
+static double to_db(float x);
+
+#define CAPTURE_SECONDS 180u
+#ifdef _WIN32
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define make_dir(p) mkdir(p, 0777)
+#endif
+
+static const char *print_phase_name(uint8_t phase)
+{
+    static const char *const names[] = { "off", "pre-roll", "loop", "tail", "done" };
+    return phase < sizeof names / sizeof names[0] ? names[phase] : "?";
+}
+
+static void print_log_asked(const app *a)
+{
+    const sc_print *p = &a->print_req.p;
+    const sc_print_plan *plan = &a->print.plan;
+    printf("print: live asked: what %d, loops %u, regions %u, start %u, end %u, drums %u, "
+           "count-in %u, pre-roll %u bars / %u ms, stem 0x%02x\n",
+           a->ui.print.what, (unsigned)p->loops, (unsigned)p->regions, (unsigned)p->start,
+           (unsigned)p->end, (unsigned)p->drums, (unsigned)p->count_in, (unsigned)p->preroll_bars,
+           (unsigned)p->preroll_ms, (unsigned)p->stem);
+    printf("print: plan: tempo %.4f, pre-roll %llu frames, loop %llu frames x %u, heard seats "
+           "0x%02x, wanted mutes 0x%02x, engine mutes 0x%02x\n",
+           (double)plan->tempo_bpm, (unsigned long long)plan->preroll_frames,
+           (unsigned long long)plan->loop_frames, (unsigned)plan->loops, (unsigned)plan->seats,
+           (unsigned)a->mute_want, (unsigned)a->stats.live_mutes);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        const sc_seat *s = &a->print_song.seats[i];
+        if (s->enabled || s->print)
+            printf("print:   seat %d: role %u, engine %u, voice %u, on %u, print %u, muted %u, "
+                   "level %.3f, pattern %u\n",
+                   i, (unsigned)s->role, (unsigned)s->patch.engine, (unsigned)s->patch.voice,
+                   (unsigned)s->enabled, (unsigned)s->print, (unsigned)s->muted, (double)s->level,
+                   (unsigned)s->feel.pattern);
+    }
+    printf("print: engine now: playing %u, phase %s, song pending %d, serial %u\n",
+           (unsigned)a->stats.playing, print_phase_name(a->stats.print_phase), a->song_pending,
+           (unsigned)a->stats.song_serial);
+}
+
+/* With capture_prints: keeps the live print that just ended as a WAV file in the captures
+ * folder. It holds what was sent to the sound output from the press on, silence included. An
+ * older file is never replaced. */
+static void print_capture_save(app *a)
+{
+    const float *x = NULL;
+    const uint32_t n = audio_capture_stop(&a->audio, &x);
+    if (n == 0)
+        return;
+    const unsigned rate = (unsigned)a->audio.have.freq;
+    double sum = 0.0, diff = 0.0;
+    float pk = 0.0f;
+    for (uint32_t i = 0; i < n; ++i) {
+        const float l = x[2 * i], r = x[2 * i + 1];
+        sum += (double)l * (double)l + (double)r * (double)r;
+        if (fabsf(l) > pk) pk = fabsf(l);
+        if (fabsf(r) > pk) pk = fabsf(r);
+        diff += fabs((double)l - (double)r);
+    }
+    printf("print: sent to the output: %u frames, peak %.1f dBFS, rms %.1f dBFS, left and right "
+           "differ by %.6f\n",
+           (unsigned)n, to_db(pk), to_db((float)sqrt(sum / (2.0 * n))), diff / n);
+
+    char base[SC_PRINT_NAME_MAX], path[APP_PATH_MAX + SC_PRINT_NAME_MAX + 16];
+    print_job j = a->print_req;
+    wav_file w;
+    wav_result res = WAV_CANNOT_OPEN;
+    j.kind = PRINT_LIVE;
+    j.style = sc_style_id(a->band_style);
+    print_job_name(base, &j, &a->print_song, rate, NULL);
+    if (make_dir(a->opt.captures_dir) != 0 && errno != EEXIST) {
+        printf("print: cannot make the folder %s\n", a->opt.captures_dir);
+        return;
+    }
+    for (int k = 1; k < 1000; ++k) {
+        if (k == 1)
+            snprintf(path, sizeof path, "%s/%s.wav", a->opt.captures_dir, base);
+        else
+            snprintf(path, sizeof path, "%s/%s-%d.wav", a->opt.captures_dir, base, k);
+        res = wav_open(&w, path, rate, 24, 1);
+        if (res != WAV_EXISTS)
+            break;
+    }
+    if (res != WAV_OK) {
+        printf("print: could not write %s\n", path);
+        return;
+    }
+    for (uint32_t i = 0; i < n; i += WAV_BLOCK)
+        wav_put(&w, x + 2 * (size_t)i, n - i < WAV_BLOCK ? n - i : WAV_BLOCK);
+    printf("print: capture %s %s\n", path, wav_close(&w) == 0 ? "written" : "FAILED");
+}
+
+static void print_log_service(app *a)
+{
+    static int      was_live = LIVE_OFF, voices_max;
+    static uint8_t  was_phase;
+    static uint64_t said_us, asked_us;
+    static float    peak_max;
+    const sc_stats *st = &a->stats;
+    const uint64_t now = clock_us();
+
+    if (a->live_print == LIVE_OFF && was_live == LIVE_OFF)
+        return;
+    if (was_live == LIVE_OFF) {
+        was_phase = st->print_phase;
+        asked_us = said_us = now;
+        voices_max = 0;
+        peak_max = 0.0f;
+    }
+    if (st->voices_active > voices_max)
+        voices_max = st->voices_active;
+    for (int c = 0; c < 2; ++c)
+        if (a->peak_win[c] > peak_max)
+            peak_max = a->peak_win[c];
+
+    const int changed = st->print_phase != was_phase || a->live_print != was_live;
+    const int busy = a->live_print == LIVE_ASKED ||
+                     (st->print_phase != SC_PRINT_OFF && st->print_phase != SC_PRINT_DONE);
+    if (changed || (busy && now - said_us >= 1000000u)) {
+        printf("print: %s%5.1f s: app %d, phase %s, playing %u, bar %u beat %u, loop %u/%u, "
+               "voices %u (max %d), peak %.1f dBFS, engine mutes 0x%02x, to go %llu, done %u\n",
+               changed ? "* " : "  ", (double)(now - asked_us) / 1.0e6, a->live_print,
+               print_phase_name(st->print_phase), (unsigned)st->playing, (unsigned)st->bar,
+               (unsigned)st->beat, (unsigned)st->print_loop, (unsigned)st->print_loops,
+               (unsigned)st->voices_active, voices_max, to_db(peak_max),
+               (unsigned)st->live_mutes, (unsigned long long)st->print_frames_to_go,
+               (unsigned)st->prints_done);
+        if (a->live_print == LIVE_ASKED && now - asked_us >= 1000000u)
+            printf("print:   still waiting to start: song pending %d, playing %u, phase %s\n",
+                   a->song_pending, (unsigned)st->playing, print_phase_name(st->print_phase));
+        said_us = now;
+        voices_max = 0;
+        peak_max = 0.0f;
+    }
+    if ((changed && st->print_phase == SC_PRINT_DONE) ||
+        (a->live_print == LIVE_OFF && was_live != LIVE_OFF))
+        print_capture_save(a);
+    was_phase = st->print_phase;
+    was_live = a->live_print;
+}
+
+/* South on the Print page: starts what it shows, or stops a file that is being written. */
+static void print_go(app *a)
+{
+    const print_page *p = &a->ui.print;
+    print_summary sum;
+    if (a->printer.running) {
+        printer_stop(&a->printer);
+        return;
+    }
+    print_page_summary(p, &a->edit, a->mute_want, sc_style_id(a->band_style),
+                       (uint32_t)a->audio.have.freq, &sum);
+    if (!sum.ok) return; /* the button says why */
+    if (print_page_to_file(p)) {
+        printer_start(&a->printer, p, &a->edit, a->mute_want, sc_style_id(a->band_style),
+                      a->opt.prints_dir);
+        a->result_row = p->t_row;
+        a->result_nudge = p->t_nudge;
+        return;
+    }
+    if (!a->audio_ok) {
+        ui_say(&a->ui, "NO SOUND OUTPUT: PRINT TO A FILE");
+        return;
+    }
+    /* Silence first. The song and the print follow once the engine has let go of the last one. */
+    print_page_song(&a->edit, a->mute_want, &a->print_song);
+    print_page_job(p, &a->print_song, a->mute_want, NULL, &a->print_req);
+    memset(&a->print, 0, sizeof a->print);
+    sc_print_plan_make(&a->print_song, &a->print_req.p, (uint32_t)a->audio.have.freq, &a->print.plan);
+    a->print.count_in = a->print_req.p.count_in;
+    post_simple(a, SC_CMD_STOP);
+    a->transport_playing = 0;
+    a->live_print = LIVE_ASKED;
+    print_log_asked(a);
+    if (a->opt.capture_prints) /* the longest live print is far longer; this is what is kept */
+        audio_capture_start(&a->audio, CAPTURE_SECONDS);
+}
+
+static void print_live_end(app *a)
+{
+    printf("print: stopped by a button or the page (was %s, engine phase %s)\n",
+           a->live_print == LIVE_ASKED ? "waiting to start" :
+           a->live_print == LIVE_RUNNING ? "running" : "off",
+           print_phase_name(a->stats.print_phase));
+    post_simple(a, SC_CMD_STOP);
+    a->live_print = LIVE_OFF;
+    a->song_dirty = 1; /* the engine still has the print's song */
+}
+
+static void print_service(app *a)
+{
+    const sc_stats *st = &a->stats;
+    if (a->live_print == LIVE_ASKED && !a->song_pending && !st->playing &&
+        st->print_phase == SC_PRINT_OFF) {
+        sc_cmd c;
+        sc_song_compile(&a->print_song);
+        memset(&c, 0, sizeof c);
+        c.type = SC_CMD_SONG;
+        c.u.song = &a->print_song;
+        if (sc_engine_post(a->audio.engine, &c)) {
+            ++a->songs_posted;
+            ui_song_posted(&a->ui, &a->print_song, a->songs_posted, a->band_style, a->band_tier,
+                           a->band_engine);
+            memset(&c, 0, sizeof c);
+            c.type = SC_CMD_PRINT;
+            c.u.print = a->print_req.p;
+            post(a, &c);
+            a->live_print = LIVE_RUNNING;
+            printf("print: song and print posted (songs posted %u, engine serial %u, frames %llu)\n",
+                   (unsigned)a->songs_posted, (unsigned)st->song_serial,
+                   (unsigned long long)st->frames_rendered);
+        } else {
+            printf("print: the engine did not take the song, trying again\n");
+        }
+    }
+    print_log_service(a);
+    a->print.live = a->live_print != LIVE_OFF;
+    const int known = a->live_print == LIVE_RUNNING && st->print_phase != SC_PRINT_OFF;
+    a->print.downbeat = known ? st->print_downbeat : 0;
+    a->print.end = known ? st->print_end : 0;
+
+    printer *w = &a->printer;
+    const print_page *p = &a->ui.print;
+    if (printer_poll(w)) {
+        a->result_row = p->t_row;
+        a->result_nudge = p->t_nudge;
+        if (!p->open) {
+            char line[sizeof a->ui.note];
+            snprintf(line, sizeof line, "%s %s", save_text(w->job.result),
+                     w->job.result == SAVE_OK ? w->job.name : "");
+            ui_say(&a->ui, line);
+        }
+    }
+    /* the result stays until something else is chosen */
+    if (w->has_result && (a->result_row < p->t_row || a->result_nudge < p->t_nudge || !p->open))
+        w->has_result = 0;
+    a->print.saving = w->running;
+    a->print.saved = (double)SDL_AtomicGet(&w->permille) / 1000.0;
+    a->print.result = w->has_result;
+    a->print.how = (int)w->job.result;
+    a->print.name = w->job.name;
+}
+
 static void on_button(app *a, const input_event *e)
 {
     int act = ui_button(&a->ui, e, a->input.mask), fi = face_index(e->button);
     band_requests(a);
     if (!e->down) {
+        melody_up(a, e->button);
+        if (e->button == BTN_R2)
+            a->fill_held = 0;
         if (fi >= 0 && a->chord_on[fi]) {
             a->chord_on[fi] = 0;
             post_live(a, SC_CMD_NOTE_OFF, a->chord_seat[fi], a->chord_notes[fi]);
@@ -406,9 +782,29 @@ static void on_button(app *a, const input_event *e)
     case ACT_NOTE:
         if (fi < 0) break;
         a->chord_on[fi] = 1;
-        a->chord_seat[fi] = live_seat(a);
+        a->chord_seat[fi] = a->lead;
         post_live(a, SC_CMD_NOTE_ON, a->chord_seat[fi], a->chord_notes[fi]);
         break;
+    case ACT_MELODY: melody_down(a, e->button); break;
+    case ACT_MUTE: {
+        const int seat = picker_mute_seat(e->button);
+        if (seat >= 0 && a->edit.seats[seat].enabled)
+            post_mute(a, seat, !((a->mute_want >> seat) & 1u), SC_QUANT_NOW);
+        break;
+    }
+    case ACT_FILL:
+        post_fill(a, SC_FILL_TO_BAR);
+        a->fill_held = 1;
+        a->fill_asked = 0;
+        a->fill_us = clock_us();
+        break;
+    case ACT_HOME:
+        post_simple(a, SC_CMD_LIVE_RESET);
+        a->mute_want = 0;
+        ui_say(&a->ui, "EVERYONE IS BACK IN");
+        break;
+    case ACT_PRINT_GO:   print_go(a); break;
+    case ACT_PRINT_STOP: print_live_end(a); break;
     case ACT_PLAY:
         if (a->guide_held) {
             a->running = 0; /* exit chord */
@@ -974,6 +1370,57 @@ static void pump_events(app *a_)
 #undef a
 }
 
+/* --bench: the kitchen-sink benchmark (tools/bench), at the buffer size and rate the app would
+ * ask the device for. No window, no sound. */
+static double bench_now_us(void)
+{
+    return (double)SDL_GetPerformanceCounter() * 1.0e6 / (double)SDL_GetPerformanceFrequency();
+}
+
+static int bench_run(const app_options *o)
+{
+    const uint32_t rate = (uint32_t)(o->sample_rate > 0 ? o->sample_rate : 48000);
+    const uint32_t block = (uint32_t)(o->buffer_frames > 0 ? o->buffer_frames : 256);
+    const double seconds = 20.0;
+    sc_config cfg;
+    cfg.sample_rate = rate;
+    cfg.max_block = block;
+    const size_t bytes = sc_engine_size(&cfg), cap = (size_t)(seconds * rate / block) + 2;
+    void *mem = malloc(bytes);
+    float *scratch = malloc(sizeof(float) * 2u * block);
+    double *times = malloc(sizeof(double) * cap);
+    int rc = 0;
+    if (!mem || !scratch || !times) {
+        fprintf(stderr, "bench: out of memory\n");
+        rc = 1;
+    }
+    printf("bench: kitchen sink: 8 seats, full tier, every effect on, voice pool kept full; "
+           "%u Hz, blocks of %u frames (%.2f ms), %.0f s of audio per run, engine %u bytes\n",
+           (unsigned)rate, (unsigned)block, 1000.0 * block / rate, seconds, (unsigned)bytes);
+    for (int v = 0; rc == 0 && v < SC_BENCH_VARIANTS; ++v) {
+        sc_bench_result r;
+        if (!sc_bench_run((sc_bench_variant)v, rate, block, seconds, mem, bytes, scratch, times, cap,
+                          bench_now_us, &r)) {
+            fprintf(stderr, "bench: run %d failed\n", v);
+            rc = 1;
+            break;
+        }
+        printf("bench: %-10s avg %7.1f us = %5.1f%%, p99 %7.1f us = %5.1f%%, worst %7.1f us = "
+               "%5.1f%% of a block; over half %u, over whole %u of %u blocks; %.0fx real time; "
+               "voices max %u, stolen %u, seats %u, peak %.1f dBFS\n",
+               r.name, r.avg_us, 100.0 * r.avg_us / r.budget_us, r.p99_us,
+               100.0 * r.p99_us / r.budget_us, r.worst_us, 100.0 * r.worst_us / r.budget_us,
+               (unsigned)r.over_half, (unsigned)r.over, (unsigned)r.blocks, r.budget_us / r.avg_us,
+               (unsigned)r.voices_max, (unsigned)r.voices_stolen, (unsigned)r.seats,
+               r.peak > 1e-6f ? 20.0 * log10((double)r.peak) : -99.9);
+    }
+    printf("bench: done\n");
+    free(mem);
+    free(scratch);
+    free(times);
+    return rc;
+}
+
 int main(int argc, char **argv)
 {
     static app a; /* large; keep it off the stack */
@@ -993,6 +1440,8 @@ int main(int argc, char **argv)
     printf("SDL: built with %d.%d.%d, running %d.%d.%d\n", cv.major, cv.minor, cv.patch, lv.major,
            lv.minor, lv.patch);
 
+    if (a.opt.bench)
+        return bench_run(&a.opt);
     if (a.opt.list_audio) {
         if (SDL_Init(0) != 0) return 1;
         audio_list(a.opt.audio_driver);
@@ -1022,6 +1471,18 @@ int main(int argc, char **argv)
     a.band_prog = -1;
     a.band_tone = -1.0f;
     memset(a.chair_role, CHAIR_AS_STYLE, sizeof a.chair_role);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        a.sounds[i].role = PICK_NONE;
+    if (!a.opt.prints_dir[0]) {
+        char *base = SDL_GetBasePath(); /* ends in a separator */
+        snprintf(a.opt.prints_dir, sizeof a.opt.prints_dir, "%sprints", base ? base : "");
+        SDL_free(base);
+    }
+    if (!a.opt.captures_dir[0]) {
+        char *base = SDL_GetBasePath();
+        snprintf(a.opt.captures_dir, sizeof a.opt.captures_dir, "%scaptures", base ? base : "");
+        SDL_free(base);
+    }
     for (int i = 0; a.opt.style[0] && i < sc_style_count(); ++i)
         if (!strcmp(a.opt.style, sc_style_id(i)))
             a.band_style = i;
@@ -1096,7 +1557,21 @@ int main(int argc, char **argv)
         route_service(&a, now);
         band_requests(&a); /* from a direction held on a page */
         song_service(&a);
-        const ui_band band = { &a.edit, a.band_style, a.band_tier };
+        fill_service(&a);
+        print_service(&a);
+        ui_band band;
+        memset(&band, 0, sizeof band);
+        band.song = &a.edit;
+        band.style = a.band_style;
+        band.density = a.band_tier;
+        band.engine = a.band_engine;
+        band.muted = a.mute_want;
+        band.lead = a.lead;
+        band.lead_sound = lead_sound(&a);
+        band.lead_hidden = a.lead_hidden;
+        for (int i = 0; i < MELODY_SLOTS; ++i)
+            band.melody |= (unsigned)(a.melody.on[i] != 0) << i;
+        band.print = &a.print;
         if (!ui_frame(&a.ui, &a.lay, &band, &a.stats, a.audio_ok))
             draw_hud(&a);
         if (script.shot[0]) {
@@ -1137,6 +1612,7 @@ int main(int argc, char **argv)
         rc = self_test_report(&a);
     }
 
+    printer_close(&a.printer);
     if (script.f) fclose(script.f);
     printf("shutting down\n");
     /* The app moves the system's default output (USB audio, the manual step). Put it

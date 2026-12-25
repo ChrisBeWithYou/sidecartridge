@@ -43,6 +43,7 @@ void picker_init(picker *p)
     label_slide_reset(&p->cart, 0);
     label_slide_reset(&p->crate, 0);
     label_slide_reset(&p->who, 0);
+    label_slide_reset(&p->sound, 0);
 }
 
 void picker_toggle(picker *p, double now)
@@ -78,6 +79,7 @@ int picker_change(picker *p, int dir, double now, picker_request *out)
     if (p->row == ROW_PLAYERS) {
         p->chair = (p->chair + SC_MAX_SEATS + dir) % SC_MAX_SEATS;
         label_slide_reset(&p->who, 0);
+        label_slide_reset(&p->sound, 0);
         return 0;
     }
     ask(out, type[p->row], dir, 0);
@@ -91,6 +93,17 @@ int picker_sit(picker *p, int dir, double now, picker_request *out)
     ask(out, REQ_PLAYER, dir, stage_chair_seat(p->chair));
     label_slide_go(&p->who, 0, dir, now);
     p->who.len = T_S; /* every move of the wheel is short */
+    label_slide_reset(&p->sound, 0);
+    return 1;
+}
+
+int picker_sound(picker *p, int dir, double now, picker_request *out)
+{
+    if (p->row != ROW_PLAYERS)
+        return 0;
+    ask(out, REQ_SOUND, dir, stage_chair_seat(p->chair));
+    label_slide_go(&p->sound, 0, dir, now);
+    p->sound.len = T_S;
     return 1;
 }
 
@@ -169,6 +182,73 @@ int picker_next_role(int now, int suggested, int dir)
         if (list[i] == now)
             at = i;
     return list[(at + (dir < 0 ? n - 1 : 1)) % n];
+}
+
+#define VOICES SC_SEAT_DRUMS /* the roles before the drums */
+
+int picker_sound_count(int role)
+{
+    return role == SC_SEAT_DRUMS ? (int)SC_ENGINE_COUNT : (int)SC_ENGINE_COUNT * (int)VOICES;
+}
+
+int picker_sound_index(int role, picker_tone t)
+{
+    return role == SC_SEAT_DRUMS ? t.engine : t.engine * (int)VOICES + t.voice;
+}
+
+picker_tone picker_sound_step(int role, picker_tone now, int dir)
+{
+    int n = picker_sound_count(role), i = picker_sound_index(role, now);
+    i = (i + (dir < 0 ? n - 1 : 1)) % n;
+    picker_tone t = { i, SC_SEAT_DRUMS };
+    if (role != SC_SEAT_DRUMS) {
+        t.engine = i / (int)VOICES;
+        t.voice = i % (int)VOICES;
+    }
+    return t;
+}
+
+picker_tone sound_pick_get(const sound_pick *p, int role, int band_engine)
+{
+    picker_tone t = { band_engine, role };
+    if (p->role == role && role != PICK_NONE) {
+        if (p->engine != PICK_FOLLOW)
+            t.engine = p->engine;
+        t.voice = p->voice;
+    }
+    return t;
+}
+
+void sound_pick_set(sound_pick *p, int role, int band_engine, picker_tone t)
+{
+    p->role = (uint8_t)role;
+    p->engine = (uint8_t)(t.engine == band_engine ? PICK_FOLLOW : t.engine);
+    p->voice = (uint8_t)t.voice;
+}
+
+void sound_pick_apply(const sound_pick *p, sc_seat *seat, int band_engine)
+{
+    const picker_tone t = sound_pick_get(p, seat->role, band_engine);
+    seat->patch.engine = (uint8_t)t.engine;
+    if (t.voice != seat->role) /* its own voice keeps what the style did to it */
+        (void)sc_seat_set_voice(seat, (uint8_t)(1 + t.voice));
+}
+
+int picker_fill_more(int *asked, double held_ms, double since_bar_ms, double to_bar_ms)
+{
+    const int near = to_bar_ms <= FILL_EARLY_MS;
+    /* later than its first 16th, the engine would take the bar after this one */
+    const int late = since_bar_ms <= 0.05 * (since_bar_ms + to_bar_ms) && held_ms > since_bar_ms;
+    if (held_ms < FILL_HOLD_MS)
+        return 0;
+    if (!near && !late) {
+        *asked = 0;
+        return 0;
+    }
+    if (*asked)
+        return 0;
+    *asked = 1;
+    return 1;
 }
 
 int picker_post_window(double ms_to_bar)
