@@ -133,4 +133,10 @@ void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_
  * file behind. A file that is complete gets its line in PRINT_NOTES (print_file.h). */
 save_result save_job_run(save_job *s);
 
+/* Silence at once: a print that never gets past its silent beginning. The engine fades what sounds in 5
+ * ms and clears everything that would ring on; SC_CMD_STOP once hush_done ends it. The band does not
+ * play afterwards. */
+void hush_begin(sc_cmd *c);
+int  hush_done(const sc_stats *st);
+
 #endif /* SC_PRINT_PAGE_H */

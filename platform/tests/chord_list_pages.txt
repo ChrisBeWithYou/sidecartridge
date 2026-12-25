@@ -14,6 +14,7 @@
 # CHORDS: your songs above the others
 2600 Left
 2700 Left
+2800 Left
 2900 South
 3500 shot list-03-chords-top.bmp
 3600 Left

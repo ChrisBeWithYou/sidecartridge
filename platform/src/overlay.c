@@ -438,11 +438,14 @@ static void tall_song(gfx *g, const picker *p, const overlay_view *v, const SDL_
     snprintf(line, sizeof line, "%d %s in %s", s->chord_count, s->chord_count == 1 ? "chord" : "chords", bars);
     gfx_text(g, FONT_UI_M, in->x, y + 60, th->sec, s->chord_count ? line : "no chords yet");
 
-    const int pitch = in->w / SONG_ACTS, top = y + 92 + air, foot = top + 40;
-    for (int i = 0; i < SONG_ACTS; ++i)
-        gfx_text_center(g, FONT_UI_M, in->x + i * pitch + pitch / 2, top + 12, i == p->act ? th->ink : th->sec,
-                        song_act_name(i));
-    tab_on_line(g, in, in->x + p->act * pitch + pitch / 2, pitch, top, foot);
+    const int top = y + 92 + air, foot = top + 40;
+    int x, wide;
+    for (int i = 0; i < SONG_ACTS; ++i) {
+        song_act_place(i, in->w, &x, &wide);
+        gfx_text_center(g, FONT_UI_M, in->x + x + wide / 2, top + 12, i == p->act ? th->ink : th->sec, song_act_name(i));
+    }
+    song_act_place(p->act, in->w, &x, &wide);
+    tab_on_line(g, in, in->x + x + wide / 2, wide, top, foot);
     gfx_rect(g, in->x, foot, in->w, 52, SC_ALPHA(th->focus, 26));
     keys_draw(g, 1u << BTN_SOUTH, in->x + 12, foot + 12, 28, th->focus, th->sec);
     gfx_text(g, FONT_UI_M, in->x + 54, foot + 17, th->ink, song_act_about(p->act));

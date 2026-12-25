@@ -11,7 +11,7 @@
  * there and nothing runs behind.
  *
  * Along the bottom stands what can be done: START plays a ready band, CONTINUE the last song, LOAD
- * shows the saved ones, NEW is a blank song. The last song is pointed at when there is one, else
+ * shows the saved ones, NEW is a blank song, EXIT ends the app. The last song is pointed at when there is one, else
  * START, so any button gets the band playing; only the D-pad does not: it points at another.
  *
  * Every few seconds another cartridge is plugged in, through all the chips in the order of chip_order.h. L1 and R1 do it by hand,
@@ -88,14 +88,15 @@ int title_letter_light(int i);
 typedef enum { TITLE_GONE = 0, TITLE_SHOWN, TITLE_LEAVING } title_phase;
 
 /* In the order they stand on the screen. */
-typedef enum { TITLE_START = 0, TITLE_CONTINUE, TITLE_LOAD, TITLE_NEW, TITLE_CHOICES } title_choice;
+typedef enum { TITLE_START = 0, TITLE_CONTINUE, TITLE_LOAD, TITLE_NEW, TITLE_EXIT, TITLE_CHOICES } title_choice;
 
 typedef struct title_state {
     int      phase;     /* title_phase */
     int      motion;    /* motion_level of stage_model.h */
     int      looks;     /* 1 to TITLE_LOOKS: the way to the first chip's look, as it arrives */
     int      cycling;   /* the chips change: title_chips has been called */
-    int      home;      /* the first chip shown, and that of the last song */
+    int      home;      /* the first chip shown */
+    int      own;       /* that of the last song */
     int      chip;      /* plugged in; the timer's steps come on top until it stops */
     int      from;      /* the one before it */
     double   t_swap;    /* when the swap between them began; below 0 = none */
@@ -115,15 +116,16 @@ typedef struct title_state {
     uint32_t eaten;     /* buttons whose press was this screen's: their release is, too */
 } title_state;
 
-/* on 0: there is no start screen. */
+/* on 0: there is no start screen. Also to come back to it: the cartridge arrives again. */
 void title_init(title_state *s, int on, int motion);
 /* Once per frame before title_pose_at. Returns 1 when the window begins to open. */
 int  title_tick(title_state *s, double now);
 /* The first beat of the band is heard. */
 void title_beat(title_state *s, double at);
 
-/* The chip to begin with: that of the last song when there is one. */
-void title_chips(title_state *s, int first);
+/* The chip to begin with, and the last song's own: the same one unless the app comes back here from
+ * a band that is not kept. */
+void title_chips(title_state *s, int first, int own);
 /* The chip that is plugged in, or just being plugged in. After the screen was left: the one the
  * band plays on. */
 int  title_chip(const title_state *s, double now);
@@ -131,9 +133,9 @@ int  title_chip(const title_state *s, double now);
 /* last: there is a song to go on with; saved: there are songs to load. */
 void title_offer(title_state *s, int last, int saved);
 
-typedef enum { TITLE_PASS = 0, TITLE_ATE, TITLE_BEGIN, TITLE_LIST } title_press;
-/* A button goes down or up. L1 and R1 plug in another chip. TITLE_BEGIN: this press leaves with s->choice. TITLE_LIST: it
- * asks for the saved songs, and the screen stays. TITLE_ATE: it means nothing to anybody else.
+typedef enum { TITLE_PASS = 0, TITLE_ATE, TITLE_BEGIN, TITLE_ASK } title_press;
+/* A button goes down or up. L1 and R1 plug in another chip. TITLE_BEGIN: this press leaves with s->choice. TITLE_ASK: it
+ * asks for the saved songs or for the end (s->choice), and the screen stays. TITLE_ATE: it means nothing to anybody else.
  * held: the buttons that are down; those of this screen are taken out. */
 title_press title_button(title_state *s, int button, int down, double at, uint32_t *held);
 
@@ -171,7 +173,7 @@ typedef struct title_pose {
 void title_pose_at(const title_state *s, const title_layout *l, double now, title_pose *out);
 
 /* The line of choices, with a hint at either side, takes the hint bar's place, under the plate. i: the i-th of those offered. */
-#define TITLE_HINT_W 176
+#define TITLE_HINT_W 150
 #define TITLE_MENU_H 22
 title_rect title_menu_place(const title_state *s, const title_layout *l, int i);
 

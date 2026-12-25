@@ -192,9 +192,10 @@ void title_beat(title_state *s, double at)
 
 /* ---- Chips ------------------------------------------------------------------------ */
 
-void title_chips(title_state *s, int first)
+void title_chips(title_state *s, int first, int own)
 {
     s->home = s->chip = s->from = chip_step(first, 0);
+    s->own = chip_step(own, 0);
     s->cycling = 1;
 }
 
@@ -264,7 +265,7 @@ static void plug(title_state *s, int chip, double at)
 
 void title_offer(title_state *s, int last, int saved)
 {
-    s->offers = 1u << TITLE_START | 1u << TITLE_NEW | (last ? 1u << TITLE_CONTINUE : 0u) | (saved ? 1u << TITLE_LOAD : 0u);
+    s->offers = 1u << TITLE_START | 1u << TITLE_NEW | 1u << TITLE_EXIT | (last ? 1u << TITLE_CONTINUE : 0u) | (saved ? 1u << TITLE_LOAD : 0u);
     s->choice = last ? TITLE_CONTINUE : TITLE_START;
 }
 
@@ -301,10 +302,10 @@ title_press title_button(title_state *s, int button, int down, double at, uint32
             plug(s, chip_step(title_chip(s, at), button == BTN_R1 ? 1 : -1), at);
             s->stepped = 1;
             what = TITLE_ATE;
-        } else if (s->choice == TITLE_LOAD) {
-            what = TITLE_LIST;
+        } else if (s->choice == TITLE_LOAD || s->choice == TITLE_EXIT) {
+            what = TITLE_ASK;
         } else {
-            title_leave(s, at, s->choice == TITLE_CONTINUE ? s->home : -1);
+            title_leave(s, at, s->choice == TITLE_CONTINUE ? s->own : -1);
             what = TITLE_BEGIN;
         }
     } else if (s->eaten & bit) {
@@ -438,7 +439,7 @@ void title_pose_at(const title_state *s, const title_layout *l, double now, titl
 
 title_rect title_menu_place(const title_state *s, const title_layout *l, int i)
 {
-    static const uint8_t wide[TITLE_CHOICES] = { 72, 100, 62, 54 }; /* the word and a little air */
+    static const uint8_t wide[TITLE_CHOICES] = { 72, 100, 62, 54, 50 }; /* the word and a little air */
     int all = 0, x = 0, w = 0;
     for (int k = 0, n = 0; k < TITLE_CHOICES; ++k) {
         if (!((s->offers >> k) & 1u))

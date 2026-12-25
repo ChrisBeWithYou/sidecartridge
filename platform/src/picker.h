@@ -24,9 +24,11 @@
 typedef enum { ROW_SONG = 0, ROW_CHIP, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
 
 /* What the SONG row offers. */
-typedef enum { SONG_OPEN = 0, SONG_SAVE, SONG_COPY, SONG_NEW, SONG_CHORDS, SONG_RENAME, SONG_ACTS } song_act;
+typedef enum { SONG_OPEN = 0, SONG_SAVE, SONG_COPY, SONG_NEW, SONG_CHORDS, SONG_RENAME, SONG_HOME, SONG_ACTS } song_act;
 const char *song_act_name(int act);
 const char *song_act_about(int act);
+/* Where it stands on a row w wide: each has its word and the same air around it. */
+void song_act_place(int act, int w, int *x, int *wide);
 
 /* ---- Requests to the band ------------------------------------------------------ */
 

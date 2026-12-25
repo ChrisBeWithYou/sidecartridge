@@ -180,6 +180,55 @@ static void test_asking(void)
     CHECK(!s.foreign && next(2e5) == TASK_SAVE); /* the copy is ours */
 }
 
+/* Back to the start screen: a song is saved first, as on quitting, a changed ready band is spoken for
+ * once, and a print is never cut off. */
+static void test_home(void)
+{
+    fresh("a.song", "A", 0);
+    CHECK(session_leave(&s, ASK_HOME, 0) == LEAVE_GO);
+    session_ask(&s, ASK_HOME, NULL);
+    CHECK(next(1.0) == TASK_HOME && !o.file[0] && session_done(&s, SONG_OK, NULL, 0, 2.0) == SAY_NOTHING);
+    CHECK(s.ask == ASK_NONE && next(3.0) == TASK_NONE && !strcmp(s.file, "a.song"));
+
+    session_content(&s, 2, 10.0);
+    CHECK(session_owes(&s) && session_leave(&s, ASK_HOME, 0) == LEAVE_GO);
+    session_ask(&s, ASK_HOME, NULL);
+    CHECK(next(10.0) == TASK_SAVE && saved(11.0, SONG_OK) == SAY_NOTHING && next(11.0) == TASK_HOME && !session_owes(&s));
+    session_done(&s, SONG_OK, NULL, 0, 12.0);
+
+    /* the card is full: it stays, and the second time it goes */
+    session_content(&s, 3, 20.0);
+    session_ask(&s, ASK_HOME, NULL);
+    CHECK(next(20.0) == TASK_SAVE && saved(21.0, SONG_FAILED) == SAY_NOT_LEFT && next(21.0) == TASK_NONE);
+    session_ask(&s, ASK_HOME, NULL);
+    CHECK(next(22.0) == TASK_HOME && !session_owes(&s));
+    session_done(&s, SONG_OK, NULL, 0, 23.0);
+
+    /* the ready band: untouched it goes at once; changed, once a word, and nothing is written */
+    fresh("", "", 0);
+    session_loose(&s);
+    CHECK(session_leave(&s, ASK_HOME, 0) == LEAVE_GO);
+    session_content(&s, 2, 1.0);
+    CHECK(session_leave(&s, ASK_HOME, 0) == LEAVE_WARN && session_leave(&s, ASK_HOME, 0) == LEAVE_GO);
+    session_ask(&s, ASK_HOME, NULL);
+    CHECK(next(2.0) == TASK_HOME);
+    session_done(&s, SONG_OK, NULL, 0, 3.0);
+
+    /* a print: refused, and that is not the one warning; the others go on as before */
+    session_content(&s, 3, 4.0);
+    CHECK(session_leave(&s, ASK_HOME, 1) == LEAVE_PRINTING && session_leave(&s, ASK_SAVE, 1) == LEAVE_GO);
+    CHECK(session_leave(&s, ASK_HOME, 0) == LEAVE_WARN);
+    session_content(&s, 4, 5.0);
+    CHECK(session_leave(&s, ASK_NEW, 1) == LEAVE_WARN && session_leave(&s, ASK_OPEN, 1) == LEAVE_GO);
+
+    /* without a folder there is nothing to save or to look for */
+    session_init(&s, 0);
+    session_ask(&s, ASK_HOME, NULL);
+    CHECK(next(1.0) == TASK_HOME && next(2.0) == TASK_NONE);
+    session_ask(&s, ASK_NEW, NULL);
+    CHECK(next(3.0) == TASK_NEW && next(4.0) == TASK_NONE);
+}
+
 /* The ready band is there to play with: nothing of it is written until somebody saves it. */
 static void test_loose(void)
 {
@@ -895,6 +944,7 @@ int main(int argc, char **argv)
 {
     test_autosave();
     test_asking();
+    test_home();
     test_loose();
     test_chord_list();
     test_names();

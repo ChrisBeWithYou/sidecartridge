@@ -7,6 +7,13 @@
 
 #define SONG_DIR_MAX 512
 
+typedef enum {
+    LAST_FIRST_TIME = 0, /* no songs at all */
+    LAST_FOUND,          /* j->doc, j->info and j->report have it */
+    LAST_UNKNOWN,        /* there are songs, but nobody knows which was the last */
+    LAST_BROKEN          /* it cannot be read */
+} last_song;
+
 typedef struct song_job {
     song_order  order;
     char        dir[SONG_DIR_MAX]; /* the folder; made when the first song is saved */
@@ -17,6 +24,7 @@ typedef struct song_job {
     song_info   info;              /* of the song saved, loaded or restored */
     song_info   list[SONGS_MAX];
     int         count;
+    last_song   last;              /* TASK_HOME */
 } song_job;
 
 void song_job_run(song_job *j);
@@ -24,12 +32,6 @@ void song_job_run(song_job *j);
 /* The last song: a file name in last-song.txt in the folder. Every song that is saved or opened
  * becomes it. Afterwards j->count is 1 when there are songs at all. */
 #define SONG_LAST_FILE "last-song.txt"
-typedef enum {
-    LAST_FIRST_TIME = 0, /* no songs at all */
-    LAST_FOUND,          /* j->doc, j->info and j->report have it */
-    LAST_UNKNOWN,        /* there are songs, but nobody knows which was the last */
-    LAST_BROKEN          /* it cannot be read */
-} last_song;
 last_song song_job_last(song_job *j);
 
 #endif /* SC_SONG_JOB_H */

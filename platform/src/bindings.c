@@ -231,7 +231,7 @@ const ui_binding ui_bindings[] = {
 
     { ALL, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
       "Stage or test readout", 0, NULL },
-    { TITLE, -1, BTN_UP,    ACT_CHOOSE, DPAD, 1, "choose", "Choose", 0, NULL },
+    { TITLE, -1, BTN_UP,    ACT_CHOOSE, DPAD, 1, "pick", "Choose", 0, NULL },
     { TITLE, -1, BTN_DOWN,  ACT_CHOOSE, SAME },
     { TITLE, -1, BTN_LEFT,  ACT_CHOOSE, SAME },
     { TITLE, -1, BTN_RIGHT, ACT_CHOOSE, SAME },

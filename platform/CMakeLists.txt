@@ -217,7 +217,7 @@ if(SC_BUILD_TESTS)
   # The Print page: rows, summary, progress, and files compared with those of sc_render, with
   # sounds picked as on the band page. That one is run as a program, so not when it was built for another machine. No SDL.
   add_executable(test_print_page tests/test_print_page.c src/print_page.c src/picker.c src/chip_order.c
-    src/stage_model.c src/motion.c src/chord_edit.c)
+    src/stage_model.c src/motion.c src/chord_edit.c src/font.c src/font_data.c)
   target_include_directories(test_print_page PRIVATE src)
   target_link_libraries(test_print_page PRIVATE sc_print_file sc_warnings)
   if(NOT WIN32)
@@ -234,7 +234,7 @@ if(SC_BUILD_TESTS)
   # opened and printed, by this code and by sc_render (not when that was built for another machine). No SDL.
   add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c src/chord_list.c
     src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
-    src/print_page.c)
+    src/print_page.c src/font.c src/font_data.c)
   target_include_directories(test_songs PRIVATE src)
   target_link_libraries(test_songs PRIVATE sc_song_file sc_print_file sc_warnings)
   if(NOT WIN32)

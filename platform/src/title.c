@@ -317,7 +317,7 @@ void title_draw(gfx *g, const title_layout *l, const title_pose *p, int look, co
 
 void title_draw_menu(gfx *g, const title_state *s, const title_layout *l, const title_pose *p, const char *about)
 {
-    static const char *const word[TITLE_CHOICES] = { "START", "CONTINUE", "LOAD", "NEW" };
+    static const char *const word[TITLE_CHOICES] = { "START", "CONTINUE", "LOAD", "NEW", "EXIT" };
     const theme *th = &theme_dark;
     const ui_binding *go = binding_find(CTX_TITLE, KEY_ANY, -1);
     const int y = l->h - TITLE_MENU_H - 1;

@@ -135,6 +135,8 @@ typedef struct app {
     int           mutes_due;                 /* another song: its mutes go to the engine with it */
     int           last_open;                 /* the last song was opened at the start */
     int           play_due;                  /* the band starts once that song is posted */
+    int           hush;                      /* the engine falls silent: nothing is posted before it has */
+    uint64_t      hush_us;
 
     /* Songs on the card. */
     song_session  songs;
@@ -272,7 +274,7 @@ static void song_service(app *a)
         a->song_pending = 0;
         a->next_slot ^= 1; /* the slot before the one now playing is free */
     }
-    if (!a->song_dirty || a->song_pending || a->live_print || !post_now(a)) return;
+    if (!a->song_dirty || a->song_pending || a->live_print || a->hush || !post_now(a)) return;
     sc_song *slot = &a->slots[a->next_slot];
     *slot = a->edit;
     lead_hide(a, slot);
@@ -630,6 +632,27 @@ static void play_service(app *a)
     post_simple(a, SC_CMD_PLAY);
 }
 
+/* Nothing sounds from here on, not even an echo. */
+static void hush(app *a)
+{
+    sc_cmd c;
+    if (!a->audio_ok)
+        return;
+    post_simple(a, SC_CMD_LIVE_RESET);
+    hush_begin(&c);
+    post(a, &c);
+    a->hush = 1;
+    a->hush_us = clock_us();
+}
+
+static void hush_service(app *a)
+{
+    if (!a->hush || (!hush_done(&a->stats) && clock_us() - a->hush_us < 1000000u))
+        return;
+    post_simple(a, SC_CMD_STOP);
+    a->hush = 0;
+}
+
 /* A song that was loaded takes the place of the one there is. It goes to the engine like any other
  * change, at the bar line, and its mutes with it. */
 static void song_take_over(app *a, const song_doc *d)
@@ -680,14 +703,22 @@ static void song_begin_blank(app *a, int engine)
     ui_show(&a->ui, SCREEN_CHORDS);
 }
 
+static int printing_now(const app *a)
+{
+    return a->printer.running || a->live_print != LIVE_OFF;
+}
+
 static void songs_ask(app *a, int ask, const char *file)
 {
-    if (!a->songs.on && ask != ASK_NEW)
+    if (!a->songs.on && ask != ASK_NEW && ask != ASK_HOME) {
         ui_say(&a->ui, "SONGS ARE OFF");
-    else if ((ask == ASK_NEW || ask == ASK_OPEN) && session_warn(&a->songs))
-        ui_say(&a->ui, "NOT SAVED: ASK AGAIN TO LEAVE IT");
-    else
-        session_ask(&a->songs, ask, file);
+        return;
+    }
+    switch (session_leave(&a->songs, ask, printing_now(a))) {
+    case LEAVE_WARN:     ui_say(&a->ui, "NOT SAVED: ASK AGAIN TO LEAVE IT"); break;
+    case LEAVE_PRINTING: ui_say(&a->ui, "NOT WHILE A PRINT IS BEING MADE"); break;
+    default:             session_ask(&a->songs, ask, file); break;
+    }
 }
 
 static void songs_say(app *a, session_say what, const song_job *j)
@@ -742,10 +773,64 @@ static void songs_job_fill(app *a, const song_order *o)
         band_to_doc(&a->band, &a->chords, &a->edit, a->mute_want, o->name, &j->doc);
 }
 
+/* What there is when the start screen shows: the last song, or the ready band. */
+static void songs_begin(app *a, last_song last, int fresh)
+{
+    const song_job *j = &a->worker.job;
+    a->last_open = last == LAST_FOUND && !fresh;
+    if (a->last_open) {
+        session_adopt(&a->songs, j->info.file, j->info.name, j->report.warnings > 0);
+        song_take_over(a, &j->doc);
+    } else {
+        song_begin(a, 0, a->opt.engine);
+    }
+    if (a->songs.on)
+        printf("songs: in %s, last song %s\n", j->dir,
+               last == LAST_FOUND ? j->info.file : last == LAST_BROKEN ? "cannot be read" : last == LAST_UNKNOWN ? "not known" : "none yet");
+}
+
+/* chip: the cartridge that arrives. */
+static void title_begin(app *a, last_song last, int saved, int chip)
+{
+    title_chips(&a->ui.title, chip, a->band.engine);
+    title_offer(&a->ui.title, a->songs.file[0] != 0, saved);
+    if (last == LAST_BROKEN)
+        ui_say(&a->ui, "YOUR LAST SONG CANNOT BE READ");
+    else if (a->songs.foreign)
+        ui_say(&a->ui, "NOT ALL OF IT IS UNDERSTOOD: SAVES TO A COPY");
+}
+
+/* Back to the start screen, with everything as it is when the app starts. What was to be kept has been
+ * saved, and the last song has been looked for, or there are no songs. */
+static void home(app *a)
+{
+    const int chip = a->band.engine;
+    const last_song last = a->songs.on ? a->worker.job.last : LAST_FIRST_TIME;
+    if (printing_now(a)) { /* begun since it was asked for */
+        ui_say(&a->ui, "NOT WHILE A PRINT IS BEING MADE");
+        return;
+    }
+    songs_watch(a);
+    if (session_owes(&a->songs)) { /* changed since it was saved */
+        session_ask(&a->songs, ASK_HOME, NULL);
+        return;
+    }
+    melody_up(a, BTN_R1);
+    memset(a->chord_on, 0, sizeof a->chord_on);
+    a->fill_held = a->transport_playing = a->play_due = 0;
+    songs_begin(a, last, 0);
+    hush(a);
+    ui_home(&a->ui);
+    title_begin(a, last, a->songs.on && a->worker.job.count > 0, chip);
+    printf("songs: back on the start screen (songs posted %u, engine serial %u, commands lost %u)\n",
+           (unsigned)a->songs_posted, (unsigned)a->stats.song_serial, (unsigned)a->post_failures);
+}
+
 static void songs_done(app *a)
 {
     const song_job *j = &a->worker.job;
-    static const char *const did[] = { "", "list", "save", "save new", "load", "delete", "restore" };
+    static const char *const did[] = { "", "list", "save", "save new", "load", "delete", "restore", "new",
+                                       "last song" };
     printf("songs: %s %s: %s%s%s, %.1f ms\n", did[j->order.task], j->order.task == TASK_LIST ? j->dir : j->order.file,
            j->result == SONG_OK ? "ok" : "FAILED", j->info.file[0] ? ", " : "", j->info.file,
            (double)(clock_us() - a->worker_us) / 1000.0);
@@ -760,6 +845,8 @@ static void songs_done(app *a)
     const session_say what = session_done(&a->songs, j->result, j->info.file[0] ? &j->info : NULL,
                                           j->report.warnings, songs_now());
     ui_find(&a->ui, &mark);
+    if (j->order.task == TASK_HOME)
+        home(a);
     if (what == SAY_OPENED) {
         song_take_over(a, &j->doc);
         ui_show(&a->ui, SCREEN_STAGE);
@@ -786,6 +873,8 @@ static void songs_service(app *a)
                                   a->edit.key_mode, &o);
     if (task == TASK_NEW) {
         song_begin_blank(a, a->opt.engine);
+    } else if (task == TASK_HOME && !a->songs.on) {
+        home(a);
     } else if (task != TASK_NONE) {
         songs_job_fill(a, &o);
         song_worker_start(&a->worker);
@@ -816,16 +905,7 @@ static last_song songs_open(app *a, int *saved)
     if (a->songs.on)
         last = song_job_last(j);
     *saved = j->count;
-    if (last == LAST_FOUND && !a->opt.fresh) {
-        session_adopt(&a->songs, j->info.file, j->info.name, j->report.warnings > 0);
-        song_take_over(a, &j->doc);
-        a->last_open = 1;
-    } else {
-        song_begin(a, 0, a->opt.engine);
-    }
-    if (a->songs.on)
-        printf("songs: in %s, last song %s\n", j->dir,
-               last == LAST_FOUND ? j->info.file : last == LAST_BROKEN ? "cannot be read" : last == LAST_UNKNOWN ? "not known" : "none yet");
+    songs_begin(a, last, a->opt.fresh);
     return last;
 }
 
@@ -853,6 +933,7 @@ static void song_row_go(app *a)
         ui_sheet(&a->ui, SHEET_NAME);
         sheet_name_begin(&a->ui.sheet, name, a->ui.sheet.t_open);
         break;
+    case SONG_HOME:   songs_ask(a, ASK_HOME, NULL); break;
     default: break;
     }
 }
@@ -1231,6 +1312,9 @@ static void on_button(app *a, const input_event *e)
         switch (a->ui.title.choice) {
         case TITLE_LOAD:
             list_open(a, SHEET_SONGS);
+            break;
+        case TITLE_EXIT:
+            a->running = 0;
             break;
         case TITLE_NEW: /* nothing to play yet: the window opens on the Chords screen */
             song_begin_blank(a, a->ui.title.chip);
@@ -1940,12 +2024,7 @@ int main(int argc, char **argv)
     a.ui.chords = &a.chords;
     a.ui.songs = &a.songs;
     a.ui.songs_dir = a.opt.songs_dir;
-    title_chips(&a.ui.title, a.band.engine); /* the last song's, or the setting's */
-    title_offer(&a.ui.title, a.songs.file[0] != 0, saved > 0);
-    if (last == LAST_BROKEN)
-        ui_say(&a.ui, "YOUR LAST SONG CANNOT BE READ");
-    else if (a.songs.foreign)
-        ui_say(&a.ui, "NOT ALL OF IT IS UNDERSTOOD: SAVES TO A COPY");
+    title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */
 
     a.audio_ok = audio_open(&a.audio, &a.opt) == 0;
     if (a.audio_ok) {
@@ -1999,6 +2078,7 @@ int main(int argc, char **argv)
         stats_update(&a, now);
         route_service(&a, now);
         band_requests(&a); /* from a direction held on a page */
+        hush_service(&a);
         songs_service(&a);
         song_service(&a);
         play_service(&a);

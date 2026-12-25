@@ -147,6 +147,11 @@ void song_job_run(song_job *j)
     case TASK_RESTORE:
         bring_back(j);
         return;
+    case TASK_HOME:
+        j->last = song_job_last(j);
+        j->order.task = TASK_HOME;
+        j->result = SONG_OK; /* whatever there is */
+        return;
     default:
         j->result = SONG_FAILED;
         return;

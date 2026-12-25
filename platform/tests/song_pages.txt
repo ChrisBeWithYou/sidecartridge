@@ -10,6 +10,7 @@
 # CHORDS: the built-in progressions by name; South plays one, R2 takes it back
 2400 Left
 2600 Left
+2800 Left
 3100 shot songs-03-row-chords.bmp
 3200 South
 3700 shot songs-04-chords.bmp
@@ -32,6 +33,7 @@
 9700 Right
 9900 Right
 10100 Right
+10200 Right
 10300 South
 10800 shot songs-09-saved.bmp
 10900 Right
@@ -40,6 +42,7 @@
 11700 Left
 11900 Left
 12100 Left
+12200 Left
 12300 South
 12500 Right
 12610 West
@@ -59,6 +62,7 @@
 17000 shot songs-12-named.bmp
 # OPEN: the list, deleting, and back
 17100 Right
+17200 Right
 17300 South
 17800 shot songs-13-list.bmp
 17900 West

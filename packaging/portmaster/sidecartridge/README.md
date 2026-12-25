@@ -6,7 +6,7 @@ engines, made to be recorded into a hardware sampler.
 This is an early build. A band plays your chords, or built-in progressions, in the style you
 pick, on the sound chip you pick. The app opens on a start screen: START plays a ready band,
 CONTINUE your last song as you left it, LOAD shows your saved songs, NEW is a blank song on the
-Chords screen. The cartridge changes to the next chip every few seconds, or with L1 and R1, and then
+Chords screen, EXIT closes the app. TITLE on the SONG row brings you back here. The cartridge changes to the next chip every few seconds, or with L1 and R1, and then
 it stays; START and NEW play on the chip you see, a saved song on its own. The D-pad chooses, any
 other button goes. CONTINUE and LOAD are only there once
 there are songs. Hold Select on the Stage for a list of buttons.
@@ -78,7 +78,7 @@ for that; without the setting no button leads there.
 
 | Button | Action |
 |--|--|
-| Start screen: D-pad | Choose START, CONTINUE, LOAD or NEW |
+| Start screen: D-pad | Choose START, CONTINUE, LOAD, NEW or EXIT |
 | Start screen: L1 / R1 | Plug in another chip; START and NEW play on the one shown |
 | Start screen: any other button | Do it |
 | Start | Play / stop |
@@ -136,6 +136,7 @@ On the SONG row:
 | NEW | A blank song on the Chords screen; the one you had is saved first. A band you never saved is lost: you are told once |
 | CHORDS | Other chords for the same band: "empty", your songs, then the built-in progressions in groups. Left and Right go from group to group, South takes the chords, R2 undoes that. Key and tempo stay |
 | NAME | Another name: Up and Down change a letter, Left and Right go along, West takes a letter out, South keeps it, East leaves it as it was |
+| TITLE | The band stops at once and the start screen comes back; your song is saved first and CONTINUE goes on with it. A band you never saved is lost: you are told once. Not while a print is being made |
 
 The melody has the sound of the player in the lead's chair (number 4 at the start): pick that
 chair and press West to change it.

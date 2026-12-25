@@ -56,6 +56,18 @@ int session_warn(song_session *s)
     return 1;
 }
 
+int session_owes(const song_session *s)
+{
+    return due(s) && !s->let_go;
+}
+
+leave_answer session_leave(song_session *s, int ask, int printing)
+{
+    if (ask == ASK_HOME && printing)
+        return LEAVE_PRINTING;
+    return (ask == ASK_NEW || ask == ASK_OPEN || ask == ASK_HOME) && session_warn(s) ? LEAVE_WARN : LEAVE_GO;
+}
+
 static void touched(song_session *s, int was, double now)
 {
     s->t_change = now;
@@ -272,11 +284,11 @@ int session_next(song_session *s, double now, int hold, int root, int mode, song
 {
     const int ask = s->ask;
     memset(o, 0, sizeof *o);
-    if (s->task != TASK_NONE || s->adopt)
+    if (s->task != TASK_NONE || (s->on && s->adopt)) /* without files nobody looks at what it is */
         return TASK_NONE;
     if (!s->on) {
         s->ask = ASK_NONE;
-        return ask == ASK_NEW ? o->task = TASK_NEW : TASK_NONE;
+        return o->task = ask == ASK_NEW ? TASK_NEW : ask == ASK_HOME ? TASK_HOME : TASK_NONE;
     }
     if (!s->listed)
         return begin(s, o, TASK_LIST, "", "", 0);
@@ -285,11 +297,14 @@ int session_next(song_session *s, double now, int hold, int root, int mode, song
         break;
     case ASK_NEW:
     case ASK_OPEN:
-        if (due(s) && !s->let_go)
+    case ASK_HOME:
+        if (session_owes(s))
             return save(s, o, 0, 0, root, mode); /* the wish stays and is carried out after it */
         s->ask = ASK_NONE;
         if (ask == ASK_NEW)
             return o->task = TASK_NEW;
+        if (ask == ASK_HOME)
+            return begin(s, o, TASK_HOME, "", "", 1);
         return begin(s, o, TASK_LOAD, s->ask_file, "", 1);
     case ASK_DELETE:
         s->ask = ASK_NONE;
@@ -319,7 +334,7 @@ int session_last(song_session *s, int root, int mode, song_order *o)
 
 static session_say save_done(song_session *s, song_result result, const song_info *info, double now)
 {
-    const int leaving = s->ask == ASK_NEW || s->ask == ASK_OPEN;
+    const int leaving = s->ask == ASK_NEW || s->ask == ASK_OPEN || s->ask == ASK_HOME;
     if (result != SONG_OK || !info) {
         const int again = s->failed;
         s->failed = 1;

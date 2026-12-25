@@ -650,6 +650,90 @@ static void test_stray_printed(void)
     }
 }
 
+/* The way back to the start screen: silence within 5 ms however much rings, without a click, and the
+ * next song starts as it does in an engine that has never played. Ten times over. */
+#define HUSH_RATE  48000
+#define HUSH_BLOCK 128
+static void run(sc_engine *e, float *x, int blocks)
+{
+    for (int i = 0; i < blocks; ++i)
+        sc_engine_render(e, x + 2 * HUSH_BLOCK * i, HUSH_BLOCK);
+}
+
+static void order(sc_engine *e, int type, const sc_song *song)
+{
+    sc_cmd c;
+    memset(&c, 0, sizeof c);
+    c.type = (uint8_t)type;
+    if (song)
+        c.u.song = song;
+    CHECK(sc_engine_post(e, &c));
+}
+
+static void test_hush(void)
+{
+    enum { SOUND = 750, QUIET = 40, FIRST = 200 };
+    static sc_song s[2];
+    static float x[2 * HUSH_BLOCK * SOUND], first[2 * HUSH_BLOCK * FIRST];
+    const sc_config cfg = { HUSH_RATE, HUSH_BLOCK };
+    void *mem = malloc(sc_engine_size(&cfg));
+    sc_engine *e = NULL;
+    sc_stats st;
+    sc_cmd c;
+    for (int i = 0; i < 2; ++i) {
+        band(&s[i], "soul", SC_ENGINE_FM);
+        s[i].space = 100;
+        s[i].tape = s[i].vinyl = 60;
+        sc_song_compile(&s[i]);
+    }
+    if (mem)
+        e = sc_engine_init(mem, sc_engine_size(&cfg), &cfg);
+    CHECK(e != NULL);
+    if (!e)
+        return;
+    for (int round = 0; round < 10; ++round) {
+        order(e, SC_CMD_SONG, &s[round & 1]);
+        order(e, SC_CMD_PLAY, NULL);
+        run(e, x, SOUND);
+        if (!round)
+            memcpy(first, x, sizeof first);
+        CHECK(!memcmp(first, x, sizeof first)); /* from its start, to the bit */
+        float loud = 0.0f, step_max = 0.0f;
+        for (int i = 2 * HUSH_BLOCK * (SOUND - 100); i < 2 * HUSH_BLOCK * SOUND; ++i) {
+            const float d = x[i] > x[i - 2] ? x[i] - x[i - 2] : x[i - 2] - x[i];
+            loud = x[i] > loud ? x[i] : loud;
+            step_max = d > step_max ? d : step_max;
+        }
+        const float last[2] = { x[2 * HUSH_BLOCK * SOUND - 2], x[2 * HUSH_BLOCK * SOUND - 1] };
+        CHECK(loud > 0.05f);
+        order(e, SC_CMD_LIVE_RESET, NULL);
+        if (round & 2) /* stopped, with the echo and the room still ringing */
+            order(e, SC_CMD_STOP, NULL);
+        hush_begin(&c);
+        CHECK(sc_engine_post(e, &c));
+        int blocks = 0;
+        do {
+            run(e, x + 2 * HUSH_BLOCK * blocks, 1);
+            sc_engine_stats(e, &st);
+        } while (!hush_done(&st) && ++blocks < QUIET);
+        CHECK(blocks < QUIET && blocks <= 2); /* 5 ms are 240 frames */
+        order(e, SC_CMD_STOP, NULL);
+        run(e, x + 2 * HUSH_BLOCK * (blocks + 1), QUIET);
+        const int end = 2 * 240, all = 2 * HUSH_BLOCK * (blocks + 1 + QUIET);
+        for (int i = 0; i < all; ++i) {
+            const float was = i < 2 ? last[i] : x[i - 2], d = x[i] > was ? x[i] - was : was - x[i];
+            if (d > 1.25f * step_max || (i >= end + 2 && x[i] != 0.0f)) {
+                CHECK(!"a click, or something still sounds");
+                break;
+            }
+        }
+        sc_engine_stats(e, &st);
+        CHECK(!st.playing && st.print_phase == SC_PRINT_OFF && !st.voices_active && !st.prints_done);
+        CHECK(st.song_serial == (uint32_t)round + 1u); /* every song was taken once, so the last but one is free */
+    }
+    free(mem);
+}
+
 /* SPACE and TONE as the band page sets them are in the song a print gets, and the file is the one
  * sc_render makes when it is told the same amounts. */
 static void test_effects_printed(const char *render)
@@ -694,6 +778,7 @@ int main(int argc, char **argv)
     test_rows();
     test_summary();
     test_live();
+    test_hush();
     test_files();
     test_notes();
     test_many_hits();

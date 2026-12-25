@@ -364,6 +364,19 @@ void ui_show(ui_state *u, int screen)
     printf("ui: screen %s\n", screen_names[u->screen]);
 }
 
+void ui_home(ui_state *u)
+{
+    ui_show(u, SCREEN_STAGE); /* it lies under the title */
+    picker_init(&u->pick);
+    u->print.t_open = -1e9; /* it is not seen closing */
+    u->help = u->walk_later = u->req_count = 0;
+    u->note[0] = '\0';
+    u->t_note = -1e9;
+    stage_init(&u->stage);
+    title_init(&u->title, 1, u->motion);
+    printf("ui: screen TITLE\n");
+}
+
 /* Carries out the interface's own actions; the others are handed back for main.c. */
 static int do_action(ui_state *u, int action)
 {
@@ -578,7 +591,7 @@ static void song_heard(ui_state *u, uint32_t serial, double at)
         else if (b->enabled && (sc_seat_voice(a) != sc_seat_voice(b) || a->patch.engine != b->patch.engine))
             sound = sc_voice_name(b->patch.engine, sc_seat_voice(b));
     }
-    if (sound && !u->pick.open && u->heard.style_i == p->style_i && was == p->engine)
+    if (sound && !u->pick.open && u->title.phase == TITLE_GONE && u->heard.style_i == p->style_i && was == p->engine)
         ui_say(u, sound); /* the figures show the chip, so the Stage says the name */
     u->heard = *p;
     if (walk && u->pick.open && !picker_shows_players(u->out_h))

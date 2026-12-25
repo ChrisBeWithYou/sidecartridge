@@ -384,3 +384,19 @@ save_result save_job_run(save_job *s)
     free(mem);
     return s->result;
 }
+
+/* ---- Silence --------------------------------------------------------------------- */
+
+void hush_begin(sc_cmd *c)
+{
+    memset(c, 0, sizeof *c);
+    c->type = SC_CMD_PRINT;
+    c->u.print.loops = 1;
+    c->u.print.preroll_ms = 60000; /* never reached */
+    c->u.print.start = SC_PRINT_START_CLEAN;
+}
+
+int hush_done(const sc_stats *st)
+{
+    return st->print_phase == SC_PRINT_PREROLL && st->print_end != 0; /* 0 while it fades */
+}

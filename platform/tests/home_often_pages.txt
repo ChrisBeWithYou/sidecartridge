@@ -1,0 +1,57 @@
+# Ten times back to the start screen and on with CONTINUE. The log counts: every song posted has been taken,
+# and no command was lost. With the folder home_pages.txt leaves:
+#   sidecartridge --screen title --songs-dir songs-home --script home_often_pages.txt
+600 South
+1700 L1
+1900 Up
+2000 Left
+2100 South
+2180 South
+3317 L1
+3517 Up
+3617 Left
+3717 South
+3937 South
+5111 L1
+5311 Up
+5411 Left
+5511 South
+6811 South
+8022 L1
+8222 Up
+8322 Left
+8422 South
+8502 South
+9750 L1
+9950 Up
+10050 Left
+10150 South
+10370 South
+11655 L1
+11855 Up
+11955 Left
+12055 South
+13355 South
+14677 L1
+14877 Up
+14977 Left
+15077 South
+15157 South
+16516 L1
+16716 Up
+16816 Left
+16916 South
+17136 South
+18532 L1
+18732 Up
+18832 Left
+18932 South
+20232 South
+21665 L1
+21865 Up
+21965 Left
+22065 South
+23645 shot often-01-end.bmp
+23745 Left
+23845 Left
+23945 South

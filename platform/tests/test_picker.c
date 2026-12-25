@@ -261,8 +261,18 @@ static void test_rows(void)
     CHECK(p.act == SONG_OPEN && picker_change(&p, -1, 32.0, &r) == 0 && p.act == SONG_ACTS - 1);
     for (int i = 0; i < SONG_ACTS; ++i) {
         CHECK(picker_change(&p, 1, 33.0, &r) == 0 && p.act == i && r.type == REQ_NONE);
-        CHECK(font_measure(FONT_UI_M, song_act_name(i)) + 8 <= (640 - 32 - 32) / SONG_ACTS && song_act_about(i)[0]);
+        CHECK(song_act_about(i)[0]);
+        /* side by side on the narrowest page, the words well apart, and all of it on wider ones */
+        for (int w = 640 - 132; w <= 720 - 132; w += 80) {
+            int x, wide, before = 0, was = 0;
+            song_act_place(i, w, &x, &wide);
+            if (i)
+                song_act_place(i - 1, w, &before, &was);
+            CHECK(i ? x == before + was : x >= 0 && x < SONG_ACTS);
+            CHECK(x + wide <= w && wide >= font_measure(FONT_UI_M, song_act_name(i)) + 18);
+        }
     }
+    CHECK(!strcmp(song_act_name(SONG_ACTS - 1), "TITLE")); /* the last one, a step to the left of the first */
     picker_move_row(&p, -1, 34.0);
     CHECK(p.row == ROW_EFFECTS); /* one step up from the top */
 

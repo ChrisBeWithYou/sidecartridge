@@ -37,7 +37,7 @@ typedef struct song_info {
     sc_chord chord[SC_MAX_CHORDS]; /* to be taken over by another song */
 } song_info;
 
-typedef enum { ASK_NONE = 0, ASK_SAVE, ASK_COPY, ASK_NEW, ASK_OPEN, ASK_DELETE, ASK_RESTORE } song_ask;
+typedef enum { ASK_NONE = 0, ASK_SAVE, ASK_COPY, ASK_NEW, ASK_OPEN, ASK_DELETE, ASK_RESTORE, ASK_HOME } song_ask;
 
 typedef enum {
     TASK_NONE = 0,
@@ -47,7 +47,8 @@ typedef enum {
     TASK_LOAD,
     TASK_DELETE,   /* put aside, so that it can come back */
     TASK_RESTORE,
-    TASK_NEW       /* no file: begin a new song now, then call session_adopt */
+    TASK_NEW,      /* no file: begin a new song now, then call session_adopt */
+    TASK_HOME      /* back to the start screen: look for the last song, as when the app starts */
 } song_task;
 
 typedef struct song_order {
@@ -102,6 +103,11 @@ void session_loose(song_session *s);
 /* Before another song is asked for: 1 when the ready band has been changed and would be lost. Only the
  * first time; after that it may go. */
 int  session_warn(song_session *s);
+/* May a song_ask be carried out? The way to the start screen stops the band, so not in a print. */
+typedef enum { LEAVE_GO = 0, LEAVE_WARN, LEAVE_PRINTING } leave_answer;
+leave_answer session_leave(song_session *s, int ask, int printing);
+/* It would lose something if it were left now. */
+int  session_owes(const song_session *s);
 /* What the song is now, by its text without the name. */
 void session_content(song_session *s, uint64_t hash, double now_ms);
 int  session_dirty(const song_session *s);

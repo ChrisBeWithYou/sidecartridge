@@ -193,6 +193,9 @@ void ui_find(ui_state *u, const sheet_mark *m);
 void ui_show(ui_state *u, int screen);
 /* 1 while the start screen waits for a button. */
 int  ui_title(const ui_state *u);
+/* Back to it: every page closes and the cartridge arrives as it does when the app starts. Then
+ * title_chips and title_offer. */
+void ui_home(ui_state *u);
 /* The notes of the first chord it plays now, a bit each from the lowest (title_sound). */
 unsigned ui_title_notes(const ui_state *u);
 /* Runs every frame. Processes heard events, then draws the active screen.

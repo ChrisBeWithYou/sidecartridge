@@ -181,6 +181,13 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     are your songs there, the newest first? (A handheld without a clock may get that order wrong.)
     Result: ____________________
 
+12b. **Back to the start screen.** While the band plays with some SPACE on, tap L1, go to the SONG row
+    and choose TITLE (the last one, one step to the left of OPEN). Does the sound stop at once, without
+    a click and with no echo left over? Is the cartridge the chip you had, and is CONTINUE chosen? Press
+    a button: does your song start from its beginning? Go back and forth a few times. Then choose EXIT:
+    does the handheld return to the menu, as with Menu + Start?
+    Result: ____________________
+
 13. **Pulling the power.** Change something, count to ten, and switch the handheld off the hard way
     (hold the power button). Start it again: the song must be there with the change. Do it once more
     without waiting: the change may be lost, but the song must open as it was before. A song that

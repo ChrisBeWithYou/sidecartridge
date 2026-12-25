@@ -1,5 +1,6 @@
 /* The band picker's state. See picker.h. No SDL. */
 #include "picker.h"
+#include "font.h"
 #include "chip_order.h"
 #include "motion.h"
 #include "stage_model.h"
@@ -147,7 +148,7 @@ void picker_effect_refused(picker *p)
 
 const char *song_act_name(int act)
 {
-    static const char *const name[SONG_ACTS] = { "OPEN", "SAVE", "COPY", "NEW", "CHORDS", "NAME" };
+    static const char *const name[SONG_ACTS] = { "OPEN", "SAVE", "COPY", "NEW", "CHORDS", "NAME", "TITLE" };
     return name[act < 0 || act >= SONG_ACTS ? 0 : act];
 }
 
@@ -155,9 +156,23 @@ const char *song_act_about(int act)
 {
     static const char *const about[SONG_ACTS] = {
         "another song you have saved", "into this song's file, now", "go on in a copy, keep this one",
-        "a blank song, to write chords in", "swap the chords, keep the band", "give this song another name"
+        "a blank song, to write chords in", "swap the chords, keep the band", "give this song another name",
+        "stop here, back to the start screen"
     };
     return about[act < 0 || act >= SONG_ACTS ? 0 : act];
+}
+
+void song_act_place(int act, int w, int *x, int *wide)
+{
+    int words = 0, before = 0;
+    for (int i = 0; i < SONG_ACTS; ++i) {
+        const int n = font_measure(FONT_UI_M, song_act_name(i));
+        words += n;
+        before += i < act ? n : 0;
+    }
+    const int air = (w - words) / SONG_ACTS;
+    *x = (w - words - air * SONG_ACTS) / 2 + before + act * air;
+    *wide = font_measure(FONT_UI_M, song_act_name(act)) + air;
 }
 
 /* ---- Layout --------------------------------------------------------------------- */
