@@ -1,0 +1,48 @@
+100 Start
+400 L1
+700 Up
+750 Up
+1200 Right
+4600 shot stray-01-with-the-band.bmp
+4700 L2+
+5000 shot stray-02-held-not-yet.bmp
+5300 shot stray-03-picked-waiting.bmp
+6400 L2-
+9200 shot stray-04-heard.bmp
+9300 L2
+12500 shot stray-05-its-own-shelf.bmp
+12600 Right
+12800 L2+
+13400 L2-
+13500 L2+
+14100 L2-
+14200 L2+
+14800 L2-
+18000 shot stray-06-drums.bmp
+18100 L1
+20600 shot stray-07-stage-a.bmp
+20900 shot stray-08-stage-b.bmp
+21000 R1
+21600 shot stray-09-print.bmp
+21700 R1
+22000 L1
+22100 Select+
+22200 West
+22300 Select-
+25500 shot stray-10-drums-back.bmp
+25600 Down
+25650 Down
+26000 Right
+29200 shot stray-11-band-swapped.bmp
+29300 Up
+29350 Up
+29800 shot stray-12-everybody-along.bmp
+29900 Select+
+30700 Select-
+30900 shot stray-13-help.bmp
+31000 East
+31200 Down
+31250 Down
+31300 L2+
+32000 L2-
+35000 shot stray-14-hold-on-chip-row.bmp

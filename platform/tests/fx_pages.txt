@@ -1,0 +1,75 @@
+# The effects row of the band page (Up from CHIP goes round to it), on every chip in turn: its
+# strip, SPACE and TONE by hand, the ends, back to the style, and what a style change leaves.
+#   sidecartridge --screen stage --style soul --script fx_pages.txt
+100 Start
+2600 L1
+3200 shot fx-01-strip-8bit.bmp
+3300 Up
+3380 shot fx-02-row-moving.bmp
+4000 shot fx-03-space-as-the-style.bmp
+4100 South
+4150 shot fx-04-space-changing.bmp
+4300 South
+4500 shot fx-05-space-waiting.bmp
+7500 shot fx-06-space-8bit.bmp
+7600 Right
+7700 South
+7800 South
+10500 shot fx-07-tone-8bit.bmp
+10600 South
+10700 South
+10800 South
+10900 South
+11000 South
+11040 shot fx-08-tone-at-the-end.bmp
+14000 shot fx-09-tone-max.bmp
+14100 Down
+14200 Right
+17500 shot fx-10-strip-16bit.bmp
+17600 Up
+18300 shot fx-11-tone-16bit.bmp
+18400 Left
+19000 shot fx-12-space-16bit.bmp
+19100 Down
+19200 Right
+22500 shot fx-13-strip-wave.bmp
+22600 Up
+23300 shot fx-14-space-wave.bmp
+23400 Right
+24000 shot fx-15-tone-wave.bmp
+24100 Down
+24200 Right
+27500 shot fx-16-strip-6581.bmp
+27600 Up
+28300 shot fx-17-tone-6581.bmp
+28400 Left
+29000 shot fx-18-space-6581.bmp
+29100 Down
+29200 Right
+32500 shot fx-19-strip-4bit.bmp
+32600 Up
+33300 shot fx-20-space-4bit.bmp
+33400 Right
+34000 shot fx-21-tone-4bit.bmp
+34100 West
+37500 shot fx-22-tone-back-to-the-style.bmp
+37600 Down
+37700 Down
+37800 Right
+41500 shot fx-23-another-style.bmp
+41600 Down
+42200 shot fx-24-busy.bmp
+42300 Down
+42900 shot fx-25-players.bmp
+43000 Down
+43600 shot fx-26-effects-other-style.bmp
+43700 Start
+44400 shot fx-27-stopped.bmp
+44500 Select+
+45300 shot fx-28-help.bmp
+45400 Select-
+45500 East
+45700 East
+46200 shot fx-29-stage.bmp
+46300 Start
+47300 shot fx-30-stage-playing.bmp

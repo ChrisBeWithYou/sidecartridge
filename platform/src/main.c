@@ -116,6 +116,7 @@ typedef struct app {
     int           band_engine;               /* sc_engine_id for every seat */
     int8_t        chair_role[SC_MAX_SEATS];  /* a role, or one of the two below */
     sound_pick    sounds[SC_MAX_SEATS];      /* by chair, each for one style (picker.h) */
+    uint8_t       fx_pick[FX_COUNT];         /* a step, or FX_FOLLOW: as the style (picker.h) */
     uint32_t      mute_want;                 /* seats asked to be muted live, a bit each. The
                                                 engine keeps the mutes, not the song */
     int           fill_held, fill_asked;     /* the fill button is down; a further bar is ordered */
@@ -296,7 +297,7 @@ static void lineup_fill(app *a)
 }
 
 /* Seats whoever was picked by hand, then gives every player the cartridge, the style's sound for
- * the role, and last the sound picked by hand. The plain demo keeps the roles' own sounds. */
+ * the role, and last the sound and the chip picked by hand. The plain demo keeps the roles' own sounds. */
 static void band_apply_picks(app *a)
 {
     int style = a->band_style;
@@ -352,6 +353,7 @@ static void band_apply(app *a)
     a->edit.seats[SC_SEAT_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
     lineup_fill(a);
     band_apply_picks(a);
+    fx_apply(a->fx_pick, &a->edit); /* last: it goes by what all seats have of their own */
     sc_song_compile(&a->edit);
     chord_notes_from_demo(a);
     a->song_dirty = 1;
@@ -359,6 +361,10 @@ static void band_apply(app *a)
            sc_engine_label((uint8_t)a->band_engine), a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)", a->band_tier,
            a->band_rich, a->band_drums ? "on" : "off", a->band_take,
            a->band_prog >= 0 ? sc_progression_id(a->band_prog) : "(demo)");
+    for (int i = 0; i < FX_COUNT; ++i)
+        printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", i == FX_SPACE ? "space" : "tone",
+               a->fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
+               i == FX_SPACE ? a->edit.space : a->edit.tone);
 }
 
 static int step_wrap(int v, int d, int lo, int hi) /* lo..hi inclusive */
@@ -406,6 +412,7 @@ static void band_requests(app *a)
         switch (r.type) {
         case REQ_ENGINE:
             a->band_engine = step_wrap(a->band_engine, r.dir, 0, SC_ENGINE_COUNT - 1);
+            sound_picks_join(a->sounds, SC_MAX_SEATS);
             break;
         case REQ_DENSITY:
             a->band_tier = step_wrap(a->band_tier, r.dir, 0, 2);
@@ -422,13 +429,20 @@ static void band_requests(app *a)
             continue;
         case REQ_SOUND:
         case REQ_FAMILY:
+        case REQ_CHIP:
         case REQ_STYLE_SOUND: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
-            if (s->enabled && sound_pick_change(&a->sounds[r.seat % SC_MAX_SEATS], s, a->band_style, r.type))
+            if (s->enabled && sound_pick_change(&a->sounds[r.seat % SC_MAX_SEATS], s, a->band_engine,
+                                                a->band_style, r.type))
                 break;
             label_slide_reset(&a->ui.pick.sound, 0); /* nothing else there: the name stays put */
             continue;
         }
+        case REQ_FX:
+            if (r.seat < FX_COUNT && fx_change(a->fx_pick, r.seat, r.dir, fx_home(&a->edit, r.seat)))
+                break;
+            picker_effect_refused(&a->ui.pick);
+            continue;
         default:
             continue;
         }
@@ -554,6 +568,8 @@ static void print_log_asked(const app *a)
            (double)plan->tempo_bpm, (unsigned long long)plan->preroll_frames,
            (unsigned long long)plan->loop_frames, (unsigned)plan->loops, (unsigned)plan->seats,
            (unsigned)a->mute_want, (unsigned)a->stats.live_mutes);
+    printf("print:   space %d (song value %d), tone %d (song value %d)\n", fx_now(&a->print_song, FX_SPACE),
+           a->print_song.space, fx_now(&a->print_song, FX_TONE), a->print_song.tone);
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const sc_seat *s = &a->print_song.seats[i];
         if (s->enabled || s->print)
@@ -1480,6 +1496,7 @@ int main(int argc, char **argv)
     a.band_rich = -1; /* the style's own fullness until changed */
     a.band_prog = -1;
     a.band_tone = -1.0f;
+    memset(a.fx_pick, FX_FOLLOW, sizeof a.fx_pick);
     memset(a.chair_role, CHAIR_AS_STYLE, sizeof a.chair_role);
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         a.sounds[i].role = PICK_NONE;
@@ -1576,6 +1593,8 @@ int main(int argc, char **argv)
         band.density = a.band_tier;
         band.engine = a.band_engine;
         band.muted = a.mute_want;
+        for (int i = 0; i < FX_COUNT; ++i)
+            band.fx_set |= (unsigned)(a.fx_pick[i] != FX_FOLLOW) << i;
         band.lead = a.lead;
         band.lead_sound = lead_sound(&a);
         band.lead_hidden = a.lead_hidden;

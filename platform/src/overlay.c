@@ -1,6 +1,7 @@
 /* The picker over the Stage. See overlay.h. */
 #include "overlay.h"
 #include "bindings.h"
+#include "fx_art.h"
 #include "keys.h"
 #include "material.h"
 #include "motion.h"
@@ -24,7 +25,7 @@
 #define CONTACTS_H  16
 
 static const char *const density_name[3] = { "SPARSE", "GROOVE", "FULL" };
-static const char *const row_name[ROW_COUNT] = { "CHIP", "STYLE", "BUSY", "PLAYERS" };
+static const char *const row_name[ROW_COUNT] = { "CHIP", "STYLE", "BUSY", "PLAYERS", "EFFECTS" };
 
 /* ---- Words ------------------------------------------------------------------------- */
 
@@ -174,7 +175,7 @@ int overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
 {
     SDL_Rect r[ROW_COUNT];
     int a, b;
-    if (!p->open || p->row == ROW_PLAYERS || !rows_now(p, v, r))
+    if (!p->open || p->row == ROW_PLAYERS || p->row == ROW_EFFECTS || !rows_now(p, v, r))
         return 0;
     SDL_Rect in = inside(&r[p->row]);
     if (in.h < 60)
@@ -570,6 +571,19 @@ static void chair(gfx *g, const overlay_view *v, int i, int cx, int feet, int si
                       muted, hit);
 }
 
+/* What the arrows point at stands on the line about it: a tab w wide around cx from `top` down to
+ * the line, which runs along the row. */
+static void tab_on_line(gfx *g, const SDL_Rect *in, int cx, int w, int top, int line)
+{
+    const uint32_t c = theme_dark.focus;
+    gfx_rect(g, cx - w / 2, top, w, line - top, SC_ALPHA(c, 26));
+    gfx_rect(g, cx - w / 2, top, w, 3, c);
+    gfx_rect(g, cx - w / 2, top, 3, line - top, c);
+    gfx_rect(g, cx + w / 2 - 3, top, 3, line - top, c);
+    gfx_rect(g, in->x, line - 3, cx - w / 2 + 3 - in->x, 3, c);
+    gfx_rect(g, cx + w / 2 - 3, line - 3, in->x + in->w - cx - w / 2 + 3, 3, c);
+}
+
 /* One of the two lines about the chosen chair: its name, its button, and a value that slides
  * sideways when it is changed. Returns where the value ends. */
 #define LINE_H   58
@@ -588,7 +602,8 @@ static int player_line(gfx *g, const overlay_view *v, const SDL_Rect *r, const c
 }
 
 /* The sound: its name and the family as dots, the style's own with a frame; below, which family
- * this is with the button for the next one, and how to get back to the style's sound. */
+ * this is with the button for the next one, and how to get back to the style's sound. A player on
+ * another chip than the band has the chip's name before the family. */
 static void player_sound(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *r,
                          const sc_seat *s, int waiting)
 {
@@ -606,10 +621,28 @@ static void player_sound(gfx *g, const picker *p, const overlay_view *v, const S
     int x = r->x + VALUE_AT;
     if (sh.families > 1)
         x += keys_draw(g, 1u << BTN_L2, x, low, KEYS_S, th->focus, th->sec) + 5;
-    snprintf(buf, sizeof buf, "%s %d/%d", shelf_family_name(sh.family[f]), at - from + 1, n);
-    x += gfx_text(g, FONT_UI_M, x, low, th->ink, buf) + 14;
-    if (at == 0) {
-        gfx_text(g, FONT_UI_M, x, low, th->sec, v->style < 0 ? "the usual" : "the style's");
+    const int stray = s->patch.engine != v->engine;
+    if (stray) { /* the dots alone say which one it is: there is no room for both */
+        x += gfx_text(g, FONT_UI_M, x, low, th->focus, sc_engine_label(s->patch.engine)) + 5;
+        snprintf(buf, sizeof buf, "%s", shelf_family_name(sh.family[f]));
+    } else {
+        snprintf(buf, sizeof buf, "%s %d/%d", shelf_family_name(sh.family[f]), at - from + 1, n);
+    }
+    x += gfx_text(g, FONT_UI_M, x, low, th->ink, buf) + (stray ? 8 : 14);
+    if (at == 0 && !stray) {
+        x += gfx_text(g, FONT_UI_M, x, low, th->sec, v->style < 0 ? "the usual" : "the style's");
+        /* the way to another chip, out of the way at the far end, where there is room */
+        const ui_binding *chip = binding_find(CTX_PLAYERS, KEY_LONG | BTN_L2, -1);
+        if (chip) {
+            const int wide = font_measure(FONT_UI_M, "hold") + 5 + keys_measure(chip->show, KEYS_S) + 5 +
+                             font_measure(FONT_UI_M, chip->label);
+            if (x + 6 + wide <= right) {
+                x = right - wide;
+                x += gfx_text(g, FONT_UI_M, x, low, th->sec, "hold") + 5;
+                x += keys_draw(g, chip->show, x, low, KEYS_S, th->sec, th->sec) + 5;
+                gfx_text(g, FONT_UI_M, x, low, th->sec, chip->label);
+            }
+        }
     } else {
         const ui_binding *back = binding_find(CTX_PLAYERS, BTN_WEST, BTN_SELECT);
         if (back) {
@@ -656,12 +689,7 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
     SDL_Rect snd = { in->x, who.y + LINE_H + 4, in->w, in->y + in->h - who.y - LINE_H - 8 };
     if (snd.h > LINE_H + 10)
         snd.h = LINE_H + 10;
-    gfx_rect(g, x - pitch / 2, feet - 56, pitch, who.y - feet + 56, SC_ALPHA(th->focus, 26));
-    gfx_rect(g, x - pitch / 2, feet - 56, pitch, 3, th->focus);
-    gfx_rect(g, x - pitch / 2, feet - 56, 3, who.y - feet + 56, th->focus);
-    gfx_rect(g, x + pitch / 2 - 3, feet - 56, 3, who.y - feet + 56, th->focus);
-    gfx_rect(g, in->x, who.y - 3, x - pitch / 2 + 3 - in->x, 3, th->focus);
-    gfx_rect(g, x + pitch / 2 - 3, who.y - 3, in->x + in->w - x - pitch / 2 + 3, 3, th->focus);
+    tab_on_line(g, in, x, pitch, feet - 56, who.y);
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         char num[2] = { (char)('1' + i), '\0' };
         int cx = x0 + i * pitch;
@@ -685,6 +713,111 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
         return;
     }
     player_sound(g, p, v, &snd, s, waiting);
+}
+
+/* ---- Effects -------------------------------------------------------------------------- */
+
+static const char *const fx_name[FX_COUNT] = { "SPACE", "TONE" };
+static const char *const fx_about[FX_COUNT] = { "echo and a room", "filter and drive" };
+
+/* The style's mark: what it asks for stands above it. */
+static void fx_caret(gfx *g, int cx, int y, int rows, uint32_t c)
+{
+    for (int i = 0; i < rows; ++i)
+        gfx_rect(g, cx - 1 - 2 * i, y + 2 * i, 2 + 4 * i, 2, c);
+}
+
+static void strip_effects(gfx *g, const overlay_view *v, const SDL_Rect *r, int cy)
+{
+    const theme *th = &theme_dark;
+    for (int e = 0; e < FX_COUNT; ++e) {
+        const int x = r->x + fx_strip_x(v->w, e), n = fx_step_of(fx_now(v->want, e));
+        const int home = fx_step_of(fx_home(v->want, e));
+        fx_art_small(g, v->engine, e, n > 0, x, cy - 14);
+        gfx_rect(g, x + 34, cy, 4, 2, n ? th->sec : th->ink);
+        for (int i = 0; i < FX_STEPS; ++i)
+            if (i < n)
+                gfx_rect(g, x + 41 + 11 * i, cy - 5, 8, 8, th->ink);
+            else
+                gfx_rect_outline(g, x + 41 + 11 * i, cy - 5, 8, 8, 2, th->sec);
+        fx_caret(g, home ? x + 45 + 11 * (home - 1) : x + 36, cy + 6, 2, th->focus);
+    }
+}
+
+/* One effect: picture, name, amount and the style's mark. */
+static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in,
+                     const fx_places *at, int e)
+{
+    const theme *th = &theme_dark;
+    const int sel = e == p->fx, x = in->x + at->panel_x[e], y = in->y;
+    const int now = fx_now(v->want, e), was = fx_now(v->heard, e), n = fx_step_of(now), heard = fx_step_of(was);
+    const int wait = v->playing && now != was, side = FX_UNITS * at->unit;
+    const int fresh = sel && v->now - p->t_amount < T_S, stop = sel && v->now - p->t_end < T_S;
+    fx_pose pose;
+    fx_pose_rest(&pose);
+    if (sel && v->playing && v->motion != MOTION_OFF && !v->degrade) {
+        const int chords = sc_song_find_seat(v->heard, SC_SEAT_CHORDS);
+        const double hit = chords < 0 ? 0.0 : stage_hit(v->now, v->model->t_seat[chords], v->beat_ms);
+        fx_pose_at(&pose, v->step, v->beat_ms, hit, v->motion == MOTION_CALM);
+    }
+    fx_art_draw(g, v->engine, e, n, x + at->picture_x, y + at->picture_y, at->unit, &pose,
+                v->degrade && !sel);
+    if (wait && !fresh) /* at 60 % until it is heard */
+        gfx_rect(g, x + at->picture_x, y + at->picture_y, side, side, SC_ALPHA(0x08090C, 102));
+    gfx_text_center(g, FONT_UI_M, x + at->panel_w / 2, y + at->name_y, sel ? th->ink : th->sec, fx_name[e]);
+
+    const int px = x + at->pips_x, py = y + at->pips_y;
+    gfx_rect(g, x + at->zero_x, py + 9, 6, 2, n == 0 && !stop ? th->ink : th->sec);
+    for (int i = 0; i < FX_STEPS; ++i) {
+        const int cx = px + FX_PIP_PITCH * i;
+        const int on = i < n, moving = i < n ? i >= heard : i < heard; /* picked, or on its way out */
+        if (on && fresh && p->fx_dir > 0 && i == n - 1)
+            gfx_rect(g, cx, py, FX_PIP, FX_PIP, th->flash);
+        else if (on && stop && i == n - 1)
+            gfx_rect(g, cx, py, FX_PIP, FX_PIP, th->sec);
+        else if (on || (wait && moving))
+            gfx_rect(g, cx, py, FX_PIP, FX_PIP, wait && moving ? SC_ALPHA(th->ink, on ? 153 : 90) : th->ink);
+        else
+            gfx_rect_outline(g, cx, py, FX_PIP, FX_PIP, 2, th->sec);
+    }
+    const int home = fx_step_of(fx_home(v->want, e));
+    fx_caret(g, home ? px + FX_PIP_PITCH * (home - 1) + FX_PIP / 2 : x + at->zero_x + 3, py + 14, 3, th->focus);
+}
+
+/* The effects side by side, the chosen one standing on the line about it. */
+static void tall_effects(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in)
+{
+    const theme *th = &theme_dark;
+    picker_box settled[ROW_COUNT]; /* the pictures do not grow with the row, it uncovers them */
+    fx_places at;
+    picker_layout(p, v->w, v->h, v->now, 1, settled);
+    fx_layout(in->w, settled[ROW_EFFECTS].h - 6, FX_COUNT, &at);
+    const int e = p->fx, now = fx_now(v->want, e), wait = v->playing && now != fx_now(v->heard, e);
+    const int n = fx_step_of(now), set = (int)((v->fx_set >> e) & 1u), y = in->y + at.line_y;
+    int a, b;
+
+    gfx_text(g, FONT_UI_M, in->x, in->y + 9, th->focus, row_name[ROW_EFFECTS]);
+    gfx_text_right(g, FONT_UI_M, in->x + in->w, in->y + 9, wait ? th->focus : th->ink,
+                   wait ? "FROM THE NEXT BAR" : fx_about[e]);
+    tab_on_line(g, in, in->x + at.panel_x[e] + at.panel_w / 2, at.panel_w, in->y + at.panel_y, y);
+    for (int i = 0; i < FX_COUNT; ++i)
+        fx_panel(g, p, v, in, &at, i);
+
+    gfx_rect(g, in->x, y, in->w, FX_LINE_H, SC_ALPHA(th->focus, 26));
+    (void)slide(&p->amount, v, 40.0, &a, &b);
+    gfx_text(g, FONT_UI_L, in->x + 10 + b, y + 3, landed(th->ink, !wait, v->playing), fx_word(n));
+    gfx_text(g, FONT_UI_M, in->x + 10, y + 37, set ? th->focus : th->sec,
+             set ? "stays as you set it" : v->style < 0 ? "nobody has set it" : "goes along with the style");
+    /* the way the pips grow: less, then more */
+    const int kx = in->x + in->w - 174;
+    keys_draw(g, 1u << BTN_NORTH, kx, y + 8, KEYS_S, n ? th->focus : th->sec, th->sec);
+    gfx_text(g, FONT_UI_M, kx + 21, y + 8, n ? th->ink : th->sec, "less");
+    keys_draw(g, 1u << BTN_SOUTH, kx + 80, y + 8, KEYS_S, n < FX_STEPS ? th->focus : th->sec, th->sec);
+    gfx_text(g, FONT_UI_M, kx + 101, y + 8, n < FX_STEPS ? th->ink : th->sec, "more");
+    if (set) {
+        keys_draw(g, 1u << BTN_WEST, kx, y + 37, KEYS_S, th->focus, th->sec);
+        gfx_text(g, FONT_UI_M, kx + 21, y + 37, th->ink, "as the style");
+    }
 }
 
 /* ---- The rows, as strips -------------------------------------------------------------- */
@@ -719,6 +852,9 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
         pips(g, ax - 17, cy - 5, 10, v->density, th->ink, th->sec);
         gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, density_name[v->density < 0 ? 0 : v->density > 2 ? 2 : v->density]);
         break;
+    case ROW_EFFECTS:
+        strip_effects(g, v, r, cy);
+        break;
     default: {
         int pitch = (right - ax + 16) / SC_MAX_SEATS;
         for (int i = 0; i < SC_MAX_SEATS; ++i)
@@ -749,8 +885,10 @@ static void tall(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect 
         tall_style(g, p, v, &in, front);
     else if (p->row == ROW_BUSY)
         tall_busy(g, v, &in, front);
-    else if (front)
+    else if (front && p->row == ROW_PLAYERS)
         tall_players(g, p, v, &in);
+    else if (front)
+        tall_effects(g, p, v, &in);
     if (clip)
         gfx_clip(g, NULL);
 }

@@ -48,6 +48,8 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
 - **The band page.** Chip, style, how busy the band is, who plays and the sound each player
   has, all on one page. Every style brings its own instruments, and each player has a shelf of
   others to pick from, sorted into families; a drummer has five kits.
+- **Two effects for the whole band.** SPACE is echo and a room, TONE closes a filter and adds
+  dirt. Every style sets its own amounts; turn them up or down, or leave them to the style.
 - **Melody.** Hold R1 and the D-pad and the face buttons play eight notes that fit the chord
   you hear, over three octaves. A strip on the screen shows which button is which note.
 - **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
@@ -60,7 +62,7 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
 
 | Pick a chip | Each chip has its own look |
 |---|---|
-| ![The band page with the CHIP row open on 16-bit FM, and rows for style, busy and players below it](docs/images/picker-chip-16bit.png) | ![The band page with the CHIP row open on the 6581-style chip: its flower in a lavender frame in front of raster bars, and the name 6581 SYNTH in wide pixel letters](docs/images/picker-chip-6581.png) |
+| ![The band page with the CHIP row open on 16-bit FM, and rows for style, busy, players and effects below it](docs/images/picker-chip-16bit.png) | ![The band page with the CHIP row open on the 6581-style chip: its flower in a lavender frame in front of raster bars, and the name 6581 SYNTH in wide pixel letters](docs/images/picker-chip-6581.png) |
 
 | Pick a style | Play a melody |
 |---|---|
@@ -80,7 +82,7 @@ All screenshots are from the desktop build at 640x480, the size of the main targ
   a print.
 - **Stems from the app.** They are made on the command line only.
 - **Arp and lead players** with parts of their own.
-- **Effects,** starting with an echo that suits each chip.
+- **More effects:** tape and vinyl.
 - **More chips:** a 16-bit sampler and others.
 - **More scenes** for the Stage, by chip and genre. The 6581-style and 4-bit wave chips borrow the
   8-bit look.
@@ -193,14 +195,20 @@ the app instead.
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | The next sound of the family for that player; hold to go through them |
-| PLAYERS: L2 | The next family of sounds |
-| PLAYERS: Select + West | Back to the sound the style gives that player |
+| PLAYERS: L2 (tap) | The next family of sounds |
+| PLAYERS: L2 (hold) | The next chip, for that player alone |
+| PLAYERS: Select + West | Back to the sound the style gives that player, on the band's chip |
+| EFFECTS: Left / Right | Pick SPACE or TONE |
+| EFFECTS: South / North | More / less of it |
+| EFFECTS: West | Back to the amount the style gives it |
 | East, or L1 (tap) | Close the page |
 
 The music keeps playing while the band page is open. Changes are heard from the next bar.
 Mutes, the melody and fills work there too. A picked sound stays when you swap the chip: the
 new chip plays the same instrument, or the nearest one it has. Another style plays with its own
-sounds; go back to the first one and your pick is there again. To change the melody's sound,
+sounds; go back to the first one and your pick is there again. A player on a chip of its own
+joins the others when you swap the band's chip. An effect you set stays when you change the
+style; one you have not touched goes along with the style. To change the melody's sound,
 pick the lead's chair.
 
 | On the Print page | What it does |
