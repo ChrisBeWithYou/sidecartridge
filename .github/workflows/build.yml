@@ -1,10 +1,19 @@
 # Builds and tests on Linux and Windows, and cross-builds the aarch64 handheld
-# port. Not yet run on the hosted runners: treat the first runs as a shakedown.
+# port.
+#
+# It runs for pull requests and for main, not for every push to a branch: a branch with an open
+# pull request would otherwise be built twice. A newer push to the same pull request or branch
+# cancels the run of the older one; the handheld job alone takes most of an hour under emulation.
 name: build
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
