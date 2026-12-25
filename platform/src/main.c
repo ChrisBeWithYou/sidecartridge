@@ -132,6 +132,7 @@ typedef struct app {
     int           fill_bars;                 /* ordered since it went down */
     uint64_t      fill_us;
     unsigned      title_on;                  /* chord notes the start screen holds, a bit each */
+    uint32_t      mutes_left;                /* seats whose mute the engine has not taken yet */
     int           mutes_due;                 /* another song: its mutes go to the engine with it */
     int           last_open;                 /* the last song was opened at the start */
     int           play_due;                  /* the band starts once that song is posted */
@@ -168,11 +169,14 @@ typedef enum { LIVE_OFF = 0, LIVE_ASKED, LIVE_RUNNING } live_state;
 
 /* ---- Engine commands -------------------------------------------------------- */
 
-static void post(app *a, const sc_cmd *c)
+/* 0: the engine has not taken it. */
+static int post(app *a, const sc_cmd *c)
 {
-    if (!a->audio_ok) return;
-    if (!sc_engine_post(a->audio.engine, c))
-        ++a->post_failures; /* ring full (256 commands); the HUD shows the count */
+    if (!a->audio_ok) return 1; /* nobody to miss it */
+    if (sc_engine_post(a->audio.engine, c))
+        return 1;
+    ++a->post_failures; /* ring full (256 commands); the HUD shows the count */
+    return 0;
 }
 
 static void post_simple(app *a, uint8_t type)
@@ -252,7 +256,7 @@ static int post_now(const app *a)
     return picker_post_window(left * beat);
 }
 
-static void post_mute(app *a, int seat, int on, uint8_t quantize)
+static int send_mute(app *a, int seat, int on, uint8_t quantize)
 {
     sc_cmd c;
     memset(&c, 0, sizeof c);
@@ -260,14 +264,29 @@ static void post_mute(app *a, int seat, int on, uint8_t quantize)
     c.u.mute.seat = (uint8_t)seat;
     c.u.mute.on = (uint8_t)on;
     c.u.mute.quantize = quantize;
-    post(a, &c);
+    return post(a, &c);
+}
+
+static void post_mute(app *a, int seat, int on, uint8_t quantize)
+{
     a->mute_want = (a->mute_want & ~(1u << seat)) | ((uint32_t)on << seat);
+    if (send_mute(a, seat, on, quantize))
+        a->mutes_left &= ~(1u << seat);
+    else
+        a->mutes_left |= 1u << seat;
+}
+
+static int mute_with_song(void *to, int seat, int on)
+{
+    app *a = to;
+    return send_mute(a, seat, on, a->stats.playing ? SC_QUANT_BAR : SC_QUANT_NOW);
 }
 
 /* Posts the edit copy when the previous post has taken effect. */
 static void song_service(app *a)
 {
     if (!a->audio_ok) return;
+    mutes_send(&a->mutes_left, a->mute_want, mute_with_song, a); /* the queue was full */
     if (!a->song_dirty)
         a->dirty_us = clock_us();
     if (a->song_pending && a->stats.song_serial != a->serial_at_post) {
@@ -290,9 +309,10 @@ static void song_service(app *a)
         ++a->songs_posted;
         /* one song is posted at a time and each one is adopted, so the count is its serial */
         ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier, a->band.engine);
-        for (int i = 0; i < SC_MAX_SEATS && a->mutes_due; ++i) /* off as well as on */
-            post_mute(a, i, (int)((a->mute_want >> i) & 1u), a->stats.playing ? SC_QUANT_BAR : SC_QUANT_NOW);
+        if (a->mutes_due) /* off as well as on */
+            a->mutes_left = (1u << SC_MAX_SEATS) - 1u;
         a->mutes_due = 0;
+        mutes_send(&a->mutes_left, a->mute_want, mute_with_song, a);
     } else {
         ++a->post_failures; /* try again next frame */
     }

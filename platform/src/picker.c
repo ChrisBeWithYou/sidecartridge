@@ -227,6 +227,13 @@ int picker_mute_seat(int button)
     return -1;
 }
 
+void mutes_send(uint32_t *left, uint32_t want, int (*send)(void *to, int seat, int on), void *to)
+{
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (((*left >> i) & 1u) && send(to, i, (int)((want >> i) & 1u)))
+            *left &= ~(1u << i);
+}
+
 int picker_home_role(int seat)
 {
     static const uint8_t home[SC_MAX_SEATS] = {

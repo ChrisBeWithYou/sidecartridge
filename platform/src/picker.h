@@ -30,6 +30,10 @@ const char *song_act_about(int act);
 /* Where it stands on a row w wide: each has its word and the same air around it. */
 void song_act_place(int act, int w, int *x, int *wide);
 
+/* Tells the engine about every seat marked in *left: muted or not, as `want` has it. A seat stays marked
+ * when `send` cannot (it returns 0: the queue is full), for the next time. */
+void mutes_send(uint32_t *left, uint32_t want, int (*send)(void *to, int seat, int on), void *to);
+
 /* ---- Requests to the band ------------------------------------------------------ */
 
 typedef enum {

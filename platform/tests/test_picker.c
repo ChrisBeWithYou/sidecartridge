@@ -235,6 +235,37 @@ static void test_hold_or_tap(void)
     CHECK(!press_long(&s, BTN_L2, 17000000u) && press_feed(&s, BTN_L2, 0, 17000000u, out) == 1);
 }
 
+/* ---- Mutes ----------------------------------------------------------------------- */
+
+typedef struct ring { int room, sent; uint32_t on; } ring;
+
+static int into(void *to, int seat, int on)
+{
+    ring *r = to;
+    if (r->room == 0)
+        return 0;
+    --r->room;
+    ++r->sent;
+    r->on = (r->on & ~(1u << seat)) | ((uint32_t)on << seat);
+    return 1;
+}
+
+/* A song's mutes arrive, off as well as on, also when the queue has no room for all of them at once. */
+static void test_mutes_sent(void)
+{
+    for (int room = 0; room <= SC_MAX_SEATS; ++room) {
+        ring r = { room, 0, 0xFFu };
+        uint32_t left = 0xFFu;
+        mutes_send(&left, 0x25u, into, &r);
+        CHECK(r.sent == room && left == (0xFFu & ~((1u << room) - 1u)));
+        r.room = 100;
+        mutes_send(&left, 0x25u, into, &r);
+        CHECK(!left && r.sent == SC_MAX_SEATS && r.on == 0x25u);
+        mutes_send(&left, 0u, into, &r);
+        CHECK(r.sent == SC_MAX_SEATS); /* nothing twice */
+    }
+}
+
 /* ---- Picker ---------------------------------------------------------------------- */
 
 static void test_rows(void)
@@ -992,6 +1023,7 @@ int main(void)
     test_layer_and_repeat();
     test_long_press();
     test_hold_or_tap();
+    test_mutes_sent();
     test_rows();
     test_reopen();
     test_row_layout();
