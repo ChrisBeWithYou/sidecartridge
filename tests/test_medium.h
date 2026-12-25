@@ -158,10 +158,10 @@ static size_t at_ceiling(const float *b, size_t n)
     return k;
 }
 
-/* No step is louder or softer than the dry band by much, nor deeper in the limiter. */
-static void check_level(uint8_t engine)
+/* No step is louder or softer than the dry band by much, nor deeper in the limiter. Every `each`th step. */
+static void check_level(uint8_t engine, int each)
 {
-    static const int style[2] = { SC_BAND_STYLE_funk, SC_BAND_STYLE_classical }; /* loud and hard, soft */
+    static const int style[2] = { SC_BAND_STYLE_soul, SC_BAND_STYLE_bluegrass }; /* the furthest apart */
     for (int k = 0; k < 2; ++k) {
         sc_song s;
         band(&s, style[k], engine, false);
@@ -169,7 +169,7 @@ static void check_level(uint8_t engine)
         float *dry = play(&s, RATE, n, 512);
         const double was = power(dry, n);
         printf("engine %u, %s:", engine, sc_style_id(style[k]));
-        for (int i = 0; i < 6; ++i) {
+        for (int i = each - 1; i < 6; i += each) {
             set_medium(&s, k_steps[i]);
             float *wet = play(&s, RATE, n, 512);
             const double db = 10.0 * log10(power(wet, n) / was);
@@ -207,7 +207,7 @@ static void check_mono(uint8_t engine)
 }
 
 /* A file, a live print and playback are the same samples, from a wrapped and a clean start; stems
- * add up, noise included; one-shots stay plain; a ringing end does end. */
+ * add up, noise included; a ringing end does end. Each engine prints another take. */
 static void check_prints(uint8_t engine)
 {
     sc_song s;
@@ -215,6 +215,7 @@ static void check_prints(uint8_t engine)
     sc_print_plan plan;
     band(&s, SC_BAND_STYLE_soul, engine, false);
     set_medium(&s, 100);
+    sc_song_set_take(&s, engine);
     sc_print_default(&p);
     for (int clean = 0; clean < 2; ++clean) {
         p.start = clean ? SC_PRINT_START_CLEAN : SC_PRINT_START_WRAP;
@@ -263,21 +264,102 @@ static void check_prints(uint8_t engine)
     CHECK(ring.n > (size_t)plan.frames && ring.n < (size_t)(plan.frames + plan.tail_max));
     CHECK(buf_peak(ring.x + 2 * (ring.n - 64), 128) < 1.0e-7f);
     free(ring.x);
+}
 
-    sc_song dry = s;
-    set_medium(&dry, 0);
+static size_t first_above(const float *b, size_t n, float level)
+{
+    size_t i = 0;
+    while (i < n && fabsf(b[2 * i]) <= level)
+        ++i;
+    return i;
+}
+
+static sheet shots_of(const sc_song *s, uint8_t kind, uint32_t rate)
+{
+    sc_shots_plan sp;
+    CHECK(sc_shots_plan_make(s, kind, rate, &sp));
+    sheet a = sheet_make((size_t)sp.frames);
+    test_engine t = te_make(rate, 256u);
+    CHECK(sc_shots_render(t.e, s, kind, take_in, &a) == sp.frames && a.n == sp.frames);
+    te_free(&t);
+    return a;
+}
+
+/* If it is on it is in the one-shots: as many slices, as long and as loud, struck on the same frame,
+ * each with noise of its own and a spare one silent; the same every time, other noise in another take. */
+static void check_shots(uint8_t engine)
+{
+    const uint32_t rate = 16000u;
+    sc_song s, dry;
+    band(&dry, SC_BAND_STYLE_soul, engine, false);
     for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind) {
         sc_shots_plan sp;
-        CHECK(sc_shots_plan_make(&s, kind, 8000u, &sp));
-        sheet a = sheet_make((size_t)sp.frames), b = sheet_make((size_t)sp.frames);
-        test_engine t = te_make(8000u, 256u);
-        CHECK(sc_shots_render(t.e, &s, kind, take_in, &a) == sp.frames);
-        CHECK(sc_shots_render(t.e, &dry, kind, take_in, &b) == sp.frames);
-        CHECK(same(a.x, b.x, a.n));
-        te_free(&t);
+        CHECK(sc_shots_plan_make(&dry, kind, rate, &sp));
+        const size_t R = (size_t)sp.slice_frames;
+        s = dry;
+        set_medium(&s, 50); /* the tape has no hiss here, and hits are late if they ever are */
+        sheet a = shots_of(&dry, kind, rate), b = shots_of(&s, kind, rate);
+        CHECK(a.n == b.n && !same(a.x, b.x, a.n) && buf_finite(b.x, 2 * b.n));
+        CHECK(fabsf(buf_peak(b.x, 2 * b.n) - 0.6f) < 0.02f);
+        int silent = 0;
+        for (size_t k = 0; k < sp.slices; ++k) {
+            const float *x = a.x + 2 * R * k, *y = b.x + 2 * R * k;
+            const float loud = buf_peak(x, 2 * R);
+            CHECK(y[2 * R - 1] == 0.0f);
+            if (loud == 0.0f) {
+                ++silent;
+                CHECK(buf_peak(y, 2 * R) == 0.0f);
+                continue;
+            }
+            const size_t was = first_above(x, R, 0.3f * loud), now = first_above(y, R, 0.3f * buf_peak(y, 2 * R));
+            CHECK_MSG(now <= was + rate / 500u, "engine %u kind %u slice %zu: struck at %zu, was %zu", engine, kind,
+                      k, now, was);
+        }
+        CHECK(silent == (int)(sp.slices - sp.hits));
         free(a.x);
         free(b.x);
+
+        set_medium(&s, 100);
+        a = shots_of(&s, kind, rate);
+        b = shots_of(&s, kind, rate);
+        CHECK(same(a.x, b.x, a.n));
+        free(b.x);
+        if (kind == SC_SHOTS_DRUMS) {
+            sc_song_set_take(&s, 1);
+            b = shots_of(&s, kind, rate);
+            CHECK(!same(a.x, b.x, a.n));
+            free(b.x);
+            /* the ends of the kick and the cross stick: nothing but noise */
+            const float *kick = a.x + 2 * (R - rate / 2), *stick = kick + 2 * 2 * R;
+            CHECK(buf_peak(kick, rate / 2) > 0.0002f && !same(kick, stick, rate / 4));
+        }
+        free(a.x);
     }
+}
+
+/* The noise belongs to the take: another one in the next, the same whenever this one comes back, and
+ * equal on every pass. Nobody plays, so there is nothing else to hear. */
+static void check_takes(uint8_t engine)
+{
+    sc_song s;
+    band(&s, SC_BAND_STYLE_funk, engine, false);
+    set_medium(&s, 100);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        s.seats[i].muted = 1;
+    const size_t L = loop_of(&s, RATE);
+    float *take[3];
+    for (uint32_t k = 0; k < 3; ++k) {
+        sc_song one = s;
+        sc_song_set_take(&one, k % 2);
+        take[k] = play(&one, RATE, 2 * L, 512);
+        CHECK(buf_peak(take[k], 2 * L) > 0.0005f);
+        /* the tone of it settles in the first milliseconds */
+        CHECK(same(take[k] + 2 * (L / 4), take[k] + 2 * (L + L / 4), L - L / 4));
+    }
+    CHECK_MSG(!same(take[0], take[1], L), "engine %u: every take has the same noise", engine);
+    CHECK(same(take[0], take[2], 2 * L));
+    for (int k = 0; k < 3; ++k)
+        free(take[k]);
 }
 
 /* Noise is only there while the band plays; before and after there is true silence. */
@@ -367,11 +449,14 @@ static void check_promises(void)
     for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
         check_off(engine);
         check_loop(engine, rate[engine % 3], engine % 2 ? 100 : 67);
-        check_level(engine);
+        check_level(engine, 1);
         check_mono(engine);
         if (engine < SC_ENGINE_SID) /* the path is the same for all; these three differ most */
             check_prints(engine);
         check_stopped(engine);
+        check_takes(engine);
+        if (engine == SHOTS_ON)
+            check_shots(engine);
     }
 }
 
