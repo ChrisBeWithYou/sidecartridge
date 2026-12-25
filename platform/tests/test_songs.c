@@ -1083,6 +1083,7 @@ static void test_files(const char *render)
     CHECK(work(&k, 2.0) == SAY_NOT_SAVED && !s.file[0]);
     remove(before);
     remove(all);
+    remove(DIR_OUT "/prints.txt"); /* what the prints note about themselves */
     rmdir(DIR_OUT);
     forget();
 }
