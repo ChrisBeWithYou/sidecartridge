@@ -4,8 +4,9 @@ sidecartridge is an open-source, chords-first music instrument with chip-style s
 engines, made to be recorded into a hardware sampler.
 
 This is an early build. A band plays built-in chord progressions in the style you pick, on
-an 8-bit, a 16-bit FM or a modern wavetable sound chip. The Stage screen shows the chord and the players; a
-test readout shows audio and button timing. Hold Select on any screen for a list of buttons.
+an 8-bit, a 16-bit FM or a modern wavetable sound chip. The app opens on a
+start screen; press any button and the band plays on the Stage, which shows the chord and the
+players. Hold Select there for a list of buttons.
 
 Thanks to the sidecartridge contributors for creating it, and to the PortMaster team for
 the launcher, controller mapping and packaging tools it relies on.
@@ -23,23 +24,28 @@ included.
 Optional settings go in `conf/sidecartridge.cfg`; copy `sidecartridge.cfg.example` there
 and edit it (audio output device, sample rate, buffer size, face-button swap).
 
+With `debug = 1` in the config file the app opens on a test readout of audio and button timing,
+and a Select tap switches between it and the Stage. The rows marked "test readout" below are
+for that; without the setting no button leads there.
+
 ## Controls
 
 | Button | Action |
 |--|--|
-| Start | Play / stop the demo loop |
+| Any button on the start screen | Go to the Stage, and the band starts |
+| Start | Play / stop |
 | South, West, North, East | Play one note of the first chord while held |
 | D-pad Up / Down | Tempo up / down (takes effect at the next bar) |
 | D-pad Left / Right | How much the band plays; without a style, the tone of the chords part |
-| L1 / R1 (debug readout) | Previous / next band style |
-| Select (tap) | Switch between the debug readout and the Stage, where the chord and the players move with the music |
-| L2 / R2 (debug readout) | Step through the sound outputs: system default, then each listed device |
+| L1 / R1 (test readout) | Previous / next band style |
+| Select (tap, with `debug = 1`) | Switch between the test readout and the Stage |
+| L2 / R2 (test readout) | Step through the sound outputs: system default, then each listed device |
 | Menu + Start | Quit |
 | Select + Start | New take: the band plays the same chords differently |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
 | Select + Down | Other chords |
-| Select + L1 / R1 (debug readout) | Test tone, silence or the band |
+| Select + L1 / R1 (test readout) | Test tone, silence or the band |
 | Select (hold) | Help: every button of the current screen |
 
 The Stage shows its main buttons along the bottom, also while it plays. Hold Select for half

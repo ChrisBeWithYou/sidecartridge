@@ -367,7 +367,27 @@ static void test_row_layout(void)
 
 static void test_bindings(void)
 {
+    /* the test readout is out of reach until the debug setting puts Select's tap in the table */
     for (int c = 0; c < CTX_COUNT; ++c) {
+        CHECK(!binding_find(c, KEY_TAP | BTN_SELECT, -1));
+        const ui_binding *s;
+        for (int k = 0; (s = binding_shown(c, k)) != NULL; ++k)
+            CHECK(s->action != ACT_SCREEN);
+        for (int k = 1; (s = binding_hint(c, k)) != NULL; ++k)
+            CHECK(s->action != ACT_SCREEN);
+    }
+    bindings_debug(1);
+    CHECK(binding_find(CTX_STAGE, KEY_TAP | BTN_SELECT, -1)->action == ACT_SCREEN);
+    CHECK(binding_find(CTX_HUD, KEY_TAP | BTN_SELECT, -1)->action == ACT_SCREEN);
+
+    /* the start screen: any button begins, and there is nothing else but the way out */
+    CHECK(binding_find(CTX_TITLE, KEY_ANY, -1)->action == ACT_BEGIN && binding_place(CTX_TITLE)[0]);
+    CHECK(binding_hint(CTX_TITLE, 1)->action == ACT_BEGIN && !binding_hint(CTX_TITLE, 2));
+    CHECK(binding_find(CTX_TITLE, BTN_START, BTN_MENU)->action == ACT_QUIT);
+    for (int b = 0; b < BTN_COUNT; ++b)
+        CHECK(!binding_find(CTX_TITLE, b, -1) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
+
+    for (int c = 0; c < CTX_TITLE; ++c) {
         /* whatever does something is on the help page: with its own picture, or with that of
          * an entry of the same context and hold whose picture has its button lit */
         for (int i = 0; i < binding_count(); ++i) {

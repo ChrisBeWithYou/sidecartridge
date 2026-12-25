@@ -35,7 +35,10 @@ typedef struct app_options {
     char   screenshot[APP_PATH_MAX];   /* BMP written by --self-test */
     char   config_path[APP_PATH_MAX];
     char   style[48];                  /* band style id to start with; empty = demo */
-    int    start_screen;               /* 0 debug HUD, 1 graphics demo, 2 BLOOM, 3 Stage */
+    int    start_screen;               /* 0 debug HUD, 1 graphics demo, 2 BLOOM, 3 Stage; or START_TITLE */
+    int    debug;                      /* 1 = Select also reaches the debug HUD */
+    int    title_sound;                /* 1 = the start screen plays the first chord */
+    int    engine;                     /* the chip to start with (sc_engine_id) */
     int    motion;                     /* 0 off, 1 calm, 2 full (motion_level) */
     char   progression[48];            /* chord progression id to start with; empty = demo */
     int    lineup;                     /* testing: players to fill the band to, 0 = as is */
@@ -47,6 +50,9 @@ typedef struct app_options {
     char   captures_dir[APP_PATH_MAX]; /* for those; empty = captures/ beside the program */
     char   script[APP_PATH_MAX];       /* button and screenshot script for --script */
 } app_options;
+
+/* Start screens that are not screens of their own: the title lies over the Stage. */
+enum { START_UNSET = -1, START_TITLE = -2 };
 
 /* Returns 0 to continue, 1 to exit with success (help shown), 2 on a usage error. */
 int  options_parse(app_options *o, int argc, char **argv);

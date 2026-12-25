@@ -29,6 +29,7 @@ static void usage(FILE *f)
         "  --no-face-swap\n"
         "  --tap-ms N               a shoulder button let go within N ms is a tap, longer is\n"
         "                           a hold (80..600, default 250)\n"
+        "  --engine ID              start with this chip: chip, fm, wave, sid or quad\n"
         "  --style ID               start with this band style (see the HUD's style line)\n"
         "  --fast-input             read buttons every millisecond instead of once per\n"
         "                           frame (turns vsync off; may tear on some screens)\n"
@@ -48,8 +49,12 @@ static void usage(FILE *f)
         "  --script FILE            a muted self-test that replays buttons and takes\n"
         "                           screenshots. Each line is a time in ms and one of:\n"
         "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp\n"
-        "Screens (Select tap switches HUD and Stage)\n"
-        "  --screen NAME            start screen: hud (default), demo, bloom or stage\n"
+        "Screens\n"
+        "  --screen NAME            start screen: title (default), stage, hud, demo or bloom. hud\n"
+        "                           is the test readout, and the default of self-tests and scripts\n"
+        "  --debug, --no-debug      a Select tap switches between the Stage and the test readout;\n"
+        "                           the app opens on the readout (default off)\n"
+        "  --title-sound            the start screen plays the first chord (default off)\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
         "  --motion full|calm|off   how much the Stage moves (default full)\n"
         "  --theme light|dark       editing-screen theme (default light)\n"
@@ -65,8 +70,8 @@ static void usage(FILE *f)
         "  --version, -h, --help\n"
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
-        "sample_rate, buffer, size, cell, fullscreen, face_swap, tap_ms, fast_input, style, keyboard, log_input, screen,\n"
-        "theme, motion, capture_prints, bench.\n");
+        "sample_rate, buffer, size, cell, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
+        "screen, debug, title_sound, theme, motion, capture_prints, bench.\n");
 }
 
 static void copy_str(char *dst, size_t cap, const char *src)
@@ -147,6 +152,15 @@ static int apply(app_options *o, const char *key, const char *val)
         static const char *const names[] = { "hud", "demo", "bloom", "stage" };
         for (int i = 0; i < 4; ++i)
             if (!strcmp(val, names[i])) { o->start_screen = i; return 0; }
+        if (!strcmp(val, "title")) { o->start_screen = START_TITLE; return 0; }
+        return -1;
+    }
+    if (!strcmp(key, "debug"))       return parse_bool(val, &o->debug);
+    if (!strcmp(key, "title_sound")) return parse_bool(val, &o->title_sound);
+    if (!strcmp(key, "engine")) {
+        static const char *const names[] = { "chip", "fm", "wave", "sid", "quad" }; /* as in sc_render */
+        for (int i = 0; i < 5; ++i)
+            if (!strcmp(val, names[i])) { o->engine = i; return 0; }
         return -1;
     }
     if (!strcmp(key, "theme")) {
@@ -205,9 +219,24 @@ static void load_config(app_options *o, const char *path, int must_exist)
     fclose(f);
 }
 
+/* What was left open about the screens. The app opens on the title, and nothing leads from there
+ * to the test readout. With the debug setting it opens on the readout; so do self-tests and
+ * scripts, and for them Select goes there as well unless they ask for the title. */
+static void settle_screens(app_options *o)
+{
+    if (o->start_screen == START_UNSET)
+        o->start_screen = o->debug > 0 || o->self_test ? 0 : START_TITLE;
+    if (o->debug < 0)
+        o->debug = o->self_test && o->start_screen != START_TITLE;
+    if (o->start_screen == 0)
+        o->debug = 1;
+}
+
 int options_parse(app_options *o, int argc, char **argv)
 {
     memset(o, 0, sizeof *o);
+    o->start_screen = START_UNSET;
+    o->debug = -1;
     o->sample_rate = 48000;
     o->buffer_frames = 256;
     o->win_w = 640;
@@ -306,6 +335,14 @@ int options_parse(app_options *o, int argc, char **argv)
             bad = apply(o, "tap_ms", argv[++i]);
         } else if (!strcmp(a, "--screen") && next) {
             bad = apply(o, "screen", argv[++i]);
+        } else if (!strcmp(a, "--debug")) {
+            o->debug = 1;
+        } else if (!strcmp(a, "--no-debug")) {
+            o->debug = 0;
+        } else if (!strcmp(a, "--title-sound")) {
+            o->title_sound = 1;
+        } else if (!strcmp(a, "--engine") && next) {
+            bad = apply(o, "engine", argv[++i]);
         } else if (!strcmp(a, "--style") && next) {
             bad = apply(o, "style", argv[++i]);
         } else if (!strcmp(a, "--motion") && next) {
@@ -330,6 +367,7 @@ int options_parse(app_options *o, int argc, char **argv)
             return 2;
         }
     }
+    settle_screens(o);
     return 0;
 }
 

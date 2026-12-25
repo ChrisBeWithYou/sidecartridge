@@ -106,7 +106,8 @@ static int hint(gfx *g, const ui_binding *b, const char *label, int x, int y)
         if (g) gfx_text(g, FONT_UI_M, pen, text_y(y, KEYS_S), th->ink, "hold");
         pen += font_measure(FONT_UI_M, "hold") + 5;
     }
-    pen += keys(g, show, pen, y, KEYS_S, th->ink, DIM) + 5;
+    if (show) /* nothing: the words say it all */
+        pen += keys(g, show, pen, y, KEYS_S, th->ink, DIM) + 5;
     if (g) gfx_text(g, FONT_UI_M, pen, text_y(y, KEYS_S), th->ink, label);
     return pen + font_measure(FONT_UI_M, label) - x;
 }

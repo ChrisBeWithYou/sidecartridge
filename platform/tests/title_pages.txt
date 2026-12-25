@@ -1,0 +1,23 @@
+# The start screen from the first frame, then the press and the window opening up to the Stage.
+# Needs --screen title: a script skips the title otherwise.
+#   sidecartridge --screen title --engine fm --script title_pages.txt
+120 shot title-01-falling.bmp
+262 shot title-02-thunk.bmp
+340 shot title-03-contacts.bmp
+430 shot title-04-letters.bmp
+590 shot title-05-first-look.bmp
+690 shot title-06-wave.bmp
+860 shot title-07-second-wave.bmp
+1800 shot title-08-finished.bmp
+2400 South+
+2410 shot title-09-pressed.bmp
+2480 shot title-10-opening.bmp
+2540 shot title-11-opening.bmp
+2600 shot title-12-walking-on.bmp
+2800 South-
+3400 shot title-13-stage.bmp
+3500 Start
+4600 shot title-14-stage-stopped.bmp
+# and it plays on, so that the self-test report has a band to look at
+4700 Start
+5400 shot title-15-playing-again.bmp
