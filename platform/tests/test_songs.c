@@ -343,6 +343,13 @@ static void test_chord_list(void)
     CHECK(!strcmp(t, "1 bar 2 beats"));
 }
 
+static void put_name(const char *file, const char *name)
+{
+    snprintf(s.file, sizeof s.file, "%s", file);
+    snprintf(s.name, sizeof s.name, "%s", name);
+    s.renamed = 0;
+}
+
 static void test_names(void)
 {
     char n[SONG_NAME_MAX];
@@ -377,6 +384,27 @@ static void test_names(void)
     CHECK(next(2e5) == TASK_SAVE && !strcmp(o.name, "Harbour lights") && saved(2e5, SONG_OK) == SAY_NOTHING && !session_dirty(&s));
     session_rename(&s, "", 3e5);
     CHECK(!session_dirty(&s));
+
+    /* and once more while a copy is written: the copy is there under its own name, then under the player's */
+    for (int foreign = 0; foreign < 2; ++foreign) {
+        s.foreign = foreign;
+        s.count = 1;
+        put_name("a.song", "A");
+        session_content(&s, 30u + (uint64_t)foreign, 3e5);
+        session_ask(&s, foreign ? ASK_SAVE : ASK_COPY, NULL);
+        CHECK(next(3e5) == TASK_SAVE_NEW && !strcmp(o.name, "A 2"));
+        session_rename(&s, "Porch", 3e5);
+        CHECK(saved(3e5, SONG_OK) == (foreign ? SAY_KEPT : SAY_COPIED));
+        CHECK(!strcmp(s.name, "Porch") && session_dirty(&s) && !strcmp(s.file, "written.song"));
+        CHECK(next(4e5) == TASK_SAVE && !strcmp(o.file, "written.song") && !strcmp(o.name, "Porch"));
+        CHECK(saved(4e5, SONG_OK) == SAY_NOTHING && !session_dirty(&s));
+    }
+    fresh("a.song", "Harbour lights", 0);
+    s.list[0] = info("b.song", "B");
+    s.list[1] = info("a.song", "Harbour lights");
+    s.list[2] = info("c.song", "C");
+    s.list[3] = info("d.song", "D");
+    s.count = 4;
 
     /* deleting: gone from the list, can come back; the open one stays open without a file */
     session_ask(&s, ASK_DELETE, "a.song");

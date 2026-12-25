@@ -277,6 +277,7 @@ static int save(song_session *s, song_order *o, int copy, int told, int root, in
         session_new_name(s, root, mode, name);
     s->writing = s->now;
     put(s->writing_name, sizeof s->writing_name, name);
+    put(s->name_then, sizeof s->name_then, s->name);
     return begin(s, o, task, s->file, name, told);
 }
 
@@ -350,7 +351,7 @@ static session_say save_done(song_session *s, song_result result, const song_inf
     s->saved = s->writing;
     if (fresh) {
         put(s->file, sizeof s->file, info->file);
-        if (had || !s->name[0]) /* else it is the player's, perhaps newer than the one written */
+        if (!strcmp(s->name, s->name_then)) /* else the player has given it another since */
             put(s->name, sizeof s->name, s->writing_name);
     }
     s->renamed = strcmp(s->name, s->writing_name) != 0;
