@@ -1,12 +1,13 @@
 /* VINYL: off touches nothing; more is dirtier, duller and narrower in the lows; crackle is sparse, in
  * the middle, and the same on every pass; the promises every effect makes (test_medium.h). */
+#define SHOTS_ON SC_ENGINE_CHIP /* the engine whose one-shots are tried */
 #include "test_medium.h"
 
-static uint8_t tape_too = 0;
+static bool tape_too = false; /* as far up */
 static void set_medium(sc_song *s, uint8_t amount)
 {
     s->vinyl = amount;
-    s->tape = tape_too;
+    s->tape = tape_too ? amount : 0;
 }
 
 typedef struct deck { sc_vinyl v; float noise[SC_NOISE_LEN]; } deck;
@@ -159,7 +160,9 @@ int main(void)
     check_on_time();
     check_changes();
     check_promises();
-    tape_too = 100; /* and one behind the other */
+    tape_too = true; /* and one behind the other */
+    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+        check_level(engine, 3);
     check_loop(SC_ENGINE_WAVE, 48000u, 100);
     check_loop(SC_ENGINE_CHIP, 44100u, 50);
     check_mono(SC_ENGINE_FM);

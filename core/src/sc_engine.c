@@ -625,7 +625,8 @@ static void play_back(sc_engine *e, int64_t at, uint32_t len, bool wide)
     }
     const uint8_t solo = e->print.solo;
     const int noisy = solo ? sc__medium_noise_seat(song, e->print.mix_mask) : -1;
-    const int64_t loop = loop_frames(e, song);
+    const int64_t loop = e->slice.len ? e->slice.len : loop_frames(e, song);
+    const int64_t origin = e->slice.len ? e->slice.from : e->play_origin;
     sc_medium_job job;
     memset(&job, 0, sizeof job);
     job.lane[SC_LANE_MID] = e->mid_out[0];
@@ -635,10 +636,10 @@ static void play_back(sc_engine *e, int64_t at, uint32_t len, bool wide)
     job.at = at;
     job.len = len;
     job.loop = (int32_t)loop;
-    job.anchor = (int32_t)(((e->play_origin % loop) + loop) % loop);
-    job.seed = (uint32_t)song->seed;
+    job.anchor = (int32_t)(((origin % loop) + loop) % loop);
+    job.seed = sc__medium_seed(song) + e->slice.number * 0x9E3779B9u; /* number: 0 but in one-shots */
     job.engine = sc__medium_engine(song);
-    job.turning = e->gen.running;
+    job.turning = e->slice.len ? e->slice.turning : e->gen.running;
     job.stem_noise = noisy >= 0 && ((solo >> noisy) & 1u);
     job.amount = (float)(song->tape < 100u ? song->tape : 100u) / 100.0f;
     sc__tape_process(&e->tape, &job);

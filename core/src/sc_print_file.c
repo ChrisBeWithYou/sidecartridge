@@ -135,15 +135,70 @@ static int chord_shots(const sc_band_plan *plan, const sc_song *song, int seat,
 
 static int chord_bank(int chords) { return chords > 8 ? 16 : chords > 4 ? 8 : 4; }
 
+/* A seat to play the kit on: the song's drums seat, or a default one with the band's engine. */
+static int kit_seat(sc_song *s)
+{
+    int seat = -1;
+    for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
+        if (s->seats[i].role == SC_SEAT_DRUMS)
+            seat = i;
+    if (seat < 0) {
+        const uint8_t engine = s->seats[0].patch.engine;
+        seat = SC_MAX_SEATS - 1;
+        sc_seat_default(&s->seats[seat], SC_SEAT_DRUMS);
+        s->seats[seat].patch.engine = engine;
+    }
+    return seat;
+}
+
+/* The song its one-shots are made from, and the seat that plays them; -1 = nobody. A hit for a pad is
+ * plain and in the centre: the seat's filter and ensemble stay out, and so does the width. What the
+ * band is heard through is printed when it is on: echo, room, tape and record. */
+static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
+{
+    *s = *song;
+    const int seat = kind == SC_SHOTS_DRUMS ? kit_seat(s) : sc_song_find_seat(s, SC_SEAT_CHORDS);
+    if (seat < 0)
+        return -1;
+    s->seats[seat].enabled = 1;
+    if (kind == SC_SHOTS_DRUMS)
+        s->seats[seat].muted = 0;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        s->seats[i].patch.ensemble = s->seats[i].tone = s->seats[i].sweep = 0;
+    s->tone = 0;
+    s->width = 0;
+    return seat;
+}
+
+/* How long echo and room go on after the seat's last sound, 0 = it sends to neither. Both end for
+ * good, so this is not where they get faint but where nothing is left. */
+static int64_t shots_tail(const sc_song *made, int seat, uint32_t rate)
+{
+    sc_song s = *made;
+    sc_echo_cfg echo;
+    const uint8_t mask = (uint8_t)(1u << seat);
+    s.seats[seat].muted = 0;
+    s.seats[seat].level = SHOT_TRIAL;
+    int64_t tail = s.seats[seat].role == SC_SEAT_DRUMS ? sc__room_kit_span(&s, rate)
+                                                       : sc__room_span(&s, mask, rate);
+    if (sc__echo_config(&s, mask, rate, &echo) && sc__echo_span(&echo) > tail)
+        tail = sc__echo_span(&echo);
+    return tail;
+}
+
 bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
                         sc_shots_plan *out)
 {
     if (!song || !out || sample_rate == 0 || kind >= SC_SHOTS_COUNT)
         return false;
     memset(out, 0, sizeof *out);
+    sc_song made;
+    const int player = shots_song(song, kind, &made);
+    const int64_t tail = player < 0 ? 0 : shots_tail(&made, player, sample_rate);
     if (kind == SC_SHOTS_DRUMS) {
         out->slices = out->hits = DRUM_SLICES;
-        out->slice_frames = (uint64_t)sample_rate * DRUM_SLICE_S;
+        out->hit_frames = (uint64_t)sample_rate * DRUM_SLICE_S;
+        out->slice_frames = out->hit_frames + (uint64_t)tail;
     } else {
         const int seat = sc_song_find_seat(song, SC_SEAT_CHORDS);
         sc_band_plan plan;
@@ -163,26 +218,15 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
                 out->slices = 2u * (uint32_t)bank;
             out->hits = (uint32_t)(bank < 16 ? 2 * n : n);
         }
-        out->slice_frames = (uint64_t)sc__tick_frames(&s, sample_rate, SC_TICKS_PER_BAR);
+        const int64_t bar = sc__tick_frames(&s, sample_rate, SC_TICKS_PER_BAR);
+        int64_t ticks = SC_TICKS_PER_BAR; /* and whole beats on top, enough for the tail */
+        while (sc__tick_frames(&s, sample_rate, ticks) < bar + tail)
+            ticks += SC_PPQ;
+        out->hit_frames = (uint64_t)bar;
+        out->slice_frames = (uint64_t)sc__tick_frames(&s, sample_rate, ticks);
     }
     out->frames = out->slices * out->slice_frames;
     return true;
-}
-
-/* A seat to play the kit on: the song's drums seat, or a default one with the band's engine. */
-static int kit_seat(sc_song *s)
-{
-    int seat = -1;
-    for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
-        if (s->seats[i].role == SC_SEAT_DRUMS)
-            seat = i;
-    if (seat < 0) {
-        const uint8_t engine = s->seats[0].patch.engine;
-        seat = SC_MAX_SEATS - 1;
-        sc_seat_default(&s->seats[seat], SC_SEAT_DRUMS);
-        s->seats[seat].patch.engine = engine;
-    }
-    return seat;
 }
 
 static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length)
@@ -206,18 +250,8 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
         !sc_shots_plan_make(song, kind, e->sample_rate, &plan) || plan.slices == 0)
         return 0;
 
-    sc_song s = *song;
-    const int seat = kind == SC_SHOTS_DRUMS ? kit_seat(&s) : sc_song_find_seat(&s, SC_SEAT_CHORDS);
-    s.seats[seat].enabled = 1;
-    if (kind == SC_SHOTS_DRUMS)
-        s.seats[seat].muted = 0;
-    for (int i = 0; i < SC_MAX_SEATS; ++i) { /* a hit for a pad is dry and open */
-        s.seats[i].echo = s.seats[i].room = s.seats[i].patch.ensemble = 0;
-        s.seats[i].tone = s.seats[i].sweep = 0;
-    }
-    s.tone = s.space = 0;
-    s.tape = s.vinyl = 0; /* crackle in a hit would pile up with every hit */
-    s.width = 0; /* and in the centre: the sampler places it */
+    sc_song s;
+    const int seat = shots_song(song, kind, &s);
     load(e, &s);
     if (kind == SC_SHOTS_CHORDS) { /* after the plan: the voicings are the band's */
         e->songs[e->play_slot].seats[seat].muted = 0;
@@ -228,26 +262,45 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     const int chords = kind == SC_SHOTS_CHORDS
                            ? chord_shots(&e->gen.plan, &e->songs[e->play_slot], seat, chord) : 0;
     const uint32_t bank = (uint32_t)chord_bank(chords);
-    const int64_t slice = (int64_t)plan.slice_frames;
+    const int64_t slice = (int64_t)plan.slice_frames, hit = (int64_t)plan.hit_frames;
     const int64_t fade = (int64_t)e->sample_rate * SHOT_FADE_MS / 1000;
     float *const level = &e->songs[e->play_slot].seats[seat].level;
     uint64_t delivered = 0;
-    float peak = 0.0f, buf[2 * BLOCK];
+    float peak = 0.0f, trim = 1.0f, buf[2 * BLOCK];
+
+    /* Tape and vinyl are off while the hits are measured, so that they are recorded as loud as they
+     * always were. A pass with them on then finds what is left of the peak, and the last one brings it
+     * back up. */
+    sc_song *const play = &e->songs[e->play_slot];
+    const uint8_t tape = play->tape, vinyl = play->vinyl;
+    const uint32_t rounds = tape || vinyl ? 3u : 2u;
+    play->tape = play->vinyl = 0;
 
     *level = SHOT_TRIAL;
-    for (uint32_t pass = 0; pass < 2u * plan.slices; ++pass) {
-        const bool measuring = pass < plan.slices;
+    for (uint32_t pass = 0; pass < rounds * plan.slices; ++pass) {
+        const bool measuring = pass < (rounds - 1u) * plan.slices;
         const uint32_t k = pass % plan.slices;
-        if (pass == plan.slices && peak > 0.0f)
-            *level = SHOT_TRIAL * SHOT_PEAK / peak;
+        if (pass == plan.slices) {
+            if (peak > 0.0f)
+                *level = SHOT_TRIAL * SHOT_PEAK / peak;
+            play->tape = tape;
+            play->vinyl = vinyl;
+            peak = 0.0f;
+        } else if (pass == 2u * plan.slices && peak > 0.0f) {
+            trim = SHOT_PEAK / peak;
+        }
         sc__engine_cut(e);
         sc__engine_snap_gains(e);
+        e->slice.from = e->cursor;
+        e->slice.len = (int32_t)slice;
+        e->slice.number = k;
+        e->slice.turning = kind == SC_SHOTS_DRUMS || k % bank < (uint32_t)chords; /* a spare one is silent */
         if (kind == SC_SHOTS_DRUMS) {
             push_shot(e, seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0);
         } else if (k % bank < (uint32_t)chords) {
             const sc_band_voicing *v = &chord[k % bank];
             for (int i = 0; i < v->count; ++i) /* held three beats of the bar, or an 8th */
-                push_shot(e, seat, v->midi[i], 56000u, k < bank ? slice * 3 / 4 : slice / 8);
+                push_shot(e, seat, v->midi[i], 56000u, k < bank ? hit * 3 / 4 : hit / 8);
         }
         for (int64_t at = 0; at < slice;) {
             const uint32_t n = slice - at < (int64_t)BLOCK ? (uint32_t)(slice - at) : BLOCK;
@@ -257,6 +310,10 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
                 const float a = buf[2 * i] < 0.0f ? -buf[2 * i] : buf[2 * i];
                 if (measuring && a > peak)
                     peak = a;
+                if (trim != 1.0f) {
+                    buf[2 * i] *= trim;
+                    buf[2 * i + 1] *= trim;
+                }
                 if (left < fade) {
                     buf[2 * i] *= (float)left / (float)fade;
                     buf[2 * i + 1] *= (float)left / (float)fade;
@@ -267,11 +324,13 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
                 continue;
             delivered += n;
             if (!sink(user, buf, n)) {
+                memset(&e->slice, 0, sizeof e->slice);
                 sc__engine_cut(e);
                 return delivered;
             }
         }
     }
+    memset(&e->slice, 0, sizeof e->slice);
     sc__engine_cut(e);
     return delivered;
 }

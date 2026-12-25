@@ -14,8 +14,8 @@
  * Crackle. The loop is cut into slots of 5 ms. A hash of the slot says whether something is in it,
  * where in its first half, how loud, which way up and how far to one side: a tick of dust, or more
  * rarely a pop. Both shapes are shorter than half a slot, so no tick reaches out of its slot and
- * nothing has to be remembered from one to the next. Many are faint and few are loud. The same loop
- * has the same crackle on every pass, on every take and in every print: it is the same record.
+ * nothing has to be remembered from one to the next. Many are faint and few are loud. A take has the
+ * same crackle on every pass and in every print; another take is another copy of the record.
  *
  * Rumble is three slow cosines with whole turns per loop, far down. All noise goes in ahead of the
  * low-pass, so that it belongs to the same record as the music.
@@ -55,9 +55,9 @@ typedef struct voicing {
 static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = { 17000.0f, 1.00f, 0.0018f, 0.0020f, 18.0f, 0.050f, 0.9f, 0.09f, 1.14f },
     [SC_ENGINE_FM]   = { 17000.0f, 1.18f, 0.0026f, 0.0028f, 24.0f, 0.060f, 1.2f, 0.10f, 1.10f },
-    [SC_ENGINE_WAVE] = { 16000.0f, 1.19f, 0.0030f, 0.0030f, 26.0f, 0.065f, 1.3f, 0.11f, 1.12f },
+    [SC_ENGINE_WAVE] = { 16000.0f, 1.19f, 0.0030f, 0.0030f, 26.0f, 0.065f, 1.3f, 0.11f, 1.09f },
     [SC_ENGINE_SID]  = { 16000.0f, 1.19f, 0.0020f, 0.0028f, 24.0f, 0.060f, 1.2f, 0.10f, 1.10f },
-    [SC_ENGINE_QUAD] = { 17000.0f, 1.09f, 0.0018f, 0.0020f, 18.0f, 0.050f, 0.9f, 0.09f, 1.13f }
+    [SC_ENGINE_QUAD] = { 17000.0f, 1.09f, 0.0018f, 0.0020f, 18.0f, 0.050f, 0.9f, 0.09f, 1.09f }
 };
 
 static const float k_rumble_hz[SC_VINYL_RUMBLES] = { 23.0f, 31.0f, 44.0f };

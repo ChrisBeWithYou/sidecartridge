@@ -264,15 +264,25 @@ static int room_engine(const sc_song *song, uint8_t seats)
     return engine < SC_ENGINE_COUNT ? engine : SC_ENGINE_CHIP;
 }
 
-int64_t sc__room_span(const sc_song *song, uint8_t seats, uint32_t rate)
+static int64_t span_of(int engine, bool kit, uint32_t rate)
 {
-    const int engine = room_engine(song, seats);
     if (engine < 0)
         return 0;
     sc_room_bank b;
     b.ring_mem = NULL;
-    bank_setup(&b, (uint8_t)engine, false, rate);
+    bank_setup(&b, (uint8_t)engine, kit, rate);
     return b.span;
+}
+
+int64_t sc__room_span(const sc_song *song, uint8_t seats, uint32_t rate)
+{
+    return span_of(room_engine(song, seats), false, rate);
+}
+
+int64_t sc__room_kit_span(const sc_song *song, uint32_t rate)
+{
+    const int seat = sc_song_find_seat(song, SC_SEAT_DRUMS);
+    return seat < 0 ? 0 : span_of(room_engine(song, (uint8_t)(1u << seat)), true, rate);
 }
 
 static bool set_to(const sc_room_bank *b, int engine)

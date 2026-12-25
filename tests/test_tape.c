@@ -1,5 +1,6 @@
 /* TAPE: off touches nothing; more is duller and wavers more, in tune and never early; the promises
  * every effect makes (test_medium.h). */
+#define SHOTS_ON SC_ENGINE_WAVE /* the engine whose one-shots are tried */
 #include "test_medium.h"
 
 static void set_medium(sc_song *s, uint8_t amount) { s->tape = amount; }

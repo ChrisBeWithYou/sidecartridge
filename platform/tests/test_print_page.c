@@ -153,7 +153,13 @@ static void test_summary(void)
     CHECK(m.ok && m.loops == 8 && m.seconds > 8.0 * 10.0);
     p.what = WHAT_DRUM_SHOTS;
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
-    CHECK(m.ok && m.loops == 16 && m.seconds == 32.0 && m.seat[DRUMMER] == IN_PRINT);
+    CHECK(m.ok && m.loops == 16 && m.seconds > 32.0 && m.seat[DRUMMER] == IN_PRINT); /* with its room */
+    const uint8_t space = sc_song_space_home(&s);
+    sc_song_set_space(&s, 0);
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.loops == 16 && m.seconds == 32.0);
+    sc_song_set_space(&s, space);
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
     CHECK(m.seat[SC_SEAT_CHORDS] == OUT_NOT_USED);
     p.what = WHAT_CHORD_SHOTS;
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
@@ -301,6 +307,8 @@ static void test_same_as_render(const char *render)
         { WHAT_SESSION, 0, SC_ENGINE_CHIP, "--print session --takes 2" },
         { WHAT_DRUM_SHOTS, 0, SC_ENGINE_CHIP, "--print drum-shots" },
         { WHAT_CHORD_SHOTS, 0, SC_ENGINE_FM, "--print chord-shots --engine fm" },
+        { WHAT_CHORD_SHOTS, 1, SC_ENGINE_WAVE, "--print chord-shots --engine wave --space 1" }, /* 1: SPACE up */
+        { WHAT_DRUM_SHOTS, 1, SC_ENGINE_FM, "--print drum-shots --engine fm --space 1" },
     };
     static sc_song s;
     static save_job a;
@@ -313,6 +321,16 @@ static void test_same_as_render(const char *render)
         p.drums = k[i].drums;
         p.takes = 0;
         p.to_file = 1;
+        if (k[i].what == WHAT_DRUM_SHOTS || k[i].what == WHAT_CHORD_SHOTS) { /* what the page says of it */
+            print_summary up, down;
+            sc_song_set_space(&s, 0);
+            print_page_summary(&p, &s, 0, "soul", 48000u, &down);
+            sc_song_set_space(&s, k[i].drums ? 100 : sc_song_space_home(&s));
+            print_page_summary(&p, &s, 0, "soul", 48000u, &up);
+            CHECK(up.loops == down.loops && (!k[i].drums || up.seconds > down.seconds));
+            save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+            CHECK(up.seconds == (double)print_job_frames(&a.job, &a.song, PRINT_FILE_RATE) / (double)PRINT_FILE_RATE);
+        }
         save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
         CHECK(save_job_run(&a) == SAVE_OK);
         path_of(&a, pa, sizeof pa);
@@ -322,6 +340,32 @@ static void test_same_as_render(const char *render)
         remove(pa);
         remove(DIR_OUT "/other.wav");
     }
+}
+
+/* A take keeps its noise: the hits of take 3, as the app has them (the take is in its seats) and as
+ * the renderer makes them when it is told the take. */
+static void test_noise_of_take(const char *render)
+{
+    static sc_song s;
+    static save_job a;
+    print_page p;
+    char pa[PRINT_PATH_MAX], cmd[1024];
+    band(&s, "soul", SC_ENGINE_FM);
+    s.vinyl = 100;
+    sc_song_set_take(&s, 3);
+    print_page_init(&p);
+    p.what = WHAT_DRUM_SHOTS;
+    save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+    CHECK(save_job_run(&a) == SAVE_OK);
+    path_of(&a, pa, sizeof pa);
+    for (int take = 3; take >= 0; take -= 3) {
+        snprintf(cmd, sizeof cmd, "\"%s\" --style soul --engine fm --print drum-shots --vinyl 100 --take %d "
+                 "-o %s/other.wav", render, take, DIR_OUT);
+        CHECK(system(cmd) == 0);
+        CHECK(same_file(pa, DIR_OUT "/other.wav") == (take == 3));
+        remove(DIR_OUT "/other.wav");
+    }
+    remove(pa);
 }
 
 /* The style's sounds and those picked on the band page are in the file: the same bytes as the
@@ -456,6 +500,7 @@ int main(int argc, char **argv)
     test_stray_printed();
     if (argc > 1) {
         test_same_as_render(argv[1]);
+        test_noise_of_take(argv[1]);
         test_sounds_printed(argv[1]);
         test_effects_printed(argv[1]);
     }

@@ -132,7 +132,8 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
         if (sc_shots_plan_make(song, kind, rate, &shots))
             name.slices = shots.slices;
         name.seat = kind == SC_SHOTS_DRUMS ? "drum" : "chrd";
-        name.take = -1;
+        if (!song->tape && !song->vinyl)
+            name.take = -1; /* every take has the same hits */
     } else {
         if (sc_print_plan_make(song, &j->p, rate, &plan))
             name.bars = plan.loop_16ths % 16u == 0 ? plan.loop_16ths / 16u : 0;
@@ -163,8 +164,13 @@ uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
                           sc_print_sink sink, void *user)
 {
     uint8_t kind = 0;
-    if (print_job_shots(j->kind, &kind))
-        return sc_shots_render(e, song, kind, sink, user);
+    if (print_job_shots(j->kind, &kind)) {
+        /* The hits stay those of the song as it is given, voicings too. Only the noise of tape and
+         * vinyl is the take's: it is drawn from this seed as well, and nothing else is. */
+        sc_song take = *song;
+        take.seed ^= (j->take * 0x9e3779b9u) >> 8; /* as sc_song_set_take() leaves it in the seats */
+        return sc_shots_render(e, &take, kind, sink, user);
+    }
     return sc_print_session(e, song, &j->p, j->take, j->kind == PRINT_SESSION ? j->takes : 1u, sink,
                             user);
 }

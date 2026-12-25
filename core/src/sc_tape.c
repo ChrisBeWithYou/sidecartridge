@@ -52,14 +52,15 @@ typedef struct voicing {
 
 /* Steady pulses show every waver, and their edges are most of what they are: the 8-bit chips get
  * less wow, less drive, more softening of edges and a higher low-pass, so they keep their bite. FM
- * has the hard highs that tape is kind to. The wavetable band is wide and smooth already and takes
- * the most of everything. The 6581 is dark and driven by itself: least drive, a full low end. */
+ * has the hard highs that tape is kind to. The wavetable band is wide and smooth already: it
+ * takes the most wow and hiss and the lowest low-pass, but is driven gently, since its loud styles would
+ * sink and its soft ones rise. The 6581 is dark and driven by itself: least drive, a full low end. */
 static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = { 17000.0f, 1.39f, 1.0f, 2.0f, 0.7f, 0.110f, 4.0f, 0.8f, 0.30f, 0.0018f, 1.0f },
     [SC_ENGINE_FM]   = { 16000.0f, 1.46f, 1.4f, 1.5f, 0.9f, 0.095f, 5.0f, 1.0f, 0.25f, 0.0024f, 1.0f },
-    [SC_ENGINE_WAVE] = { 15000.0f, 1.58f, 1.3f, 1.0f, 0.85f, 0.115f, 6.0f, 1.2f, 0.20f, 0.0028f, 1.0f },
+    [SC_ENGINE_WAVE] = { 15000.0f, 1.58f, 1.05f, 1.0f, 0.65f, 0.115f, 6.0f, 1.2f, 0.20f, 0.0028f, 1.01f },
     [SC_ENGINE_SID]  = { 15000.0f, 1.45f, 0.8f, 1.4f, 1.0f, 0.112f, 4.5f, 1.0f, 0.30f, 0.0024f, 1.0f },
-    [SC_ENGINE_QUAD] = { 17000.0f, 1.50f, 0.9f, 1.6f, 0.6f, 0.115f, 4.0f, 0.8f, 0.30f, 0.0018f, 1.0f }
+    [SC_ENGINE_QUAD] = { 17000.0f, 1.50f, 0.8f, 1.6f, 0.5f, 0.115f, 4.0f, 0.8f, 0.30f, 0.0018f, 1.0f }
 };
 
 /* The wavers: how often about, and their share of the wow (the first two) or the flutter. */
