@@ -272,6 +272,8 @@ struct sc_engine {
     float    side_buf[SC_MAX_SEATS][SC_CHUNK]; /* the seats' own width, before spread and pan */
     float    kit_buf[SC_CHUNK]; /* the drums again, each piece as loud as the room gets it */
     float    mid_out[2][SC_CHUNK], side_out[2][SC_CHUNK]; /* the mix, the stem */
+    /* A one-shot slice: a loop of its own for tape and vinyl (sc_print_file.c). len 0 = none. */
+    struct { int64_t from; int32_t len; uint32_t number; uint8_t turning; } slice;
     float    noise[SC_NOISE_LEN]; /* what tape and vinyl read theirs from */
 };
 

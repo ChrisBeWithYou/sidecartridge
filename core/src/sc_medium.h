@@ -19,7 +19,7 @@ typedef struct sc_medium_job {
     int64_t  at;                     /* absolute frame of the first one */
     uint32_t len;
     int32_t  loop, anchor;           /* frames; frame of a loop start modulo the loop */
-    uint32_t seed;                   /* of the noises */
+    uint32_t seed;                   /* of the noises: sc__medium_seed() */
     float    amount;                 /* 0 = off .. 1 */
     uint8_t  engine;
     uint8_t  turning;                /* the band plays: the medium makes its noise */
@@ -68,6 +68,9 @@ void sc__medium_idle(sc_medium *m);
 uint8_t sc__medium_engine(const sc_song *song);
 /* The seat whose stem carries the noise: the first of `seats` that is heard; -1 = none. */
 int sc__medium_noise_seat(const sc_song *song, uint8_t seats);
+
+/* What the noises are drawn from: the song and its take, so a new take is another copy of the record. */
+uint32_t sc__medium_seed(const sc_song *song);
 
 /* Even white noise, -1..1. A cell reads it from a place picked by its position in the loop. */
 void sc__noise_make(float table[SC_NOISE_LEN]);

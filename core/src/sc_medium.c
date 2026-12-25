@@ -22,12 +22,19 @@
  * what was before.
  *
  * Noise is there from the first frame the band plays and falls away when it stops. In the
- * pre-roll of a print it runs if the band does, unheard, so a print begins inside it.
+ * pre-roll of a print it runs if the band does, unheard, so a print begins inside it. Which noise it
+ * is depends on the take: ticks, surface and hiss are drawn anew. How the record turns and the tape
+ * wavers does not, since a print counts on where they are at the downbeat.
+ *
+ * One-shots. A slice is a loop of its own that is played once: it starts on the hit, so the tape has
+ * its shortest delay there and no tick is cut in two by the start of a slice. Each draws its own
+ * noise, or every pad would crackle alike (sc_print_file.c).
  *
  * Forgetting. The filters are recursive, and like those of sc_tone.c they lose the pass before long
  * before a loop is over. After `hold` frames of silence with no noise they are set to true zero. */
 #include "sc_medium.h"
 #include "sc_internal.h"
+#include "band/band_takes.h"
 
 #include <string.h>
 
@@ -242,6 +249,15 @@ uint8_t sc__medium_engine(const sc_song *song)
         seat = sc_song_find_seat(song, SC_SEAT_DRUMS);
     const uint8_t engine = song->seats[seat < 0 ? 0 : seat].patch.engine;
     return engine < SC_ENGINE_COUNT ? engine : (uint8_t)SC_ENGINE_CHIP;
+}
+
+/* A new take changes every seat's take seed alike (sc_song_set_take), so one seat tells which it is.
+ * The low byte is the seat's own and stays out: who sits there does not change the record. Take 0
+ * gives the song's plain seed. */
+uint32_t sc__medium_seed(const sc_song *song)
+{
+    const uint32_t take = (song->seats[0].take_seed ^ SC_BAND_HOME_SEED) >> 8;
+    return (uint32_t)song->seed ^ take;
 }
 
 int sc__medium_noise_seat(const sc_song *song, uint8_t seats)

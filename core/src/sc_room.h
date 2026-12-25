@@ -58,6 +58,8 @@ void    sc__room_clear(sc_room *r); /* constant time */
 
 /* Frames after which the room of this song has forgotten a note; 0 when none of `seats` sends. */
 int64_t sc__room_span(const sc_song *song, uint8_t seats, uint32_t sample_rate);
+/* The same for the drums' own, shorter room, when the drums seat alone is heard. */
+int64_t sc__room_kit_span(const sc_song *song, uint32_t sample_rate);
 /* How much of each drum goes to the room, 0..1 (sc_band_drum_voice). */
 float   sc__drum_room(uint8_t drum);
 
