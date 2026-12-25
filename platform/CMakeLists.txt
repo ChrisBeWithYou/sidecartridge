@@ -73,6 +73,8 @@ add_executable(sidecartridge
   src/material.c
   src/material_ramp.c
   src/material_glow.c
+  src/material_cell.c
+  src/cell_shape.c
   src/glow_shape.c
   src/stage_model.c
   src/stage.c
@@ -132,6 +134,15 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_glow PRIVATE m)
   endif()
   add_test(NAME test_glow COMMAND test_glow)
+
+  # The cell material's pieces, light and palette. No SDL.
+  add_executable(test_cell tests/test_cell.c src/cell_shape.c)
+  target_include_directories(test_cell PRIVATE src)
+  target_link_libraries(test_cell PRIVATE sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_cell PRIVATE m)
+  endif()
+  add_test(NAME test_cell COMMAND test_cell)
 
   # The press grammar (tap or hold), the band picker's state, the binding table behind the
   # hints and the help page, and which sound output is put back at exit. No SDL.

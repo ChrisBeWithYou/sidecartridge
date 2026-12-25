@@ -370,7 +370,8 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         song->seats[i].patch.ensemble = style_ensemble(style, song->seats[i].role);
     }
 
-    sc_song_set_stage(song); /* sc_stereo.c, like the width */
+    sc__style_effects(song, style); /* filter and room: sc_amounts.c */
+    sc_song_set_stage(song);        /* sc_stereo.c, like the width */
     song->width = sc__style_width(style);
 
     song->swing_pct = swing_pct_of(st, r);

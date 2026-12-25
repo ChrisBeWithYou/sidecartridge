@@ -64,9 +64,13 @@ typedef enum {
     SC_VOICE_GROWL_BASS,
     SC_VOICE_PWM_BASS,
     SC_VOICE_THUMP_BASS,
+    SC_VOICE_WAVE_CRAWL,
+    SC_VOICE_METAL_PLUCK,
+    SC_VOICE_ZIP_BASS,
+    SC_VOICE_ECHO_PULSE,
     SC_VOICE_BANK2_END
 } sc_voice_id;
-#define SC_VOICE_BANK_COUNT 53 /* both ranges */
+#define SC_VOICE_BANK_COUNT 57 /* both ranges */
 
 #define SC_VOICE_IS_INSTRUMENT(id) (((id) >= SC_VOICE_BANK && (id) < SC_VOICE_BANK_END) || \
                                     ((id) >= SC_VOICE_BANK2 && (id) < SC_VOICE_BANK2_END))

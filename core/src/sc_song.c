@@ -159,7 +159,8 @@ const char *sc_engine_label(uint8_t engine)
         [SC_ENGINE_CHIP] = "8-BIT",
         [SC_ENGINE_FM] = "16-BIT FM",
         [SC_ENGINE_WAVE] = "WAVETABLE",
-        [SC_ENGINE_SID] = "6581 SYNTH"
+        [SC_ENGINE_SID] = "6581 SYNTH",
+        [SC_ENGINE_QUAD] = "4-BIT WAVE"
     };
     return engine < SC_ENGINE_COUNT ? label[engine] : NULL;
 }
@@ -204,7 +205,9 @@ const char *sc_voice_label(uint8_t engine, uint8_t role)
         [SC_ENGINE_WAVE] = { "SUPERSAW", "GROWL BASS", "PLUCK", "SOLO LEAD", "GLASS PAD",
                              "PUNCH KIT" },
         [SC_ENGINE_SID] = { "PULSE KEYS", "FILTER BASS", "SNAP PLUCK", "PULSE LEAD", "PWM STRINGS",
-                            "SNAP KIT" }
+                            "SNAP KIT" },
+        [SC_ENGINE_QUAD] = { "STEP KEYS", "BITE BASS", "NEEDLE PLUCK", "QUARTER LEAD", "HOLLOW PAD",
+                             "REGISTER KIT" }
     };
     return engine < SC_ENGINE_COUNT && role < SC_SEAT_ROLE_COUNT ? label[engine][role] : NULL;
 }

@@ -29,6 +29,7 @@ set(SC_TESTS
   test_fm
   test_wave
   test_sid
+  test_quad
   test_throughput
   test_events
   test_print
@@ -37,6 +38,8 @@ set(SC_TESTS
   test_echo
   test_ensemble
   test_stereo
+  test_tone
+  test_room
 )
 
 foreach(t IN LISTS SC_TESTS)
