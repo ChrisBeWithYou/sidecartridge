@@ -1,0 +1,483 @@
+#!/usr/bin/env python3
+"""Check the shipped sample data against its manifest and its notices.
+
+Needs only the Python standard library, and no network. It reads the committed C
+sources back, so it checks the bytes a build would compile:
+
+  1. every data array has exactly one manifest row and one zone table entry, and
+     the other way round; the table's numbers are the manifest's;
+  2. every row has every provenance field, names a CC0 source in the source list,
+     and its sentence is found in that source's saved licence text;
+  3. the saved licence texts are the fetched ones (size and SHA-256);
+  4. the SHA-256 of every array is the manifest's, and the sizes add up;
+  5. every zone decodes: flags, shifts, a loop that decodes the same on every pass
+     (three passes are compared), no clipping, and a seam no rougher than allowed;
+  6. the error figures recorded when the data was made are inside the bounds below;
+  7. the interpolation table is the one the formula gives, and the expected decoder
+     results in sc_smp_check.h (which a C test compares a decoder with) are right.
+
+With the cache of originals (--cache, or the default place if it exists):
+
+  8. the SHA-256 of every original used is the manifest's, and each source's
+     fetch log says the licence gate passed.
+
+With --rebuild (needs numpy, and soundfile for FLAC): run process.py --check, which
+makes everything again from the originals and compares it with what is committed.
+
+With --ccheck FILE: compare the output of the C check program (tools/samplegen/ccheck)
+with this decoder, sample for sample by hash.
+
+Exit status 0 when everything holds.
+"""
+
+from __future__ import annotations
+
+import argparse
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import sgbank  # noqa: E402
+import sgcodec as codec  # noqa: E402
+import sgcommon as sg  # noqa: E402
+
+# Bounds. A zone outside them fails; process.py warns earlier, at tighter values.
+MIN_SNR_DB = 15.0            # whole zone, decoded against what was encoded
+MIN_LOOP_SNR_DB = 20.0       # the loop alone
+MAX_TICK_DB = -15.0          # error of the loop's first block against the loop's level
+MAX_SEAM = 4.0               # step across the wrap, in units of the loop's usual step
+MAX_PEAK = 32000             # decoded peak; 32767 would mean clipping
+MIN_LOOP_MATCH = 0.6         # likeness of the two ends before the crossfade
+MAX_BYTES = 1000000          # the whole bank
+MIN_RATE, MAX_RATE = 15500, 32500   # 16 to 32 kHz, give or take the tuning to the loop
+
+ROW_FIELDS = (
+    "id", "shipped", "instrument", "instrument_name", "kind", "key_lo", "key_hi", "root_key",
+    "rate_hz", "rate_q16", "samples", "blocks", "bytes", "source_id", "source_name",
+    "source_url", "source_revision", "original_file", "original_url", "author", "license",
+    "license_name", "license_url", "license_quote", "license_quote_from", "license_text",
+    "date_downloaded", "sha256_original", "sha256_shipped", "processing", "quality",
+)
+ID_RE = re.compile(r"^[a-z][a-z0-9_]*$")
+
+
+class Report:
+    def __init__(self) -> None:
+        self.errors: list[str] = []
+        self.done: list[str] = []
+
+    def fail(self, text: str) -> None:
+        self.errors.append(text)
+        print(f"FAIL  {text}")
+
+    def ok(self, text: str) -> None:
+        self.done.append(text)
+        print(f"ok    {text}")
+
+
+def flat(data: bytes) -> str:
+    return sg.squash(data.decode("utf-8", "replace"))
+
+
+def check_tables(bank: dict, man: dict, rep: Report) -> dict:
+    """Arrays, zone table, enums and manifest rows all name the same zones."""
+    rows = {}
+    for r in man["samples"]:
+        if r.get("id") in rows:
+            rep.fail(f"manifest: {r.get('id')} appears twice")
+        rows[r.get("id")] = r
+    ids = [z["id"] for z in bank["zones"]]
+    before = len(rep.errors)
+    if sorted(ids) != sorted(bank["arrays"]):
+        rep.fail("the zone table and the data arrays do not name the same zones")
+    if sorted(ids) != sorted(rows):
+        missing = sorted(set(ids) - set(rows))
+        extra = sorted(set(rows) - set(ids))
+        rep.fail(f"manifest rows and shipped zones differ: no row for {missing}, no data for {extra}")
+    if ids != bank["enum_zones"]:
+        rep.fail("the zone enum is not in the order of the zone table")
+    if ids != [r["id"] for r in man["samples"]]:
+        rep.fail("manifest rows are not in the order of the zone table")
+    for z in bank["zones"]:
+        r = rows.get(z["id"])
+        data = bank["arrays"].get(z["id"])
+        if r is None or data is None:
+            continue
+        if not ID_RE.match(z["id"]):
+            rep.fail(f"{z['id']}: not a plain lower-case id")
+        pairs = (("blocks", z["blocks"]), ("loop_block", z["loop_block"]),
+                 ("rate_q16", z["rate_q16"]), ("root_key", z["root_key"]),
+                 ("key_lo", z["key_lo"]), ("key_hi", z["key_hi"]),
+                 ("bytes", len(data)), ("samples", z["blocks"] * codec.BLOCK_SAMPLES))
+        for name, have in pairs:
+            if r.get(name) != have:
+                rep.fail(f"{z['id']}: {name} is {have} in the data and {r.get(name)} in the manifest")
+        if len(data) != z["blocks"] * codec.BLOCK_BYTES:
+            rep.fail(f"{z['id']}: {len(data)} bytes is not {z['blocks']} blocks")
+        if abs(r.get("rate_hz", 0) - z["rate_q16"] / 65536.0) > 0.01:
+            rep.fail(f"{z['id']}: rate_hz and rate_q16 disagree")
+        if round(r.get("decay_db_per_s", 0) * 10) != z["decay_cb_s"]:
+            rep.fail(f"{z['id']}: decay hint differs from the manifest")
+        if not MIN_RATE <= z["rate_q16"] / 65536.0 <= MAX_RATE:
+            rep.fail(f"{z['id']}: rate {z['rate_q16'] / 65536.0:.0f} Hz is outside "
+                     f"{MIN_RATE} to {MAX_RATE} Hz")
+    # instruments: contiguous, in rising key order, each key served once
+    names = [i["id"] for i in man["instruments"]]
+    if names != bank["enum_instruments"] or len(names) != len(bank["instruments"]):
+        rep.fail("the instrument enum, table and manifest differ")
+    at = 0
+    for mi, bi in zip(man["instruments"], bank["instruments"]):
+        zs = bank["zones"][bi["first_zone"]: bi["first_zone"] + bi["zone_count"]]
+        if bi["first_zone"] != at or [z["id"] for z in zs] != mi["zones"]:
+            rep.fail(f"{mi['id']}: zones in the table are not the manifest's")
+        at += bi["zone_count"]
+        if bi["name"] != mi["name"] or bi["kind"] != mi["kind"]:
+            rep.fail(f"{mi['id']}: name or kind differs from the manifest")
+        if not ID_RE.match(mi["id"]):
+            rep.fail(f"{mi['id']}: not a plain lower-case id")
+        if any(not z["id"].startswith(mi["id"] + "_") for z in zs):
+            rep.fail(f"{mi['id']}: a zone id does not start with the instrument id")
+        if bi["kind"] == "kit":
+            if [z["key_lo"] for z in zs] != list(range(len(zs))) or any(z["key_lo"] != z["key_hi"] for z in zs):
+                rep.fail(f"{mi['id']}: kit slots are not 0..{len(zs) - 1}")
+        else:
+            for a, b in zip(zs, zs[1:]):
+                if b["key_lo"] != a["key_hi"] + 1:
+                    rep.fail(f"{mi['id']}: key ranges of {a['id']} and {b['id']} do not meet")
+            for z in zs:
+                if not z["key_lo"] <= z["root_key"] <= z["key_hi"]:
+                    rep.fail(f"{z['id']}: root key outside its range")
+        if mi["bytes"] != sum(len(bank["arrays"][z["id"]]) for z in zs):
+            rep.fail(f"{mi['id']}: bytes differ from the manifest")
+    if at != len(bank["zones"]):
+        rep.fail("zones left outside every instrument")
+    total = sum(len(d) for d in bank["arrays"].values())
+    if total != man["total_bytes"] or str(total) + "u" != bank["defines"].get("SC_SMP_DATA_BYTES"):
+        rep.fail(f"total size {total} differs from the manifest or the header")
+    if total > MAX_BYTES:
+        rep.fail(f"total size {total} is over {MAX_BYTES}")
+    if len(rep.errors) == before:
+        rep.ok(f"{len(ids)} zones in {len(names)} instruments, {total} bytes: data, tables and manifest agree")
+    return rows
+
+
+def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> None:
+    before = len(rep.errors)
+    sources_file = sg.load_sources(root / sg.SOURCES_FILE)
+    texts: dict[str, dict[str, bytes]] = {}
+    for sid, src in man["sources"].items():
+        listed = sources_file.get(sid)
+        if listed is None:
+            rep.fail(f"source {sid}: not in the source list")
+            continue
+        if listed.get("held"):
+            rep.fail(f"source {sid}: is held and may not ship")
+        if src["license"] != "CC0-1.0" or listed["licence"] != "CC0-1.0":
+            rep.fail(f"source {sid}: licence is not CC0-1.0")
+        if src["revision"] != listed["revision"] or src["license_quote"] != listed["quote"]:
+            rep.fail(f"source {sid}: revision or quoted sentence differs from the source list")
+        if not re.fullmatch(r"[0-9a-f]{40}", src["revision"]):
+            rep.fail(f"source {sid}: revision is not a full commit id")
+        texts[sid] = {}
+        shipped = 0
+        for lf in src["license_files"]:
+            if not lf["shipped"]:
+                continue
+            p = root / sg.LICENCES_DIR / sid / lf["name"]
+            if not p.is_file():
+                rep.fail(f"source {sid}: licence file {lf['name']} is missing")
+                continue
+            data = p.read_bytes()
+            shipped += 1
+            texts[sid][lf["name"]] = data
+            if len(data) != lf["size"] or sg.sha256_bytes(data) != lf["sha256"]:
+                rep.fail(f"source {sid}: {lf['name']} is not the file that was fetched")
+            for need in lf["must_contain"]:
+                if sg.squash(need) not in flat(data):
+                    rep.fail(f"source {sid}: {lf['name']} does not say {need!r}")
+        if not shipped:
+            rep.fail(f"source {sid}: no licence text saved")
+        elif not any("CC0 1.0 Universal" in flat(d) for d in texts[sid].values()):
+            rep.fail(f"source {sid}: no saved text names CC0 1.0 Universal")
+        if src["license_quote_from"] in texts[sid] and \
+                sg.squash(src["license_quote"]) not in flat(texts[sid][src["license_quote_from"]]):
+            rep.fail(f"source {sid}: the quoted sentence is not in {src['license_quote_from']}")
+    extra = sorted(p.name for p in (root / sg.LICENCES_DIR).iterdir() if p.name not in man["sources"])
+    if extra:
+        rep.fail(f"licence folders without a source in the manifest: {extra}")
+
+    for zid, r in rows.items():
+        for f in ROW_FIELDS:
+            if f not in r or r[f] in ("", None):
+                rep.fail(f"{zid}: manifest field {f} is empty")
+        src = man["sources"].get(r.get("source_id"))
+        if src is None:
+            rep.fail(f"{zid}: source {r.get('source_id')} is not in the manifest's sources")
+            continue
+        same = (("source_name", "name"), ("source_url", "origin"), ("source_revision", "revision"),
+                ("license", "license"), ("license_name", "license_name"),
+                ("license_url", "license_url"), ("license_quote", "license_quote"))
+        for a, b in same:
+            if r.get(a) != src[b]:
+                rep.fail(f"{zid}: {a} differs from its source's")
+        if r.get("license") != "CC0-1.0":
+            rep.fail(f"{zid}: licence is {r.get('license')}, not CC0-1.0")
+        if r.get("source_revision", "x") not in r.get("original_url", ""):
+            rep.fail(f"{zid}: the original's URL is not pinned to the revision")
+        if not re.fullmatch(r"[0-9a-f]{64}", r.get("sha256_original", "")):
+            rep.fail(f"{zid}: no hash of the original")
+        if not (root / r.get("license_text", "missing")).is_dir():
+            rep.fail(f"{zid}: no saved licence text at {r.get('license_text')}")
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", r.get("date_downloaded", "")):
+            rep.fail(f"{zid}: no download date")
+    if len(rep.errors) == before:
+        rep.ok(f"provenance: {len(rows)} complete rows, {len(man['sources'])} sources, all CC0-1.0, "
+               f"licence texts saved and unchanged")
+
+
+def check_hashes(bank: dict, rows: dict, rep: Report) -> None:
+    before = len(rep.errors)
+    for zid, data in bank["arrays"].items():
+        r = rows.get(zid)
+        if r and sg.sha256_bytes(data) != r["sha256_shipped"]:
+            rep.fail(f"{zid}: shipped data does not match its manifest hash")
+        if r and r["shipped"] != f"{sg.DATA_DIR.as_posix()}/{bank['array_file'][zid]}: sc_smp_d_{zid}":
+            rep.fail(f"{zid}: the manifest names another place than {bank['array_file'][zid]}")
+    if len(rep.errors) == before:
+        rep.ok(f"shipped hashes: {len(bank['arrays'])} arrays match the manifest")
+
+
+def loop_passes(data: bytes, loop_block: int, passes: int = 3) -> list[list[int]]:
+    """Decode the way a voice does, block by block with carried history, and return
+    the loop's samples for each of `passes` times round."""
+    blocks = len(data) // codec.BLOCK_BYTES
+    h1 = h2 = 0
+    out = []
+    for b in range(loop_block):
+        _, h1, h2 = codec.decode_block(data[b * 9: b * 9 + 9], h1, h2)
+    for _ in range(passes):
+        this = []
+        for b in range(loop_block, blocks):
+            s, h1, h2 = codec.decode_block(data[b * 9: b * 9 + 9], h1, h2)
+            this.extend(s)
+        out.append(this)
+    return out
+
+
+def check_decode(bank: dict, rows: dict, rep: Report) -> dict:
+    before = len(rep.errors)
+    decoded = {}
+    worst = {"peak": 0, "seam": 0.0, "loops": 0}
+    for z in bank["zones"]:
+        zid = z["id"]
+        data = bank["arrays"].get(zid)
+        r = rows.get(zid)
+        if data is None or r is None:
+            continue
+        try:
+            pcm, loops = codec.decode(data)
+        except ValueError as e:
+            rep.fail(f"{zid}: {e}")
+            continue
+        decoded[zid] = pcm
+        q = r["quality"]
+        if len(pcm) != z["blocks"] * 16:
+            rep.fail(f"{zid}: decodes to {len(pcm)} samples")
+        for b in range(z["blocks"] - 1):
+            if data[b * 9] & 3:
+                rep.fail(f"{zid}: block {b} carries a flag before the end")
+                break
+        if loops != (z["loop_block"] is not None):
+            rep.fail(f"{zid}: the end block's loop flag disagrees with the zone table")
+        peak = max(abs(v) for v in pcm)
+        worst["peak"] = max(worst["peak"], peak)
+        if peak > MAX_PEAK:
+            rep.fail(f"{zid}: decoded peak {peak} (clipping)")
+        if peak != q["decoded_peak"]:
+            rep.fail(f"{zid}: decoded peak {peak}, the manifest says {q['decoded_peak']}")
+        if q["snr_db"] < MIN_SNR_DB:
+            rep.fail(f"{zid}: SNR {q['snr_db']} dB is under {MIN_SNR_DB}")
+        if z["loop_block"] is None:
+            if r["kind"] not in ("oneshot",):
+                rep.fail(f"{zid}: a {r['kind']} zone without a loop")
+            continue
+        worst["loops"] += 1
+        lb = z["loop_block"]
+        if not 0 < lb < z["blocks"]:
+            rep.fail(f"{zid}: loop block {lb} out of range")
+            continue
+        if codec.block_filter(data, lb) != 0:
+            rep.fail(f"{zid}: the loop's first block does not use filter 0")
+        passes = loop_passes(data, lb)
+        if not (passes[0] == passes[1] == passes[2] == pcm[lb * 16:]):
+            rep.fail(f"{zid}: the loop does not decode the same on every pass")
+        if not codec.loop_is_exact(data, lb) or not q["loop_exact"]:
+            rep.fail(f"{zid}: loop not exact")
+        if r["loop_start_sample"] != lb * 16 or r["loop_end_sample"] != len(pcm):
+            rep.fail(f"{zid}: loop points differ from the manifest")
+        step, kink = codec.seam_measures(pcm, lb * 16)
+        worst["seam"] = max(worst["seam"], step)
+        if abs(step - q["seam_step"]) > 0.002 or abs(kink - q["seam_kink"]) > 0.002:
+            rep.fail(f"{zid}: seam measures {step:.3f}/{kink:.3f} differ from the manifest's")
+        if step > MAX_SEAM or q["seam_step_target"] > MAX_SEAM or q["seam_kink_target"] > MAX_SEAM:
+            rep.fail(f"{zid}: seam rougher than {MAX_SEAM}x the loop's own")
+        if q["loop_snr_db"] < MIN_LOOP_SNR_DB:
+            rep.fail(f"{zid}: loop SNR {q['loop_snr_db']} dB is under {MIN_LOOP_SNR_DB}")
+        if q["first_loop_block_error_db"] > MAX_TICK_DB:
+            rep.fail(f"{zid}: the loop's first block is {q['first_loop_block_error_db']} dB "
+                     f"under the loop, over {MAX_TICK_DB}")
+        if q["loop_match"] < MIN_LOOP_MATCH:
+            rep.fail(f"{zid}: loop ends match only {q['loop_match']}")
+    if len(rep.errors) == before:
+        snrs = [r["quality"]["snr_db"] for r in rows.values()]
+        rep.ok(f"decode: {len(decoded)} zones, {worst['loops']} loops the same on three passes; "
+               f"highest peak {worst['peak']}, roughest seam {worst['seam']:.2f}x, "
+               f"SNR {min(snrs):.1f} to {max(snrs):.1f} dB")
+    return decoded
+
+
+def check_kernel(bank: dict, man: dict, rep: Report) -> None:
+    lo, hi = codec.kernel_dc_range()
+    if bank["kernel"] != codec.KERNEL:
+        rep.fail("the interpolation table in sc_smp_bank.c is not the formula's")
+    elif man["tools"]["kernel_sha256"] != codec.kernel_sha256():
+        rep.fail("the manifest's hash of the interpolation table is wrong")
+    elif bank["defines"].get("SC_SMP_KERNEL_SHIFT") != str(codec.KERNEL_SHIFT):
+        rep.fail("SC_SMP_KERNEL_SHIFT differs")
+    else:
+        rep.ok(f"interpolation table: 513 entries from the formula, weights sum to {lo}..{hi} of 2048")
+
+
+def check_cache(cache: Path, rows: dict, man: dict, rep: Report) -> None:
+    before = len(rep.errors)
+    seen = 0
+    for sid in man["sources"]:
+        logp = cache / sid / "fetch-log.json"
+        if not logp.is_file():
+            rep.fail(f"cache: no fetch log for {sid}")
+            continue
+        log = sg.read_json(logp)
+        if not log.get("gate", {}).get("pass"):
+            rep.fail(f"cache: {sid} did not pass the licence gate")
+        if log.get("revision") != man["sources"][sid]["revision"]:
+            rep.fail(f"cache: {sid} was fetched at another revision")
+    for zid, r in rows.items():
+        p = cache / r["source_id"] / "files" / sg.safe_relpath(r["original_file"])
+        if not p.is_file():
+            rep.fail(f"cache: original of {zid} is missing")
+            continue
+        seen += 1
+        if sg.sha256_file(p) != r["sha256_original"]:
+            rep.fail(f"cache: original of {zid} does not match the manifest hash")
+    if len(rep.errors) == before:
+        rep.ok(f"cache: {seen} originals match their manifest hashes; every source passed the gate")
+
+
+def check_expected(bank: dict, decoded: dict, rep: Report) -> None:
+    """sc_smp_check.h holds what a C test compares a decoder with: it must be right."""
+    chk = bank["check"]
+    if chk is None:
+        rep.fail("sc_smp_check.h is missing")
+        return
+    before = len(rep.errors)
+    if len(chk["decoded"]) != len(bank["zones"]) or len(chk["render"]) != len(bank["zones"]):
+        rep.fail("sc_smp_check.h does not have one entry per zone")
+        return
+    for i, z in enumerate(bank["zones"]):
+        pcm = decoded.get(z["id"])
+        if pcm is None:
+            continue
+        ls = None if z["loop_block"] is None else z["loop_block"] * 16
+        render = codec.render_plain(pcm, ls, chk["step_q16"], chk["frames"])
+        if chk["decoded"][i] != f"{codec.fnv1a64(pcm):016x}" or \
+                chk["render"][i] != f"{codec.fnv1a64(render):016x}":
+            rep.fail(f"sc_smp_check.h: wrong expected value for {z['id']}")
+    if len(rep.errors) == before:
+        rep.ok(f"expected decoder results in sc_smp_check.h are right for {len(bank['zones'])} zones")
+
+
+def check_c(path: Path, bank: dict, decoded: dict, rep: Report) -> None:
+    before = len(rep.errors)
+    lines = path.read_text(encoding="ascii").split("\n")
+    got = {}
+    total = None
+    for line in lines:
+        parts = line.split()
+        if len(parts) == 4 and parts[0].isdigit():
+            got[int(parts[0])] = (int(parts[1]), parts[2], parts[3])
+        elif parts[:1] == ["total"]:
+            total = parts[1:]
+    if len(got) != len(bank["zones"]):
+        rep.fail(f"C check: {len(got)} zones reported, {len(bank['zones'])} expected")
+    for i, z in enumerate(bank["zones"]):
+        pcm = decoded.get(z["id"])
+        if pcm is None or i not in got:
+            continue
+        ls = None if z["loop_block"] is None else z["loop_block"] * 16
+        render = codec.render_plain(pcm, ls, bank["check"]["step_q16"], bank["check"]["frames"])
+        want = (len(pcm), f"{codec.fnv1a64(pcm):016x}", f"{codec.fnv1a64(render):016x}")
+        if got[i] != want:
+            rep.fail(f"C check: {z['id']} decodes or interpolates differently in C")
+    size = sum(len(d) for d in bank["arrays"].values())
+    if total != [str(size), str(size), str(len(bank["instruments"]))]:
+        rep.fail("C check: the total line is wrong")
+    if len(rep.errors) == before:
+        rep.ok(f"C check: {len(got)} zones decode and interpolate in C exactly as here")
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    ap.add_argument("--root", type=Path, default=sg.ROOT, help="repository root")
+    ap.add_argument("--cache", type=Path, help="cache of originals (default: the usual place, if there)")
+    ap.add_argument("--no-cache", action="store_true", help="skip the originals even if present")
+    ap.add_argument("--rebuild", action="store_true", help="also remake everything and compare")
+    ap.add_argument("--ccheck", type=Path, help="output of the C check program")
+    args = ap.parse_args()
+
+    rep = Report()
+    root = args.root
+    try:
+        bank = sgbank.read_bank(root / sg.DATA_DIR)
+        man = sg.read_json(root / sg.MANIFEST_JSON)
+    except (OSError, ValueError, sgbank.BankError) as e:
+        print(f"FAIL  cannot read the bank or the manifest: {e}")
+        return 1
+    rows = check_tables(bank, man, rep)
+    check_provenance(rows, man, root, rep)
+    check_hashes(bank, rows, rep)
+    decoded = check_decode(bank, rows, rep)
+    check_kernel(bank, man, rep)
+    check_expected(bank, decoded, rep)
+
+    cache = args.cache or sg.default_cache()
+    if args.no_cache:
+        print("skip  originals: not asked for")
+    elif cache.is_dir() and any((cache / sid).is_dir() for sid in man["sources"]):
+        check_cache(cache, rows, man, rep)
+    elif args.cache or args.rebuild:
+        rep.fail(f"no cache of originals at {cache}")
+    else:
+        print(f"skip  originals: no cache at {cache}")
+
+    if args.ccheck:
+        check_c(args.ccheck, bank, decoded, rep)
+
+    if args.rebuild and not rep.errors:
+        cmd = [sys.executable, "-I", str(Path(__file__).resolve().parent / "process.py"),
+               "--check", "--cache", str(cache), "--out-root", str(root)]
+        done = subprocess.run(cmd, capture_output=True, text=True)
+        tail = [line for line in done.stdout.strip().split("\n") if line][-3:]
+        if done.returncode == 0:
+            rep.ok("rebuild: " + tail[-1])
+        else:
+            rep.fail("rebuild: " + " / ".join(tail + [done.stderr.strip()[-300:]]))
+
+    print(f"\n{len(rep.done)} checks passed, {len(rep.errors)} problems")
+    return 1 if rep.errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
