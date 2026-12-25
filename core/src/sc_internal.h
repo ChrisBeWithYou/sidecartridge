@@ -8,6 +8,8 @@
 #include "sc/sc_engine_api.h"
 #include "band/band_plan.h"
 #include "sc/sc_events.h"
+#include "sc_echo.h"
+#include "sc_ensemble.h"
 #include "sc_harmony.h"
 #include "sc_ring.h"
 #include "sc_rng.h"
@@ -48,6 +50,10 @@ uint32_t sc__song_frames_sig(const sc_song *s);
  * early on an anchor note). Pure: the same notes always get the same result. */
 void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, uint32_t take_seed,
                    uint32_t sample_rate);
+
+/* ---- The instrument bank (sc_voices.c) */
+uint8_t sc__voice_home(uint8_t engine, uint8_t id);
+bool    sc__seat_set_bank(sc_seat *seat, uint8_t id);
 
 /* ---- Voices (sc_voice.c) ------------------------------------------------- */
 
@@ -163,6 +169,7 @@ typedef struct sc_live {
 
 typedef struct sc_seat_mix {
     float   gain;           /* smoothed */
+    float   send;           /* to the echo, 0..1, smoothed */
     uint8_t character;      /* resolved character currently initialised */
     union {
         uint8_t bytes[SC_CHAR_STATE_MAX];
@@ -218,6 +225,8 @@ struct sc_engine {
     sc_event_queue queue;
     sc_voice_pool  pool;
     sc_seat_mix    mix[SC_MAX_SEATS];
+    sc_echo        echo;    /* its lines follow this struct in the caller's memory */
+    sc_ens_rack    ens;     /* and its lines follow those */
 
     float    lim_env;
     float    lim_release;
@@ -273,7 +282,7 @@ void    sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at, 
 void    sc__print_stats(const sc_engine *e, sc_stats *s);
 
 /* Engine pieces prints need (sc_engine.c). */
-void sc__engine_cut(sc_engine *e);        /* every voice, filter and the limiter to rest, now */
+void sc__engine_cut(sc_engine *e);        /* every voice, filter, line and the limiter to rest */
 void sc__engine_settle_songs(sc_engine *e); /* while stopped: adopts what still waits */
 void sc__engine_snap_gains(sc_engine *e);
 void sc__engine_release(sc_engine *e);    /* releases the sequenced voices */

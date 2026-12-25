@@ -157,9 +157,53 @@ const char *sc_engine_label(uint8_t engine)
 {
     static const char *const label[SC_ENGINE_COUNT] = {
         [SC_ENGINE_CHIP] = "8-BIT",
-        [SC_ENGINE_FM] = "16-BIT FM"
+        [SC_ENGINE_FM] = "16-BIT FM",
+        [SC_ENGINE_WAVE] = "WAVETABLE"
     };
     return engine < SC_ENGINE_COUNT ? label[engine] : NULL;
+}
+
+uint8_t sc_seat_voice_role(const sc_seat *seat)
+{
+    const uint8_t role = seat->role < SC_SEAT_ROLE_COUNT ? seat->role : (uint8_t)SC_SEAT_CHORDS;
+    const uint8_t v = seat->patch.voice;
+    if (role != SC_SEAT_DRUMS && v >= SC_VOICE_BANK && v < SC_VOICE_BANK_END)
+        return sc__voice_home(seat->patch.engine, v);
+    if (role == SC_SEAT_DRUMS || v == 0 || v > SC_SEAT_ROLE_COUNT || v - 1 == SC_SEAT_DRUMS)
+        return role;
+    return (uint8_t)(v - 1);
+}
+
+bool sc_seat_set_voice(sc_seat *seat, uint8_t voice)
+{
+    if (seat && (voice >= SC_VOICE_BANK || (seat->role == SC_SEAT_DRUMS && voice == 0)))
+        return sc__seat_set_bank(seat, voice);
+    if (!seat || seat->role == SC_SEAT_DRUMS || voice > SC_SEAT_ROLE_COUNT ||
+        voice == SC_SEAT_DRUMS + 1)
+        return false;
+    sc_patch home;
+    seat->patch.voice = voice;
+    const uint8_t role = sc_seat_voice_role(seat);
+    sc__default_patch(&home, role);
+    if (role == SC_SEAT_LEAD)
+        home.macros[SC_MACRO_TONE] = 0.5f; /* the square, clear of the chords' narrow pulse */
+    if (role == SC_SEAT_SECTION)
+        home.macros[SC_MACRO_SHAPE] = 0.1f; /* falls off slowly, to lie under the rest */
+    memcpy(seat->patch.macros, home.macros, sizeof home.macros);
+    return true;
+}
+
+const char *sc_voice_label(uint8_t engine, uint8_t role)
+{
+    static const char *const label[SC_ENGINE_COUNT][SC_SEAT_ROLE_COUNT] = {
+        [SC_ENGINE_CHIP] = { "PULSE CHORDS", "TRI BASS", "THIN PLUCK", "SQUARE LEAD", "PULSE PAD",
+                             "NOISE KIT" },
+        [SC_ENGINE_FM] = { "TINE PIANO", "ROUND BASS", "GLASS PLUCK", "FM LEAD", "SOFT STRINGS",
+                           "FM KIT" },
+        [SC_ENGINE_WAVE] = { "SUPERSAW", "GROWL BASS", "PLUCK", "SOLO LEAD", "GLASS PAD",
+                             "PUNCH KIT" }
+    };
+    return engine < SC_ENGINE_COUNT && role < SC_SEAT_ROLE_COUNT ? label[engine][role] : NULL;
 }
 
 int sc_song_find_seat(const sc_song *s, uint8_t role)

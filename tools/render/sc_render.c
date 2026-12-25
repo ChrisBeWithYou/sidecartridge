@@ -2,7 +2,8 @@
  * file, and makes every kind of print.
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
- *             [--engine chip|fm] [--comp N] [--richness N] [--drums] [--rate 48000|44100|32000] [-o out.wav]
+ *             [--engine chip|fm|wave] [--comp N] [--richness N] [--drums] [--echo N]
+ *             [--ensemble N] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
  *   sc_render --list
@@ -10,6 +11,7 @@
  * Uses only the public engine API, exactly as the application does, so a print
  * made here matches live playback sample for sample.
  */
+#include "print_file.h"
 #include "sc/sc.h"
 
 #include <math.h>
@@ -17,14 +19,14 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BLOCK 512u
+#define BLOCK WAV_BLOCK
 
 static void usage(void)
 {
     fprintf(stderr,
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
-            "                 [--engine chip|fm] [--bpm N] [--comp N] [--richness N] [--drums] [--rate R]\n"
-            "                 [-o out.wav]\n"
+            "                 [--engine chip|fm|wave] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
+            "                 [--ensemble N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --list\n"
             "  --live LIST performance moves, comma separated, each MOVE@bar.beat.16th counted from\n"
@@ -40,12 +42,20 @@ static void usage(void)
             "  --style ID  let a band play in this style (the demo's arp sits out)\n"
             "  --tier T    sparse, groove (default) or full; needs --style\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
-            "  --engine E  sound engine for every seat: chip (default) or fm\n"
+            "  --engine E  sound engine for every seat: chip (default), fm or wave\n"
             "  --bpm N     tempo, 20 to 400\n"
             "  --comp N    chords pattern number (sc_feel.pattern) in place of the style's\n"
             "  --richness N  0 plain .. 4 lush, for the whole band (default: the style's own)\n"
+            "  --echo N    0 to 1. 0 = dry; more = every chords, section, arp and lead seat sends this much\n"
+            "              to the band's echo (default: what the style uses, see --list)\n"
+            "  --ensemble N  0 to 1. 0 = none; more = the section gets this much of the ensemble, and so do\n"
+            "              the chords on the fm engine, as a chorus (default: what the style uses)\n"
+            "  --sounds    give every seat the instrument the style asks for; needs --style\n"
+            "  --voice SEAT=SOUND  one seat plays this instrument or kit (after --sounds; repeat for more).\n"
+            "              SOUND is a number or a name from --list, 'own' for the role's own. The seat joins\n"
+            "              the band if it sits out; with --kit only 'drums' counts\n"
             "  --drums     include the drummer (left out by default, as in a print)\n"
-            "  --list      print the engine, style and progression ids\n"
+            "  --list      print the engine, instrument, style (with its effects) and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
             "  -o PATH     output file (default: sc_demo.wav)\n"
             "print kinds (named files, 44100 Hz and 24 bits unless told otherwise):\n"
@@ -68,82 +78,17 @@ static void usage(void)
             "  --preroll-ms N, --preroll-bars N   live: the longer one counts (1000, 1)\n");
 }
 
-static void put_u16(unsigned char *p, unsigned v) { p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8); }
-static void put_u32(unsigned char *p, unsigned long v)
+static int open_wav(wav_file *w, const char *path, unsigned rate, unsigned bits)
 {
-    p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8);
-    p[2] = (unsigned char)(v >> 16); p[3] = (unsigned char)(v >> 24);
+    if (wav_open(w, path, rate, bits, 0) == WAV_OK)
+        return 0;
+    fprintf(stderr, "sc_render: cannot open %s\n", path);
+    return -1;
 }
 
-static int write_header(FILE *f, unsigned rate, unsigned bits, unsigned long frames)
+static int close_wav(wav_file *w, const char *path)
 {
-    unsigned char h[44];
-    const unsigned frame_bytes = bits / 8u * 2u;
-    unsigned long data = frames * frame_bytes;
-    memcpy(h, "RIFF", 4); put_u32(h + 4, 36ul + data);
-    memcpy(h + 8, "WAVEfmt ", 8); put_u32(h + 16, 16);
-    put_u16(h + 20, 1); put_u16(h + 22, 2);
-    put_u32(h + 24, rate); put_u32(h + 28, (unsigned long)rate * frame_bytes);
-    put_u16(h + 32, frame_bytes); put_u16(h + 34, bits);
-    memcpy(h + 36, "data", 4); put_u32(h + 40, data);
-    return fwrite(h, 1, sizeof h, f) == sizeof h ? 0 : -1;
-}
-
-/* A WAV file being written. The header is written last, when the length is known. */
-typedef struct wav {
-    FILE         *f;
-    unsigned      rate, bits;
-    unsigned long frames;
-    float         peak;
-    int           failed;
-} wav;
-
-static int wav_open(wav *w, const char *path, unsigned rate, unsigned bits)
-{
-    memset(w, 0, sizeof *w);
-    w->rate = rate;
-    w->bits = bits;
-    w->f = fopen(path, "wb");
-    if (!w->f) {
-        fprintf(stderr, "sc_render: cannot open %s\n", path);
-        return -1;
-    }
-    w->failed = write_header(w->f, rate, bits, 0) != 0;
-    return 0;
-}
-
-/* An sc_print_sink. */
-static bool wav_put(void *user, const float *x, uint32_t frames)
-{
-    wav *w = user;
-    unsigned char b[2u * BLOCK * 3u];
-    size_t n = 0;
-    for (uint32_t i = 0; i < 2u * frames; ++i) {
-        float v = x[i];
-        if (fabsf(v) > w->peak) w->peak = fabsf(v);
-        if (v > 1.0f) v = 1.0f;
-        if (v < -1.0f) v = -1.0f;
-        if (w->bits == 16) {
-            const long q = lrintf(v * 32767.0f);
-            put_u16(b + n, (unsigned)q & 0xffffu);
-            n += 2;
-        } else {
-            const unsigned long q = (unsigned long)lrint((double)v * 8388607.0);
-            put_u16(b + n, (unsigned)(q & 0xfffful));
-            b[n + 2] = (unsigned char)(q >> 16);
-            n += 3;
-        }
-    }
-    w->failed = w->failed || fwrite(b, 1, n, w->f) != n;
-    w->frames += frames;
-    return !w->failed;
-}
-
-static int wav_close(wav *w, const char *path)
-{
-    w->failed = w->failed || fseek(w->f, 0, SEEK_SET) != 0 ||
-                write_header(w->f, w->rate, w->bits, w->frames) != 0;
-    if (fclose(w->f) != 0 || w->failed) {
+    if (wav_close(w) != 0) {
         fprintf(stderr, "sc_render: write failed: %s\n", path);
         return -1;
     }
@@ -239,22 +184,145 @@ static int find_id(const char *id, int count, const char *(*id_of)(int))
 
 static const char *const k_engine_id[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = "chip",
-    [SC_ENGINE_FM] = "fm"
+    [SC_ENGINE_FM] = "fm",
+    [SC_ENGINE_WAVE] = "wave"
 };
 
 static const char *engine_id(int engine) { return k_engine_id[engine]; }
+
+/* "STRING BAND" as "string-band"; empty when the engine does not have the id. */
+static void voice_slug(uint8_t engine, int id, char *out, size_t cap)
+{
+    const char *name = sc_voice_name(engine, (uint8_t)id);
+    size_t n = 0;
+    for (; name && name[n] && n + 1 < cap; ++n)
+        out[n] = name[n] == ' ' ? '-' : name[n] >= 'A' && name[n] <= 'Z' ? (char)(name[n] + 32) : name[n];
+    out[n] = 0;
+}
+
+static void list_sounds(void)
+{
+    static const char *const family[SC_FAMILY_COUNT] = { "keys", "mallets", "plucked", "strings", "winds",
+                                                         "bass", "leads" };
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
+        int count = 0;
+        for (int id = SC_VOICE_BANK; id < SC_VOICE_BANK_END; ++id)
+            count += sc_voice_name((uint8_t)e, (uint8_t)id) != NULL;
+        printf("instruments on %s (%d):\n", engine_id(e), count);
+        for (int f = 0; f <= SC_FAMILY_COUNT; ++f) { /* the kits last */
+            printf("  %-8s", f < SC_FAMILY_COUNT ? family[f] : "drums");
+            for (int id = SC_VOICE_BANK; id < 256; ++id) {
+                char slug[32];
+                const int of = sc_voice_family_of((uint8_t)id);
+                voice_slug((uint8_t)e, id, slug, sizeof slug);
+                if (slug[0] && (of < 0 ? SC_FAMILY_COUNT : of) == f)
+                    printf(" %d=%s", id, slug);
+            }
+            printf("\n");
+        }
+    }
+}
 
 static void list_ids(void)
 {
     printf("engines:\n");
     for (int i = 0; i < SC_ENGINE_COUNT; ++i)
         printf("  %-16s %s\n", engine_id(i), sc_engine_label((uint8_t)i));
+    list_sounds();
     printf("styles:\n");
-    for (int i = 0; i < sc_style_count(); ++i)
-        printf("  %-16s %s\n", sc_style_id(i), sc_style_label(i));
+    for (int i = 0; i < sc_style_count(); ++i) {
+        sc_song s;
+        sc_song_demo(&s);
+        sc_song_apply_style(&s, i, 0, 1, false);
+        printf("  %-16s %s", sc_style_id(i), sc_style_label(i));
+        if (s.seats[SC_SEAT_LEAD].echo)
+            printf(" (echo: chords %.2f, lead %.2f)", s.seats[SC_SEAT_CHORDS].echo / 100.0,
+                   s.seats[SC_SEAT_LEAD].echo / 100.0);
+        const sc_seat *section = &s.seats[SC_SEAT_SECTION], *chords = &s.seats[SC_SEAT_CHORDS];
+        if (section->patch.ensemble || chords->patch.ensemble) /* most styles start without a section */
+            printf(" (ensemble: section%s %.2f, fm chords %.2f)", section->enabled ? "" : " if seated",
+                   section->patch.ensemble / 100.0, chords->patch.ensemble / 100.0);
+        printf("\n");
+    }
     printf("progressions:\n");
     for (int i = 0; i < sc_progression_count(); ++i)
         printf("  %s\n", sc_progression_id(i));
+}
+
+/* ---- Sounds ---------------------------------------------------------------------- */
+
+static const char *const k_seat_id[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp", "lead",
+                                                           "section", "drums" };
+
+typedef struct seat_voice { int role, seat; const char *sound; } seat_voice; /* role or seat, -1 */
+
+/* "lead=saw-lead", "4=36". */
+static bool parse_voice(const char *arg, seat_voice *v)
+{
+    const char *eq = strchr(arg, '=');
+    v->role = v->seat = -1;
+    if (!eq || !eq[1])
+        return false;
+    v->sound = eq + 1;
+    const size_t n = (size_t)(eq - arg);
+    for (int r = 0; r < SC_SEAT_ROLE_COUNT; ++r)
+        if (strlen(k_seat_id[r]) == n && !strncmp(arg, k_seat_id[r], n))
+            v->role = r;
+    if (n == 1 && arg[0] >= '0' && arg[0] < '0' + SC_MAX_SEATS)
+        v->seat = arg[0] - '0';
+    return v->role >= 0 || v->seat >= 0;
+}
+
+/* The sc_patch.voice value of a number, or of a name on this engine written "string-band". */
+static int voice_id(uint8_t engine, const char *sound)
+{
+    char *end;
+    if (!strcmp(sound, "own"))
+        return 0;
+    const long number = strtol(sound, &end, 10);
+    if (*end == 0)
+        return number >= 0 && number <= 255 ? (int)number : -1;
+    for (int id = SC_VOICE_BANK; id < 256; ++id) {
+        char slug[32];
+        voice_slug(engine, id, slug, sizeof slug);
+        if (slug[0] && !strcmp(sound, slug))
+            return id;
+    }
+    return -1;
+}
+
+static bool set_voice(sc_song *song, int seat, const seat_voice *v, bool keep_shape)
+{
+    sc_seat *s = &song->seats[seat];
+    const float shape = s->patch.macros[SC_MACRO_SHAPE];
+    const int id = voice_id(s->patch.engine, v->sound);
+    if (id < 0 || !sc_seat_set_voice(s, (uint8_t)id)) {
+        fprintf(stderr, "sc_render: the %s seat cannot play '%s' on this engine (see --list)\n",
+                k_seat_id[s->role], v->sound);
+        return false;
+    }
+    if (keep_shape && s->role == SC_SEAT_CHORDS)
+        s->patch.macros[SC_MACRO_SHAPE] = shape; /* the style's comp pattern asks for it */
+    return true;
+}
+
+/* Finds the seat, or brings its player in, and gives it the sound. */
+static bool seat_sound(sc_song *song, const seat_voice *v, int style, int tier)
+{
+    int seat = v->seat >= 0 ? v->seat : sc_song_find_seat(song, (uint8_t)v->role);
+    for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
+        if (song->seats[i].role == v->role)
+            seat = i;
+    if (seat < 0)
+        return false;
+    sc_seat *s = &song->seats[seat];
+    if (!s->enabled && s->role == SC_SEAT_SECTION && style >= 0)
+        (void)sc_song_seat_player(song, seat, s->role, style, tier);
+    s->enabled = 1;
+    s->print = 1;
+    if (s->level <= 0.0f)
+        s->level = 0.2f;
+    return set_voice(song, seat, v, style >= 0);
 }
 
 /* ---- Performance moves ------------------------------------------------------------ */
@@ -289,8 +357,6 @@ static int pick(const char *id, const char *const *ids, int count)
 static bool parse_move(const char **s, const sc_song *song, unsigned rate, live_move *m)
 {
     static const char *const kinds[] = { "mute", "unmute", "fill", "reset" };
-    static const char *const seats[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp", "lead",
-                                                           "section", "drums" };
     static const char *const quants[] = { "now", "16th", "beat", "bar" };
     static const char *const lengths[] = { "bar", "beat", "onebar" };
     char f[16];
@@ -303,7 +369,7 @@ static bool parse_move(const char **s, const sc_song *song, unsigned rate, live_
         if (c != ':')
             return false;
         c = field(s, ":@,", f);
-        const int role = pick(f, seats, SC_SEAT_ROLE_COUNT);
+        const int role = pick(f, k_seat_id, SC_SEAT_ROLE_COUNT);
         const int seat = role >= 0 ? sc_song_find_seat(song, (uint8_t)role)
                          : f[0] >= '0' && f[0] < '0' + SC_MAX_SEATS && !f[1] ? f[0] - '0' : -1;
         int q = 0;
@@ -378,11 +444,6 @@ static int parse_live(const char *list, const sc_song *song, unsigned rate, live
 
 /* ---- Prints --------------------------------------------------------------------- */
 
-typedef enum {
-    PRINT_NONE = -1, PRINT_LOOP, PRINT_LIVE, PRINT_STEMS, PRINT_CHOP, PRINT_SESSION,
-    PRINT_DRUM_SHOTS, PRINT_CHORD_SHOTS, PRINT_KINDS
-} print_kind;
-
 static const char *print_id(int k)
 {
     static const char *const id[PRINT_KINDS] = { "loop", "live", "stems", "chop", "session",
@@ -390,132 +451,110 @@ static const char *print_id(int k)
     return id[k];
 }
 
-typedef struct print_job {
-    print_kind  kind;
-    sc_print    p;
+typedef struct render_job {
+    int         on;       /* 0: no print asked for */
+    print_job   job;
     long        takes, take;
     unsigned    rate, bits;
-    const char *style;    /* id, or NULL */
     const char *path;     /* NULL: a made-up name in dir */
     const char *dir;
-} print_job;
+} render_job;
 
-static int run_print(const print_job *j, const sc_song *song)
+/* A live print as it comes out of an audio device, and half a second of the silence after it, as
+ * a recording would have. */
+static void render_live(sc_engine *e, const print_job *j, const sc_song *song,
+                        const sc_print_plan *plan, wav_file *w)
 {
-    const sc_config cfg = { j->rate, BLOCK };
+    float buf[2u * BLOCK];
+    sc_cmd c;
+    sc_stats st;
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_SONG;
+    c.u.song = song;
+    sc_engine_post(e, &c);
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_PRINT;
+    c.u.print = j->p;
+    sc_engine_post(e, &c);
+    const uint64_t total = plan->preroll_frames + plan->frames + w->rate / 2u;
+    uint64_t done = 0;
+    memset(&st, 0, sizeof st);
+    while (done < total || st.prints_done == 0) {
+        const uint32_t n = done < total && total - done < BLOCK ? (uint32_t)(total - done) : BLOCK;
+        sc_engine_render(e, buf, n);
+        sc_engine_stats(e, &st);
+        if (!wav_put(w, buf, n))
+            break;
+        done += n;
+    }
+}
+
+static int run_print(const render_job *r, const sc_song *song)
+{
+    const sc_config cfg = { r->rate, BLOCK };
     const size_t need = sc_engine_size(&cfg);
     void *mem = malloc(need);
     sc_engine *e = mem ? sc_engine_init(mem, need, &cfg) : NULL;
+    print_job job = r->job;
     sc_print_plan plan;
-    if (!e || !sc_print_plan_make(song, &j->p, j->rate, &plan)) {
+    sc_shots_plan shots;
+    uint8_t shot = 0;
+    if (!e || !sc_print_plan_make(song, &job.p, r->rate, &plan)) {
         fprintf(stderr, "sc_render: engine init failed\n");
         free(mem);
         return 1;
     }
-    sc_song take = *song;
-    sc_song_set_take(&take, (uint32_t)j->take);
-
-    sc_print_name name;
-    memset(&name, 0, sizeof name);
-    name.style = j->style;
-    name.tempo_bpm = song->tempo_bpm;
-    name.key_root = song->key_root;
-    name.key_mode = song->key_mode;
-    name.bars = plan.loop_16ths % 16u == 0 ? plan.loop_16ths / 16u : 0;
-    name.take = j->take > 0 ? (int32_t)j->take : -1;
-    if (j->kind == PRINT_CHOP)
-        name.slices = j->p.regions;
-    if (j->kind == PRINT_SESSION) {
-        name.slices = (uint32_t)j->takes;
-        name.seat = "takes"; /* not to be taken for a chop print with as many regions */
-        name.take = -1;
-    }
-    sc_shots_plan shots;
-    const uint8_t shot = j->kind == PRINT_DRUM_SHOTS ? SC_SHOTS_DRUMS : SC_SHOTS_CHORDS;
-    if (j->kind == PRINT_DRUM_SHOTS || j->kind == PRINT_CHORD_SHOTS) {
-        (void)sc_shots_plan_make(song, shot, j->rate, &shots);
-        name.slices = shots.slices;
-        name.bars = 0;
-        name.take = -1;
-        name.seat = shot == SC_SHOTS_DRUMS ? "drum" : "chrd";
+    job.takes = (uint32_t)r->takes;
+    job.take = (uint32_t)r->take;
+    if (print_job_shots(job.kind, &shot)) {
+        (void)sc_shots_plan_make(song, shot, r->rate, &shots);
         printf("%u slices of %llu frames, %u hits\n", (unsigned)shots.slices,
                (unsigned long long)shots.slice_frames, (unsigned)shots.hits);
     } else {
         printf("tempo %.5f, loop %llu frames%s", (double)plan.tempo_bpm,
                (unsigned long long)plan.loop_frames, plan.tempo_exact ? ", beat-exact" : "");
         if (plan.region_frames)
-            printf(", %u regions of %llu frames%s%s", (unsigned)j->p.regions,
+            printf(", %u regions of %llu frames%s%s", (unsigned)job.p.regions,
                    (unsigned long long)plan.region_frames, plan.regions_equal ? "" : " (uneven)",
                    plan.regions_on_beat ? "" : ", not on beats");
-        if (j->kind == PRINT_LIVE)
+        if (job.kind == PRINT_LIVE)
             printf(", downbeat at %llu", (unsigned long long)plan.preroll_frames);
         printf("\n");
     }
 
     int status = 0;
     for (int seat = 0; seat < SC_MAX_SEATS && status == 0; ++seat) {
-        sc_print p = j->p;
         char label[8], base[SC_PRINT_NAME_MAX], made[1024];
-        if (j->kind == PRINT_STEMS) {
+        const char *stem = NULL;
+        if (job.kind == PRINT_STEMS) {
             if (!((plan.seats >> seat) & 1u))
                 continue;
-            p.stem = (uint8_t)(1u << seat);
+            job.p.stem = (uint8_t)(1u << seat);
             sc_print_seat_name(label, song, seat);
-            name.seat = label;
+            stem = label;
         } else if (seat > 0) {
             break;
         }
-        const char *path = j->path;
+        const char *path = r->path;
         if (!path) {
-            sc_print_name_make(base, &name);
-            snprintf(made, sizeof made, "%s/%s%s.wav", j->dir, base,
-                     j->kind == PRINT_LIVE ? "-live" : "");
+            print_job_name(base, &job, song, r->rate, stem);
+            snprintf(made, sizeof made, "%s/%s%s.wav", r->dir, base,
+                     job.kind == PRINT_LIVE ? "-live" : "");
             path = made;
         }
-        wav w;
-        if (wav_open(&w, path, j->rate, j->bits) != 0) {
+        wav_file w;
+        if (open_wav(&w, path, r->rate, r->bits) != 0) {
             status = 1;
             break;
         }
-        switch (j->kind) {
-        case PRINT_LIVE: {
-            float buf[2u * BLOCK];
-            sc_cmd c;
-            memset(&c, 0, sizeof c);
-            c.type = SC_CMD_SONG;
-            c.u.song = &take;
-            sc_engine_post(e, &c);
-            memset(&c, 0, sizeof c);
-            c.type = SC_CMD_PRINT;
-            c.u.print = p;
-            sc_engine_post(e, &c);
-            /* up to half a second of the silence after it, as a recording would have */
-            uint64_t total = plan.preroll_frames + plan.frames + j->rate / 2u, done = 0;
-            sc_stats st;
-            memset(&st, 0, sizeof st);
-            while (done < total || st.prints_done == 0) {
-                const uint32_t n = done < total && total - done < BLOCK ? (uint32_t)(total - done)
-                                                                        : BLOCK;
-                sc_engine_render(e, buf, n);
-                sc_engine_stats(e, &st);
-                if (!wav_put(&w, buf, n))
-                    break;
-                done += n;
-            }
-            break;
+        if (job.kind == PRINT_LIVE) {
+            sc_song take = *song;
+            sc_song_set_take(&take, job.take);
+            render_live(e, &job, &take, &plan, &w);
+        } else {
+            print_job_render(&job, e, song, wav_put, &w);
         }
-        case PRINT_SESSION:
-            sc_print_session(e, song, &p, (uint32_t)j->take, (uint32_t)j->takes, wav_put, &w);
-            break;
-        case PRINT_DRUM_SHOTS:
-        case PRINT_CHORD_SHOTS:
-            sc_shots_render(e, song, shot, wav_put, &w);
-            break;
-        default:
-            sc_print_render(e, &take, &p, wav_put, &w);
-            break;
-        }
-        if (wav_close(&w, path) != 0)
+        if (close_wav(&w, path) != 0)
             status = 1;
     }
     free(mem);
@@ -525,13 +564,17 @@ static int run_print(const print_job *j, const sc_song *song)
 int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0;
-    int kit_only = 0, drums = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
-    double bpm = 0.0;
+    int kit_only = 0, drums = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
+    double bpm = 0.0, echo = -1.0, ensemble = -1.0;
     unsigned rate = 0;
     const char *path = NULL, *live_list = NULL;
-    print_job job = { PRINT_NONE, { 0 }, 8, 0, 0, 0, NULL, NULL, "." };
+    seat_voice voice[SC_MAX_SEATS];
+    render_job job;
     long regions = 16;
-    sc_print_default(&job.p);
+    memset(&job, 0, sizeof job);
+    job.takes = 8;
+    job.dir = ".";
+    sc_print_default(&job.job.p);
 
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--bars") && i + 1 < argc) {
@@ -543,8 +586,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--take") && i + 1 < argc) {
             take = strtol(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--print") && i + 1 < argc) {
-            job.kind = (print_kind)find_id(argv[++i], PRINT_KINDS, print_id);
-            if (job.kind == PRINT_NONE) return 2;
+            const int kind = find_id(argv[++i], PRINT_KINDS, print_id);
+            if (kind < 0) return 2;
+            job.on = 1;
+            job.job.kind = (print_kind)kind;
         } else if (!strcmp(argv[i], "--out-dir") && i + 1 < argc) {
             job.dir = argv[++i];
         } else if (!strcmp(argv[i], "--bits") && i + 1 < argc) {
@@ -558,23 +603,30 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--takes") && i + 1 < argc) {
             job.takes = strtol(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--clean")) {
-            job.p.start = SC_PRINT_START_CLEAN;
+            job.job.p.start = SC_PRINT_START_CLEAN;
         } else if (!strcmp(argv[i], "--ring")) {
-            job.p.end = SC_PRINT_END_RING;
+            job.job.p.end = SC_PRINT_END_RING;
         } else if (!strcmp(argv[i], "--keep-tempo")) {
-            job.p.keep_tempo = 1;
+            job.job.p.keep_tempo = 1;
         } else if (!strcmp(argv[i], "--count-in")) {
-            job.p.count_in = 1;
+            job.job.p.count_in = 1;
         } else if (!strcmp(argv[i], "--preroll-ms") && i + 1 < argc) {
-            job.p.preroll_ms = (uint16_t)strtoul(argv[++i], NULL, 10);
+            job.job.p.preroll_ms = (uint16_t)strtoul(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--preroll-bars") && i + 1 < argc) {
-            job.p.preroll_bars = (uint8_t)strtoul(argv[++i], NULL, 10);
+            job.job.p.preroll_bars = (uint8_t)strtoul(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--live") && i + 1 < argc) {
             live_list = argv[++i];
         } else if (!strcmp(argv[i], "--kit")) {
             kit_only = 1;
         } else if (!strcmp(argv[i], "--drums")) {
             drums = 1;
+        } else if (!strcmp(argv[i], "--sounds")) {
+            sounds = 1;
+        } else if (!strcmp(argv[i], "--voice") && i + 1 < argc) {
+            if (voices == SC_MAX_SEATS || !parse_voice(argv[++i], &voice[voices++])) {
+                fprintf(stderr, "sc_render: --voice takes SEAT=SOUND (see --help)\n");
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--list")) {
             list_ids();
             return 0;
@@ -598,6 +650,20 @@ int main(int argc, char **argv)
             bpm = strtod(argv[++i], NULL);
             if (!(bpm >= 20.0 && bpm <= 400.0)) {
                 fprintf(stderr, "sc_render: tempo must be 20 to 400\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--echo") && i + 1 < argc) {
+            char *end;
+            echo = strtod(argv[++i], &end);
+            if (end == argv[i] || *end || !(echo >= 0.0 && echo <= 1.0)) {
+                fprintf(stderr, "sc_render: echo must be 0 to 1\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--ensemble") && i + 1 < argc) {
+            char *end;
+            ensemble = strtod(argv[++i], &end);
+            if (end == argv[i] || *end || !(ensemble >= 0.0 && ensemble <= 1.0)) {
+                fprintf(stderr, "sc_render: ensemble must be 0 to 1\n");
                 return 2;
             }
         } else if (!strcmp(argv[i], "--comp") && i + 1 < argc) {
@@ -625,9 +691,9 @@ int main(int argc, char **argv)
         }
     }
     if (rate == 0) /* a print goes to a sampler, and those run at 44.1 kHz */
-        rate = job.kind == PRINT_NONE ? 48000u : 44100u;
+        rate = job.on ? 44100u : 48000u;
     if (job.bits == 0)
-        job.bits = job.kind == PRINT_NONE ? 16u : 24u;
+        job.bits = job.on ? 24u : 16u;
     if (rate != 48000u && rate != 44100u && rate != 32000u) {
         fprintf(stderr, "sc_render: rate must be 48000, 44100 or 32000\n");
         return 2;
@@ -637,8 +703,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: give only one of --bars, --loops and --kit\n");
         return 2;
     }
-    if (style < 0 && (tier >= 0 || drums)) {
-        fprintf(stderr, "sc_render: --tier and --drums need --style\n");
+    if (style < 0 && (tier >= 0 || drums || sounds)) {
+        fprintf(stderr, "sc_render: --tier, --drums and --sounds need --style\n");
         return 2;
     }
     if (session < 0 || session > SESSION_MAX || take < 0 ||
@@ -647,20 +713,20 @@ int main(int argc, char **argv)
                 SESSION_MAX);
         return 2;
     }
-    if (job.kind != PRINT_NONE &&
+    if (job.on &&
         (bars > 0 || session > 0 || kit_only || loops > SC_PRINT_MAX_LOOPS || job.takes < 1 ||
          job.takes > SESSION_MAX || regions < 1 || regions > SC_PRINT_MAX_REGIONS ||
-         (path && job.kind == PRINT_STEMS))) {
+         (path && job.job.kind == PRINT_STEMS))) {
         fprintf(stderr, "sc_render: --print takes --loops 1..%d, --takes 1..%d, --regions 1..%d; "
                         "stems go to --out-dir\n",
                 SC_PRINT_MAX_LOOPS, SESSION_MAX, SC_PRINT_MAX_REGIONS);
         return 2;
     }
-    if (live_list && (job.kind != PRINT_NONE || session > 0 || kit_only)) {
+    if (live_list && (job.on || session > 0 || kit_only)) {
         fprintf(stderr, "sc_render: a print never has performance moves in it: no --live there\n");
         return 2;
     }
-    if (bars == 0 && loops == 0 && session == 0 && job.kind == PRINT_NONE)
+    if (bars == 0 && loops == 0 && session == 0 && !job.on)
         loops = 2;
 
     sc_song demo, song;
@@ -679,26 +745,36 @@ int main(int argc, char **argv)
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         if (richness >= 0 || style < 0) /* a style brings its own level */
             demo.seats[i].richness = (uint8_t)(richness < 0 ? 0 : richness);
+        if (echo >= 0.0 && demo.seats[i].role != SC_SEAT_BASS && demo.seats[i].role != SC_SEAT_DRUMS)
+            demo.seats[i].echo = (uint8_t)(echo * 100.0 + 0.5);
+        if (ensemble >= 0.0 && (demo.seats[i].role == SC_SEAT_SECTION || demo.seats[i].role == SC_SEAT_CHORDS))
+            demo.seats[i].patch.ensemble = (uint8_t)(ensemble * 100.0 + 0.5);
         if (drums && demo.seats[i].role == SC_SEAT_DRUMS)
             demo.seats[i].print = 1;
     }
     sc_song_set_engine(&demo, (uint8_t)engine);
+    if (sounds)
+        sc_song_apply_style_sounds(&demo, style);
+    for (int i = 0; i < voices && !kit_only; ++i)
+        if (!seat_sound(&demo, &voice[i], style, tier < 0 ? 1 : tier))
+            return 2;
     if (session > 0) { /* the older way to ask for a session print */
-        job.kind = PRINT_SESSION;
+        job.on = 1;
+        job.job.kind = PRINT_SESSION;
         job.takes = session;
         if (!path)
             path = "sc_demo.wav";
     }
-    if (job.kind != PRINT_NONE) {
+    if (job.on) {
         if (loops > 0)
-            job.p.loops = (uint16_t)loops;
-        if (job.kind == PRINT_CHOP) {
-            job.p.regions = (uint8_t)regions;
-            job.p.start = SC_PRINT_START_CLEAN;
+            job.job.p.loops = (uint16_t)loops;
+        if (job.job.kind == PRINT_CHOP) {
+            job.job.p.regions = (uint8_t)regions;
+            job.job.p.start = SC_PRINT_START_CLEAN;
         }
         job.take = take;
         job.rate = rate;
-        job.style = style >= 0 ? sc_style_id(style) : NULL;
+        job.job.style = style >= 0 ? sc_style_id(style) : NULL;
         job.path = path;
         return run_print(&job, &demo);
     }
@@ -719,6 +795,12 @@ int main(int argc, char **argv)
     if (kit_only) {
         kit_song(&song);
         sc_song_set_engine(&song, (uint8_t)engine);
+        if (sounds) /* the style's kit */
+            song.seats[KIT_SEAT].patch.voice = demo.seats[SC_SEAT_DRUMS].patch.voice;
+        for (int i = 0; i < voices; ++i)
+            if ((voice[i].role == SC_SEAT_DRUMS || voice[i].seat == KIT_SEAT) &&
+                !set_voice(&song, KIT_SEAT, &voice[i], false))
+                return 2;
         kit_count = kit_script(kit, rate, &frames);
     } else if (loops > 0) {
         frames = sc_song_loop_frames(&song, rate) * (uint64_t)loops;
@@ -756,8 +838,8 @@ int main(int argc, char **argv)
         sc_engine_post(e, &c);
     }
 
-    wav w;
-    if (wav_open(&w, path, rate, job.bits) != 0)
+    wav_file w;
+    if (open_wav(&w, path, rate, job.bits) != 0)
         return 1;
     uint64_t left = frames;
     while (left > 0) {
@@ -782,7 +864,7 @@ int main(int argc, char **argv)
             break;
         left -= n;
     }
-    if (wav_close(&w, path) != 0)
+    if (close_wav(&w, path) != 0)
         return 1;
 
     free(buf);

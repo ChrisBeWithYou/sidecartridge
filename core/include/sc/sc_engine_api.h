@@ -23,7 +23,9 @@ typedef struct sc_engine_api {
     uint8_t     native_character; /* sc_character_id used by SC_CHAR_NATIVE */
 
     void (*voice_init)(void *vs, uint32_t sample_rate);
-    /* role is the seat's sc_seat_role (a bass voice may pick a different waveform). */
+    /* role is what sc_seat_voice() resolved: the sc_seat_role whose voice to play (the seat's
+     * own unless its patch asks for another one), an instrument id this engine has, or on a
+     * drums seat a kit id (sc_voices.h). */
     void (*note_on)(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
                     const float macros[SC_MACROS]);
     void (*note_off)(void *vs);

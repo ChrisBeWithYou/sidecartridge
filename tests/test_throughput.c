@@ -122,7 +122,8 @@ static void voice_cost(void)
         printf("  %-8s", role_name[role]);
         for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
             printf("  %s %5.1f (%5.1f)", sc_engine_label(engine), ns[engine], cyc[engine]);
-        printf("  ratio %.1f\n", ns[SC_ENGINE_FM] / ns[SC_ENGINE_CHIP]);
+        printf("  to 8-BIT %.1f, %.1f\n", ns[SC_ENGINE_FM] / ns[SC_ENGINE_CHIP],
+               ns[SC_ENGINE_WAVE] / ns[SC_ENGINE_CHIP]);
     }
     free(buf);
 }
@@ -150,6 +151,87 @@ static void fill_cost(void)
            (unsigned)sizeof(sc_live));
     CHECK(t.e->live.count > 0);
     te_free(&t);
+}
+
+/* The shared echo: a band that sends to it, less the same band dry, per engine's voicing. The
+ * stem of a print runs a second bank beside it. */
+static void echo_cost(void)
+{
+    const uint32_t rate = 48000u, block = 256u;
+    const size_t frames = 20u * rate;
+    float *buf = (float *)malloc(sizeof(float) * 2u * block);
+    if (!buf) exit(2);
+    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
+        double best_ns[2] = { 1e30, 1e30 }, best_cyc[2] = { 1e30, 1e30 };
+        for (int run = 0; run < 10; ++run) {
+            const int with = run & 1;
+            test_engine v = te_make(rate, block);
+            sc_song s;
+            sc_song_demo(&s);
+            sc_song_set_engine(&s, engine);
+            if (with)
+                s.seats[SC_SEAT_CHORDS].echo = s.seats[SC_SEAT_ARP].echo = 40;
+            te_post_song(&v, &s);
+            te_post(&v, SC_CMD_PLAY);
+            clock_t a = clock();
+            unsigned long long ta = tsc();
+            for (size_t done = 0; done < frames; done += block)
+                sc_engine_render(v.e, buf, block);
+            const double c = (double)(tsc() - ta);
+            const double t = (double)(clock() - a) / CLOCKS_PER_SEC * 1e9;
+            if (t < best_ns[with]) best_ns[with] = t;
+            if (c < best_cyc[with]) best_cyc[with] = c;
+            CHECK(sc__echo_ringing(&v.e->echo) == (with != 0));
+            te_free(&v);
+        }
+        printf("echo, %s: %.1f ns, %.1f reference cycles per sample (the band dry: %.1f)\n",
+               sc_engine_label(engine), (best_ns[1] - best_ns[0]) / (double)frames,
+               (best_cyc[1] - best_cyc[0]) / (double)frames, best_cyc[0] / (double)frames);
+    }
+    printf("echo lines: %u bytes at %u Hz\n", (unsigned)(sc__echo_floats(rate) * sizeof(float)), rate);
+    free(buf);
+}
+
+/* The ensemble on one held note, less the same note without; per seat that has it. */
+static void ensemble_cost(void)
+{
+    const uint32_t rate = 48000u, block = 256u;
+    const size_t frames = 20u * rate;
+    float *buf = (float *)malloc(sizeof(float) * 2u * block);
+    if (!buf) exit(2);
+    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
+        double best_ns[2] = { 1e30, 1e30 }, best_cyc[2] = { 1e30, 1e30 };
+        for (int run = 0; run < 10; ++run) {
+            const int with = run & 1;
+            test_engine v = te_make(rate, block);
+            sc_song s;
+            sc_song_demo(&s);
+            sc_song_set_engine(&s, engine);
+            sc_seat *st = &s.seats[SC_SEAT_SECTION];
+            st->enabled = 1;
+            st->muted = 0;
+            st->level = 0.1f;
+            st->patch.macros[SC_MACRO_SHAPE] = 0.0f;
+            st->patch.ensemble = with ? 60 : 0;
+            te_post_song(&v, &s);
+            te_post_note(&v, SC_CMD_NOTE_ON, SC_SEAT_SECTION, 60, 50000);
+            clock_t a = clock();
+            unsigned long long ta = tsc();
+            for (size_t done = 0; done < frames; done += block)
+                sc_engine_render(v.e, buf, block);
+            const double c = (double)(tsc() - ta);
+            const double t = (double)(clock() - a) / CLOCKS_PER_SEC * 1e9;
+            if (t < best_ns[with]) best_ns[with] = t;
+            if (c < best_cyc[with]) best_cyc[with] = c;
+            CHECK(sc__ens_ringing(&v.e->ens) == (with != 0));
+            te_free(&v);
+        }
+        printf("ensemble, %s: %.1f ns, %.1f reference cycles per sample per seat\n",
+               sc_engine_label(engine), (best_ns[1] - best_ns[0]) / (double)frames,
+               (best_cyc[1] - best_cyc[0]) / (double)frames);
+    }
+    printf("ensemble lines: %u bytes at %u Hz\n", (unsigned)(sc__ens_floats(rate) * sizeof(float)), rate);
+    free(buf);
 }
 
 int main(void)
@@ -213,5 +295,7 @@ int main(void)
     voice_cost();
     band_cost();
     fill_cost();
+    echo_cost();
+    ensemble_cost();
     return test_finish("test_throughput");
 }

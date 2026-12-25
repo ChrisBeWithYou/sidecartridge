@@ -1,0 +1,61 @@
+/* Instrument and kit ids for sc_patch.voice, above the role voices. Included by sc.h. */
+#ifndef SC_VOICES_H
+#define SC_VOICES_H
+
+#define SC_VOICE_BANK 16 /* first instrument id in sc_patch.voice */
+#define SC_VOICE_KIT  64 /* first extra kit; only a drums seat plays them */
+
+/* The instrument list: one id means the same kind of instrument on every engine. Append only:
+ * the numbers are stored in songs. Ids below 16 are the role voices (0..6), 64 up are kits. */
+typedef enum {
+    SC_VOICE_PIANO = SC_VOICE_BANK,
+    SC_VOICE_TINE,
+    SC_VOICE_REED_EP,
+    SC_VOICE_CLAV,
+    SC_VOICE_HARPSI,
+    SC_VOICE_ORGAN,
+    SC_VOICE_PERC_ORGAN,
+    SC_VOICE_SQUEEZE,
+    SC_VOICE_VIBES,
+    SC_VOICE_MARIMBA,
+    SC_VOICE_BELLS,
+    SC_VOICE_NYLON,
+    SC_VOICE_STEEL,
+    SC_VOICE_MUTED,
+    SC_VOICE_TWANG,
+    SC_VOICE_DRIVE,
+    SC_VOICE_BANJO,
+    SC_VOICE_HARP,
+    SC_VOICE_KOTO,
+    SC_VOICE_STAB,
+    SC_VOICE_STRINGS,
+    SC_VOICE_PAD,
+    SC_VOICE_CHOIR,
+    SC_VOICE_BRASS,
+    SC_VOICE_TRUMPET,
+    SC_VOICE_SAX,
+    SC_VOICE_FLUTE,
+    SC_VOICE_CLARINET,
+    SC_VOICE_FIDDLE,
+    SC_VOICE_FINGER,
+    SC_VOICE_PICK,
+    SC_VOICE_SLAP,
+    SC_VOICE_UPRIGHT,
+    SC_VOICE_SUB,
+    SC_VOICE_SYNTH_BASS,
+    SC_VOICE_ACID,
+    SC_VOICE_SQUARE,
+    SC_VOICE_SAW,
+    SC_VOICE_WHISTLE,
+    SC_VOICE_GLIDE,
+    SC_VOICE_OCTAVE,
+    SC_VOICE_BANK_END
+} sc_voice_id;
+#define SC_VOICE_BANK_COUNT 41
+
+typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND, SC_KIT_COUNT } sc_kit_id;
+
+typedef enum { SC_FAMILY_KEYS = 0, SC_FAMILY_MALLET, SC_FAMILY_PLUCK, SC_FAMILY_STRINGS, SC_FAMILY_WIND,
+               SC_FAMILY_BASS, SC_FAMILY_LEAD, SC_FAMILY_COUNT } sc_voice_family;
+
+#endif

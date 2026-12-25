@@ -1,0 +1,60 @@
+/* Prints as files: the WAV writer, the file names and the choice of what to render. Shared by
+ * the application and by sc_render, so that both make the same file from the same song. Plain C
+ * on top of the public engine API. */
+#ifndef SC_PRINT_FILE_H
+#define SC_PRINT_FILE_H
+
+#include "sc/sc.h"
+
+#include <stdio.h>
+
+/* ---- WAV ------------------------------------------------------------------------- */
+
+/* A stereo WAV file being written. The header is written last, when the length is known. */
+typedef struct wav_file {
+    FILE         *f;
+    unsigned      rate, bits;  /* 16 or 24 */
+    unsigned long frames;
+    float         peak;
+    int           failed;
+} wav_file;
+
+typedef enum { WAV_OK = 0, WAV_EXISTS, WAV_CANNOT_OPEN } wav_result;
+
+/* keep: refuse to touch a file that is there already (WAV_EXISTS). */
+wav_result wav_open(wav_file *w, const char *path, unsigned rate, unsigned bits, int keep);
+/* An sc_print_sink: at most WAV_BLOCK frames at a time. False once a write has failed. */
+#define WAV_BLOCK 512u
+bool wav_put(void *wav, const float *stereo, uint32_t frames);
+/* Writes the header and closes. 0 when every byte got there. */
+int  wav_close(wav_file *w);
+
+/* ---- What to print ----------------------------------------------------------------- */
+
+typedef enum {
+    PRINT_LOOP = 0, PRINT_LIVE, PRINT_STEMS, PRINT_CHOP, PRINT_SESSION, PRINT_DRUM_SHOTS,
+    PRINT_CHORD_SHOTS, PRINT_KINDS
+} print_kind;
+
+typedef struct print_job {
+    print_kind  kind;
+    sc_print    p;       /* not used by the one-shots */
+    uint32_t    takes;   /* PRINT_SESSION */
+    uint32_t    take;    /* the first one */
+    const char *style;   /* id, or NULL */
+} print_job;
+
+/* The name without extension. seat: sc_print_seat_name() of a stem, else NULL. */
+void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song,
+                    uint32_t rate, const char *seat);
+/* Frames the file will have. A ringing end can add up to plan.tail_max. */
+uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate);
+/* Renders into a sink with an engine of its own; every kind but PRINT_LIVE, which goes through
+ * an audio device. song is take 0. Returns the frames delivered. */
+uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
+                          sc_print_sink sink, void *user);
+
+/* 1 and the slices' kind for a one-shot print. */
+int print_job_shots(print_kind kind, uint8_t *shots);
+
+#endif /* SC_PRINT_FILE_H */

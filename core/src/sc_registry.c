@@ -2,6 +2,7 @@
 #include "sc_internal.h"
 #include "sc_chip.h"
 #include "sc_fm.h"
+#include "sc_wave.h"
 
 static void clean_init(void *cs, uint32_t sample_rate)
 {
@@ -22,7 +23,8 @@ const sc_character_api sc_clean_character = {
 
 static const sc_engine_api *const k_engines[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = &sc_chip_engine,
-    [SC_ENGINE_FM] = &sc_fm_engine
+    [SC_ENGINE_FM] = &sc_fm_engine,
+    [SC_ENGINE_WAVE] = &sc_wave_engine
 };
 
 const sc_engine_api *sc_engine_api_get(uint8_t engine_id)

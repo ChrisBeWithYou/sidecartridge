@@ -111,6 +111,57 @@ static const uint8_t k_style_richness[] = {
 };
 _Static_assert(sizeof k_style_richness == SC_BAND_STYLE_COUNT, "one per style");
 
+/* ---- Default echo -------------------------------------------------------------
+ *
+ * What each role sends to the shared echo (sc_seat.echo, 0..100). Tune it here; a style that
+ * is missing is dry. Only styles whose records are known for it have any, and little: 30 is a
+ * first repeat about 16 dB under the note. Bass and drums always stay dry, and patterns that
+ * live from tight stabs on 16ths (funk, disco) or from an acoustic room (jazz, folk) do too. */
+typedef struct echo_sends { uint8_t chords, section, arp, lead; } echo_sends;
+static const echo_sends k_style_echo[SC_BAND_STYLE_COUNT] = {
+    [SC_BAND_STYLE_reggae]    = { 45,  0, 35, 45 }, /* the off-beat chop, thrown back */
+    [SC_BAND_STYLE_shoegaze]  = { 35, 20, 40, 45 },
+    [SC_BAND_STYLE_synthwave] = { 20, 10, 40, 40 },
+    [SC_BAND_STYLE_surf]      = { 20,  0, 25, 35 },
+    [SC_BAND_STYLE_emo]       = { 15, 10, 30, 35 },
+    [SC_BAND_STYLE_prog]      = { 10, 10, 30, 35 },
+    [SC_BAND_STYLE_city_pop]  = { 10, 10, 25, 30 },
+};
+
+static uint8_t style_echo(int style, uint8_t role)
+{
+    const echo_sends *s = &k_style_echo[style];
+    switch (role) {
+    case SC_SEAT_CHORDS:  return s->chords;
+    case SC_SEAT_SECTION: return s->section;
+    case SC_SEAT_ARP:     return s->arp;
+    case SC_SEAT_LEAD:    return s->lead;
+    default:              return 0;
+    }
+}
+
+/* ---- Default ensemble -----------------------------------------------------------
+ *
+ * How much of the ensemble the section and the chords get (sc_patch.ensemble, 0..100). Tune it
+ * here; a style that is missing has none. The chords' value is heard on the FM engine only,
+ * where it is a chorus on the keys. Everything else stays plain, bass and drums always. */
+typedef struct ensemble_use { uint8_t section, chords; } ensemble_use;
+static const ensemble_use k_style_ensemble[SC_BAND_STYLE_COUNT] = {
+    [SC_BAND_STYLE_synthwave] = { 60, 45 },
+    [SC_BAND_STYLE_shoegaze]  = { 60, 45 },
+    [SC_BAND_STYLE_disco]     = { 55,  0 }, /* strings over tight stabs */
+    [SC_BAND_STYLE_city_pop]  = { 50, 40 },
+    [SC_BAND_STYLE_soul]      = { 45, 30 },
+    [SC_BAND_STYLE_classical] = { 45,  0 },
+    [SC_BAND_STYLE_pop]       = { 40,  0 },
+};
+
+static uint8_t style_ensemble(int style, uint8_t role)
+{
+    return role == SC_SEAT_SECTION ? k_style_ensemble[style].section
+         : role == SC_SEAT_CHORDS ? k_style_ensemble[style].chords : 0;
+}
+
 int sc_style_count(void)       { return SC_BAND_STYLE_COUNT; }
 int sc_progression_count(void) { return SC_BAND_PROG_COUNT; }
 
@@ -248,9 +299,12 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         seat->enabled = 0;
     }
 
-    for (int i = 0; i < SC_MAX_SEATS; ++i)
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
         if (song->seats[i].richness != SC_RICHNESS_FOLLOW)
             song->seats[i].richness = k_style_richness[style];
+        song->seats[i].echo = style_echo(style, song->seats[i].role);
+        song->seats[i].patch.ensemble = style_ensemble(style, song->seats[i].role);
+    }
 
     song->swing_pct = (uint8_t)((sc_band_swing_permille[st->swing] + 5) / 10);
     song->swing_grid = 8; /* the tables swing the 8ths */

@@ -26,9 +26,14 @@ set(SC_TESTS
   test_chip
   test_chip_drums
   test_fm
+  test_wave
   test_throughput
   test_events
   test_print
+  test_voice
+  test_bank
+  test_echo
+  test_ensemble
 )
 
 foreach(t IN LISTS SC_TESTS)

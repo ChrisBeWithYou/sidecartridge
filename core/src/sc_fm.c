@@ -11,6 +11,7 @@
  *  - Every note starts from the same state and does not read what the voice played before,
  *    except to fade it out (declick). So a loop repeats exactly even with stolen voices.
  *  - On a drums seat the pitch is a drum voice id; see "Drum kit" below.
+ *  - Instruments and extra kits (sc_voices.h) are more patches of the same kind: sc_fm_bank.h.
  *
  * Macros, each neutral at the seat's default patch value:
  *   Tone    modulation depth and feedback: mellow to bright
@@ -222,6 +223,27 @@ static const fm_patch k_kit[KIT_COUNT] = {
         N_OP( 5347.0f, 0.60f,  40.0f), N_OP( 8713.0f, 0.09f,   9.0f) } }
 };
 
+#include "sc_fm_bank.h"
+
+/* A role, or an instrument id this engine has. */
+static const fm_patch *patch_for(uint8_t voice)
+{
+    if (voice < SC_SEAT_DRUMS)
+        return &k_patch[voice];
+    if (voice >= SC_VOICE_BANK && voice < SC_VOICE_BANK_END &&
+        k_bank[voice - SC_VOICE_BANK].tone_mid > 0.0f)
+        return &k_bank[voice - SC_VOICE_BANK];
+    return &k_patch[SC_SEAT_CHORDS];
+}
+
+static const fm_patch *kit_for(uint8_t voice, uint8_t id)
+{
+    if (id >= SC_BAND_DV_COUNT)
+        return &k_kit[KIT_UNKNOWN];
+    return voice >= SC_VOICE_KIT && voice < SC_VOICE_KIT + SC_KIT_COUNT
+               ? &k_kits[voice - SC_VOICE_KIT][id] : &k_kit[id];
+}
+
 /* ---- Small maths ---------------------------------------------------------------- */
 
 /* 2^x within 0.02 %, by the series of exp on the fraction. x is clamped to -16..16. */
@@ -384,7 +406,7 @@ static void fm_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
     v->ended = 0;
     v->pitch = pitch;
     v->velocity = velocity;
-    v->is_drum = role == SC_SEAT_DRUMS;
+    v->is_drum = role == SC_SEAT_DRUMS || role >= SC_VOICE_KIT;
     v->bend = 1.0f;
     for (int i = 0; i < SC_MACROS; ++i)
         v->macros[i] = macro_store(macros[i]);
@@ -393,11 +415,11 @@ static void fm_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
         v->slow[i] = 1.0f;
     }
     if (v->is_drum) {
-        v->p = &k_kit[pitch < KIT_UNKNOWN ? pitch : KIT_UNKNOWN];
+        v->p = kit_for(role, pitch);
         v->sweep = v->p->sweep;
         apply_hit(v);
     } else {
-        v->p = &k_patch[role < SC_SEAT_DRUMS ? role : SC_SEAT_CHORDS];
+        v->p = patch_for(role);
         v->sweep = v->p->sweep;
         v->sweep_mul = fall_factor(v->p->sweep_ms * 0.001f, v->sr);
         apply_note(v);

@@ -1,0 +1,170 @@
+/* Prints as files. See print_file.h. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* fileno, fsync */
+#endif
+#include "print_file.h"
+
+#include <errno.h>
+#include <math.h>
+#include <string.h>
+#ifndef _WIN32
+#include <unistd.h>
+#endif
+
+/* ---- WAV --------------------------------------------------------------------------- */
+
+static void put_u16(unsigned char *p, unsigned v)
+{
+    p[0] = (unsigned char)v;
+    p[1] = (unsigned char)(v >> 8);
+}
+
+static void put_u32(unsigned char *p, unsigned long v)
+{
+    put_u16(p, (unsigned)(v & 0xfffful));
+    put_u16(p + 2, (unsigned)((v >> 16) & 0xfffful));
+}
+
+static int write_header(FILE *f, unsigned rate, unsigned bits, unsigned long frames)
+{
+    unsigned char h[44];
+    const unsigned frame_bytes = bits / 8u * 2u;
+    const unsigned long data = frames * frame_bytes;
+    memcpy(h, "RIFF", 4); put_u32(h + 4, 36ul + data);
+    memcpy(h + 8, "WAVEfmt ", 8); put_u32(h + 16, 16);
+    put_u16(h + 20, 1); put_u16(h + 22, 2);
+    put_u32(h + 24, rate); put_u32(h + 28, (unsigned long)rate * frame_bytes);
+    put_u16(h + 32, frame_bytes); put_u16(h + 34, bits);
+    memcpy(h + 36, "data", 4); put_u32(h + 40, data);
+    return fwrite(h, 1, sizeof h, f) == sizeof h ? 0 : -1;
+}
+
+/* To the nearest whole number, halves to the even one. Written out because the C library's
+ * lrint is not among the few maths functions the application may use. */
+static long nearest(double x)
+{
+    const double low = floor(x), over = x - low;
+    const long n = (long)low;
+    return over > 0.5 || (over == 0.5 && n % 2 != 0) ? n + 1 : n;
+}
+
+wav_result wav_open(wav_file *w, const char *path, unsigned rate, unsigned bits, int keep)
+{
+    memset(w, 0, sizeof *w);
+    w->rate = rate;
+    w->bits = bits;
+    errno = 0;
+    w->f = fopen(path, keep ? "wbx" : "wb");
+    if (!w->f)
+        return errno == EEXIST ? WAV_EXISTS : WAV_CANNOT_OPEN;
+    w->failed = write_header(w->f, rate, bits, 0) != 0;
+    return WAV_OK;
+}
+
+bool wav_put(void *wav, const float *x, uint32_t frames)
+{
+    wav_file *w = wav;
+    unsigned char b[2u * WAV_BLOCK * 3u];
+    size_t n = 0;
+    for (uint32_t i = 0; i < 2u * frames; ++i) {
+        float v = x[i];
+        const float a = v < 0.0f ? -v : v;
+        if (a > w->peak) w->peak = a;
+        if (v > 1.0f) v = 1.0f;
+        if (v < -1.0f) v = -1.0f;
+        if (w->bits == 16) {
+            const long q = nearest((double)(v * 32767.0f));
+            put_u16(b + n, (unsigned)q & 0xffffu);
+            n += 2;
+        } else {
+            const unsigned long q = (unsigned long)nearest((double)v * 8388607.0);
+            put_u16(b + n, (unsigned)(q & 0xfffful));
+            b[n + 2] = (unsigned char)(q >> 16);
+            n += 3;
+        }
+    }
+    w->failed = w->failed || fwrite(b, 1, n, w->f) != n;
+    w->frames += frames;
+    return !w->failed;
+}
+
+int wav_close(wav_file *w)
+{
+    if (!w->f)
+        return -1;
+    w->failed = w->failed || fseek(w->f, 0, SEEK_SET) != 0 ||
+                write_header(w->f, w->rate, w->bits, w->frames) != 0 || fflush(w->f) != 0;
+#ifndef _WIN32
+    /* onto the card now: a handheld is often just switched off */
+    w->failed = w->failed || (fsync(fileno(w->f)) != 0 && errno != EINVAL);
+#endif
+    if (fclose(w->f) != 0)
+        w->failed = 1;
+    w->f = NULL;
+    return w->failed ? -1 : 0;
+}
+
+/* ---- Jobs --------------------------------------------------------------------------- */
+
+int print_job_shots(print_kind kind, uint8_t *shots)
+{
+    if (kind != PRINT_DRUM_SHOTS && kind != PRINT_CHORD_SHOTS)
+        return 0;
+    *shots = kind == PRINT_DRUM_SHOTS ? SC_SHOTS_DRUMS : SC_SHOTS_CHORDS;
+    return 1;
+}
+
+void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song,
+                    uint32_t rate, const char *seat)
+{
+    sc_print_name name;
+    sc_print_plan plan;
+    sc_shots_plan shots;
+    uint8_t kind = 0;
+    memset(&name, 0, sizeof name);
+    name.style = j->style;
+    name.tempo_bpm = song->tempo_bpm;
+    name.key_root = song->key_root;
+    name.key_mode = song->key_mode;
+    name.seat = seat;
+    name.take = j->take > 0 ? (int32_t)j->take : -1;
+    if (print_job_shots(j->kind, &kind)) {
+        if (sc_shots_plan_make(song, kind, rate, &shots))
+            name.slices = shots.slices;
+        name.seat = kind == SC_SHOTS_DRUMS ? "drum" : "chrd";
+        name.take = -1;
+    } else {
+        if (sc_print_plan_make(song, &j->p, rate, &plan))
+            name.bars = plan.loop_16ths % 16u == 0 ? plan.loop_16ths / 16u : 0;
+        if (j->kind == PRINT_CHOP)
+            name.slices = j->p.regions;
+        if (j->kind == PRINT_SESSION) {
+            name.slices = j->takes;
+            name.seat = "takes"; /* not to be taken for a chop print with as many regions */
+            name.take = -1;
+        }
+    }
+    sc_print_name_make(out, &name);
+}
+
+uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate)
+{
+    sc_print_plan plan;
+    sc_shots_plan shots;
+    uint8_t kind = 0;
+    if (print_job_shots(j->kind, &kind))
+        return sc_shots_plan_make(song, kind, rate, &shots) ? shots.frames : 0;
+    if (!sc_print_plan_make(song, &j->p, rate, &plan))
+        return 0;
+    return plan.frames * (j->kind == PRINT_SESSION ? j->takes : 1u);
+}
+
+uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
+                          sc_print_sink sink, void *user)
+{
+    uint8_t kind = 0;
+    if (print_job_shots(j->kind, &kind))
+        return sc_shots_render(e, song, kind, sink, user);
+    return sc_print_session(e, song, &j->p, j->take, j->kind == PRINT_SESSION ? j->takes : 1u, sink,
+                            user);
+}

@@ -1,0 +1,165 @@
+/* The kitchen-sink benchmark. See sc_bench.h. */
+#include "sc_bench.h"
+
+#include <stdlib.h>
+#include <string.h>
+
+#define BENCH_TEMPO   180.0f
+#define BENCH_TIER    2      /* full */
+#define BENCH_LEVEL   0.12f
+#define HELD_NOTES    24     /* live notes held on top of the band */
+
+static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "wavetable", "mixed" };
+
+/* Who sits where: the usual six and a second chords and section player. */
+static const uint8_t k_roles[SC_MAX_SEATS] = {
+    SC_SEAT_CHORDS, SC_SEAT_BASS, SC_SEAT_ARP, SC_SEAT_LEAD,
+    SC_SEAT_SECTION, SC_SEAT_DRUMS, SC_SEAT_CHORDS, SC_SEAT_SECTION
+};
+
+/* The most expensive sounds of each engine by seat (sc_patch.voice, 0 = the role's own), found by
+ * trying every sound on every seat. When a costlier one comes in, seat it here. */
+static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
+    [SC_ENGINE_CHIP] = { SC_VOICE_FLUTE, SC_VOICE_FLUTE, SC_VOICE_MARIMBA, SC_VOICE_WHISTLE,
+                         SC_VOICE_FLUTE, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_WHISTLE,
+                         1 + SC_SEAT_BASS },
+    [SC_ENGINE_FM]   = { SC_VOICE_STRINGS, 0, SC_VOICE_SUB, SC_VOICE_WHISTLE,
+                         0, 0, SC_VOICE_SYNTH_BASS, SC_VOICE_STRINGS },
+    [SC_ENGINE_WAVE] = { 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS, 1 + SC_SEAT_CHORDS,
+                         SC_VOICE_STRINGS, 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS }
+};
+
+/* The style with the most notes at the full tier is not known here, so the last one in the
+ * table that gives every role a player is as good as any: the live notes fill the pool anyway. */
+static int busy_style(void)
+{
+    static sc_song s;
+    for (int i = sc_style_count() - 1; i > 0; --i) {
+        sc_song_demo(&s);
+        if (sc_song_apply_style(&s, i, 0, BENCH_TIER, false))
+            return i;
+    }
+    return 0;
+}
+
+void sc_bench_song(sc_song *song, sc_bench_variant v)
+{
+    const int style = busy_style();
+    sc_song_demo(song);
+    sc_song_apply_style(song, style, 0, BENCH_TIER, false);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        sc_seat *st = &song->seats[i];
+        if (!sc_song_seat_player(song, i, k_roles[i], style, BENCH_TIER))
+            sc_seat_default(st, k_roles[i]);
+        st->enabled = 1;
+        st->muted = 0;
+        st->print = 1;
+        st->voice_cap = 0;
+        st->richness = 4;
+        if (st->level < BENCH_LEVEL)
+            st->level = BENCH_LEVEL;
+        st->patch.engine = (uint8_t)(v == SC_BENCH_MIXED ? i % SC_ENGINE_COUNT : (int)v);
+        (void)sc_seat_set_voice(st, k_sounds[st->patch.engine][i]);
+        /* Every effect, on every seat, as far up as it goes. Add new ones here. */
+        st->echo = 100;
+        st->patch.ensemble = 100;
+    }
+    song->tempo_bpm = BENCH_TEMPO;
+    sc_song_compile(song);
+}
+
+static int cmp_double(const void *a, const void *b)
+{
+    const double x = *(const double *)a, y = *(const double *)b;
+    return x < y ? -1 : x > y ? 1 : 0;
+}
+
+static void post_note(sc_engine *e, int k, bool on)
+{
+    sc_cmd c;
+    memset(&c, 0, sizeof c);
+    c.type = on ? SC_CMD_NOTE_ON : SC_CMD_NOTE_OFF;
+    c.u.live.seat = (uint8_t)(k % SC_MAX_SEATS == 5 ? 3 : k % SC_MAX_SEATS); /* not the kit */
+    c.u.live.pitch = (uint8_t)(40 + (k * 5) % 48);
+    c.u.live.velocity = on ? 50000u : 0u;
+    sc_engine_post(e, &c);
+}
+
+bool sc_bench_run(sc_bench_variant v, uint32_t rate, uint32_t block, double seconds,
+                  void *mem, size_t mem_size, float *scratch, double *times, size_t times_cap,
+                  double (*now_us)(void), sc_bench_result *out)
+{
+    static sc_song song; /* large; one thread at a time */
+    sc_config cfg;
+    cfg.sample_rate = rate;
+    cfg.max_block = block;
+    if (v >= SC_BENCH_VARIANTS || !mem || !scratch || !times || !now_us || !out || block == 0 ||
+        mem_size < sc_engine_size(&cfg))
+        return false;
+    sc_engine *e = sc_engine_init(mem, mem_size, &cfg);
+    if (!e)
+        return false;
+
+    sc_bench_song(&song, v);
+    sc_cmd c;
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_SONG;
+    c.u.song = &song;
+    sc_engine_post(e, &c);
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_PLAY;
+    sc_engine_post(e, &c);
+
+    const uint32_t warm = rate / block; /* one second */
+    const uint32_t total = warm + (uint32_t)(seconds * (double)rate / (double)block);
+    if ((size_t)(total - warm) > times_cap)
+        return false;
+
+    memset(out, 0, sizeof *out);
+    out->name = k_names[v];
+    out->rate = rate;
+    out->block = block;
+    out->budget_us = 1.0e6 * (double)block / (double)rate;
+    out->engine_bytes = sc_engine_size(&cfg);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        out->seats = (uint8_t)(out->seats + (song.seats[i].enabled ? 1 : 0));
+
+    double sum = 0.0;
+    uint32_t n = 0;
+    int held = 0;
+    for (uint32_t b = 0; b < total; ++b) {
+        /* A few live notes per block, so the command queue never fills; then every half second
+         * one is let go and struck again, which keeps releases and stealing in the picture. */
+        for (int k = 0; k < 4 && held < HELD_NOTES; ++k)
+            post_note(e, held++, true);
+        if (held == HELD_NOTES && b % (warm / 2 + 1) == 0) {
+            const int k = (int)(b / (warm / 2 + 1)) % HELD_NOTES;
+            post_note(e, k, false);
+            post_note(e, k, true);
+        }
+        const double t0 = now_us();
+        sc_engine_render(e, scratch, block);
+        const double us = now_us() - t0;
+
+        sc_stats st;
+        sc_engine_stats(e, &st);
+        if (b < warm)
+            continue;
+        times[n++] = us;
+        sum += us;
+        if (us > out->worst_us) out->worst_us = us;
+        if (us > out->budget_us) out->over++;
+        if (us > out->budget_us * 0.5) out->over_half++;
+        if (st.voices_active > out->voices_max) out->voices_max = st.voices_active;
+        out->voices_stolen = st.voices_stolen;
+        for (int ch = 0; ch < SC_CHANNELS; ++ch)
+            if (st.peak[ch] > out->peak) out->peak = st.peak[ch];
+    }
+    out->blocks = n;
+    if (n == 0)
+        return false;
+    out->avg_us = sum / (double)n;
+    qsort(times, n, sizeof times[0], cmp_double);
+    out->p99_us = times[(size_t)((double)(n - 1) * 0.99)];
+    return true;
+}

@@ -22,7 +22,9 @@ size_t sc_engine_size(const sc_config *cfg)
 {
     if (!config_ok(cfg))
         return 0;
-    return sizeof(sc_engine) + ENGINE_ALIGN;
+    /* sizeof(sc_engine) is a multiple of its alignment, so the floats behind it are aligned */
+    return sizeof(sc_engine) + ENGINE_ALIGN +
+           (sc__echo_floats(cfg->sample_rate) + sc__ens_floats(cfg->sample_rate)) * sizeof(float);
 }
 
 sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
@@ -45,6 +47,9 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc_stats_box_init(&e->stats_box);
     sc_voice_pool_init(&e->pool, cfg->sample_rate);
     sc_queue_clear(&e->queue);
+    float *lines = (float *)(void *)(e + 1);
+    sc__echo_init(&e->echo, lines, cfg->sample_rate);
+    sc__ens_init(&e->ens, lines + sc__echo_floats(cfg->sample_rate), cfg->sample_rate);
     e->print.mix_mask = 0xFFu;
     e->print.base_slot = 0xFFu;
     sc__live_clear(e);
@@ -81,13 +86,11 @@ static const sc_patch *seat_patch(sc_engine *e, uint8_t seat, sc_patch *fallback
     return fallback;
 }
 
-static uint8_t seat_role(const sc_engine *e, uint8_t seat)
+/* The role whose voice the seat plays, for note_on. */
+static uint8_t voice_role(const sc_engine *e, uint8_t seat)
 {
-    if (e->has_song) {
-        uint8_t r = e->songs[e->play_slot].seats[seat].role;
-        return r < SC_SEAT_ROLE_COUNT ? r : (uint8_t)SC_SEAT_CHORDS;
-    }
-    return sc__default_role(seat);
+    return e->has_song ? sc_seat_voice(&e->songs[e->play_slot].seats[seat])
+                       : sc__default_role(seat);
 }
 
 static uint8_t seat_cap(const sc_engine *e, uint8_t seat)
@@ -149,6 +152,7 @@ static void release_voices(sc_engine *e, bool sequenced, bool live)
 }
 
 static float seat_target_gain(const sc_engine *e, int p);
+static float seat_target_send(const sc_engine *e, int p);
 
 /* A seat that holds no voice takes its new gain at once: nothing is sounding, so
  * nothing can click. Called when a song is adopted while stopped, so the first loop
@@ -162,8 +166,11 @@ static void snap_idle_gains(sc_engine *e)
             busy[v->seat] = 1;
     }
     for (int p = 0; p < SC_MAX_SEATS; ++p)
-        if (!busy[p])
+        if (!busy[p]) {
             e->mix[p].gain = seat_target_gain(e, p);
+            e->mix[p].send = seat_target_send(e, p);
+            sc__ens_idle(&e->ens, p);
+        }
 }
 
 void sc__engine_snap_gains(sc_engine *e)
@@ -185,6 +192,8 @@ void sc__engine_cut(sc_engine *e)
     for (int p = 0; p < SC_MAX_SEATS; ++p)
         e->mix[p].character = 0xFFu; /* initialised again before its next use */
     e->lim_env = 0.0f;
+    sc__echo_clear(&e->echo);
+    sc__ens_clear(&e->ens);
     sc_queue_clear(&e->queue);
 }
 
@@ -277,7 +286,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         }
         sc_patch tmp;
         const sc_patch *patch = seat_patch(e, seat, &tmp);
-        (void)sc_voice_start(&e->pool, patch, seat, seat_role(e, seat), seat_cap(e, seat),
+        (void)sc_voice_start(&e->pool, patch, seat, voice_role(e, seat), seat_cap(e, seat),
                              pitch, c->u.live.velocity, INT64_MAX, true);
         sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, c->u.live.velocity, e->cursor, SC_UI_FLAG_LIVE);
         break;
@@ -309,7 +318,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
 void sc__engine_play_note(sc_engine *e, const sc_event *ev)
 {
     const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
-    (void)sc_voice_start(&e->pool, patch, ev->seat, seat_role(e, ev->seat),
+    (void)sc_voice_start(&e->pool, patch, ev->seat, voice_role(e, ev->seat),
                          seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false);
     sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
 }
@@ -356,7 +365,42 @@ static float seat_target_gain(const sc_engine *e, int p)
     return g;
 }
 
-static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
+static float seat_target_send(const sc_engine *e, int p)
+{
+    if (!e->has_song)
+        return 0.0f;
+    const uint8_t echo = e->songs[e->play_slot].seats[p].echo;
+    return echo >= 100u ? 1.0f : (float)echo / 100.0f;
+}
+
+/* One frame of a glide. */
+static float glide(float v, float target, float step)
+{
+    if (v < target) { v += step; return v > target ? target : v; }
+    v -= step;
+    return v < target ? target : v;
+}
+
+/* The ensemble of every seat in the print, or of all: between its character and its level. */
+static void thicken(sc_engine *e, int64_t at, uint32_t len)
+{
+    if (!e->has_song)
+        return;
+    const sc_song *song = &e->songs[e->play_slot];
+    int64_t loop = 0; /* worked out once it is needed */
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        if (!((e->print.mix_mask >> p) & 1u))
+            continue;
+        if (!loop && song->seats[p].patch.ensemble)
+            loop = sc__tick_frames(song, e->sample_rate, sc__song_total_ticks(song));
+        sc_ens_want want;
+        sc__ens_want(&song->seats[p], loop, e->play_origin, &want);
+        sc__ens_process(&e->ens, p, &want, e->sample_rate, at, e->part_buf[p], len);
+    }
+}
+
+/* `pos`: absolute frame of the first one. */
+static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, float *peak)
 {
     sync_seats(e);
     uint8_t sounding[SC_MAX_SEATS];
@@ -400,16 +444,35 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
         if (mixed[p])
             e->mix[p].capi->process(e->mix[p].cstate.bytes, e->part_buf[p], len);
     }
+    thicken(e, pos, len);
 
     const float step = e->gain_step;
+
+    /* The echo: which seats go into it, and the repeats due in this span. A seat out of the
+     * mix still glides to its new send, so that nothing depends on how spans are cut. */
+    const uint8_t solo = e->print.solo;
+    float send_to[SC_MAX_SEATS];
+    uint8_t sends[SC_MAX_SEATS];
+    bool fed = false;
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        sc_seat_mix *m = &e->mix[p];
+        send_to[p] = seat_target_send(e, p);
+        sends[p] = (uint8_t)(mixed[p] && (m->send != 0.0f || send_to[p] != 0.0f));
+        fed = fed || sends[p];
+        for (uint32_t i = 0; !mixed[p] && i < len && m->send != send_to[p]; ++i)
+            m->send = glide(m->send, send_to[p], step);
+    }
+    if (e->has_song)
+        sc__echo_sync(&e->echo, &e->songs[e->play_slot], e->sample_rate, solo != 0);
+    const bool wet = sc__echo_read(&e->echo, len, solo != 0);
+
     const float ceiling = LIMIT_CEILING;
     const float rel = e->lim_release;
-    const uint8_t solo = e->print.solo;
     float env = e->lim_env;
     float pk = *peak;
 
     for (uint32_t i = 0; i < len; ++i) {
-        float m = 0.0f, stem = 0.0f;
+        float m = 0.0f, stem = 0.0f, in = 0.0f, in_stem = 0.0f;
         for (int p = 0; p < SC_MAX_SEATS; ++p) {
             if (!mixed[p])
                 continue;
@@ -421,8 +484,27 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
             }
             const float x = e->part_buf[p][i] * g;
             m += x;
-            if (solo && ((solo >> p) & 1u))
+            const bool heard = solo && ((solo >> p) & 1u);
+            if (heard)
                 stem += x;
+            if (sends[p]) {
+                float s = e->mix[p].send;
+                if (s != send_to[p])
+                    e->mix[p].send = s = glide(s, send_to[p], step);
+                in += x * s;
+                if (heard)
+                    in_stem += x * s;
+            }
+        }
+        if (fed) {
+            const bool sane = fabsf(in) <= 1.0e6f && fabsf(in_stem) <= 1.0e6f;
+            e->echo.in[0][i] = sane ? in : 0.0f;
+            e->echo.in[1][i] = sane ? in_stem : 0.0f;
+        }
+        if (wet) {
+            m += e->echo.wet[0][i];
+            if (solo)
+                stem += e->echo.wet[1][i];
         }
         m *= SC_MIX_CENTRE;
         stem *= SC_MIX_CENTRE;
@@ -448,6 +530,7 @@ static void render_span(sc_engine *e, float *out, uint32_t len, float *peak)
         out[2 * i] = m;
         out[2 * i + 1] = m;
     }
+    sc__echo_write(&e->echo, len, fed, solo != 0);
     e->lim_env = env;
     *peak = pk;
 }
@@ -481,6 +564,9 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float *peak)
         int64_t next = sc__live_next(e);
         if (end < next)
             next = end;
+        const int64_t echo = sc__echo_next(&e->echo);
+        if (echo < next - pos)
+            next = pos + echo;
         if (e->queue.count > 0 && e->queue.ev[0].frame < next)
             next = e->queue.ev[0].frame;
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
@@ -488,7 +574,7 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float *peak)
             if (v->active && v->off_frame < next)
                 next = v->off_frame;
         }
-        render_span(e, out + 2 * (pos - start), (uint32_t)(next - pos), peak);
+        render_span(e, out + 2 * (pos - start), (uint32_t)(next - pos), pos, peak);
         pos = next;
     }
     e->cursor = end;

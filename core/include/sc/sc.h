@@ -39,7 +39,7 @@ typedef enum {
     SC_SEAT_DRUMS,          /* style-picked drummer to play along with; out of prints by default */
     SC_SEAT_ROLE_COUNT
 } sc_seat_role;
-typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_FM, SC_ENGINE_COUNT } sc_engine_id;
+typedef enum { SC_ENGINE_CHIP = 0, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_COUNT } sc_engine_id;
 typedef enum { SC_CHAR_NATIVE = 0, SC_CHAR_CLEAN, SC_CHAR_COUNT } sc_character_id;
 typedef enum { SC_MACRO_TONE = 0, SC_MACRO_SHAPE, SC_MACRO_MOTION, SC_MACRO_SPACE } sc_macro_id;
 
@@ -252,6 +252,8 @@ _Static_assert(sizeof(sc_chord) == 10, "sc_chord must be 10 bytes");
 #define SC_SYMBOL_GRID 9   /* character limit of the grid form */
 #define SC_NUMERAL_MAX 32  /* buffer for a Roman numeral (UTF-8, NUL included) */
 
+#include "sc/sc_voices.h" /* instrument and kit ids */
+
 /* ---- Feel, patch, song ------------------------------------------------- */
 
 /* Strum direction. Alternate is down on beats and up on off-beats, derived from the
@@ -292,8 +294,17 @@ typedef struct sc_feel {
 typedef struct sc_patch {
     uint8_t engine;          /* sc_engine_id */
     uint8_t character;       /* sc_character_id */
-    uint8_t default_feel;
-    uint8_t reserved;
+    uint8_t ensemble;        /* 0..100: how much of an ensemble the seat's sound gets, 0 = none.
+                                Higher values count as 100. A section seat has it on every engine,
+                                chords, arp and lead only on SC_ENGINE_FM (a chorus), bass and
+                                drums never. It sways with the position in the loop, so every pass
+                                is the same (sc_ensemble.c) */
+    uint8_t voice;           /* which of the engine's voices the seat plays: 0 = the one of its
+                                role, 1 + r = that of sc_seat_role r, SC_VOICE_BANK up = an
+                                instrument (sc_voices.h). A drums seat plays the engine's kit
+                                (0) or an extra one (SC_VOICE_KIT up), and nobody else can;
+                                other values = 0. Set it with sc_seat_set_voice(), which brings
+                                the voice's macros too */
     float   macros[SC_MACROS]; /* each 0..1 */
 } sc_patch;
 
@@ -313,7 +324,11 @@ typedef struct sc_seat {
     uint8_t  player;         /* player preset the feel came from, 0xFF = edited */
     uint8_t  voice_cap;      /* most voices this seat may hold at once, 0 = no cap;
                                 released voices still fading out do not count */
-    uint8_t  reserved;       /* 0 */
+    uint8_t  echo;           /* 0..100: how much of the seat goes to the band's shared echo, on
+                                top of its level; 0 = dry. Higher values count as 100. The
+                                echo follows the tempo, its repeats get darker and end within
+                                a bar, and its sound comes from the engine of the first enabled
+                                chords seat (sc_echo.c). 0 on every seat = no echo at all */
 } sc_seat;
 
 /* An immutable snapshot. The control thread builds a new one and posts it;
@@ -404,7 +419,9 @@ typedef enum {
  * are clamped. */
 typedef struct sc_print {
     uint16_t loops;          /* 1..SC_PRINT_MAX_LOOPS */
-    uint16_t preroll_ms;     /* pre-roll: the longer of the two; both 0 = none */
+    uint16_t preroll_ms;     /* pre-roll: the longer of the two; both 0 = none. With echo in
+                                the print a wrapped start takes at least two bars, so that the
+                                echo of the loop's last bar is complete at the downbeat */
     uint8_t  preroll_bars;   /* bars of 4/4 */
     uint8_t  count_in;       /* 1: a bar of four clicks at the start of the pre-roll, then only
                                 zeros for whole bars, SC_PRINT_GAP_MS at least. Lengthens the
@@ -464,7 +481,8 @@ typedef enum {
 
 typedef enum {
     SC_CMD_PLAY = 1,      /* start the loop from bar one */
-    SC_CMD_STOP,
+    SC_CMD_STOP,          /* notes are released, and they and the echo ring out (the echo within
+                             a bar); a print is cut to silence */
     SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line */
     SC_CMD_NOTE_ON,       /* u.live: play now, for auditioning and latency tests */
     SC_CMD_NOTE_OFF,      /* u.live */
@@ -491,7 +509,8 @@ typedef enum {
  * if the song plays it and it is not muted here. A new snapshot, SC_CMD_STOP and SC_CMD_PLAY
  * leave them alone; only SC_CMD_LIVE_RESET clears them all.
  *  - Muting ends the seat's sequenced notes: drums are choked in 5 ms, bass, arp and lead fade
- *    in 10 ms, chords and sections are released and gone after 60 ms.
+ *    in 10 ms, chords and sections are released and gone after 60 ms. The seat's echo is not
+ *    cut: nothing new goes into it, and the repeats of what was played ring out.
  *  - Notes played with SC_CMD_NOTE_ON are not muted: the player rests, the instrument does not.
  *  - An unmuted seat comes back with the next note its part has; a chord that began while it
  *    was out is not taken up halfway.
@@ -605,12 +624,42 @@ int sc_seat_richness(const sc_song *song, int seat);
  * for every role but drums, take seed derived from the role. */
 void sc_seat_default(sc_seat *seat, uint8_t role);
 
+/* Lets a seat play another voice: 0 = its own again, 1 + r = that of sc_seat_role r, or an
+ * instrument id. An instrument the engine lacks is kept and its stand-in heard.
+ * What the seat plays does not change, only its sound. The macros are set to where that voice
+ * is at home, its own ones included, since on the chip engine they are most of the difference;
+ * engine, character, ensemble and level stay. A drums seat takes 0 or a kit id and keeps its
+ * macros. Anything else is refused (false, seat untouched). Nothing to recompile. Control
+ * thread. */
+bool sc_seat_set_voice(sc_seat *seat, uint8_t voice);
+
+/* The role whose voice the seat plays, or for an instrument the role it is at home on: patch.voice
+ * resolved, never out of range. */
+uint8_t sc_seat_voice_role(const sc_seat *seat);
+
+/* What the seat's engine plays for it: a sc_seat_role, an instrument id the engine has, or for a
+ * drums seat a kit id. An instrument the engine lacks gives its stand-in, nonsense the role. */
+uint8_t sc_seat_voice(const sc_seat *seat);
+
+/* Name, family (sc_voice_family) and presence of an instrument or kit id on an engine. */
+const char *sc_voice_name(uint8_t engine, uint8_t id); /* NULL: the engine does not have it */
+int sc_voice_family_of(uint8_t id);                     /* role voices included; -1: unknown */
+
+/* Gives chords, section, bass, arp, lead and drums the sounds of a style. Call it after
+ * sc_song_apply_style() and sc_song_set_engine(); the Shape a style chose for its pattern stays. */
+bool sc_song_apply_style_sounds(sc_song *song, int style);
+
+/* Short display name of a voice on an engine ("SQUARE LEAD", "TINE PIANO"), ASCII capitals, at
+ * most SC_VOICE_LABEL_LEN characters; SC_SEAT_DRUMS names the kit. NULL for an unknown one. */
+#define SC_VOICE_LABEL_LEN 12
+const char *sc_voice_label(uint8_t engine, uint8_t role);
+
 /* Gives every seat this sound engine (sc_engine_id). Characters, macros and levels stay, so
  * a seat on SC_CHAR_NATIVE takes the new engine's own character. An unknown engine leaves
  * the song untouched. Nothing to recompile. Control thread. */
 void sc_song_set_engine(sc_song *song, uint8_t engine);
 
-/* Short display name of an engine ("8-BIT", "16-BIT FM"), NULL for an unknown one. */
+/* Short display name of an engine ("8-BIT", "16-BIT FM", "WAVETABLE"), NULL for an unknown one. */
 const char *sc_engine_label(uint8_t engine);
 
 /* Index of the first enabled seat with this role, or -1. */
@@ -644,9 +693,10 @@ typedef bool (*sc_print_sink)(void *user, const float *stereo, uint32_t frames);
 
 /* The print from the downbeat on: plan.frames, then the tail if it rings (up to
  * plan.tail_max more). `preroll_*` and `count_in` do not apply. A wrapped start runs whole
- * passes of the loop first (at least four seconds), so loop 1 equals the later loops. The live
- * print gives the same samples whenever nothing that sounds at the loop point began earlier
- * than its pre-roll. Returns the frames delivered. */
+ * passes of the loop first (at least four seconds, and the length of the echo on top), so loop 1
+ * equals the later loops. The live print gives the same samples whenever nothing that sounds at
+ * the loop point, or is still in the echo there, began earlier than its pre-roll. Returns the
+ * frames delivered. */
 uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
                          sc_print_sink sink, void *user);
 
@@ -656,8 +706,8 @@ uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
 uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
                           uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user);
 
-/* One-shots: one hit per slice, all slices equally long. Every slice starts from rest on its
- * hit and has faded to true zeros by its end. One gain for the whole set brings its loudest
+/* One-shots: one hit per slice, all slices equally long, without echo or ensemble. Every slice starts from
+ * rest on its hit and has faded to true zeros by its end. One gain for the whole set brings its loudest
  * sample to about -4.4 dBFS, so it is rendered twice, the first time to measure. */
 typedef enum {
     SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
@@ -717,6 +767,9 @@ void sc_print_seat_name(char out[8], const sc_song *song, int seat);
  * R&B, soul, gospel and city pop, 1 for the rest (one table in band_players.c). A seat set
  * to SC_RICHNESS_FOLLOW keeps following the chords seat. To use another level, set
  * richness after this call.
+ * Every seat's echo is set to what the style uses for its role, none in most styles and never
+ * any for bass and drums (another table there). The same goes for every seat's ensemble
+ * (sc_patch.ensemble), which the style sets for its section and for FM chords.
  * Otherwise seats of other roles (arp, lead), tempo, chords and mode are left alone.
  * `feel`: 0 = the style's own; one the style does not have falls back to it. `tier`:
  * 0 sparse, 1 groove, 2 full; clamped, and the nearest one the style has is used.

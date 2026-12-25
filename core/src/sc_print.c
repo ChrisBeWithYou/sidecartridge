@@ -7,15 +7,19 @@
  *
  * Everything that must be equal on every pass is put to rest once, before the pre-roll. With
  * a wrapped start the generator then runs through the pre-roll on the same grid, ending on
- * the downbeat, so the state there is the state at any other loop point. When effects come,
- * their lines are emptied in sc__engine_cut() and filled by that same unheard run.
+ * the downbeat, so the state there is the state at any other loop point. The echo is part of
+ * it: its lines are emptied in sc__engine_cut() and filled by that same unheard run, which is
+ * why a wrapped start with echo runs for two bars at least. One bar is the longest the echo
+ * looks back, the other lets the notes that sounded then begin inside the run. The ensemble
+ * looks back milliseconds and reads its sway off the loop, whose start is the same modulo the
+ * loop in the pre-roll and after it.
  */
 #include "sc_internal.h"
 
 #include <string.h>
 
 #define FADE_MS        5     /* what was playing is faded out this fast */
-#define TAIL_QUIET_MS  100   /* a tail is over this long after its last voice */
+#define TAIL_QUIET_MS  100   /* a tail is over this long after its last voice or repeat */
 #define TAIL_STEP      256   /* voices are looked at on this grid, whatever the block size */
 #define CLICK_MS       30
 #define CLICK_LEVEL    0.2f
@@ -132,6 +136,13 @@ static int64_t preroll_frames(const sc_song *song, const sc_print *p, uint32_t r
     const int64_t ms = ms_frames(rate, p->preroll_ms);
     if (ms > n)
         n = ms;
+    sc_echo_cfg echo;
+    if (n > 0 && p->start != SC_PRINT_START_CLEAN &&
+        sc__echo_config(song, print_seats(song, p), rate, &echo)) {
+        const int64_t warm = sc__tick_frames(song, rate, 2 * SC_TICKS_PER_BAR);
+        if (warm > n)
+            n = warm;
+    }
     if (p->count_in) {
         const int64_t count =
             sc__tick_frames(song, rate, (1 + gap_bars(song, rate)) * SC_TICKS_PER_BAR);
@@ -183,6 +194,12 @@ bool sc_print_plan_make(const sc_song *song, const sc_print *p, uint32_t rate, s
 }
 
 /* ---- Running it (audio thread) ------------------------------------------------- */
+
+static bool still_sounds(const sc_engine *e)
+{
+    return sc_voice_count_active(&e->pool) > 0 || sc__echo_ringing(&e->echo) ||
+           sc__ens_ringing(&e->ens);
+}
 
 static void begin(sc_engine *e)
 {
@@ -240,7 +257,8 @@ static void begin(sc_engine *e)
 void sc__print_request(sc_engine *e, const sc_print *p, int64_t file_preroll)
 {
     sc_print_state *ps = &e->print;
-    const bool silent = ps->phase == SC_PRINT_PREROLL || sc_voice_count_active(&e->pool) == 0;
+    const bool silent = ps->phase == SC_PRINT_PREROLL ||
+                        !still_sounds(e);
     if (!sc__printing(e))
         ps->base_slot = NO_SLOT;
     ps->p = *p;
@@ -321,7 +339,7 @@ int64_t sc__print_step(sc_engine *e)
         case SC_PRINT_TAIL:
             if (e->cursor < ps->tail_check)
                 return ps->tail_check;
-            ps->quiet = sc_voice_count_active(&e->pool) ? 0 : ps->quiet + TAIL_STEP;
+            ps->quiet = still_sounds(e) ? 0 : ps->quiet + TAIL_STEP;
             ps->tail_check += TAIL_STEP;
             if (ps->quiet >= ms_frames(e->sample_rate, TAIL_QUIET_MS) ||
                 ps->tail_check - ps->end > ms_frames(e->sample_rate, SC_PRINT_TAIL_MAX_MS))

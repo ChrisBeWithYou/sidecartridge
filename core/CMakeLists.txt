@@ -10,8 +10,12 @@ add_library(sc_core STATIC
   src/sc_voice.c
   src/sc_chip.c
   src/sc_fm.c
+  src/sc_wave.c
+  src/sc_echo.c
+  src/sc_ensemble.c
   src/sc_registry.c
   src/sc_song.c
+  src/sc_voices.c
   src/sc_print.c
   src/sc_print_file.c
   src/sc_chord.c
