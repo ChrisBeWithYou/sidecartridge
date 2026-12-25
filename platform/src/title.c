@@ -332,15 +332,15 @@ void title_draw_menu(gfx *g, const title_state *s, const title_layout *l, const 
             gfx_rect(g, q.x, q.y, q.w, q.h, th->focus);
         gfx_text_center(g, FONT_UI_M, q.x + q.w / 2, q.y + 2, on ? th->label_ink : th->ink, word[i]);
     }
-    for (int k = 1, x = 8; k <= 2; ++k) { /* what the other two do */
+    for (int k = 1, x = 4; k <= 2; ++k) { /* what the other two do */
         const ui_binding *b = binding_hint(CTX_TITLE, k);
         if (!b)
             break;
         x += keys_draw(g, b->show, x, y + 3, KEYS_S, th->ink, th->sec) + 4;
-        x += gfx_text(g, FONT_UI_S, x, y + 4, th->ink, b->label) + 10;
+        x += gfx_text(g, FONT_UI_S, x, y + 4, th->ink, b->label) + 6;
     }
     if (go)
-        gfx_text_right(g, FONT_UI_S, l->w - 8, y + 4, th->ink, go->label);
+        gfx_text_right(g, FONT_UI_S, l->w - 4, y + 4, th->ink, go->label);
     if (about && p->plate.y == l->plate.y) /* not while the plate still falls past it */
         gfx_text_center(g, FONT_UI_M, l->w / 2, l->plate.y / 2 - 8, th->ink, about);
 }

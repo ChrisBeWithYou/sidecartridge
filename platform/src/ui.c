@@ -1205,6 +1205,7 @@ static const char *title_about(const ui_state *u, char *out, size_t cap)
     switch (u->title.choice) {
     case TITLE_START: return "a ready band, to play with at once";
     case TITLE_NEW:   return "a blank song, for your own chords";
+    case TITLE_EXIT:  return "close the app";
     case TITLE_LOAD:
         if (!s->listed)
             return "your saved songs";

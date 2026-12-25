@@ -444,7 +444,7 @@ void title_pose_at(const title_state *s, const title_layout *l, double now, titl
 
 title_rect title_menu_place(const title_state *s, const title_layout *l, int i)
 {
-    static const uint8_t wide[TITLE_CHOICES] = { 72, 100, 62, 54, 50 }; /* the word and a little air */
+    static const uint8_t wide[TITLE_CHOICES] = { 68, 100, 60, 52, 50 }; /* the word and a little air */
     int all = 0, x = 0, w = 0;
     for (int k = 0, n = 0; k < TITLE_CHOICES; ++k) {
         if (!((s->offers >> k) & 1u))
