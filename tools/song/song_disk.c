@@ -78,7 +78,7 @@ static bool take_place(const char *from, const char *to, bool replace)
 
 /* ---- One song -------------------------------------------------------------------------- */
 
-song_result song_save(const char *path, const song_doc *d, bool replace)
+song_result song_put(const char *path, const char *text, size_t len, bool replace)
 {
     char temp[PATH_ROOM];
     const int k = snprintf(temp, sizeof temp, "%s.tmp", path);
@@ -86,20 +86,11 @@ song_result song_save(const char *path, const song_doc *d, bool replace)
         return SONG_CANNOT_OPEN;
     if (!replace && there(path))
         return SONG_EXISTS;
-    char *text = malloc(SONG_TEXT_MAX);
-    const size_t len = text ? song_write(d, text, SONG_TEXT_MAX) : 0;
-    if (len == 0) {
-        free(text);
-        return SONG_FAILED;
-    }
     FILE *f = fopen(temp, "wb"); /* one left behind by a crash is of no use to anybody */
-    if (!f) {
-        free(text);
+    if (!f)
         return SONG_CANNOT_OPEN;
-    }
     bool ok = fwrite(text, 1, len, f) == len && fflush(f) == 0 && onto_card(f);
     ok = fclose(f) == 0 && ok;
-    free(text);
     if (ok && !replace && there(path)) {
         remove(temp);
         return SONG_EXISTS;
@@ -108,6 +99,17 @@ song_result song_save(const char *path, const song_doc *d, bool replace)
         return SONG_OK;
     remove(temp);
     return SONG_FAILED;
+}
+
+song_result song_save(const char *path, const song_doc *d, bool replace)
+{
+    if (!replace && there(path))
+        return SONG_EXISTS;
+    char *text = malloc(SONG_TEXT_MAX);
+    const size_t len = text ? song_write(d, text, SONG_TEXT_MAX) : 0;
+    const song_result res = len ? song_put(path, text, len, replace) : SONG_FAILED;
+    free(text);
+    return res;
 }
 
 song_result song_load(const char *path, song_doc *d, song_report *report)
@@ -124,6 +126,11 @@ song_result song_load(const char *path, song_doc *d, song_report *report)
     const bool good = whole && song_read(d, text, len, report);
     free(text);
     return good ? SONG_OK : whole ? SONG_BAD : SONG_CANNOT_OPEN;
+}
+
+song_result song_move(const char *from, const char *to)
+{
+    return !there(from) ? SONG_CANNOT_OPEN : there(to) ? SONG_EXISTS : take_place(from, to, false) ? SONG_OK : SONG_FAILED;
 }
 
 /* ---- A folder of songs ------------------------------------------------------------------ */
@@ -153,10 +160,15 @@ void song_file_name(char out[SONG_FILE_MAX], const char *name, int n)
     strncat(out, SONG_FILE_EXT, SONG_FILE_MAX - 1 - strlen(out));
 }
 
+bool song_folder(const char *dir)
+{
+    return make_dir(dir) == 0 || errno == EEXIST;
+}
+
 song_result song_save_new(const char *dir, const song_doc *d, char *path, size_t cap)
 {
     song_result res = SONG_EXISTS;
-    if (make_dir(dir) != 0 && errno != EEXIST)
+    if (!song_folder(dir))
         return SONG_CANNOT_OPEN;
     for (int n = 1; n < 1000 && res == SONG_EXISTS; ++n) {
         char file[SONG_FILE_MAX];

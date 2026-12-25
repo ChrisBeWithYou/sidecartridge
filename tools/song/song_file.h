@@ -95,6 +95,13 @@ typedef enum {
 song_result song_save(const char *path, const song_doc *d, bool replace);
 song_result song_load(const char *path, song_doc *d, song_report *report);
 
+/* The same for any small text. */
+song_result song_put(const char *path, const char *text, size_t len, bool replace);
+/* Gives a file another name or folder. Never replaces one. */
+song_result song_move(const char *from, const char *to);
+/* Makes a folder unless it is there. */
+bool song_folder(const char *dir);
+
 #define SONG_FILE_EXT ".song"
 #define SONG_FILE_MAX 64   /* a file name without its folder, NUL included */
 /* A file name from the song's name: lower-case letters, digits and '-', at most 32 of them, and the
