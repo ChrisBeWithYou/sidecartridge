@@ -227,6 +227,14 @@ def fetch_one(place: dict, rel: str, fdir: Path) -> tuple[bytes, str]:
     return data, url
 
 
+def is_cached(fdir: Path, sha: str, rec: dict | None) -> bool:
+    """True when the logged original is there and still has its hash."""
+    if rec is None:
+        return False
+    p = fdir / sg.safe_relpath(rec["path"])
+    return p.is_file() and sg.sha256_file(p) == sha
+
+
 def fetch_source(sid: str, src: dict, place: dict, hashes: list[str], cache: Path, log: dict) -> bool:
     if not fetch_licence(sid, src, place, cache, log):
         return False
@@ -234,9 +242,7 @@ def fetch_source(sid: str, src: dict, place: dict, hashes: list[str], cache: Pat
     ok = True
     for sha in hashes:
         known = place.get("files", {}).get(sha)
-        rec = log["files"].get(sha)
-        if rec and (fdir / sg.safe_relpath(rec["path"])).is_file() and \
-                (fdir / sg.safe_relpath(rec["path"])).stat().st_size == rec["size"]:
+        if is_cached(fdir, sha, log["files"].get(sha)):
             continue
         if known is None:
             print(f"  {sha[:16]}: not in the private map (see --from-clone)")
@@ -299,8 +305,7 @@ def from_clone(sid: str, src: dict, hashes: list[str], clone: Path, cache: Path,
             return False
     if not run_gate(sid, src, texts, log, shipped_only=True):
         return False
-    want = set(hashes) - {s for s, r in log["files"].items()
-                          if (fdir / sg.safe_relpath(r["path"])).is_file()}
+    want = {s for s in hashes if not is_cached(fdir, s, log["files"].get(s))}
     found = 0
     for p in sorted(clone.rglob("*")):
         if not want:

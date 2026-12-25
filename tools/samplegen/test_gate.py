@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
-"""Tests of the licence gate, the source list loader and the credits. No network.
+"""Tests of the licence gate, the cache of originals, the source list loader, the credits
+and the verifier. No network.
 
     python -I tools/samplegen/test_gate.py
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -141,6 +145,58 @@ class Gate(unittest.TestCase):
         self.assertIn("scope", g)
         texts["README"] += b"Attribution-ShareAlike\n"
         self.assertFalse(fetch.gate(src, texts, shipped_only=True)["pass"])
+
+
+class Cache(unittest.TestCase):
+    """An original already in the cache is skipped only while it has its hash."""
+    GOOD, BAD = b"RIFF good", b"RIFF evil"     # the same size
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cache = Path(tmp.name) / "cache"
+        self.clone = Path(tmp.name) / "clone"
+        self.clone.mkdir()
+        (self.clone / "LICENSE").write_bytes(CC0_TEXT)
+        (self.clone / "README").write_bytes(b"This set is in the public domain.\n")
+        (self.clone / "a.wav").write_bytes(self.GOOD)
+        self.sha = hashlib.sha256(self.GOOD).hexdigest()
+        self.log = {}
+        self.assertTrue(self.take())
+        self.held = self.cache / "a-set" / "files" / "a.wav"
+
+    def take(self) -> bool:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return fetch.from_clone("a-set", source(), [self.sha], self.clone, self.cache, self.log)
+
+    def fetch(self, asked: list) -> bool:
+        def get(url):
+            asked.append(url)
+            return self.GOOD
+        place = {"base_url": "https://example.org/", "files": {self.sha: {"path": "a.wav"}}}
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(fetch, "http_get", get):
+            return fetch.fetch_source("a-set", source(), place, [self.sha], self.cache, self.log)
+
+    def test_a_damaged_original_is_taken_from_the_checkout_again(self):
+        for body in (self.BAD, self.GOOD[:4]):
+            self.held.write_bytes(body)
+            self.assertTrue(self.take())
+            self.assertEqual(self.held.read_bytes(), self.GOOD)
+
+    def test_a_damaged_original_the_checkout_lacks_is_reported(self):
+        (self.clone / "a.wav").unlink()
+        self.assertTrue(self.take())            # the cached one is good
+        self.held.write_bytes(self.BAD)
+        self.assertFalse(self.take())
+
+    def test_a_damaged_original_is_fetched_again_and_a_good_one_is_not(self):
+        asked = []
+        self.assertTrue(self.fetch(asked))
+        self.assertEqual(asked, [])
+        self.held.write_bytes(self.BAD)
+        self.assertTrue(self.fetch(asked))
+        self.assertEqual(asked, ["https://example.org/a.wav"])
+        self.assertEqual(self.held.read_bytes(), self.GOOD)
 
 
 class SourceList(unittest.TestCase):
