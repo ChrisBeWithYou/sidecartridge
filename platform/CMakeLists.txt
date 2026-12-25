@@ -85,6 +85,8 @@ add_executable(sidecartridge
   src/fx_shape.c
   src/fx_art.c
   src/melody.c
+  src/chord_edit.c
+  src/chord_keys.c
   src/print_page.c
   src/print_view.c
   src/printer.c
@@ -171,6 +173,15 @@ if(SC_BUILD_TESTS)
   target_include_directories(test_melody PRIVATE src)
   target_link_libraries(test_melody PRIVATE sc_core sc_warnings)
   add_test(NAME test_melody COMMAND test_melody)
+
+  # Writing a progression: the model with its undo, and what a press means there. No SDL.
+  add_executable(test_chord_edit tests/test_chord_edit.c src/chord_edit.c src/chord_keys.c)
+  target_include_directories(test_chord_edit PRIVATE src)
+  target_link_libraries(test_chord_edit PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_chord_edit PRIVATE m)
+  endif()
+  add_test(NAME test_chord_edit COMMAND test_chord_edit)
 
   # The Print page: rows, summary, progress, and files compared with those of sc_render, with
   # sounds picked as on the band page. That one is run as a program, so not when it was built for another machine. No SDL.
