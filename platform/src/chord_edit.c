@@ -383,6 +383,26 @@ void text_caps(char *s)
             *s = (char)(*s - 'a' + 'A');
 }
 
+int chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot)
+{
+    const sc_chord *a = heard->chords, *b = e->now.chord;
+    const int n = heard->chord_count, m = e->now.count, least = n < m ? n : m;
+    int head = 0, tail = 0; /* chords both have at the start, and at the end */
+    if (slot < 0 || slot >= n)
+        return -1;
+    while (head < least && !memcmp(&a[head], &b[head], sizeof *a))
+        ++head;
+    while (tail < least - head && !memcmp(&a[n - 1 - tail], &b[m - 1 - tail], sizeof *a))
+        ++tail;
+    if (slot < head)
+        return slot;
+    if (slot >= n - tail)
+        return slot + m - n;
+    if (n == m && (head + tail == n - 1 || !memcmp(&a[slot], &b[slot], sizeof *a)))
+        return slot; /* one chord was changed where it is: its slot is the one being played */
+    return -1;
+}
+
 /* ---- Where chords come from ------------------------------------------------------------------- */
 
 static void take_source(chord_song *s, int source)

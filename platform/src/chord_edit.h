@@ -128,6 +128,9 @@ void length_text(int sixteenths, char *out, size_t cap);
 /* And for a corner: "" for a bar, else as a part of one or a multiple: "1/4", "3/8", "x2". */
 void length_mark(int sixteenths, char *out, size_t cap);
 void text_caps(char *s);
+/* Where the chord sounding in the heard song, its number `slot`, is in the progression now: an edit
+ * is heard only later. -1 = it is gone, or nothing sounds. */
+int  chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot);
 
 /* Places the chord of a face button. bank: the one to take it from. `heard` gets the chord, also
  * when the loop is full. */

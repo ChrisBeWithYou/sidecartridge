@@ -365,6 +365,8 @@ int64_t sc__live_next(const sc_engine *e)
     return next;
 }
 
+static void play_fill(sc_engine *e, int64_t pos);
+
 void sc__live_due(sc_engine *e, int64_t pos)
 {
     sc_live *l = &e->live;
@@ -372,13 +374,13 @@ void sc__live_due(sc_engine *e, int64_t pos)
         if (l->at[i] <= pos)
             set_mute(e, i, bit(l->want, i), pos, l->at[i]);
     if (l->armed <= pos) {
-        sc__live_play(e, pos); /* the landing of the fill before it */
+        play_fill(e, pos); /* the landing of the fill before it; notes that wait come after the queue */
         l->armed = SC_NEVER;
         start_fill(e, pos, SC_FILL_ONE_BAR, l->armed_energy);
     }
 }
 
-void sc__live_play(sc_engine *e, int64_t pos)
+static void play_fill(sc_engine *e, int64_t pos)
 {
     sc_live *l = &e->live;
     while (l->next < l->count && l->ev[l->next].frame <= pos) {
@@ -396,7 +398,12 @@ void sc__live_play(sc_engine *e, int64_t pos)
         l->landed_mask = l->land_mask;
         end_fill(e, pos);
     }
-    if (l->notes > 0)
+}
+
+void sc__live_play(sc_engine *e, int64_t pos)
+{
+    play_fill(e, pos);
+    if (e->live.notes > 0)
         play_held(e, pos);
 }
 

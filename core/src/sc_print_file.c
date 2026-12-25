@@ -246,6 +246,14 @@ static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, 
     (void)sc_queue_push(&e->queue, &ev);
 }
 
+/* How much of the side may stay when a set is made `gain` times as loud: its mono sum goes up to `peak`,
+ * its louder channel to `loud`. No sample passes the ceiling then, since
+ * |m| + k|s| = (1 - k)|m| + k(|m| + |s|). */
+static float room_for(float peak, float loud, float gain)
+{
+    return loud * gain > SHOT_CEILING ? (SHOT_CEILING / gain - peak) / (loud - peak) : 1.0f;
+}
+
 uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_print_sink sink,
                          void *user)
 {
@@ -270,13 +278,13 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     const int64_t fade = (int64_t)e->sample_rate * SHOT_FADE_MS / 1000;
     float *const level = &e->songs[e->play_slot].seats[seat].level;
     uint64_t delivered = 0;
-    float peak = 0.0f, loud = 0.0f, trim = 1.0f, keep = 1.0f, buf[2 * BLOCK];
+    float peak = 0.0f, loud = 0.0f, trim = 1.0f, width = 1.0f, keep = 1.0f, buf[2 * BLOCK];
 
     /* Tape and vinyl are off while the hits are measured, so that they are recorded as loud as they
      * always were. A pass with them on then finds what is left of the peak, and the last one brings it
      * back up. The middle sets the gain, so a wide print is the mono one with a side added. Where that
-     * would push a channel past the ceiling, the whole set is made narrower by `keep`: no sample can
-     * pass it, since |m| + k|s| = (1 - k)|m| + k(|m| + |s|). */
+     * would push a channel past the ceiling, the whole set is made narrower (room_for), so the limiter
+     * has nothing to do: first by the width the hits are mixed with, then for what tape and vinyl did. */
     sc_song *const play = &e->songs[e->play_slot];
     const uint8_t tape = play->tape, vinyl = play->vinyl;
     const uint32_t rounds = tape || vinyl ? 3u : 2u;
@@ -287,22 +295,24 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
         const bool measuring = pass < (rounds - 1u) * plan.slices;
         const uint32_t k = pass % plan.slices;
         if (pass == plan.slices) {
-            if (peak > 0.0f)
+            if (peak > 0.0f) {
                 *level = SHOT_TRIAL * SHOT_PEAK / peak;
+                width = room_for(peak, loud, SHOT_PEAK / peak);
+            }
             play->tape = tape;
             play->vinyl = vinyl;
             peak = loud = 0.0f;
         } else if (pass == 2u * plan.slices && peak > 0.0f) {
             trim = SHOT_PEAK / peak;
-            if (loud * trim > SHOT_CEILING)
-                keep = (SHOT_CEILING / trim - peak) / (loud - peak);
+            keep = room_for(peak, loud, trim);
         }
         sc__engine_cut(e);
-        sc__engine_snap_gains(e);
         e->slice.from = e->cursor;
         e->slice.len = (int32_t)slice;
         e->slice.number = k;
         e->slice.turning = kind == SC_SHOTS_DRUMS || k % bank < (uint32_t)chords; /* a spare one is silent */
+        e->slice.keep = width;
+        sc__engine_snap_gains(e);
         if (kind == SC_SHOTS_DRUMS) {
             push_shot(e, seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0, 0); /* a drum knows its place */
         } else if (k % bank < (uint32_t)chords) {

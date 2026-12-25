@@ -691,10 +691,14 @@ static void test_files(void)
     CHECK(song_save(a, &d, false) == SONG_OK);
     CHECK(song_save(a, &e, false) == SONG_EXISTS);
     CHECK(song_load(a, &back, &g_rep) == SONG_OK && same_song(&back.song, &d.song));
-    put_text(DIR_NAME "/a.song.tmp", "left by a crash");
+    /* a second program is in the middle of saving the same song, and writes on after we are done */
+    FILE *other = fopen(DIR_NAME "/a.song.tmp", "wb");
+    CHECK(other != NULL);
+    if (other) { fputs("half a ", other); fflush(other); }
     CHECK(song_save(a, &e, true) == SONG_OK);
+    if (other) { fputs("song", other); fclose(other); }
     CHECK(song_load(a, &back, NULL) == SONG_OK && same_song(&back.song, &e.song));
-    CHECK(file_text(DIR_NAME "/a.song.tmp", g_text) == 0);
+    CHECK(file_text(DIR_NAME "/a.song.tmp", g_text) == 11 && !strcmp(g_text, "half a song"));
     CHECK(file_text(a, g_text) == song_write(&e, g_again, sizeof g_again) && !strcmp(g_text, g_again));
 
     CHECK(make_dir(DIR_NAME "/folder.song") == 0);
@@ -712,12 +716,14 @@ static void test_files(void)
     CHECK(song_load(DIR_NAME "/big.song", &back, &g_rep) == SONG_BAD && strstr(g_rep.error.text, "big"));
 
     put_text(DIR_NAME "/B.SONG", "");
-    const int n = song_list(DIR_NAME, list, 8); /* folders are listed on some systems only */
-    CHECK_MSG(n == 5 || n == 6, "%d", n);
+    const int n = song_list(DIR_NAME, list, 8); /* without folder.song, which is a folder */
+    CHECK_MSG(n == 5, "%d", n);
     CHECK(!strcmp(list[0].file, "a.song") && !strcmp(list[1].file, "B.SONG") && !strcmp(list[2].file, "big.song"));
     CHECK(!strcmp(list[n - 1].file, "rainy-day.song") && !strcmp(list[n - 2].file, "rainy-day-2.song"));
     CHECK(song_list(DIR_NAME, list, 2) == 2 && !strcmp(list[0].file, "a.song") && !strcmp(list[1].file, "B.SONG"));
     empty_dir();
+    CHECK(make_dir(DIR_NAME) == 0); /* it could be removed, so no save left anything else in it */
+    drop_dir(DIR_NAME);
 
     static const char *const names[][2] = {
         { "", "song.song" }, { "Don't Stop", "dont-stop.song" }, { "../../etc", "etc.song" }, { "C:\\x", "c-x.song" },
@@ -822,6 +828,20 @@ static void test_program(const char *program)
     CHECK(song_save(song, &d, true) == SONG_OK);
     CHECK(run(program, "--song " DIR_NAME "/a.song --print loop -o " DIR_NAME "/y.wav") == 0);
     CHECK(same_files(x, y));
+
+    /* --comp is for the chords wherever they sit, and for nobody when there are none */
+    const sc_seat chords = d.song.seats[0], bass = d.song.seats[1];
+    d.song.seats[0] = bass;
+    d.song.seats[1] = chords;
+    CHECK(chords.role == SC_SEAT_CHORDS && chords.feel.pattern != 5 && bass.feel.pattern != 5);
+    CHECK(song_save(song, &d, true) == SONG_OK);
+    CHECK(run(program, "--song " DIR_NAME "/a.song --comp 5 --save-song " DIR_NAME "/B.SONG --replace") == 0);
+    CHECK(song_load(DIR_NAME "/B.SONG", &d, NULL) == SONG_OK);
+    CHECK(d.song.seats[0].feel.pattern == bass.feel.pattern && d.song.seats[1].feel.pattern == 5);
+    d.song.seats[1].enabled = 0;
+    CHECK(song_save(song, &d, true) == SONG_OK);
+    CHECK(run(program, "--song " DIR_NAME "/a.song --comp 6 --save-song " DIR_NAME "/B.SONG --replace") == 0);
+    CHECK(song_load(DIR_NAME "/B.SONG", &d, NULL) == SONG_OK && d.song.seats[0].feel.pattern == bass.feel.pattern);
     empty_dir();
 }
 

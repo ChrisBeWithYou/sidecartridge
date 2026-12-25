@@ -212,8 +212,8 @@ static void on_run(void *fx, const sc_medium *m, const float s[SC_MEDIUM_SET], i
         w[3][i] = 0.5f * (f3 - f2);
     }
 
-    const float noise = m->noise + (m->noise_to - m->noise) * over * (float)at;
-    const float hiss = s[HISS] * noise, gain = s[GAIN];
+    const float gain = s[GAIN], fall = (m->noise_to - m->noise) * over; /* of the noise, frame by frame */
+    const bool noisy = s[HISS] > 0.0f && m->noise > 0.0f;
     const float c1 = s[LP1], c2 = s[LP2], c3 = s[LP3];
     const float b1 = t->bump[0], b2 = t->bump[1], b3 = t->bump[2];
     for (int l = 0; l < SC_MEDIUM_LANES; ++l) {
@@ -236,11 +236,11 @@ static void on_run(void *fx, const sc_medium *m, const float s[SC_MEDIUM_SET], i
                    w[2][i] * line[(p - 1u) & mask] + w[3][i] * line[(p - 2u) & mask];
         }
         const int side = l & 1;
-        if (hiss > 0.0f && (l < SC_LANE_STEM || job->stem_noise)) {
+        if (noisy && (l < SC_LANE_STEM || job->stem_noise)) {
             const uint32_t place = (uint32_t)(t->hiss_at[side] + at);
-            const float g = side ? 0.7f * hiss : hiss;
+            const float g = side ? 0.7f * s[HISS] : s[HISS];
             for (int32_t i = 0; i < n; ++i)
-                x[i] += g * t->noise[(place + (uint32_t)i) & (SC_NOISE_LEN - 1u)];
+                x[i] += g * (m->noise + fall * (float)(at + i)) * t->noise[(place + (uint32_t)i) & (SC_NOISE_LEN - 1u)];
         }
         float unused;
         sc_pole2 z = t->low[l];
