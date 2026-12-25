@@ -1,0 +1,249 @@
+# Source list for the bundled samples.
+#
+# The rule: a source is used only if its own licence text, fetched by us, puts the
+# files we take under a public-domain dedication (class cc0) or under an attribution
+# licence that allows commercial use and changes (class cc-by-3.0 or cc-by-4.0).
+# Nothing non-commercial, no-derivatives, share-alike or GPL-like, no permission
+# statement short of a formal licence, nothing of mixed or unknown origin, and no
+# source whose texts differ on a condition.
+#
+# This file names no maker, no product and no address. A source is an id of ours and
+# a pinned revision; what it is called and where it lives is said by its own readme,
+# kept unmodified in licenses/<id>/, and by the private map the tools read (see
+# tools/samplegen/README.md). The licence name and link follow from the class.
+#
+# what        our own description of the source
+# class       cc0 | cc-by-3.0 | cc-by-4.0
+# credit      none | courtesy (asked for, not a condition) | required
+# revision    the commit every original and licence text was taken at
+# quote       the sentence copied into every manifest row; it must be found in
+#             quote_file as fetched (quote_partial: the words are part of a sentence)
+# licence_file  a text fetched from the source. require: words that must be in it.
+#             ship: kept unmodified in licenses/<id>/. Every text, shipped or not, is
+#             scanned for conditions the rule refuses.
+# held        the source is NOT used; the reason
+
+[source.community-library]
+what = "a community library of acoustic instruments and percussion"
+class = "cc0"
+credit = "none"
+revision = "c1ea7bcc3c7309650ab0da9d15c9cd1fbc4a4c7e"
+quote = "This collection is under a Creative Commons 0 license."
+quote_file = "README.md"
+  [[source.community-library.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.community-library.licence_file]]
+  save_as = "README.md"
+  require = ["This collection is under a Creative Commons 0 license.", "no royalties, no credit, no special terms"]
+  ship = true
+
+[source.jazz-kit]
+what = "a dry jazz drum kit, played by a drummer"
+class = "cc0"
+credit = "none"
+revision = "9f04cf9a734527edfbb0a4eee1f674e45bbf71bc"
+quote = "is an open source (Creative Commons 0) contemporary Jazz drum kit library"
+quote_file = "maker-page.html"
+quote_partial = true
+  [[source.jazz-kit.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.jazz-kit.licence_file]]
+  save_as = "README.md"
+  ship = true
+  [[source.jazz-kit.licence_file]]
+  save_as = "maker-page.html"
+  require = ["open source (Creative Commons 0)"]
+
+[source.nylon-guitar-set]
+what = "a nylon-string guitar"
+class = "cc0"
+credit = "none"
+revision = "6f4eb1b092acc88f5448cea1a0001bd07b971af8"
+quote = "Published under the terms of Creative Commons CC0 public domain dedication:"
+quote_file = "README.md"
+  [[source.nylon-guitar-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.nylon-guitar-set.licence_file]]
+  save_as = "README.md"
+  require = ["Published under the terms of Creative Commons CC0 public domain dedication"]
+  ship = true
+  [[source.nylon-guitar-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["Published under the terms of the Creative Commons CC0 1.0 public domain dedication."]
+
+[source.electric-guitar-set]
+what = "a clean electric guitar through an amplifier"
+class = "cc0"
+credit = "none"
+revision = "9a5430a220725ee26f272f62de1381de8da982ed"
+quote = "Published under the terms of Creative Commons CC0 public domain dedication:"
+quote_file = "README.txt"
+  [[source.electric-guitar-set.licence_file]]
+  save_as = "LICENSE.txt"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.electric-guitar-set.licence_file]]
+  save_as = "README.txt"
+  require = ["Published under the terms of Creative Commons CC0 public domain dedication"]
+  ship = true
+  [[source.electric-guitar-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["Published under the terms of the Creative Commons CC0 1.0 public domain dedication."]
+
+[source.electric-bass-set]
+what = "an electric bass, fingered and picked"
+class = "cc0"
+credit = "none"
+revision = "8dcb7ea9116f417273ef8c030d15e7b3aa654301"
+quote = "Published under the terms of Creative Commons CC0 public domain dedication:"
+quote_file = "README.txt"
+  [[source.electric-bass-set.licence_file]]
+  save_as = "LICENSE.txt"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.electric-bass-set.licence_file]]
+  save_as = "README.txt"
+  require = ["Published under the terms of Creative Commons CC0 public domain dedication"]
+  ship = true
+  [[source.electric-bass-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["under the terms of the Creative Commons CC0 1.0 public domain dedication."]
+
+[source.accordion-set]
+what = "a button accordion"
+class = "cc0"
+credit = "none"
+revision = "d70d16456fd99305d1c24c612b205ab38846eb0f"
+quote = "Published under the terms of Creative Commons CC0 public domain dedication:"
+quote_file = "README.txt"
+  [[source.accordion-set.licence_file]]
+  save_as = "LICENSE.txt"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.accordion-set.licence_file]]
+  save_as = "README.txt"
+  require = ["Published under the terms of Creative Commons CC0 public domain dedication"]
+  ship = true
+  [[source.accordion-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["Published under the terms of the Creative Commons CC0 1.0 public domain dedication."]
+
+[source.upright-bass-set]
+what = "an upright bass, plucked"
+class = "cc0"
+credit = "none"
+revision = "ac9e859564bda286ab5ec672d00ff1aa2fef2895"
+quote = "All our free sample libraries are under a Creative Commons Zero license."
+quote_file = "maker-page.html"
+  [[source.upright-bass-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.upright-bass-set.licence_file]]
+  save_as = "readme.txt"
+  require = ["This instrument is open source, and you can do whatever you want with it"]
+  ship = true
+  [[source.upright-bass-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["All our free sample libraries are under a Creative Commons Zero license."]
+
+[source.cello-set]
+what = "a solo cello"
+class = "cc0"
+credit = "none"
+revision = "6fd75fbfc1dbb3109bf26220ba1adea46188a18b"
+quote = "All our free sample libraries are under a Creative Commons Zero license."
+quote_file = "maker-page.html"
+  [[source.cello-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.cello-set.licence_file]]
+  save_as = "readme.txt"
+  require = ["This instrument is open source, and you can do whatever you want with it"]
+  ship = true
+  [[source.cello-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["All our free sample libraries are under a Creative Commons Zero license.", "cello"]
+
+# The licence file is CC0 1.0 and the maker's page says CC0. A readme in the same
+# revision asks ("we ask", "please") for credit, a link, and that the samples not be
+# sold directly. Those are requests beside a public-domain dedication; we honour them:
+# the credit is in CREDITS.md and in the bank, and the samples are not sold.
+[source.chamber-orchestra]
+what = "a chamber orchestra: strings, brass, woodwinds, timpani"
+class = "cc0"
+credit = "courtesy"
+revision = "440300901dfe9275fd84e0b7763af1f8443ae62e"
+quote = "Licensed under CC0 (Creative Commons Zero) you can do whatever you want with these samples."
+quote_file = "maker-page.html"
+  [[source.chamber-orchestra.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.chamber-orchestra.licence_file]]
+  save_as = "README.md"
+  ship = true
+  [[source.chamber-orchestra.licence_file]]
+  save_as = "Readme.txt"
+  require = ["You are permitted to use these samples for ANY purpose.", "We ask that you do not sell the sam-"]
+  ship = true
+  [[source.chamber-orchestra.licence_file]]
+  save_as = "maker-page.html"
+  require = ["The library is under a Creative Commons 0 (i.e. public domain) license."]
+
+# The licence file and the readme at this revision state version 3.0 of the
+# attribution licence. The author's own page (maker-page.html, read on the day in the
+# fetch log) states version 4.0 of the same licence for the same instruments and
+# links to this conversion. Both are attribution alone; the class recorded is the
+# one that travels with the files taken.
+[source.reed-piano-set]
+what = "a reed electric piano"
+class = "cc-by-3.0"
+credit = "required"
+revision = "8c3e581acda3594b553948ff0222d4f84a698376"
+quote = "Creative Commons Attribution 3.0 Unported License"
+quote_file = "README.md"
+quote_partial = true
+  [[source.reed-piano-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["Attribution 3.0 Unported"]
+  ship = true
+  [[source.reed-piano-set.licence_file]]
+  save_as = "README.md"
+  require = ["with the author permission with the request for attribution", "Creative Commons Attribution 3.0 Unported License"]
+  ship = true
+  [[source.reed-piano-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["All these instruments I host here now have Creative Commons Attribution 4.0 International licensing. (CC BY 4.0)"]
+
+# NOT USED. The licence file at this revision says the samples are under CC BY 4.0
+# (the author changed it to that in the pinned commit). The mapping files that sit
+# beside the samples in the same revision still open with a line that says
+# "license: CC-SA-BY: Creative Commons Share Alike with Attribution". Two texts in
+# one revision that differ on a condition: the gate refuses, and the owner decides.
+# No audio was taken from it.
+[source.tine-piano-set]
+held = "mapping files at the same revision say share-alike with attribution, the licence file says CC BY 4.0 for the samples; owner decision"
+what = "a tine electric piano"
+class = "cc-by-4.0"
+credit = "required"
+revision = "4508215a0ec6613a2af19d6f4dc7b329e0e7bba0"
+quote = "License for samples: CC BY"
+quote_file = "LICENSE"
+  [[source.tine-piano-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["License for samples: CC BY", "samples are licensed under CC BY 4.0"]
+  ship = true
+  [[source.tine-piano-set.licence_file]]
+  save_as = "README.md"
+  ship = true
+  [[source.tine-piano-set.licence_file]]
+  save_as = "mapping-header.sfz"
+  ship = true
