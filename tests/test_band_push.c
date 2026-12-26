@@ -168,7 +168,7 @@ static bool all_lengths(const char *id, sc_song *s, int seat)
 {
     static const uint8_t len[][BARS] = {
         { 6, 6, 4, 16 }, { 12, 4, 6, 10 }, { 6, 10, 16, 16 }, { 14, 2, 16, 16 }, { 10, 2, 4, 16 },
-        { 3, 13, 15, 1 }, { 1, 15, 5, 11 }, { 16, 16, 10, 6 }, /* the last chord runs to the seam */
+        { 3, 13, 15, 1 }, { 1, 15, 5, 11 }, { 3, 8, 5, 16 }, { 16, 16, 10, 6 }, /* the last chord runs to the seam */
         { 16, 16, 16, 6 } };                 /* and here the loop ends between two beats */
     int struck = 0;
     for (size_t l = 0; l < sizeof len / sizeof len[0]; ++l)
@@ -213,6 +213,54 @@ static void test_every_triplet_part(void)
     printf("push: %d triplet bass figures, %d triplet chord patterns, %d of them on the one\n",
            basses / 8, comps / 8, struck / 6);
     CHECK(basses / 8 == 9 && struck > 0);
+}
+
+/* What a part strikes at step k of the first bar. */
+static bool active(int seat, int entry, int k)
+{
+    return seat == SC_SEAT_BASS ? sc_band_bass_steps[sc_band_bass_figures[entry].offset + k].flags != 0
+                                : sc_band_step_target(sc_band_comp_steps[sc_band_comp_patterns[entry].offset + k]) !=
+                                      SC_BAND_T_REST;
+}
+
+/* No step is lost and none is made up: a chord from every 16th between the beats, of every length up
+ * to the bar line, plays exactly the struck steps whose triplet lies before its end. */
+static void every_step(const char *id, int seat, int entry)
+{
+    const int third = SC_PPQ / 3;
+    for (int from = 1; from < 16; ++from)
+        for (int len = 1; from % 4 && from + len <= 16; ++len) {
+            const int start = from * SC_TICKS_PER_16, end = start + len * SC_TICKS_PER_16;
+            const int origin = (start + third / 2) / third * third;
+            sc_song s;
+            band(&s, seat == SC_SEAT_BASS ? entry : -1, seat == SC_SEAT_BASS ? -1 : entry, 50, false, 100.0f);
+            s.swing_pct = 50; /* every part where it is written */
+            s.chords[0].length_16ths = (uint8_t)from;
+            s.chords[1].length_16ths = (uint8_t)len;
+            s.chords[2].length_16ths = (uint8_t)(from + len < 16 ? 16 - from - len : 16);
+            sc_song_compile(&s);
+            sc_band_plan_build(&g_plan, &s);
+            collect(&s, seat, &g_part);
+            CHECK_MSG((starts(&g_part, start) > 0) == active(seat, entry, 0), "%s: start at %d", id, start);
+            for (int k = 1; k < 12; ++k) {
+                const int at = origin + k * third;
+                /* the bass keeps the step that leads over the bar line, one triplet before it */
+                const bool lead = seat == SC_SEAT_BASS && k == 10 && at + third == end && active(seat, entry, 11);
+                if (at < end)
+                    CHECK_MSG((starts(&g_part, at) > 0) == (active(seat, entry, k) || lead),
+                              "%s, lengths %d %d: step %d at %d", id, from, len, k + 1, at);
+            }
+        }
+}
+
+static void test_every_step(void)
+{
+    for (int b = 0; b < SC_BAND_BASS_COUNT; ++b)
+        if (sc_band_bass_figures[b].div == 3 && sc_band_bass_figures[b].generator == SC_BAND_GEN_PATTERN)
+            every_step(sc_band_bass_figures[b].id, SC_SEAT_BASS, b);
+    for (int c = 0; c < SC_BAND_COMP_COUNT; ++c)
+        if (sc_band_comp_patterns[c].div == 3)
+            every_step(sc_band_comp_patterns[c].id, SC_SEAT_CHORDS, c);
 }
 
 /* A figure's last note of the bar leads into the next one. In a chord that starts a 16th after a beat
@@ -276,6 +324,7 @@ static void test_loop_exact(void)
 int main(void)
 {
     test_every_triplet_part();
+    test_every_step();
     test_pickup();
     test_loop_exact();
     return test_finish("test_band_push");

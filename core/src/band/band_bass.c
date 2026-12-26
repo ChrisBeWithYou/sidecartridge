@@ -130,8 +130,11 @@ int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_
 
     /* How far the steps after the first move. */
     const int32_t shift = fig->div == 3 ? sc_band_on_triplet(seg->grid) - seg->grid : 0;
+    /* Steps that move earlier can move in from past the end, so they are judged where they land. Steps
+     * that move later are judged where they were: the last of them may still be the bar's lead-in. */
+    const int32_t early = shift < 0 ? shift : 0;
     int n = 0;
-    for (int k = 0; n < max && seg->grid + k * dur < seg->end; ++k) {
+    for (int k = 0; n < max && seg->grid + k * dur + early < seg->end; ++k) {
         const sc_band_bass_step *st = &step[(first_step + k) % steps];
         if (!st->flags)
             continue;
