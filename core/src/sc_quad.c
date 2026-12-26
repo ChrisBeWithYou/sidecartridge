@@ -134,6 +134,7 @@ typedef struct quad_voice {
     uint8_t  left;              /* samples left in this tick */
     uint8_t  landing, ended, pitch;
     uint8_t  is_pcm;            /* a drum that is a sample */
+    uint8_t  hardware;          /* see "Hardware mode" */
     sc_pcm_voice pcm;
 } quad_voice;
 
@@ -409,6 +410,7 @@ static void quad_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
         start_hit(v, role, pitch, velocity);
         if (hit) {
             v->is_pcm = 1;
+            v->strike = (uint8_t)(((uint32_t)velocity * 15u + 32767u) / 65535u);
             sc__pcm_start(&v->pcm, hit, SC_PCM_HELD4, (float)v->sr, velocity, macros);
         }
         return;
@@ -623,7 +625,7 @@ static void note_tick(quad_voice *v, uint32_t seq)
         if (v->age == 0)
             v->wave = v->next;
     }
-    if (p->coarser)
+    if (p->coarser || v->hardware)
         v->next_bits = (uint8_t)(v->vol >= 11 ? 0 : v->vol >= 6 ? 1 : 2);
     if (v->age == 0)
         v->bits = v->next_bits;
@@ -820,6 +822,27 @@ static void run_noise(quad_voice *v, float *x, uint32_t n, uint32_t inc, bool sh
     v->noise_at = at;
 }
 
+/* ---- Hardware mode ----------------------------------------------------------------------
+ *
+ *  - Every wave loses its low bits when the channel turns it down, not only those whose patch asks for it,
+ *    and so does a sampled drum: a softer hit has 8 levels or 4 instead of 16.
+ *  - A channel's converter has no zero in the middle. It counts up from the bottom, so the louder a
+ *    note, the further its wave stands off the line, and the capacitor at the output pulls it back in
+ *    a few milliseconds. That is the knock at the start of each note and at each step of a fade. LIFT is
+ *    how much of it there is: all of it would be 1, and would cost half the headroom.
+ * There is no filter behind it to speak of and no more grit than this: the 16 levels are here anyway. */
+#define LIFT 0.35f
+
+/* One channel: its level at the start of the span, stepped as the channel itself does it. Two added up first
+ * would round another way in another block. */
+static void lift(float *x, uint32_t n, float level, float step)
+{
+    for (uint32_t i = 0; i < n; ++i) {
+        level += step;
+        x[i] += level * LIFT;
+    }
+}
+
 /* Renders inside one tick, n <= QUAD_TICK. */
 static void quad_run(quad_voice *v, float *buf, uint32_t n)
 {
@@ -828,6 +851,11 @@ static void quad_run(quad_voice *v, float *buf, uint32_t n)
     float *amp = v->amp;
     const float *step = v->amp_step;
     const bool silent = amp[0] == 0.0f && step[0] == 0.0f;
+    if (v->hardware) {
+        lift(x, n, amp[0], step[0]);
+        if (d)
+            lift(x, n, amp[1], step[1]);
+    }
     if (d && v->len[1] > 0)
         run_noise(v, x, n, v->clock[v->second], (v->second ? d->then_reg : d->reg) != 0, &amp[1], step[1]);
     if (v->hitting) {
@@ -891,6 +919,34 @@ static bool quad_render(void *vs, float *buf, uint32_t frames)
     return !v->ended || v->declick != 0.0f;
 }
 
+static bool quad_out(void *vs, float *buf, uint32_t frames)
+{
+    quad_voice *v = (quad_voice *)vs;
+    if (!v->hardware || !v->is_pcm || v->strike >= 11)
+        return quad_render(vs, buf, frames);
+    const float steps = v->strike >= 6 ? 4.0f : 2.0f; /* each way */
+    const float gain = v->pcm.gain, up = gain > 0.0f ? steps / gain : 0.0f, down = gain / steps;
+    bool more;
+    do {
+        float x[SC_CHUNK];
+        const uint32_t n = frames < SC_CHUNK ? frames : SC_CHUNK;
+        memset(x, 0, sizeof x);
+        more = quad_render(vs, x, n);
+        for (uint32_t i = 0; i < n; ++i) {
+            const float at = x[i] * up;
+            buf[i] += (float)(int32_t)(at >= 0.0f ? at + 0.5f : at - 0.5f) * down;
+        }
+        buf += n;
+        frames -= n;
+    } while (more && frames > 0);
+    return more;
+}
+
+static void quad_set_hardware(void *vs, bool on)
+{
+    ((quad_voice *)vs)->hardware = on ? 1u : 0u;
+}
+
 const sc_engine_api sc_quad_engine = {
     "quad",
     sizeof(quad_voice),
@@ -900,8 +956,8 @@ const sc_engine_api sc_quad_engine = {
     quad_note_on,
     quad_note_off,
     quad_set_macro,
-    quad_render,
-    NULL /* set_hardware */
+    quad_out,
+    quad_set_hardware
 };
 
 /* ---- Native character: the way out ----------------------------------------------------
@@ -956,5 +1012,5 @@ const sc_character_api sc_quad_character = {
     sizeof(quad_char),
     quad_char_init,
     quad_char_process,
-    NULL /* set_hardware */
+    NULL /* set_hardware: it is what stood behind that chip already */
 };

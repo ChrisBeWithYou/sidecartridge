@@ -10,8 +10,18 @@
  *  - Room, ensemble and tone filter are out (sc_amounts.c, sc_engine.c). There were none.
  *  - The echo is one repeat, as bright as the note, from the other side: the way a second channel played
  *    the same line late (sc_echo.c).
- *  - Voices and characters are told (sc_engine_api.h), because the converter's grit and the filter
- *    behind it belong to the chip and lie in the engines.
+ *  - Voices and characters are told (sc_engine_api.h) and play through what stood between the chip and
+ *    the socket. Each engine has its own, described where it is:
+ *      8-bit       the seat's channels press on each other in the 2A03's mixer; a high-pass and a low-pass
+ *      16-bit FM   each voice in 9 bits with a hole around zero, so tails end in a buzz; a dull low-pass
+ *      6581 style  each waveform through a converter with uneven bits, an amplifier that leans, a low-pass
+ *      4-bit wave  quieter waves have fewer levels, and every note starts with the knock of its channel
+ *    A sampled drum goes the way of the other voices, or the way a sample got out of that chip.
+ *    There is no hiss: nobody has a figure for it that could be trusted.
+ *    None of it remembers a note that is over. A converter is a function of the sample; the filters of a
+ *    seat forget within a pass of the loop, as those of the characters always did. So loops repeat and
+ *    a stolen voice changes nothing. The two sides of a seat never meet in one of these bends, because in
+ *    this mode a seat has no side of its own.
  *
  * Tape and vinyl stay: they are what a recording was kept on, not the chip.
  *
@@ -107,4 +117,14 @@ void sc__seat_place(const sc_song *song, int seat, sc_place *out)
         out->pan = out->spread = 0.0f;
     }
     out->answer = side > 0 ? -full : full; /* of a seat in the centre: from the right */
+}
+
+float sc__hardware_pole(float hz, uint32_t rate)
+{
+    /* 1 - exp(-w): the start of the series for a 64th of w, then squared six times */
+    const double x = 6.283185307179586 * (double)hz / (double)rate / 64.0;
+    double e = 1.0 - x * (1.0 - x * (0.5 - x * (1.0 / 6.0 - x * (1.0 / 24.0))));
+    for (int i = 0; i < 6; ++i)
+        e *= e;
+    return (float)(1.0 - e);
 }

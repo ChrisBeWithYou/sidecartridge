@@ -171,6 +171,7 @@ typedef struct sid_voice {
     uint8_t  left;              /* samples left in this tick */
     uint8_t  falling, released, landing, ended;
     uint8_t  is_pcm;
+    uint8_t  hardware;          /* its oscillators go through the uneven converter */
     uint8_t  frame;             /* of the program, from 1; 0 = none, or over */
 } sid_voice;
 
@@ -991,6 +992,38 @@ static uint32_t run_osc(sid_voice *v, int k, float *x, uint32_t n, float gain)
     return p + inc * n;
 }
 
+/* Hardware mode: the converter of a waveform.
+ *
+ * The 6581 makes a voltage of an oscillator's 12 bits with a ladder of resistors that do not match
+ * (2.2 to 1 where 2 to 1 is needed, and the last one missing). So the bits do not weigh what they should,
+ * and where a high one takes over from all those below it the output falls back: by 3 % of its range in
+ * the middle, half as much at the quarters. A saw or a triangle gets kinks at fixed heights, however
+ * loud it is played, and they go into the filter with it. A pulse has two values and stays a pulse.
+ * Worked out for that ladder and put into the 16 steps of its upper four bits, each a straight piece. */
+#define LADDER_SLOPE 1.1084f
+static const float k_ladder[16] = {
+    0.1102f, 0.1045f, 0.0906f, 0.0849f, 0.0553f, 0.0496f, 0.0358f, 0.0301f,
+    -0.0301f, -0.0358f, -0.0496f, -0.0553f, -0.0849f, -0.0906f, -0.1045f, -0.1102f
+};
+
+static float ladder(float x)
+{
+    const int k = (int)((x + 1.0f) * 8.0f); /* x below -1: rounds towards 0 or is clamped */
+    return x * LADDER_SLOPE + k_ladder[k < 0 ? 0 : k > 15 ? 15 : k];
+}
+
+static uint32_t run_converted(sid_voice *v, int k, float *x, uint32_t n, float gain)
+{
+    const uint8_t wave = v->wave[k];
+    if (!v->hardware || wave == OSC_PULSE || wave == OSC_SYNC_PULSE || wave == OSC_OFF)
+        return run_osc(v, k, x, n, gain);
+    float y[SID_TICK] = { 0.0f };
+    const uint32_t at = run_osc(v, k, y, n, 1.0f);
+    for (uint32_t i = 0; i < n; ++i)
+        x[i] += ladder(y[i]) * gain;
+    return at;
+}
+
 /* Renders inside one tick, n <= SID_TICK. */
 static void sid_run(sid_voice *v, float *buf, uint32_t n)
 {
@@ -1001,8 +1034,8 @@ static void sid_run(sid_voice *v, float *buf, uint32_t n)
     bool around = d != NULL;
 
     if (d) { /* the body goes around the filter, the noise through it */
-        next[0] = v->env[1].level || v->dir != 0.0f ? run_osc(v, 0, direct, n, 1.0f) : v->phase[0];
-        next[1] = run_osc(v, 1, x, n, 1.0f);
+        next[0] = v->env[1].level || v->dir != 0.0f ? run_converted(v, 0, direct, n, 1.0f) : v->phase[0];
+        next[1] = run_converted(v, 1, x, n, 1.0f);
         next[2] = v->phase[2] + v->now[2] * n;
     } else {
         for (int k = 0; k < SID_OSCS; ++k) {
@@ -1012,7 +1045,7 @@ static void sid_run(sid_voice *v, float *buf, uint32_t n)
                 const bool past = (f ? f->around : o->around) != 0;
                 const float part = f && f->level ? (float)f->level * 0.01f : 1.0f;
                 around = around || past;
-                next[k] = run_osc(v, k, past ? direct : x, n, o->level * part);
+                next[k] = run_converted(v, k, past ? direct : x, n, o->level * part);
             } else {
                 next[k] = v->phase[k] + v->now[k] * n;
             }
@@ -1106,6 +1139,34 @@ static bool sid_render(void *vs, float *buf, uint32_t frames)
     return !v->ended || v->declick != 0.0f;
 }
 
+/* Hardware mode: a sample never was an oscillator. It was played on the volume control, whose four bits
+ * have a ladder of the same kind, so its sixteen levels come out uneven in the same way. */
+static bool sid_out(void *vs, float *buf, uint32_t frames)
+{
+    sid_voice *v = (sid_voice *)vs;
+    if (!v->hardware || !v->is_pcm)
+        return sid_render(vs, buf, frames);
+    const float gain = v->pcm.gain, inv = gain > 0.0f ? 1.0f / gain : 0.0f;
+    bool more;
+    do {
+        float x[SC_CHUNK];
+        const uint32_t n = frames < SC_CHUNK ? frames : SC_CHUNK;
+        memset(x, 0, sizeof x);
+        more = sid_render(vs, x, n);
+        for (uint32_t i = 0; i < n; ++i)
+            if (x[i] != 0.0f)
+                buf[i] += ladder(x[i] * inv) * gain;
+        buf += n;
+        frames -= n;
+    } while (more && frames > 0);
+    return more;
+}
+
+static void sid_set_hardware(void *vs, bool on)
+{
+    ((sid_voice *)vs)->hardware = on ? 1u : 0u;
+}
+
 const sc_engine_api sc_sid_engine = {
     "sid",
     sizeof(sid_voice),
@@ -1115,8 +1176,8 @@ const sc_engine_api sc_sid_engine = {
     sid_note_on,
     sid_note_off,
     sid_set_macro,
-    sid_render,
-    NULL /* set_hardware */
+    sid_out,
+    sid_set_hardware
 };
 
 /* ---- Native character: the way out ----------------------------------------------------
@@ -1128,10 +1189,21 @@ const sc_engine_api sc_sid_engine = {
 #define LP_CUTOFF_HZ  14000.0f
 #define HEADROOM      1.6f      /* the clip is flat at this level */
 
+/* Hardware mode. The amplifier at the output leans: it rests away from the middle of its range, so one
+ * half of a wave is bent before the other, and more so the louder the seat plays. The filter behind it is
+ * two parts on the board, a high-pass and a low-pass that is higher than the one above really is. */
+#define BOARD_LEAN    0.30f
+#define BOARD_HP_HZ   16.0f
+#define BOARD_LP_HZ   15900.0f
+#define BOARD_GAIN    1.03f     /* back to the loudness without all this */
+
 typedef struct sid_char {
     float dc_pole, lp;
     float x1, y1;      /* DC blocker */
     float z;           /* low-pass */
+    /* hardware mode */
+    float in, pole_board, lp_board;
+    uint8_t hardware;
 } sid_char;
 
 _Static_assert(sizeof(sid_char) <= SC_CHAR_STATE_MAX, "character state too large");
@@ -1143,11 +1215,51 @@ static void sid_char_init(void *cs, uint32_t sample_rate)
     memset(c, 0, sizeof *c);
     c->dc_pole = 1.0f - 2.0f * PI_F * DC_CUTOFF_HZ / (float)sample_rate;
     c->lp = w / (w + 1.0f);
+    c->pole_board = 1.0f - sc__hardware_pole(BOARD_HP_HZ, sample_rate);
+    c->lp_board = sc__hardware_pole(BOARD_LP_HZ, sample_rate);
+}
+
+static float sid_amplifier(float x)
+{
+    const float rest = BOARD_LEAN - BOARD_LEAN * BOARD_LEAN * BOARD_LEAN * (4.0f / 27.0f);
+    return (clip(x * (1.0f / HEADROOM) + BOARD_LEAN) - rest) * (HEADROOM * BOARD_GAIN);
+}
+
+static void sid_char_board(sid_char *c, float *buf, uint32_t frames)
+{
+    const float pole = c->pole_board, lp = c->lp_board;
+    float x1 = c->x1, y1 = c->y1, z = c->z;
+    for (uint32_t i = 0; i < frames; ++i) {
+        const float x = sid_amplifier(buf[i]);
+        y1 = x - x1 + pole * y1;
+        x1 = x;
+        z += lp * (y1 - z);
+        buf[i] = z;
+    }
+    c->x1 = x1;
+    c->y1 = y1;
+    c->z = z;
+}
+
+/* The filters keep what they hold; the last input is bent the new way, so nothing jumps. */
+static void sid_char_set_hardware(void *cs, bool on)
+{
+    sid_char *c = (sid_char *)cs;
+    if (on == (c->hardware != 0))
+        return;
+    c->hardware = on ? 1u : 0u;
+    c->x1 = on ? sid_amplifier(c->in) : clip(c->in * (1.0f / HEADROOM)) * HEADROOM;
 }
 
 static void sid_char_process(void *cs, float *buf, uint32_t frames)
 {
     sid_char *c = (sid_char *)cs;
+    if (frames > 0)
+        c->in = buf[frames - 1];
+    if (c->hardware) {
+        sid_char_board(c, buf, frames);
+        return;
+    }
     const float pole = c->dc_pole, lp = c->lp;
     float x1 = c->x1, y1 = c->y1, z = c->z;
     for (uint32_t i = 0; i < frames; ++i) {
@@ -1167,5 +1279,5 @@ const sc_character_api sc_sid_character = {
     sizeof(sid_char),
     sid_char_init,
     sid_char_process,
-    NULL /* set_hardware */
+    sid_char_set_hardware
 };
