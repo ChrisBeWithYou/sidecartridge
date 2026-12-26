@@ -8,6 +8,7 @@ set(SC_TESTS
   test_loop
   test_many_chords
   test_live
+  test_print_live
   test_ring
   test_chords
   test_chord_model

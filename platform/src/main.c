@@ -537,7 +537,8 @@ static void hear_end(app *a)
 }
 
 /* Lets a chord be heard on the chords seat: at once and while `button` is held when the band is
- * stopped, for a beat on the next beat when it plays. No print has it: the engine sees to that. */
+ * stopped, for a beat on the next beat when it plays. Never during a live print, which would have
+ * it: any button ends that first. */
 static void hear_chord(app *a, const sc_chord *c, int button)
 {
     audition *h = &a->hear;
@@ -1112,6 +1113,8 @@ static void print_log_asked(const app *a)
                    (unsigned)s->enabled, (unsigned)s->print, (unsigned)s->muted, (double)s->level,
                    (unsigned)s->feel.pattern);
     }
+    printf("print: the engine prints notes played from the downbeat on; the melody is on seat %u (%s)\n",
+           (unsigned)a->lead, a->lead_hidden ? "nobody sits there" : "the lead's");
     printf("print: engine now: playing %u, phase %s, song pending %d, serial %u\n",
            (unsigned)a->stats.playing, print_phase_name(a->stats.print_phase), a->song_pending,
            (unsigned)a->stats.song_serial);
@@ -1245,6 +1248,7 @@ static void print_go(app *a)
     /* Silence first. The song and the print follow once the engine has let go of the last one. */
     print_page_song(&a->edit, a->mute_want, &a->print_song);
     print_page_job(p, &a->print_song, a->mute_want, NULL, &a->print_req);
+    lead_hide(a, &a->print_song); /* as in playback; only what is played on it is printed */
     memset(&a->print, 0, sizeof a->print);
     sc_print_plan_make(&a->print_song, &a->print_req.p, (uint32_t)a->audio.have.freq, &a->print.plan);
     a->print.count_in = a->print_req.p.count_in;
@@ -1279,8 +1283,8 @@ static void print_service(app *a)
         c.u.song = &a->print_song;
         if (sc_engine_post(a->audio.engine, &c)) {
             ++a->songs_posted;
-            ui_song_posted(&a->ui, &a->print_song, a->songs_posted, a->band.style, a->band.tier,
-                           a->band.engine);
+            ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier,
+                           a->band.engine); /* without the melody's hidden player */
             memset(&c, 0, sizeof c);
             c.type = SC_CMD_PRINT;
             c.u.print = a->print_req.p;

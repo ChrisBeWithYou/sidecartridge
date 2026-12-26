@@ -213,7 +213,7 @@ void sc__engine_snap_gains(sc_engine *e)
 
 void sc__engine_release(sc_engine *e)
 {
-    release_voices(e, true, false);
+    release_voices(e, true, true);
 }
 
 void sc__engine_cut(sc_engine *e)
@@ -264,11 +264,6 @@ void sc__engine_settle_songs(sc_engine *e)
 
 static void handle_command(sc_engine *e, const sc_cmd *c)
 {
-    /* Nothing but the band gets into a print. */
-    if (sc__printing(e) && (c->type == SC_CMD_NOTE_ON || c->type == SC_CMD_NOTE_OFF ||
-                            c->type == SC_CMD_ALL_NOTES_OFF))
-        return;
-
     switch (c->type) {
     case SC_CMD_PLAY:
         if (!e->has_song)
@@ -354,7 +349,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
 
     case SC_CMD_ALL_NOTES_OFF:
         sc__live_unhold(e, SC_MAX_SEATS, 0);
-        release_voices(e, true, true);
+        release_voices(e, !sc__printing(e), true); /* the band's part of a print is the take */
         break;
 
     default:
@@ -368,6 +363,7 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
     sc_patch tmp;
     const sc_patch *patch = seat_patch(e, seat, &tmp);
     int64_t off = INT64_MAX;
+    sc__print_join(e, seat);
     if (length_16ths && e->has_song)
         off = frame + sc__tick_frames(&e->songs[e->play_slot], e->sample_rate,
                                       (int64_t)length_16ths * SC_TICKS_PER_16);

@@ -14,7 +14,14 @@
  * looks back milliseconds and reads its sway off the loop, whose start is the same modulo the
  * loop in the pre-roll and after it. The room is like the echo, but shorter: a bar,
  * a second for that bar's notes to fade, and as long as the room rings. The seats' filters
- * forget within milliseconds and read their sweep off the loop, and so do tape and vinyl. */
+ * forget within milliseconds and read their sweep off the loop, and so do tape and vinyl.
+ *
+ * Live notes (SC_CMD_NOTE_ON) are in the print as they are heard. The pre-roll is silent, so one
+ * struck in it waits with those of sc_live.c and starts on the downbeat, after the band's notes there,
+ * if it is still held then. From the downbeat on they are plain live notes. At the end they are cut
+ * or let go with everything else, and none begins in the tail. A seat the print leaves out, because
+ * its player is muted, comes in with the first note played on it: its instrument is heard, its
+ * player still is not. Until then not a sample differs from a print nobody plays in. */
 #include "sc_internal.h"
 
 #include <string.h>
@@ -236,6 +243,7 @@ static void begin(sc_engine *e)
                                                   : preroll_frames(s, &ps->p, rate);
     ps->fading = 0;
     ps->mix_mask = print_seats(s, &ps->p);
+    ps->joined = 0;
     ps->solo = ps->p.stem;
     ps->anchor_ticks = regions > 0 && ticks % regions == 0 ? ticks / regions : 0;
     ps->loop_frames = sc__tick_frames(s, rate, ticks);
@@ -283,6 +291,23 @@ void sc__print_request(sc_engine *e, const sc_print *p, int64_t file_preroll)
     ps->start = ps->downbeat = ps->end = 0;
 }
 
+void sc__print_join(sc_engine *e, uint8_t seat)
+{
+    sc_print_state *ps = &e->print;
+    const uint8_t bit = (uint8_t)(1u << seat);
+    if (!sc__printing(e) || (ps->mix_mask & bit))
+        return;
+    for (int i = 0; i < SC_MAX_VOICES; ++i) { /* unheard until now, so nothing can click */
+        sc_voice *v = &e->pool.voices[i];
+        if (v->active && v->seat == seat) {
+            v->active = 0;
+            v->off_frame = INT64_MAX;
+        }
+    }
+    ps->mix_mask |= bit;
+    ps->joined |= bit;
+}
+
 void sc__print_leave(sc_engine *e, uint8_t phase)
 {
     sc_print_state *ps = &e->print;
@@ -295,6 +320,8 @@ void sc__print_leave(sc_engine *e, uint8_t phase)
         ps->base_slot = NO_SLOT;
         ps->fading = 0;
         ps->mix_mask = 0xFFu;
+        ps->joined = 0;
+        sc__live_unhold(e, SC_MAX_SEATS, 0);
         ps->solo = 0;
         ps->anchor_ticks = 0;
         ps->phase = phase;
@@ -328,6 +355,7 @@ int64_t sc__print_step(sc_engine *e)
             e->play_origin = ps->downbeat;
             e->playing = 1;
             ps->phase = SC_PRINT_LOOP;
+            sc__live_strike(e, ps->downbeat);
             sc__ui_note(e, SC_UI_TRANSPORT, 0, 1, 0, e->cursor, 0);
             break;
         case SC_PRINT_LOOP:
@@ -341,6 +369,7 @@ int64_t sc__print_step(sc_engine *e)
             e->playing = 0;
             e->gen.running = 0;
             sc_queue_clear(&e->queue);
+            sc__live_unhold(e, SC_MAX_SEATS, 0);
             sc__engine_release(e);
             ps->phase = SC_PRINT_TAIL;
             ps->quiet = 0;
