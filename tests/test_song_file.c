@@ -692,7 +692,27 @@ static void test_files(void)
     CHECK(file_text(DIR_NAME "/a.song.tmp", g_text) == 11 && !strcmp(g_text, "half a song"));
     CHECK(file_text(a, g_text) == song_write(&e, g_again, sizeof g_again) && !strcmp(g_text, g_again));
 
+    /* another program took the name after song_save() had looked: its file stays, and so does ours, for
+     * the next name */
+    put_text(DIR_NAME "/x.wav", "ours");
+    CHECK(song__take_place(DIR_NAME "/x.wav", a, false) == SONG_EXISTS);
+    CHECK(song_load(a, &back, NULL) == SONG_OK && same_song(&back.song, &e.song));
+    CHECK(file_text(DIR_NAME "/x.wav", g_text) == 4);
+    CHECK(song__take_place(DIR_NAME "/x.wav", DIR_NAME "/y.wav", false) == SONG_OK);
+    CHECK(file_text(DIR_NAME "/x.wav", g_text) == 0 && file_text(DIR_NAME "/y.wav", g_text) == 4);
+    put_text(DIR_NAME "/x.wav", "newer");
+    CHECK(song__take_place(DIR_NAME "/x.wav", DIR_NAME "/y.wav", true) == SONG_OK);
+    CHECK(file_text(DIR_NAME "/y.wav", g_text) == 5);
+    for (int k = 0; k < 2; ++k) { /* what is no collision is not called one */
+        CHECK(song__take_place(DIR_NAME "/x.wav", DIR_NAME "/none.song", k) == SONG_FAILED);
+        CHECK(song__take_place(DIR_NAME "/y.wav", DIR_NAME "/none/y.wav", k) == SONG_FAILED);
+    }
+    remove(DIR_NAME "/y.wav");
+
     CHECK(make_dir(DIR_NAME "/folder.song") == 0);
+    put_text(DIR_NAME "/x.wav", "ours");
+    CHECK(song__take_place(DIR_NAME "/x.wav", DIR_NAME "/folder.song", false) == SONG_EXISTS);
+    remove(DIR_NAME "/x.wav");
     CHECK(song_save(DIR_NAME "/folder.song", &d, false) == SONG_EXISTS);
     CHECK(song_save(DIR_NAME "/folder.song", &d, true) == SONG_FAILED);
     CHECK(song_load(DIR_NAME "/folder.song", &back, &g_rep) == SONG_CANNOT_OPEN);

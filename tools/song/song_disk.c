@@ -60,16 +60,28 @@ static unsigned long program_number(void)
 #endif
 }
 
-static bool take_place(const char *from, const char *to, bool replace)
+song_result song__take_place(const char *from, const char *to, bool replace)
 {
 #ifdef _WIN32
-    return MoveFileExA(from, to, MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)) != 0;
+    if (MoveFileExA(from, to, MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)))
+        return SONG_OK;
+    const DWORD why = GetLastError();
+    return !replace && (why == ERROR_ALREADY_EXISTS || why == ERROR_FILE_EXISTS) ? SONG_EXISTS : SONG_FAILED;
 #else
-    /* The cards have file systems without links, so there is no rename that refuses to replace. The
-     * caller has looked; only a second program saving the same name in between could be hit. */
-    (void)replace;
-    if (rename(from, to) != 0)
-        return false;
+    /* A second name for the file, unlike a rename, never replaces another. The cards have file systems
+     * without links; there it is a look and a rename, and only a second program that saves the same name
+     * right between the two could be hit. */
+    if (!replace && link(from, to) == 0) {
+        if (unlink(from) != 0) {
+            (void)unlink(to);
+            return SONG_FAILED;
+        }
+    } else {
+        if (!replace && (errno == EEXIST || there(to)))
+            return SONG_EXISTS;
+        if (rename(from, to) != 0)
+            return SONG_FAILED;
+    }
     char dir[PATH_ROOM];
     const char *slash = strrchr(to, '/');
     const size_t n = slash ? (size_t)(slash - to) + 1 : 0;
@@ -82,7 +94,7 @@ static bool take_place(const char *from, const char *to, bool replace)
             close(fd);
         }
     }
-    return true;
+    return SONG_OK;
 #endif
 }
 
@@ -110,14 +122,10 @@ song_result song_save(const char *path, const song_doc *d, bool replace)
     bool ok = fwrite(text, 1, len, f) == len && fflush(f) == 0 && onto_card(f);
     ok = fclose(f) == 0 && ok;
     free(text);
-    if (ok && !replace && there(path)) {
+    const song_result res = ok ? song__take_place(temp, path, replace) : SONG_FAILED;
+    if (res != SONG_OK)
         remove(temp);
-        return SONG_EXISTS;
-    }
-    if (ok && take_place(temp, path, replace))
-        return SONG_OK;
-    remove(temp);
-    return SONG_FAILED;
+    return res;
 }
 
 song_result song_load(const char *path, song_doc *d, song_report *report)
