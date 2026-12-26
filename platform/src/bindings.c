@@ -202,6 +202,8 @@ const ui_binding ui_bindings[] = {
     { PLAYED | PRINTING, BTN_R1, BTN_L2, ACT_OCTAVE, B(BTN_L1) | B(BTN_L2), 0, "octave",
       "Melody up (L1) or down (L2)", 0, NULL },
     { PLAYED | PRINTING, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_SELECT, ACT_FREEZE, B(BTN_SELECT), 0, "freeze scale",
+      "Freeze melody to the key", ALT_FROZEN, "follow chord" },
     { PICKER, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
     { STAGE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 14, "fill", "Drum fill; hold for more", 0, NULL },
     { WRITE, BTN_L1, BTN_R2, ACT_FILL, B(BTN_R2), 0, "fill", "Drum fill; hold for more", 0, NULL },
@@ -328,7 +330,8 @@ const ui_binding *binding_shown(int ctx, int n)
 
 const char *binding_label(const ui_binding *b, int playing, int band)
 {
-    if ((b->alt == ALT_PLAYING && playing) || (b->alt == ALT_BAND && band))
+    if ((b->alt == ALT_PLAYING && playing) || (b->alt == ALT_BAND && (band & 1)) ||
+        (b->alt == ALT_FROZEN && (band & 2)))
         return b->alt_label;
     return b->label;
 }

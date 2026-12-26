@@ -29,6 +29,7 @@ typedef struct band_state {
     int8_t     chair_role[SC_MAX_SEATS]; /* a role, or one of the two above */
     sound_pick sounds[SC_MAX_SEATS];     /* by chair, each for one style (picker.h) */
     uint8_t    fx_pick[FX_COUNT];        /* a step, or FX_FOLLOW: as the style (picker.h) */
+    int        frozen;                   /* the melody keeps the key's scale over every chord (melody.h) */
     float      tone;                     /* Tone of the chords seat, below 0 = the demo's */
 } band_state;
 

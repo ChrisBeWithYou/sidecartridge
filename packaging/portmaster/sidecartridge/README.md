@@ -112,6 +112,7 @@ opens on the row used last.
 | R1 (tap) | Open the Print page; close it again |
 | R1 (hold) + D-pad or a face button | Play a melody: chord notes on the face buttons, the notes between on the D-pad |
 | R1 (hold) + L1 / L2 | The melody an octave up / down while held |
+| R1 (hold) + Select | Freeze the melody: the scale of the key in a row, D-pad then face buttons, the same over every chord. Again: back to the notes of each chord |
 | R2 | Drum fill to the next bar; keep holding for more |
 | Select + L1 | Everyone back in, no fill |
 | Band page: Up / Down | Go to another row |

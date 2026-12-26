@@ -1,0 +1,65 @@
+# The melody frozen to the key's scale and back, over a loop whose chords change every bar.
+#   sidecartridge --screen stage --script freeze_pages.txt
+# The demo at 112 BPM: a bar is 2143 ms. The same four buttons are played over each chord, first
+# following the chords and then frozen.
+100 Start
+1000 R1+
+1300 shot freeze-01-follows.bmp
+3400 shot freeze-02-follows-next.bmp
+# a note is held while the layout is switched
+3500 South+
+3600 Select+
+3700 Select-
+3800 shot freeze-03-frozen.bmp
+3900 South-
+4000 Down+
+4150 Down-
+4200 Right+
+4350 Right-
+4400 South+
+4550 South-
+4600 East+
+4700 shot freeze-04-frozen-note.bmp
+4750 East-
+5600 shot freeze-05-frozen-next.bmp
+7700 shot freeze-06-frozen-after.bmp
+7800 L1+
+7900 East+
+8000 shot freeze-07-frozen-octave.bmp
+8100 East-
+8200 L1-
+8300 R1-
+8500 shot freeze-08-stage.bmp
+# Select first and then R1 is the way to the chords, and changes nothing here
+8700 Select+
+8800 R1+
+8900 R1-
+9000 Select-
+9300 R1+
+9700 shot freeze-09-chords.bmp
+9800 R1-
+9900 Select+
+10000 R1+
+10100 R1-
+10200 Select-
+# the band page
+10400 L1
+10900 R1+
+11300 shot freeze-10-band-page.bmp
+11400 Select
+11500 shot freeze-11-follows-again.bmp
+11600 R1-
+11700 L1
+# a long Select is the help page, before and after
+12000 Select+
+12700 Select-
+12900 shot freeze-12-help.bmp
+13000 East
+13200 Select+
+13300 R1+
+13400 R1-
+13500 Select-
+13800 Select+
+14500 Select-
+14700 shot freeze-13-help-chords.bmp
+14800 East

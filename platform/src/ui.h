@@ -69,6 +69,7 @@ typedef struct ui_band {
     int            lead_hidden; /* nobody sits there: only the sound is there */
     unsigned       fx_set;     /* effects set by hand, a bit per fx_id */
     unsigned       melody;     /* slots of melody.h being held */
+    int            frozen;     /* they play the key's scale, whatever the chord */
     const print_status *print;
     const sc_song *print_song; /* what the Print page shows and prints */
 } ui_band;
@@ -178,6 +179,8 @@ void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style
                     int engine);
 /* The chord being heard, compiled; of `fallback` before any song has been heard. */
 const sc_harmony_frame *ui_heard_frame(const ui_state *u, const sc_song *fallback);
+/* And the song it is in, whose key may still be another than the one just picked. */
+const sc_song *ui_heard_song(const ui_state *u, const sc_song *fallback);
 /* The octave L1 and L2 ask for while R1 is held: -1, 0 or 1. */
 int  ui_octave(const ui_state *u);
 /* Shows a line over the players for a moment. */

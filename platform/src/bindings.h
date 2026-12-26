@@ -45,6 +45,7 @@ typedef enum {
     ACT_STYLE_PREV, ACT_STYLE_NEXT, ACT_OUT_PREV, ACT_OUT_NEXT,
     ACT_TAKE, ACT_RICH_LESS, ACT_RICH_MORE, ACT_DRUMS, ACT_FLIP, ACT_TEST_PREV, ACT_TEST_NEXT,
     ACT_MUTE, ACT_FILL, ACT_HOME, ACT_MELODY,
+    ACT_FREEZE,                      /* the melody follows the chord, or keeps the key's scale (melody.h) */
     /* the Chords screen; ui_state.gesture says which button and what was held with it */
     ACT_PLACE, ACT_SLOT, ACT_PART, ACT_BANK, ACT_DELETE, ACT_UNDO, ACT_REDO,
     ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
@@ -71,7 +72,7 @@ typedef enum {
 /* For ui_binding.hold: any one of the four directions. */
 #define HOLD_DPAD (BTN_COUNT + 1)
 
-typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND } binding_alt;
+typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND, ALT_FROZEN } binding_alt;
 
 typedef struct ui_binding {
     uint32_t    where;   /* a bit per binding_context */
@@ -100,6 +101,7 @@ const ui_binding *binding_hint(int ctx, int n);
 const ui_binding *binding_layer(int ctx, int with, int n);
 /* The i-th entry of a context that has something to show, or NULL past the last. */
 const ui_binding *binding_shown(int ctx, int i);
+/* band: bit 0, there is a style; bit 1, the melody's scale is frozen. */
 const char *binding_label(const ui_binding *b, int playing, int band);
 /* The keys in words, for the debug readout: "L1", "hold Select", "Select+Up". */
 void binding_keys(const ui_binding *b, char *out, size_t cap);

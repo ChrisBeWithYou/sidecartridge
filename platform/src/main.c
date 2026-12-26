@@ -551,7 +551,8 @@ static void melody_down(app *a, int button)
     melody_map map;
     melody_note end;
     if (slot < 0) return;
-    melody_map_make(ui_heard_frame(&a->ui, &a->edit), ui_octave(&a->ui), &map);
+    melody_map_now(ui_heard_song(&a->ui, &a->edit), ui_heard_frame(&a->ui, &a->edit), a->band.frozen,
+                   ui_octave(&a->ui), &map);
     if (melody_press(&a->melody, slot, a->lead, map.pitch[slot], &end))
         post_live(a, SC_CMD_NOTE_OFF, end.seat, end.pitch);
     post_live(a, SC_CMD_NOTE_ON, a->lead, map.pitch[slot]);
@@ -1471,6 +1472,10 @@ static void button_act(app *a, const input_event *e)
         post_live(a, SC_CMD_NOTE_ON, a->chord_seat[fi], a->chord_notes[fi]);
         break;
     case ACT_MELODY: melody_down(a, e->button); break;
+    case ACT_FREEZE: /* notes held go on: each button ends the one it began */
+        a->band.frozen = !a->band.frozen;
+        printf("melody: %s\n", a->band.frozen ? "frozen to the key's scale" : "follows the chord");
+        break;
     case ACT_MUTE: {
         const int seat = picker_mute_seat(e->button);
         if (seat >= 0 && a->edit.seats[seat].enabled)
@@ -2371,6 +2376,7 @@ int main(int argc, char **argv)
         band.lead_hidden = a.lead_hidden;
         for (int i = 0; i < MELODY_SLOTS; ++i)
             band.melody |= (unsigned)(a.melody.on[i] != 0) << i;
+        band.frozen = a.band.frozen;
         band.print = &a.print;
         band.print_song = song_to_print(&a);
         layout_apply(&a);
