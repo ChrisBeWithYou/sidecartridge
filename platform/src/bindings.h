@@ -35,6 +35,7 @@ typedef enum {
     ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
     ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
     ACT_BUSIER, ACT_CALMER,          /* how much the band plays, on the STYLE row */
+    ACT_STYLES_PREV, ACT_STYLES_NEXT, /* there too: another family of styles */
     ACT_OCTAVE,                      /* works while it is held (melody.h) */
     ACT_WRITE,                       /* between the Stage and the Chords screen */
     ACT_GO_UP, ACT_GO_DOWN, ACT_GO_LEFT, ACT_GO_RIGHT, ACT_ERASE, /* on a song sheet */

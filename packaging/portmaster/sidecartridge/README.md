@@ -119,6 +119,7 @@ opens on the row used last.
 | SONG: Left / Right, then South | Choose what to do with the song, then do it (below) |
 | CHIP: Left / Right | Swap the chip for the whole band. From old to new: 6581 style, 8-bit, 4-bit wave, 16-bit FM, wavetable |
 | STYLE: Left / Right | Flip through the styles; hold to keep flipping |
+| STYLE: L2 / R2 | To the family of styles before / after; the drum fill is on L1 (hold) + R2 here |
 | BUSY: Left / Right | How much the band plays: sparse, groove, full |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |

@@ -6,6 +6,7 @@
 #include "motion.h"
 #include "picker.h"
 #include "chip_order.h"
+#include "style_order.h"
 #include "press.h"
 #include "route.h"
 #include "stage_model.h"
@@ -380,9 +381,9 @@ static void test_no_style(void)
     char a[32] = "x", b[32];
     place_text(-1, n, a, sizeof a);
     CHECK(!a[0]);
-    CHECK(style_step(-1, 1) == 0 && style_step(-1, -1) == n - 1);
+    CHECK(style_place(-1) == -1 && style_step(-1, 1) == style_at(0) && style_step(-1, -1) == style_at(n - 1));
     for (int i = 0; i < n; ++i) {
-        CHECK(style_step(i, 1) == (i + 1) % n && style_step(style_step(i, 1), -1) == i);
+        CHECK(style_step(style_at(i), 1) == style_at((i + 1) % n) && style_step(style_step(i, 1), -1) == i);
         place_text(i, n, a, sizeof a);
         snprintf(b, sizeof b, "%d OF %d", i + 1, n);
         CHECK(!strcmp(a, b));
@@ -395,6 +396,133 @@ static void test_no_style(void)
         const int large = font_measure(FONT_UI_L, name) <= 280;
         CHECK(font_measure(large ? FONT_UI_L : FONT_UI_M, name) <= 280 && font_measure(FONT_UI_M, b) <= 94);
     }
+}
+
+/* ---- The order of the styles --------------------------------------------------------- */
+
+static int style_of(const char *id)
+{
+    for (int i = 0; i < sc_style_count(); ++i)
+        if (!strcmp(sc_style_id(i), id))
+            return i;
+    return -1;
+}
+
+static int family_of(const style_order *o, int style)
+{
+    return o->family[style_order_place(o, style)];
+}
+
+/* Steps and jumps over any order: what holds for the core's has to hold for a longer one. */
+static void check_order(const style_order *o)
+{
+    int first[STYLES_FAMILIES], families = 0;
+    for (int i = 0; i < o->count; ++i) {
+        CHECK(style_order_place(o, o->style[i]) == i); /* each is there once */
+        if (!i || o->family[i] != o->family[i - 1]) {
+            CHECK(!i || o->family[i] > o->family[i - 1]); /* a family is in one piece */
+            first[families++] = o->style[i];
+        }
+    }
+    CHECK(style_order_jump(o, -1, 1) == first[0] && style_order_jump(o, -1, -1) == first[families - 1]);
+    for (int i = 0, f = 0; i < o->count; ++i) {
+        while (f + 1 < families && style_order_place(o, first[f + 1]) <= i)
+            ++f;
+        CHECK(style_order_jump(o, o->style[i], 1) == first[(f + 1) % families]);
+        CHECK(style_order_jump(o, o->style[i], -1) == first[(f + families - 1) % families]);
+    }
+}
+
+static const char *made_up[STYLE_ORDER_MAX];
+static const char *made_up_id(int style) { return made_up[style]; }
+
+static void test_style_order(void)
+{
+    const int n = sc_style_count(), soul = style_of("soul");
+    static style_order o;
+    int lines = 0, seen = 0, missing = 0, at = soul;
+    char a[32];
+
+    for (; style_order_line(lines); ++lines)
+        for (int i = 0; i < lines; ++i)
+            CHECK(strcmp(style_order_line(i), style_order_line(lines)));
+    CHECK(n <= STYLE_ORDER_MAX && lines <= STYLE_ORDER_MAX);
+    style_order_make(&o, n, sc_style_id);
+    CHECK(o.count == n);
+    check_order(&o);
+    for (int i = 0; i < n; ++i)
+        if (family_of(&o, i) == STYLES_MORE) {
+            printf("no line in style_order.c for the style %s\n", sc_style_id(i));
+            ++missing;
+        }
+    CHECK(!missing);
+
+    /* once round, every style once */
+    do {
+        at = style_step(at, 1);
+        ++seen;
+    } while (at != soul && seen <= n);
+    CHECK(seen == n);
+
+    /* START's band is the first of all; its neighbours */
+    CHECK(soul >= 0 && style_place(soul) == 0 && style_at(0) == soul && style_at(-1) == style_at(n - 1));
+    CHECK(style_step(soul, 1) == style_of("gospel") && style_step(soul, -1) == style_of("reggae"));
+    style_family_text(soul, a, sizeof a);
+    CHECK(!strncmp(a, "SOUL 1 OF ", 10));
+    style_family_text(-1, a, sizeof a);
+    CHECK(!a[0]);
+
+    /* all that the table knows, and two it does not: those are the last, and in reach */
+    for (int i = 0; i < lines; ++i)
+        made_up[i] = style_order_line(lines - 1 - i);
+    made_up[lines] = "nobody_wrote_this";
+    made_up[lines + 1] = "nor_this";
+    style_order_make(&o, lines + 2, made_up_id);
+    CHECK(o.count == lines + 2 && o.style[lines] == lines && o.style[lines + 1] == lines + 1);
+    CHECK(family_of(&o, lines) == STYLES_MORE && family_of(&o, lines - 1) == STYLES_SOUL);
+    check_order(&o);
+    CHECK(style_order_jump(&o, lines - 1, -1) == lines); /* from soul */
+
+    /* a core with two of them: the others are passed over */
+    made_up[0] = "jazz";
+    made_up[1] = "soul";
+    style_order_make(&o, 2, made_up_id);
+    CHECK(o.count == 2 && o.style[0] == 1 && o.style[1] == 0 && family_of(&o, 0) == STYLES_JAZZ);
+    check_order(&o);
+    style_order_make(&o, 0, made_up_id);
+    CHECK(o.count == 0 && style_order_jump(&o, 0, 1) == -1);
+
+    /* the row says which family it is beside its own name, with two digits in both numbers */
+    static const int sizes[4][2] = { { 640, 480 }, { 720, 480 }, { 720, 720 }, { 960, 540 } };
+    for (int z = 0; z < 4; ++z)
+        for (int f = 0; f < STYLES_FAMILIES; ++f) {
+            picker p;
+            picker_box q[ROW_COUNT];
+            picker_init(&p);
+            p.row = p.from = ROW_STYLE;
+            picker_layout(&p, sizes[z][0], sizes[z][1], 9000.0, 1, q);
+            const int w = q[ROW_STYLE].w - 100, h = q[ROW_STYLE].h - 6; /* inside() and disc_r() of overlay.c */
+            const int r = h / 2 - 8 > w * 9 / 40 ? w * 9 / 40 : h / 2 - 8, room = w - 2 * r - 28;
+            snprintf(a, sizeof a, "%s 10 OF 10", style_family_name(f));
+            CHECK(style_family_name(f)[0] && font_measure(FONT_UI_M, "STYLE") + 20 + font_measure(FONT_UI_M, a) <= room);
+        }
+    CHECK(font_measure(FONT_UI_M, "49 OF 49") <= 94); /* and the strip how many there are */
+}
+
+/* L2 and R2 on the STYLE row ask for a family; anywhere else they are not the picker's. */
+static void test_style_jump(void)
+{
+    picker p;
+    picker_request r;
+    picker_init(&p);
+    for (int row = 0; row < ROW_COUNT; ++row)
+        for (int dir = -1; dir <= 1; dir += 2) {
+            p.row = row;
+            p.nudge = 0;
+            const int asked = picker_jump(&p, dir, 50.0, &r);
+            CHECK(asked == (row == ROW_STYLE) && p.nudge == (asked ? dir : 0));
+            CHECK(!asked || (r.type == REQ_STYLE_FAMILY && r.dir == dir && p.t_nudge == 50.0));
+        }
 }
 
 static void test_reopen(void)
@@ -584,6 +712,8 @@ static void test_bindings(void)
         CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_PREV) && hinted_at(CTX_FLIP, 640, playing, ACT_LIST));
         CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_WRITE) && hinted_at(CTX_FLIP, 640, playing, ACT_FLIP_BACK));
         CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_HELP) && hinted_at(CTX_STYLE, 640, playing, ACT_BUSIER));
+        CHECK(hinted_at(CTX_STYLE, 640, playing, ACT_PREV) && hinted_at(CTX_STYLE, 640, playing, ACT_STYLES_PREV));
+        CHECK(hinted_at(CTX_STYLE, 640, playing, ACT_HELP));
         CHECK(hinted_at(CTX_SONG, 640, playing, ACT_MUTE)); /* the Stage's has no room for it */
     }
     CHECK(binding_shown(CTX_STAGE, 0)->action == ACT_WRITE); /* first on the help page */
@@ -611,16 +741,19 @@ static void test_bindings(void)
         CHECK(binding_find(c, BTN_L1, BTN_R1)->action == ACT_OCTAVE);
         CHECK(binding_find(c, BTN_L2, BTN_R1)->action == ACT_OCTAVE);
         CHECK(!binding_find(c, BTN_R1, BTN_L1)); /* mutes first: R1 adds nothing */
-        /* the fill is there whatever else is held, home only with Select */
-        CHECK(binding_find(c, BTN_R2, -1)->action == ACT_FILL);
+        /* the fill is there whatever else is held, home only with Select; on the STYLE row, where the bare
+         * button goes to the next family, it stays under the shoulders */
+        CHECK(binding_find(c, BTN_R2, -1)->action == (c == CTX_STYLE ? ACT_STYLES_NEXT : ACT_FILL));
         CHECK(binding_find(c, BTN_R2, BTN_L1)->action == ACT_FILL);
         CHECK(binding_find(c, BTN_R2, BTN_R1)->action == ACT_FILL);
         CHECK(binding_find(c, BTN_L1, BTN_SELECT)->action == ACT_HOME);
-        /* L2 and Select with West belong to the sounds, on the players row alone */
+        /* L2 is about families wherever it does something: of styles, and with a hold beside it of sounds.
+         * Select with West belongs to the sounds, on the players row alone */
         const ui_binding *family = binding_find(c, KEY_TAP | BTN_L2, -1), *back = binding_find(c, BTN_WEST, BTN_SELECT);
         CHECK(c == CTX_PLAYERS ? family && family->action == ACT_FAMILY : !family);
         const ui_binding *chip = binding_find(c, KEY_LONG | BTN_L2, -1);
-        CHECK(!binding_find(c, BTN_L2, -1)); /* nothing on the press itself */
+        const ui_binding *press = binding_find(c, BTN_L2, -1); /* where a hold is possible, nothing on the press */
+        CHECK(c == CTX_STYLE ? press && press->action == ACT_STYLES_PREV : !press);
         CHECK(c == CTX_PLAYERS ? chip && chip->action == ACT_CHIP : !chip);
         CHECK(c == CTX_PLAYERS ? back && back->action == ACT_STYLE_SOUND : !back);
         /* a spent shoulder does nothing at all */
@@ -883,14 +1016,6 @@ static void test_shelf_steps(void)
                 s = dressed(&p, role, e, style);
                 CHECK(sc_seat_voice(&s) == sh.voice[0]);
             }
-}
-
-static int style_of(const char *id)
-{
-    for (int i = 0; i < sc_style_count(); ++i)
-        if (!strcmp(sc_style_id(i), id))
-            return i;
-    return -1;
 }
 
 /* What a pick outlasts: a chip, not a style or another player. */
@@ -1249,6 +1374,8 @@ int main(void)
     test_mutes_sent();
     test_rows();
     test_no_style();
+    test_style_order();
+    test_style_jump();
     test_reopen();
     test_row_layout();
     test_bindings();

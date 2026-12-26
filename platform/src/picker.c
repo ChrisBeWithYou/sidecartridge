@@ -47,12 +47,6 @@ void place_text(int at, int count, char *out, size_t cap)
         snprintf(out, cap, "%d OF %d", at + 1, count);
 }
 
-int style_step(int style, int dir)
-{
-    const int n = sc_style_count(), to = style + (dir < 0 ? -1 : 1);
-    return to < 0 ? n - 1 : to >= n ? 0 : to;
-}
-
 void picker_init(picker *p)
 {
     memset(p, 0, sizeof *p);
@@ -118,6 +112,16 @@ int picker_change(picker *p, int dir, double now, picker_request *out)
         p->chords.len = T_S;
     }
     ask(out, type[p->row], dir, 0);
+    return 1;
+}
+
+int picker_jump(picker *p, int dir, double now, picker_request *out)
+{
+    if (p->row != ROW_STYLE)
+        return 0;
+    ask(out, REQ_STYLE_FAMILY, dir, 0);
+    p->nudge = out->dir;
+    p->t_nudge = now;
     return 1;
 }
 

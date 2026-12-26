@@ -1,11 +1,10 @@
 # The shelf of sounds on the PLAYERS row, on several chips.
-#   sidecartridge --screen stage --script shelf_pages.txt
+#   sidecartridge --screen stage --style blues --script shelf_pages.txt
 100 Start
 400 L1
 500 Right
 550 Right
 700 Down
-900 Right
 1100 Down
 1200 Down
 4600 shot shelf-01-style-sound.bmp

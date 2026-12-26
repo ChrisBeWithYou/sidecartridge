@@ -471,6 +471,13 @@ static int do_action(ui_state *u, int action)
         if (picker_busy(&u->pick, action == ACT_BUSIER ? 1 : -1, &r))
             request(u, &r);
         break;
+    case ACT_STYLES_PREV:
+    case ACT_STYLES_NEXT:
+        if (picker_jump(&u->pick, action == ACT_STYLES_NEXT ? 1 : -1, t, &r)) {
+            u->style_dir = r.dir;
+            request(u, &r);
+        }
+        break;
     case ACT_FX_LESS:
     case ACT_FX_MORE:
     case ACT_FX_STYLE:
