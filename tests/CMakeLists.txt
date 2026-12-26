@@ -67,4 +67,8 @@ endif()
 if(TARGET sc_render)
   add_test(NAME test_render_list COMMAND sc_render --list)
   set_tests_properties(test_render_list PROPERTIES PASS_REGULAR_EXPRESSION "3[*] Walk")
+  # and both tempo ranges where a feel's newer parts have another
+  add_test(NAME test_render_list_tempo COMMAND sc_render --list)
+  set_tests_properties(test_render_list_tempo PROPERTIES
+                       PASS_REGULAR_EXPRESSION "Bluegrass [^\n]*120-160 [(][+] 104-160[)]")
 endif()
