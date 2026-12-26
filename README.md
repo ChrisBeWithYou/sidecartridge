@@ -78,8 +78,9 @@ All screenshots are from the desktop build at 640x480, the size of the main targ
 - **Chord entry:** one-button chords on the handheld. The
   [button map](docs/design/chord-input.md) is designed, the screen is not built.
 - **Recording a melody.** You can play one over the band, but it is not kept. The engine puts notes
-  played during a live print into it, but in the app any button still stops a live print, so there
-  is no way to play them yet. A file print holds only the band.
+  played during a live print into it, and afterwards two files are saved: the print as it was
+  heard, and your line alone (`..._lead.wav`), as long and in step. But in the app any button still
+  stops a live print, so there is no way to play them yet. A file print holds only the band.
 - **Stems from the app.** They are made on the command line only.
 - **Arp and lead players** with parts of their own.
 - **More effects:** tape and vinyl.

@@ -791,6 +791,35 @@ typedef bool (*sc_print_sink)(void *user, const float *stereo, uint32_t frames);
 uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
                          sc_print_sink sink, void *user);
 
+/* ---- What was played during a live print -------------------------------------------------------- */
+
+/* The engine keeps the live notes of the last print, so that the same print can be made again as a
+ * file: whole, or only the line that was played (sc_print.stem). */
+#define SC_PLAYED_MAX 4096
+typedef struct sc_played {
+    int64_t  at;             /* frames from the downbeat; -1: struck before it, starts on it */
+    uint8_t  type;           /* SC_CMD_NOTE_ON, SC_CMD_NOTE_OFF or SC_CMD_ALL_NOTES_OFF */
+    uint8_t  seat, pitch, quantize, length_16ths;
+    uint16_t velocity;
+} sc_played;
+
+/* Copies them. 0: nobody played; -1: more than SC_PLAYED_MAX or `cap`, and then nothing is copied.
+ * On the control thread, once sc_stats.prints_done has gone up and before the next SC_CMD_PRINT. */
+int sc_engine_played(sc_engine *e, sc_played *out, int cap);
+/* The seats notes were played on. */
+uint8_t sc_played_seats(const sc_played *k, int n);
+/* The same as a value for sc_print.stem that holds the played line and nothing else. 0 if there is
+ * none, or if a player of the band is in the print on one of these seats. A lead has no part of his
+ * own. */
+uint8_t sc_played_line(const sc_song *song, const sc_print *p, const sc_played *k, int n);
+/* The live print again, from the downbeat on, with an engine of the caller's own at the sample rate
+ * of the live one: `song` and `p` as they were posted, `k` as sc_engine_played() gave it. The same
+ * samples as the live print, or with p->stem the part of them those seats have. The stems
+ * add up to the mix: each has its own echo and room, the limiter, tape and record go by the whole
+ * mix, and tape and record noise goes to the first seat whose player is in the print. */
+uint64_t sc_print_replay(sc_engine *e, const sc_song *song, const sc_print *p, const sc_played *k, int n,
+                         sc_print_sink sink, void *user);
+
 /* `takes` prints one after the other, takes first_take, first_take + 1 and so on of the
  * song (which is take 0). Each is rendered on its own, so nothing of one take is heard in the
  * next and each loops by itself. With SC_PRINT_END_STOP every take is plan.frames long. */

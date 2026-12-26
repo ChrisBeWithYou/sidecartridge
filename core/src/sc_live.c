@@ -235,8 +235,11 @@ void sc__live_unhold(sc_engine *e, uint8_t seat, uint8_t pitch)
 
 void sc__live_strike(sc_engine *e, int64_t pos)
 {
-    for (int i = 0; i < e->live.notes; ++i)
+    for (int i = 0; i < e->live.notes; ++i) {
         e->live.note[i].at = pos;
+        sc__played_struck(e, e->live.note[i].seat, e->live.note[i].pitch, e->live.note[i].velocity,
+                          e->live.note[i].length_16ths);
+    }
 }
 
 static void play_held(sc_engine *e, int64_t pos)

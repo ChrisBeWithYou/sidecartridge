@@ -62,6 +62,7 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc__vinyl_init(&e->vinyl, e->noise, cfg->sample_rate);
     sc__tone_init(&e->tone, cfg->sample_rate);
     e->print.mix_mask = 0xFFu;
+    atomic_init(&e->played.count, 0u);
     e->print.base_slot = 0xFFu;
     sc__live_clear(e);
 
@@ -264,6 +265,9 @@ void sc__engine_settle_songs(sc_engine *e)
 
 static void handle_command(sc_engine *e, const sc_cmd *c)
 {
+    if (c->type == SC_CMD_NOTE_ON || c->type == SC_CMD_NOTE_OFF || c->type == SC_CMD_ALL_NOTES_OFF)
+        sc__played_command(e, c);
+
     switch (c->type) {
     case SC_CMD_PLAY:
         if (!e->has_song)
@@ -650,7 +654,10 @@ static void play_back(sc_engine *e, int64_t at, uint32_t len, bool wide)
         return;
     }
     const uint8_t solo = e->print.solo;
-    const int noisy = solo ? sc__medium_noise_seat(song, e->print.mix_mask) : -1;
+    /* the band's first seat keeps the noise, unless only a played one is heard */
+    int noisy = solo ? sc__medium_noise_seat(song, (uint8_t)(e->print.mix_mask & ~e->print.joined)) : -1;
+    if (solo && noisy < 0)
+        noisy = sc__medium_noise_seat(song, e->print.mix_mask);
     const int64_t loop = e->slice.len ? e->slice.len : loop_frames(e, song);
     sc_medium_job job;
     memset(&job, 0, sizeof job);

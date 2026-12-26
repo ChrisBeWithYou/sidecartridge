@@ -380,6 +380,138 @@ static void check_stems(void)
     free(mix.x);
 }
 
+/* ---- The played line as a file of its own ----------------------------------------------------------- */
+
+typedef struct sink_buf { float *x; int64_t n, cap; } sink_buf;
+
+static bool collect(void *user, const float *x, uint32_t n)
+{
+    sink_buf *b = user;
+    if (b->n + n > b->cap)
+        return false;
+    memcpy(b->x + 2 * b->n, x, sizeof(float) * 2 * n);
+    b->n += n;
+    return true;
+}
+
+static float *replay(const sc_song *s, const sc_print *p, const sc_played *k, int n, int64_t len, bool used)
+{
+    sink_buf b = { malloc(sizeof(float) * 2 * (size_t)len), 0, len };
+    if (!b.x) exit(2);
+    test_engine t = te_make(RATE, 512u);
+    if (used) { /* an engine that is in the middle of something else */
+        static sc_song other;
+        sc_song_demo(&other);
+        te_post_song(&t, &other);
+        te_post(&t, SC_CMD_PLAY);
+        free(te_render(&t, 30000, 512));
+    }
+    CHECK(sc_print_replay(t.e, s, p, k, n, collect, &b) == (uint64_t)len && b.n == len);
+    te_free(&t);
+    return b.x;
+}
+
+/* tape, vinyl: 0, or both on. Returns how far mix less line is from the band alone. */
+static float check_line(uint8_t engine, int wrap, int left_out, uint8_t medium)
+{
+    static sc_played log[SC_PLAYED_MAX];
+    sc_song s;
+    sc_print p;
+    sc_print_plan q;
+    move m[MELODY + 1];
+    band(&s, "soul", engine);
+    s.seats[LEAD].print = (uint8_t)!left_out;
+    s.tape = s.vinyl = medium;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        s.seats[i].level *= 0.5f; /* below the limiter, which goes by the whole mix */
+    sc_print_default(&p);
+    p.loops = 2;
+    p.count_in = (uint8_t)wrap;
+    p.start = (uint8_t)(wrap ? SC_PRINT_START_WRAP : SC_PRINT_START_CLEAN);
+    CHECK(sc_print_plan_make(&s, &p, RATE, &q));
+    const int64_t D = (int64_t)q.preroll_frames, N = (int64_t)q.frames;
+    melody(m, LEAD, N / 2);
+    m[MELODY] = note(-2000, 1, LEAD, 69);
+
+    test_engine t = te_make(RATE, 512u);
+    te_post_song(&t, &s);
+    post_print(&t, &p);
+    float *live = run(&t, -D, N + 100, m, MELODY + 1, 333);
+    const int n = sc_engine_played(t.e, log, SC_PLAYED_MAX);
+    CHECK(n == MELODY + 1 && log[0].at == -1 && log[0].pitch == 69 && log[1].at == 5003);
+    CHECK(sc_engine_played(t.e, log, 3) == -1);
+    CHECK(sc_played_seats(log, n) == 1u << LEAD && sc_played_line(&s, &p, log, n) == 1u << LEAD);
+    te_free(&t);
+
+    float *mix = replay(&s, &p, log, n, N, wrap != 0);
+    const int64_t d = first_diff(mix, live + 2 * D, N);
+    CHECK_MSG(d < 0, "engine %u wrap %d: the replay differs at %lld", engine, wrap, (long long)d);
+
+    p.stem = sc_played_line(&s, &p, log, n);
+    float *line = replay(&s, &p, log, n, N, false);
+    p.stem = (uint8_t)~p.stem;
+    float *rest = replay(&s, &p, log, n, N, false);
+    p.stem = 0;
+    float *alone = replay(&s, &p, NULL, 0, N, false);
+    CHECK_MSG(first_sound(line, 0, N) >= 0 && first_sound(line, 0, N) < 400, "the line starts at %lld",
+              (long long)first_sound(line, 0, N));
+    CHECK(buf_peak(line, (size_t)(2 * N)) > 0.01f && buf_peak(mix, (size_t)(2 * N)) < 0.9f);
+    float add = 0.0f, off = 0.0f;
+    for (int64_t i = 0; i < 2 * N; ++i) {
+        add = fmaxf(add, fabsf(mix[i] - line[i] - rest[i]));
+        off = fmaxf(off, fabsf(mix[i] - line[i] - alone[i]));
+    }
+    CHECK_MSG(add < 1.0e-6f, "engine %u: line and band miss the mix by %g", engine, (double)add);
+    if (!medium)
+        CHECK_MSG(off < 1.0e-6f, "engine %u: without the line it is not the band, by %g", engine, (double)off);
+    printf("line: engine %u wrap %d tape/record %u: mix - line - rest %.2g, mix - line - band alone %.2g "
+           "(band peak %.2f)\n", engine, wrap, medium, (double)add, (double)off,
+           (double)buf_peak(alone, (size_t)(2 * N)));
+    free(live); free(mix); free(line); free(rest); free(alone);
+    return off;
+}
+
+static void check_log(void)
+{
+    static sc_played log[SC_PLAYED_MAX];
+    sc_song s;
+    sc_print p;
+    sc_print_plan q;
+    band(&s, "soul", SC_ENGINE_CHIP);
+    sc_print_default(&p);
+    CHECK(sc_print_plan_make(&s, &p, RATE, &q));
+    const int64_t D = (int64_t)q.preroll_frames, N = (int64_t)q.frames;
+    test_engine t = te_make(RATE, 512u);
+    te_post_song(&t, &s);
+
+    /* A line on a seat whose player is in the print cannot be had alone. */
+    const move bass[] = { note(1000, 1, SC_SEAT_BASS, 40), note(9000, 0, SC_SEAT_BASS, 40) };
+    post_print(&t, &p);
+    free(run(&t, -D, N, bass, 2, 256));
+    int n = sc_engine_played(t.e, log, SC_PLAYED_MAX);
+    CHECK(n == 2 && sc_played_line(&s, &p, log, n) == 0);
+    s.seats[SC_SEAT_BASS].print = 0;
+    CHECK(sc_played_line(&s, &p, log, n) == 1u << SC_SEAT_BASS);
+
+    /* The next print begins with an empty log; what is let go before the downbeat is not in it. */
+    const move gone[] = { note(-9000, 1, LEAD, 72), note(-8000, 0, LEAD, 72) };
+    post_print(&t, &p);
+    free(run(&t, -D, N, gone, 2, 256));
+    CHECK(sc_engine_played(t.e, log, SC_PLAYED_MAX) == 0 && sc_played_seats(log, 0) == 0);
+
+    /* More than it holds: said, not cut short. */
+    post_print(&t, &p);
+    free(run(&t, -D, 256, NULL, 0, 256));
+    for (int i = 0; i < SC_PLAYED_MAX / 128 + 1; ++i) {
+        for (int k = 0; k < 128; ++k)
+            te_post_note(&t, SC_CMD_NOTE_OFF, LEAD, 72, 0);
+        free(te_render(&t, 64, 64));
+    }
+    CHECK(sc_engine_played(t.e, log, SC_PLAYED_MAX) == -1);
+    te_free(&t);
+    printf("log of played notes %zu bytes\n", sizeof(sc_print_log));
+}
+
 /* The app gives the melody a seat nobody sees, with its print flag off. While nobody plays that
  * changes nothing, and neither does letting all notes go. */
 static void check_nobody(void)
@@ -461,5 +593,9 @@ int main(void)
     check_stems();
     check_nobody();
     check_events();
+    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+        (void)check_line(engine, engine & 1, engine & 2, 0);
+    (void)check_line(SC_ENGINE_CHIP, 0, 1, 50);
+    check_log();
     return test_finish("test_print_live");
 }

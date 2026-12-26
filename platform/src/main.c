@@ -157,6 +157,7 @@ typedef struct app {
     print_job     print_req;
     print_status  print;
     printer       printer;
+    uint32_t      prints_seen;             /* live prints that have ended, as far as was looked */
     double        result_row, result_nudge;  /* the page as it was when a file was done */
 
     int           out_index;     /* -1 = system default, else index in SDL's output list */
@@ -1271,9 +1272,28 @@ static void print_live_end(app *a)
     a->song_dirty = 1; /* the engine still has the print's song */
 }
 
+/* A live print has reached its end: if somebody played in it, it is saved, and the line alone too.
+ * The worker renders both again from the notes, so the audio thread has nothing to do with it. */
+static void print_keep(app *a)
+{
+    if (a->stats.prints_done == a->prints_seen)
+        return;
+    a->prints_seen = a->stats.prints_done;
+    if (a->printer.running)
+        return; /* never: a live print does not start before the worker is done */
+    const int n = sc_engine_played(a->audio.engine, a->printer.job.played, SC_PLAYED_MAX);
+    if (n < 0)
+        printf("print: too many notes were played to save them\n");
+    if (printer_start_live(&a->printer, &a->print_req, &a->print_song, (uint32_t)a->audio.have.freq, n,
+                           sc_style_id(a->band.style), a->opt.prints_dir))
+        printf("print: %d notes and releases were played, saving the print and the line alone\n", n);
+}
+
 static void print_service(app *a)
 {
     const sc_stats *st = &a->stats;
+    if (a->audio_ok)
+        print_keep(a);
     if (a->live_print == LIVE_ASKED && !a->song_pending && !st->playing &&
         st->print_phase == SC_PRINT_OFF) {
         sc_cmd c;

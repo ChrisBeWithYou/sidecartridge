@@ -226,6 +226,12 @@ typedef struct sc_print_state {
     uint8_t  base_slot;     /* song slot to go back to afterwards */
 } sc_print_state;
 
+/* The live notes of the last print (sc_print_replay.c). */
+typedef struct sc_print_log {
+    sc_played   note[SC_PLAYED_MAX];
+    atomic_uint count;      /* SC_PLAYED_MAX + 1: too many */
+} sc_print_log;
+
 struct sc_engine {
     uint32_t magic;
     uint32_t sample_rate;
@@ -274,6 +280,7 @@ struct sc_engine {
 
     sc_print_state print;
     sc_live        live;
+    sc_print_log   played;
 
     /* Interface events (sc_events.c); NULL when no ring is attached. */
     sc_ui_ring *ui_ring;
@@ -336,6 +343,12 @@ int64_t sc__print_step(sc_engine *e);
 void    sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at,
                          float peak[SC_CHANNELS]);
 void    sc__print_stats(const sc_engine *e, sc_stats *s);
+
+/* The log of played notes (sc_print_replay.c), audio thread. */
+void    sc__played_clear(sc_engine *e);
+void    sc__played_command(sc_engine *e, const sc_cmd *c);
+void    sc__played_struck(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t velocity,
+                          uint8_t length_16ths);
 
 /* Engine pieces prints need (sc_engine.c). */
 void sc__engine_cut(sc_engine *e);        /* every voice, filter, line and the limiter to rest */

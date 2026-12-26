@@ -242,6 +242,7 @@ static void begin(sc_engine *e)
     const int64_t preroll = ps->file_preroll >= 0 ? ps->file_preroll
                                                   : preroll_frames(s, &ps->p, rate);
     ps->fading = 0;
+    sc__played_clear(e);
     ps->mix_mask = print_seats(s, &ps->p);
     ps->joined = 0;
     ps->solo = ps->p.stem;

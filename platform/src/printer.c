@@ -19,12 +19,8 @@ static int SDLCALL work(void *user)
     return 0;
 }
 
-int printer_start(printer *w, const print_page *p, const sc_song *edit, uint32_t muted,
-                  const char *style, const char *dir)
+static int begin(printer *w)
 {
-    if (w->running)
-        return -1;
-    save_job_set(&w->job, p, edit, muted, style, dir);
     w->job.progress = progress;
     w->job.user = w;
     w->has_result = 0;
@@ -42,6 +38,23 @@ int printer_start(printer *w, const print_page *p, const sc_song *edit, uint32_t
     return 0;
 }
 
+int printer_start_live(printer *w, const print_job *job, const sc_song *song, uint32_t rate, int n,
+                       const char *style, const char *dir)
+{
+    if (w->running || !save_job_live(&w->job, job, song, rate, n, style, dir))
+        return 0;
+    return begin(w) == 0;
+}
+
+int printer_start(printer *w, const print_page *p, const sc_song *edit, uint32_t muted,
+                  const char *style, const char *dir)
+{
+    if (w->running)
+        return -1;
+    save_job_set(&w->job, p, edit, muted, style, dir);
+    return begin(w);
+}
+
 int printer_poll(printer *w)
 {
     if (!w->running || !SDL_AtomicGet(&w->over))
@@ -52,6 +65,8 @@ int printer_poll(printer *w)
     w->has_result = 1;
     printf("print: %s, %s/%s%s\n", save_text(w->job.result), w->job.dir, w->job.name,
            w->job.no_note ? ", but no line in " PRINT_NOTES : "");
+    if (w->job.live && w->job.result == SAVE_OK)
+        printf("print: the played line alone: %s\n", w->job.line[0] ? w->job.line : "none, the band plays on its seat");
     return 1;
 }
 
