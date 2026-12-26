@@ -5,7 +5,7 @@
 #include "sc/sc.h"
 
 /* The mode is on for a seat with this engine: the song asks for it and the engine is one of the old
- * chips. False for the wavetable engine, always. Pure and cheap: asked for every span and every note. */
+ * chips (sc_engine_has_hardware). Pure and cheap: asked for every span and every note. */
 bool sc__hardware_engine(const sc_song *song, uint8_t engine);
 bool sc__hardware(const sc_song *song, int seat);
 

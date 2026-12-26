@@ -2,13 +2,16 @@
  * side or in the centre and the mono sum is as it was, the echo is one bright repeat from the other side,
  * loops and prints are exact, stems add up, and voices and characters are told in time.
  *
- *   test_hardware [all]   every style on every engine; without it (under an emulator) a sample of them */
+ *   test_hardware [all]   every style on every engine; without it (under an emulator) two styles, loops
+ *                         of two bars, and every rule at least once */
 #include "test_util.h"
 #include "sc_internal.h"
 
 #define RATE 32000u
 #define OLD_CHIPS 4
 static const uint8_t k_old[OLD_CHIPS] = { SC_ENGINE_CHIP, SC_ENGINE_FM, SC_ENGINE_SID, SC_ENGINE_QUAD };
+
+static bool g_all; /* the whole sweep; otherwise fewer bands, of two bars each */
 
 typedef struct take_buf { float *x; size_t n, cap; } take_buf; /* frames */
 
@@ -84,6 +87,8 @@ static void band(sc_song *s, int style, uint8_t engine)
     sc_song_set_space(s, 90);
     sc_song_set_tone(s, 60);
     s->tempo_bpm = 127.3f;
+    if (!g_all)
+        s->chord_count = 2;
     sc_song_compile(s);
 }
 
@@ -149,44 +154,121 @@ static void check_nothing(int step)
 
 /* ---- The stage ----------------------------------------------------------------------------- */
 
+/* A line-up in letters: c chords, s section, a arp, b bass, d drums, l lead, - an empty seat; a capital
+ * is the same on the modern engine. Under it who stands where: L, R, . the centre, m where it was. */
+static void check_lineup(const char *who, const char *where)
+{
+    static const char k_role[] = "csabdl", k_modern[] = "CSABDL";
+    static const uint8_t k_id[] = { SC_SEAT_CHORDS, SC_SEAT_SECTION, SC_SEAT_ARP, SC_SEAT_BASS, SC_SEAT_DRUMS,
+                                    SC_SEAT_LEAD };
+    static const uint8_t width[] = { 0, 1, 45, 60, 100, 255 };
+    static const int8_t pan[] = { 0, 9, -10, 100, -128 };
+    CHECK(strlen(who) == strlen(where) && strlen(who) <= SC_MAX_SEATS);
+    for (int c = 0; c < OLD_CHIPS; ++c)
+        for (size_t w = 0; w < sizeof width; ++w)
+            for (size_t p = 0; p < sizeof pan; ++p) {
+                sc_song s;
+                sc_place at;
+                sc_song_demo(&s);
+                s.width = width[w];
+                for (int i = 0; i < SC_MAX_SEATS; ++i) {
+                    const char ch = i < (int)strlen(who) ? who[i] : '-';
+                    const char *old = strchr(k_role, ch), *modern = strchr(k_modern, ch);
+                    s.seats[i].enabled = ch != '-';
+                    s.seats[i].muted = (uint8_t)(i & 1); /* who is heard does not matter */
+                    s.seats[i].pan = pan[p];
+                    s.seats[i].spread = 80;
+                    s.seats[i].patch.engine = modern ? SC_ENGINE_WAVE : k_old[c];
+                    s.seats[i].role = old ? k_id[old - k_role] : modern ? k_id[modern - k_modern] : SC_SEAT_CHORDS;
+                }
+                for (int i = 0; i < (int)strlen(who); ++i) {
+                    if (who[i] == '-')
+                        continue;
+                    float x, spread;
+                    sc__seat_stage(&s.seats[i], &x, &spread);
+                    s.hardware = 0;
+                    sc__seat_place(&s, i, &at);
+                    CHECK(at.pan == x && at.spread == spread && at.hard == 0.0f && at.answer == 0.0f);
+                    s.hardware = 1;
+                    sc__seat_place(&s, i, &at);
+                    const float share = width[w] >= 100 || width[w] == 0 ? 1.0f : (float)width[w] / 100.0f;
+                    const float want = where[i] == 'L' ? -1.0f : where[i] == 'R' ? 1.0f : 0.0f;
+                    if (where[i] == 'm') {
+                        CHECK(at.pan == x && at.spread == spread && at.hard == 0.0f);
+                        CHECK(fabsf(at.answer * share - (x >= 0.1f ? -1.0f : 1.0f)) < 1.0e-6f);
+                    } else {
+                        CHECK_MSG(at.pan == 0.0f && at.spread == 0.0f && fabsf(at.hard * share - want) < 1.0e-6f,
+                                  "%s, seat %d: at %g", who, i, (double)(at.hard * share));
+                        CHECK(fabsf(at.answer * share - (want > 0.0f ? -1.0f : 1.0f)) < 1.0e-6f);
+                    }
+                }
+            }
+}
+
 static void check_places(void)
 {
-    static const struct { int8_t pan; float want; } k[] = {
-        { 0, 0.0f }, { 9, 0.0f }, { -9, 0.0f }, { 10, 1.0f }, { -10, -1.0f }, { 30, 1.0f }, { -20, -1.0f },
-        { 100, 1.0f }, { -128, -1.0f } };
-    static const uint8_t width[] = { 0, 1, 45, 60, 100, 255 };
-    sc_song s;
-    sc_place at;
-    sc_song_demo(&s);
-    for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i)
-        for (size_t w = 0; w < sizeof width; ++w)
-            for (int e = 0; e < SC_ENGINE_COUNT; ++e)
-                for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role) {
-                    s.width = width[w];
-                    s.seats[0].role = (uint8_t)role;
-                    s.seats[0].pan = k[i].pan;
-                    s.seats[0].spread = 80;
-                    s.seats[0].patch.engine = (uint8_t)e;
-                    float pan, spread;
-                    sc__seat_stage(&s.seats[0], &pan, &spread);
-                    s.hardware = 0;
-                    sc__seat_place(&s, 0, &at);
-                    CHECK(at.pan == pan && at.spread == spread && at.hard == 0.0f && at.answer == 0.0f);
-                    s.hardware = 1;
-                    sc__seat_place(&s, 0, &at);
-                    const float share = width[w] >= 100 || width[w] == 0 ? 1.0f : (float)width[w] / 100.0f;
-                    const float want = role == SC_SEAT_BASS || role == SC_SEAT_DRUMS ? 0.0f : k[i].want;
-                    CHECK(fabsf(at.answer * share - (want > 0.0f ? -1.0f : 1.0f)) < 1.0e-6f);
-                    if (e == SC_ENGINE_WAVE)
-                        CHECK(at.pan == pan && at.spread == spread && at.hard == 0.0f);
-                    else
-                        CHECK(at.pan == 0.0f && at.spread == 0.0f && fabsf(at.hard * share - want) < 1.0e-6f);
-                }
+    check_lineup("cbd", "L..");          /* the usual band */
+    check_lineup("cbald", "L.R..");
+    check_lineup("cb-lsd", "L...R.");
+    check_lineup("cbalscd", "L.R.RL.");  /* everybody: two and two */
+    check_lineup("cb-l-cd", "L....R.");  /* second keys across from the first */
+    check_lineup("cbslssd", "L.R.RL.");
+    check_lineup("cccc", "LRRL");
+    check_lineup("-bs", "..R");
+    check_lineup("scba", "RL.R");        /* by role, not by the order of the seats */
+    check_lineup("Cbscd", "m.RL.");      /* a modern seat keeps its place and is not counted */
+    check_lineup("cSAd", "Lmm.");
+    check_lineup("CSABDL", "mmmmmm");
+
+    /* Which engines have the mode, said once more and on purpose: a new engine is not among them until
+     * it is entered, and then this line and its echo have to be written too. */
+    for (int e = 0; e < 256; ++e) {
+        const bool old = e == SC_ENGINE_CHIP || e == SC_ENGINE_FM || e == SC_ENGINE_SID || e == SC_ENGINE_QUAD;
+        CHECK(sc_engine_has_hardware((uint8_t)e) == old);
+        sc_song s;
+        sc_echo_cfg c;
+        sc_song_demo(&s);
+        s.hardware = 1;
+        s.seats[SC_SEAT_CHORDS].echo = 50;
+        s.seats[SC_SEAT_CHORDS].patch.engine = (uint8_t)e;
+        CHECK(sc__hardware(&s, SC_SEAT_CHORDS) == old);
+        CHECK(sc__echo_config(&s, 0xFFu, RATE, &c) && (c.hard != 0) == old);
+        CHECK(!old || (c.repeats == 1 && c.level > 0.0f && c.level < 1.0f));
+        s.hardware = 0;
+        CHECK(!sc__hardware(&s, SC_SEAT_CHORDS));
+    }
+
+    /* every style as the app seats it: the chords left, and nobody else there */
+    int right = 0, echo = 0, either = 0;
+    for (int k = 0; k < sc_style_count(); ++k) {
+        sc_song s;
+        sc_song_demo(&s);
+        CHECK(sc_song_apply_style(&s, k, 0, SC_TIER_GROOVE, false));
+        s.seats[SC_SEAT_ARP].enabled = 0;
+        s.hardware = 1;
+        int side[3] = { 0, 0, 0 };
+        bool sent = false;
+        for (int i = 0; i < SC_MAX_SEATS; ++i) {
+            if (!s.seats[i].enabled || s.seats[i].muted || !(s.seats[i].level > 0.0f))
+                continue;
+            sc_place at;
+            sc__seat_place(&s, i, &at);
+            ++side[at.hard < 0.0f ? 0 : at.hard > 0.0f ? 2 : 1];
+            sent = sent || (s.seats[i].role == SC_SEAT_CHORDS && sc__seat_echo(&s, i) > 0.0f);
+        }
+        CHECK_MSG(side[0] == 1 && side[1] >= 1, "%s: %d left, %d centre", sc_style_id(k), side[0], side[1]);
+        right += side[2] > 0;
+        echo += sent;
+        either += side[2] > 0 || sent;
+    }
+    printf("places: %d styles with the chords left; a player right in %d, a repeat right in %d, either in %d\n",
+           sc_style_count(), right, echo, either);
 }
 
 /* One player alone, dry: all in one speaker, down to the lows, at any width. */
 static void check_one_side(void)
 {
+    static const int k_who[3] = { SC_SEAT_CHORDS, SC_SEAT_BASS, SC_SEAT_ARP };
     for (int c = 0; c < OLD_CHIPS; ++c)
         for (int dir = -1; dir <= 1; ++dir) {
             sc_song s, mono;
@@ -194,8 +276,9 @@ static void check_one_side(void)
             s.hardware = 1;
             s.space = -100;
             for (int i = 0; i < SC_MAX_SEATS; ++i)
-                s.seats[i].enabled = i == SC_SEAT_CHORDS;
-            s.seats[SC_SEAT_CHORDS].pan = (int8_t)(25 * dir);
+                s.seats[i].enabled = i == k_who[dir + 1];
+            s.seats[SC_SEAT_ARP].muted = 0;
+            s.seats[SC_SEAT_ARP].level = 0.3f;
             s.width = c & 1 ? 100 : 45;
             mono = s;
             mono.width = 0;
@@ -247,7 +330,7 @@ static void check_mono(int step)
 
 /* A short live note on a seat, with and without echo. The difference is the repeat, and it must be the
  * note itself, late, quieter, in the other speaker, and once. */
-static void check_repeat(uint8_t engine, int8_t pan, float bpm, uint8_t swing)
+static void check_repeat(uint8_t engine, int seat, float bpm, uint8_t swing)
 {
     sc_song s;
     sc_song_demo(&s);
@@ -257,9 +340,11 @@ static void check_repeat(uint8_t engine, int8_t pan, float bpm, uint8_t swing)
     s.tempo_bpm = bpm;
     s.swing_pct = swing;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
-        s.seats[i].enabled = i == SC_SEAT_CHORDS;
-    sc_seat *st = &s.seats[SC_SEAT_CHORDS];
-    st->pan = pan;
+        s.seats[i].enabled = i == seat;
+    sc_seat *st = &s.seats[seat];
+    st->muted = 0;
+    st->level = 0.3f;
+    st->pan = 50; /* waits for the mode to go */
     st->room = 100; /* none of these is heard */
     st->tone = 100;
     st->patch.ensemble = 100;
@@ -278,20 +363,20 @@ static void check_repeat(uint8_t engine, int8_t pan, float bpm, uint8_t swing)
         test_engine t = te_make(RATE, 1024u);
         st->echo = k ? 40 : 0;
         te_post_song(&t, &s);
-        te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_CHORDS, 60, 60000);
+        te_post_note(&t, SC_CMD_NOTE_ON, (uint8_t)seat, 60, 60000);
         float *head = te_render(&t, 1600, 160);
-        te_post_note(&t, SC_CMD_NOTE_OFF, SC_SEAT_CHORDS, 60, 0);
+        te_post_note(&t, SC_CMD_NOTE_OFF, (uint8_t)seat, 60, 0);
         float *tail = te_render(&t, n - 1600, 512);
         b[k] = malloc(sizeof(float) * 2u * n);
         if (!b[k]) exit(2);
         memcpy(b[k], head, sizeof(float) * 3200u);
         memcpy(b[k] + 3200, tail, sizeof(float) * 2u * (n - 1600));
-        CHECK(!sc__room_ringing(&t.e->room) && t.e->room.bank[0].size == 0 && !t.e->ens.seat[0].on);
+        CHECK(!sc__room_ringing(&t.e->room) && t.e->room.bank[0].size == 0 && !t.e->ens.seat[seat].on);
         free(head);
         free(tail);
         te_free(&t);
     }
-    const int own = pan > 0, other = !own && pan ? 1 : pan ? 0 : 1;
+    const int other = seat == SC_SEAT_ARP ? 0 : 1; /* chords are left, the lead in the centre */
     const float gain = c.level * 0.40f;
     float worst = 0.0f, wrong = 0.0f, peak = 0.0f;
     for (size_t i = 0; i < n; ++i) {
@@ -302,9 +387,8 @@ static void check_repeat(uint8_t engine, int8_t pan, float bpm, uint8_t swing)
         peak = fmaxf(peak, fabsf(wet));
     }
     CHECK_MSG(peak > 0.005f && worst < 1.0e-6f && wrong < 1.0e-6f,
-              "engine %u pan %d: repeat of %g off by %g, in the wrong speaker %g", engine, pan, (double)peak,
+              "engine %u seat %d: repeat of %g off by %g, in the wrong speaker %g", engine, seat, (double)peak,
               (double)worst, (double)wrong);
-    CHECK(own != other || !pan);
     free(b[0]);
     free(b[1]);
 }
@@ -314,7 +398,7 @@ static void check_echo(void)
     static const float bpm[] = { 20.0f, 61.0f, 118.4f, 400.0f };
     for (int c = 0; c < OLD_CHIPS; ++c)
         for (int k = 0; k < 4; ++k)
-            check_repeat(k_old[c], (int8_t)(k % 3 == 0 ? 0 : k == 1 ? -20 : 30), bpm[k], k & 1 ? 62 : 50);
+            check_repeat(k_old[c], k % 3 == 0 ? SC_SEAT_LEAD : k == 1 ? SC_SEAT_CHORDS : SC_SEAT_ARP, bpm[k], k & 1 ? 62 : 50);
 
     /* the repeat is quieter than its note at any setting there is */
     sc_song s;
@@ -367,6 +451,8 @@ static void check_loops(int step)
             if (k & 1)
                 s.tape = s.vinyl = 50;
             const size_t L = (size_t)sc_song_loop_frames(&s, RATE);
+            if (!g_all && (k / step + c) % 2)
+                continue; /* two chips a style, all four in two styles */
             float *b = play(&s, 3 * L, 256);
             CHECK_MSG(SAME(b + 2 * L, b + 4 * L, L), "%s on %u: pass 2 and 3 differ at %zu", sc_style_id(k), k_old[c],
                       first_diff(b + 2 * L, b + 4 * L, L));
@@ -381,7 +467,7 @@ static void check_loops(int step)
 /* Switched off and on at bar lines: the same however it is cut, and back where it was after it. */
 static void check_switch(void)
 {
-    for (int c = 0; c < OLD_CHIPS; ++c) {
+    for (int c = 0; c < OLD_CHIPS; c += g_all ? 1 : 3) {
         sc_song off, on;
         band(&off, 5, k_old[c]);
         off.chord_count = 2; /* two bars: passes to spare */
@@ -393,7 +479,7 @@ static void check_switch(void)
         const sc_song *const song[3] = { &off, &on, &off };
         static const uint32_t blocks[] = { 256u, 1u, 77u };
         float *first = NULL;
-        for (int k = 0; k < 3; ++k) {
+        for (int k = 0; k < 3; k += g_all ? 1 : 2) {
             test_engine t = te_make(RATE, 512u);
             float *out = malloc(sizeof(float) * 2u * n);
             if (!out) exit(2);
@@ -527,21 +613,27 @@ static void check_shots(uint8_t engine)
           u.slice_frames <= u.hit_frames + (uint64_t)sc__echo_span(&c) + u.hit_frames / 4 + 4);
     take_buf a = shots(&s, SC_SHOTS_CHORDS), again = shots(&s, SC_SHOTS_CHORDS), b = shots(&dry, SC_SHOTS_CHORDS);
     CHECK(a.n == again.n && SAME(a.x, again.x, a.n));
-    /* the first chord as a stab: centred, then its repeat from the right */
+    /* the first chord as a stab: in the left speaker only, then once more in the right one, the same chord
+     * as much quieter as the take has it. Nothing is drawn towards the centre to make it loud. */
     const size_t R = (size_t)u.slice_frames, stab = R * (u.slices > 8 && u.hits == u.slices ? 0 : u.slices / 2);
+    const size_t D = (size_t)c.delay, faded = RATE / 20;
     const float *hit = a.x + 2 * stab;
-    float both = 0.0f, left = 0.0f, right = 0.0f;
-    for (size_t i = 0; i < (size_t)c.delay; ++i)
-        both = fmaxf(both, fabsf(hit[2 * i] - hit[2 * i + 1]));
-    for (size_t i = (size_t)c.delay; i < R; ++i) {
-        left += hit[2 * i] * hit[2 * i];
-        right += hit[2 * i + 1] * hit[2 * i + 1];
+    const float gain = c.level * sc__seat_echo(&s, SC_SEAT_CHORDS);
+    float early = 0.0f, off = 0.0f, left = 0.0f, right = 0.0f;
+    for (size_t i = 0; i < R - faded; ++i) {
+        const float want = i < D ? 0.0f : gain * hit[2 * (i - D)];
+        off = fmaxf(off, fabsf(hit[2 * i + 1] - want));
+        early = i < D ? fmaxf(early, fabsf(hit[2 * i + 1])) : early;
+        left = fmaxf(left, fabsf(hit[2 * i]));
+        right = fmaxf(right, fabsf(hit[2 * i + 1]));
     }
-    CHECK_MSG(both < 1.0e-6f && right > left && right > 0.0f, "engine %u: apart by %g before the repeat, then %g and %g",
-              engine, (double)both, (double)left, (double)right);
-    CHECK(buf_peak(b.x, 2 * b.n) > 0.3f);
+    CHECK_MSG(early < 1.0e-6f && off < 2.0e-6f && left > 0.1f && right > 0.02f,
+              "engine %u: %g right before the repeat, repeat off by %g, peaks %g and %g", engine, (double)early,
+              (double)off, (double)left, (double)right);
+    /* the set is as loud as one speaker takes */
+    CHECK(fabsf(buf_peak(b.x, 2 * b.n) - 0.94f) < 0.002f && fabsf(buf_peak(a.x, 2 * a.n) - 0.94f) < 0.002f);
     for (size_t i = 0; i < b.n; ++i)
-        if (b.x[2 * i] != b.x[2 * i + 1]) { CHECK(!"a dry chord is not in the centre"); break; }
+        if (fabsf(b.x[2 * i + 1]) > 1.0e-6f) { CHECK(!"a dry chord is not on the left alone"); break; }
     free(a.x);
     free(again.x);
     free(b.x);
@@ -629,7 +721,8 @@ static void check_told(void)
 int main(int argc, char **argv)
 {
     const bool all = argc > 1 && !strcmp(argv[1], "all");
-    const int step = all ? 1 : 7;
+    const int step = all ? 1 : 16;
+    g_all = all;
     check_places();
     check_nothing(step);
     check_one_side();

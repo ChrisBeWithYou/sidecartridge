@@ -284,7 +284,11 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
      * always were. A pass with them on then finds what is left of the peak, and the last one brings it
      * back up. The middle sets the gain, so a wide print is the mono one with a side added. Where that
      * would push a channel past the ceiling, the whole set is made narrower (room_for), so the limiter
-     * has nothing to do: first by the width the hits are mixed with, then for what tape and vinyl did. */
+     * has nothing to do: first by the width the hits are mixed with, then for what tape and vinyl did.
+     * Not in hardware mode: a chord wired to one speaker is all side, and would be drawn back to the
+     * centre where the band never had it. There the set is made quieter instead, by just what the louder
+     * channel needs, and nothing is narrowed. */
+    const bool wired = sc__hardware(&s, seat);
     sc_song *const play = &e->songs[e->play_slot];
     const uint8_t tape = play->tape, vinyl = play->vinyl;
     const uint32_t rounds = tape || vinyl ? 3u : 2u;
@@ -294,17 +298,19 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     for (uint32_t pass = 0; pass < rounds * plan.slices; ++pass) {
         const bool measuring = pass < (rounds - 1u) * plan.slices;
         const uint32_t k = pass % plan.slices;
+        if (wired && !measuring && pass % plan.slices == 0)
+            peak = fmaxf(peak, loud * (SHOT_PEAK / SHOT_CEILING)); /* the gain puts `loud` at the ceiling */
         if (pass == plan.slices) {
             if (peak > 0.0f) {
                 *level = SHOT_TRIAL * SHOT_PEAK / peak;
-                width = room_for(peak, loud, SHOT_PEAK / peak);
+                width = wired ? 1.0f : room_for(peak, loud, SHOT_PEAK / peak);
             }
             play->tape = tape;
             play->vinyl = vinyl;
             peak = loud = 0.0f;
         } else if (pass == 2u * plan.slices && peak > 0.0f) {
             trim = SHOT_PEAK / peak;
-            keep = room_for(peak, loud, trim);
+            keep = wired ? 1.0f : room_for(peak, loud, trim);
         }
         sc__engine_cut(e);
         e->slice.from = e->cursor;

@@ -72,8 +72,8 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
 };
 
 /* The one repeat of hardware mode. Styles send 20 to 45, which puts it 9 to 16 dB under the note, and
- * it stays under it when a seat sends everything. No cutoff: not filtered. An engine that never has the
- * mode has no line here. */
+ * it stays under it when a seat sends everything. No cutoff: not filtered. An engine without the mode
+ * (sc_engine_has_hardware) has no line here. */
 static const voicing k_again[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = { 1, 0.75f, 0.0f, 0.0f, { 0.0f } },
     [SC_ENGINE_FM]   = { 1, 0.75f, 0.0f, 0.0f, { 0.0f } },
@@ -141,9 +141,9 @@ bool sc__echo_config(const sc_song *song, uint8_t seats, uint32_t rate, sc_echo_
         return false;
     const int chords = sc_song_find_seat(song, SC_SEAT_CHORDS);
     uint8_t engine = song->seats[chords >= 0 ? chords : first].patch.engine;
+    const bool hard = sc__hardware_engine(song, engine);
     if (engine >= SC_ENGINE_COUNT)
         engine = SC_ENGINE_CHIP;
-    const bool hard = sc__hardware_engine(song, engine);
     const voicing *v = hard ? &k_again[engine] : &k_voicing[engine];
 
     int64_t ticks = song->swing_pct >= SWUNG_PCT ? SC_PPQ : 3 * SC_TICKS_PER_16;
