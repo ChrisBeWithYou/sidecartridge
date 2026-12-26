@@ -71,6 +71,11 @@ void label_slide_go(label_slide *s, int to, int dir, double now_ms);
 int  label_slide_at(const label_slide *s, double now_ms, double span, double *old_dx,
                     double *new_dx);
 
+/* "13 OF 31" for the 12th from 0; nothing for one that has no place there: a song without a style. */
+void place_text(int at, int count, char *out, size_t cap);
+/* The style after or before this one, round. Without a style (-1): the first one, or the last. */
+int  style_step(int style, int dir);
+
 /* ---- The page ------------------------------------------------------------------ */
 
 typedef struct picker {

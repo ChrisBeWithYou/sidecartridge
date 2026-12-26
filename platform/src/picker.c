@@ -5,6 +5,7 @@
 #include "motion.h"
 #include "stage_model.h"
 
+#include <stdio.h>
 #include <string.h>
 
 void label_slide_reset(label_slide *s, int at)
@@ -36,6 +37,20 @@ int label_slide_at(const label_slide *s, double now, double span, double *old_dx
     *old_dx = -(double)s->dir * span * u;
     *new_dx = (double)s->dir * span * (1.0 - u);
     return 1;
+}
+
+void place_text(int at, int count, char *out, size_t cap)
+{
+    if (at < 0)
+        out[0] = '\0';
+    else
+        snprintf(out, cap, "%d OF %d", at + 1, count);
+}
+
+int style_step(int style, int dir)
+{
+    const int n = sc_style_count(), to = style + (dir < 0 ? -1 : 1);
+    return to < 0 ? n - 1 : to >= n ? 0 : to;
 }
 
 void picker_init(picker *p)

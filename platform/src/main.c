@@ -420,7 +420,7 @@ static void band_requests(app *a)
             break;
         }
         case REQ_STYLE:
-            band_set_style(a, step_wrap(a->band.style, r.dir, 0, sc_style_count() - 1));
+            band_set_style(a, style_step(a->band.style, r.dir));
             continue;
         case REQ_SOUND:
         case REQ_FAMILY:

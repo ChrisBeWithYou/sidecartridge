@@ -359,6 +359,22 @@ static void test_rows(void)
     CHECK(picker_change(&p, -1, 82.0, &r) == 0 && p.fx == FX_COUNT - 1);
 }
 
+/* A song without a style has no place among them, and one press leads to a real one. */
+static void test_no_style(void)
+{
+    const int n = sc_style_count();
+    char a[24] = "x", b[24];
+    place_text(-1, n, a, sizeof a);
+    CHECK(!a[0]);
+    CHECK(style_step(-1, 1) == 0 && style_step(-1, -1) == n - 1);
+    for (int i = 0; i < n; ++i) {
+        CHECK(style_step(i, 1) == (i + 1) % n && style_step(style_step(i, 1), -1) == i);
+        place_text(i, n, a, sizeof a);
+        snprintf(b, sizeof b, "%d OF %d", i + 1, n);
+        CHECK(!strcmp(a, b));
+    }
+}
+
 static void test_reopen(void)
 {
     picker p;
@@ -406,6 +422,8 @@ static void test_row_layout(void)
                 }
                 /* clear of the hint bar, or of the players where they stand below */
                 ok &= q[ROW_COUNT - 1].y + q[ROW_COUNT - 1].h <= h - (picker_shows_players(h) ? 40 + 88 : 20);
+                /* what is said for a moment stands in the bar's place, so it covers no row */
+                ok &= q[ROW_COUNT - 1].y + q[ROW_COUNT - 1].h <= h - HINT_BAR_H;
                 CHECK(ok);
                 if (t >= T_M)
                     CHECK(small == ROW_COUNT - 1); /* one row stands out */
@@ -1058,6 +1076,7 @@ int main(void)
     test_hold_or_tap();
     test_mutes_sent();
     test_rows();
+    test_no_style();
     test_reopen();
     test_row_layout();
     test_bindings();

@@ -562,13 +562,13 @@ static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL
         style_name(style, name, sizeof name);
         big_name(g, x + (k ? b : a), cy - 44, right - x, landed(th->ink, style == v->style_heard, v->playing), name);
     }
-    if (p->crate.to >= 0)
-        snprintf(buf, sizeof buf, "%d OF %d", p->crate.to + 1, sc_style_count());
-    else
-        snprintf(buf, sizeof buf, "OF %d", sc_style_count());
+    place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
     heading(g, ROW_STYLE, x, in->y + 9, right, buf);
     if (v->playing && p->crate.to != v->style_heard) {
         gfx_text(g, FONT_UI_M, x, cy + 44, th->focus, "FROM THE NEXT BAR");
+    } else if (p->crate.to < 0) { /* nothing is pressed into the record */
+        snprintf(buf, sizeof buf, "%d styles to pick from", sc_style_count());
+        gfx_text(g, FONT_UI_M, x, cy + 44, th->ink, buf);
     } else { /* what the three rings are */
         const sleeve_colours *pal = sleeve_of(p->crate.to);
         static const char *const part[3] = { "kick", "snare", "hats" };
@@ -898,9 +898,8 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
         record(g, v, p->crate.to, (float)ax, (float)cy, 17.0f, 1);
         style_name(p->crate.to, buf, sizeof buf);
         gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
-        snprintf(buf, sizeof buf, "%d OF %d", p->crate.to + 1, sc_style_count());
-        if (p->crate.to >= 0)
-            gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
+        place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
+        gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         break;
     case ROW_BUSY:
         pips(g, ax - 17, cy - 5, 10, v->density, th->ink, th->sec);
