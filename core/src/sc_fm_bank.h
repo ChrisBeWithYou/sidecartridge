@@ -251,7 +251,107 @@ static const fm_patch k_bank[SC_VOICE_BANK_COUNT] = {
         { 1.0f, 0.0f, 0.0f, 0.01f, 0.3f, 10.0f, 200.0f, 0.8f, 0.0f, 40.0f },
         { 1.0f, 0.0f, 0.0f, 0.01f, 0.3f, 10.0f, 200.0f, 0.8f, 0.0f, 40.0f },
         { 1.0f, 0.0f, 0.0f, 0.03f, 0.5f, 20.0f, 200.0f, 0.7f, 0.0f, 40.0f },
-        { 1.0f, 0.0f, 0.0f, 0.52f, 0.0f, 18.0f, 300.0f, 0.95f, 0.0f, 36.0f } } }
+        { 1.0f, 0.0f, 0.0f, 0.52f, 0.0f, 18.0f, 300.0f, 0.95f, 0.0f, 36.0f } } },
+    /* Thin strings: a thin bright pad an octave of it above the note, turning slowly. */
+    [SC_VOICE_INDEX(SC_VOICE_THIN_STRINGS)] = {
+        ALG_PAIRS, 0, 60, 0.15f, 0.3f, 1.0f, 0.0f, 0.1f, 0.0f, 0.2f, 0.0f, 0.0f, 1.0f, {
+        { 2.0f, 1.0f, 0.0f, 0.4f, 0.2f, 80.0f, 1800.0f, 0.75f, 0.0f, 150.0f },
+        { 1.0f, -2.0f, -6.0f, 0.3429f, 0.0f, 60.0f, 1800.0f, 0.85f, 4.0f, 90.0f },
+        { 1.0f, -1.0f, 0.0f, 0.38f, 0.2f, 110.0f, 1800.0f, 0.75f, 0.0f, 150.0f },
+        { 2.0f, 1.5f, 6.0f, 0.4001f, 0.0f, 80.0f, 1800.0f, 0.85f, 4.0f, 90.0f } } },
+    /* Twin square: two square waves that beat slowly, solid from the first moment. */
+    [SC_VOICE_INDEX(SC_VOICE_TWIN_SQUARE)] = {
+        ALG_PAIRS, 0, 67, 0.0f, 0.3f, 1.25f, 0.0f, 0.1f, 0.1f, 0.45f, 0.0f, 0.0f, 1.0f, {
+        { 2.0f, 0.0f, 0.0f, 0.34f, 0.2f, 0.5f, 1800.0f, 0.8f, 0.0f, 30.0f },
+        { 1.0f, -3.0f, -5.0f, 0.3621f, 0.0f, 1.5f, 1800.0f, 0.88f, 5.0f, 24.0f },
+        { 2.0f, 0.0f, 0.0f, 0.3f, 0.2f, 0.5f, 1800.0f, 0.8f, 0.0f, 30.0f },
+        { 1.0f, 3.0f, 5.0f, 0.3621f, 0.0f, 1.5f, 1800.0f, 0.88f, 5.0f, 24.0f } } },
+    /* Grit bass: a growl that stays: strong feedback under a second, higher edge. */
+    [SC_VOICE_INDEX(SC_VOICE_GRIT_BASS)] = {
+        ALG_SIDE, 0, 36, 0.3f, 0.3f, 1.0f, 0.2f, 0.2f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
+        { 1.0f, 0.0f, 0.0f, 0.7f, 0.3f, 0.5f, 400.0f, 0.5f, 0.0f, 20.0f },
+        { 1.0f, 0.0f, 0.0f, 0.4f, 0.3f, 0.5f, 300.0f, 0.45f, 0.0f, 20.0f },
+        { 3.0f, 0.0f, 0.0f, 0.22f, 0.4f, 0.5f, 120.0f, 0.35f, 0.0f, 20.0f },
+        { 1.0f, 0.0f, 0.0f, 0.8305f, 0.0f, 1.0f, 700.0f, 0.7f, 3.0f, 14.0f } } },
+    /* Log mallet: hollow log: a knock, an overtone, a short round note. */
+    [SC_VOICE_INDEX(SC_VOICE_LOG_MALLET)] = {
+        ALG_SOLO, 0xF, 60, 0.12f, 0.3f, 1.0f, 0.25f, 0.1f, 0.0f, 0.1f, 0.0f, 0.06f, 6.0f, {
+        { 5.0f, 0.0f, 0.0f, 0.5f, 0.5f, 0.5f, 16.0f, 0.0f, 0.0f, 50.0f },
+        { 1.0f, 0.0f, -3.0f, 0.6632f, 0.0f, 0.5f, 190.0f, 0.05f, 0.3f, 50.0f },
+        { 4.0f, 0.0f, 3.0f, 0.2211f, 0.0f, 0.5f, 34.0f, 0.0f, 0.0f, 40.0f },
+        { 2.0f, 0.0f, 0.0f, 0.1547f, 0.0f, 0.5f, 70.0f, 0.0f, 0.0f, 40.0f } } },
+    /* Snap bass: thumb and pop: three modulators shut one after another, a knee, then body. */
+    [SC_VOICE_INDEX(SC_VOICE_SNAP_BASS)] = {
+        ALG_JOIN, 0xF, 36, 0.15f, 0.3f, 1.0f, 0.2f, 0.15f, 0.0f, 0.1f, 0.0f, 0.1f, 4.0f, {
+        { 1.0f, 0.0f, 0.0f, 0.59f, 0.35f, 0.5f, 83.0f, 0.35f, 2.4f, 20.0f },
+        { 7.0f, 0.0f, 0.0f, 0.35f, 0.4f, 0.5f, 14.0f, 0.0f, 0.0f, 20.0f },
+        { 3.0f, 0.0f, 0.0f, 0.42f, 0.4f, 0.5f, 42.0f, 0.09f, 1.2f, 20.0f },
+        { 1.0f, 0.0f, 0.0f, 0.9264f, 0.0f, 0.5f, 300.0f, 0.4f, 1.5f, 12.0f } } },
+    /* Bounce bass: elastic: every note opens wide and snaps shut on a round tone. */
+    [SC_VOICE_INDEX(SC_VOICE_BOUNCE_BASS)] = {
+        ALG_MERGE, 0, 36, 0.25f, 0.3f, 1.0f, 0.2f, 0.2f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
+        { 1.0f, 0.0f, 0.0f, 0.5f, 0.3f, 0.5f, 111.0f, 0.35f, 0.0f, 18.0f },
+        { 1.0f, 4.0f, 0.0f, 0.18f, 0.3f, 0.5f, 111.0f, 0.35f, 0.0f, 18.0f },
+        { 1.0f, 0.0f, 0.0f, 0.9f, 0.35f, 0.5f, 120.0f, 0.06f, 2.5f, 18.0f },
+        { 1.0f, 0.0f, 0.0f, 0.675f, 0.0f, 1.0f, 600.0f, 0.6f, 3.0f, 14.0f } } },
+    /* Glass keys: clear keys: a glass edge that rings, and a body that opens when dug into. */
+    [SC_VOICE_INDEX(SC_VOICE_GLASS_KEYS)] = {
+        ALG_PAIRS, 0, 60, 0.03f, 0.3f, 1.25f, 0.2f, 0.2f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
+        { 1.0f, 0.0f, 0.0f, 0.24f, 0.6f, 0.5f, 600.0f, 0.25f, 2.4f, 60.0f },
+        { 1.0f, -2.5f, -5.0f, 0.4117f, 0.0f, 1.0f, 650.0f, 0.5f, 1.2f, 30.0f },
+        { 14.0f, 0.0f, 0.0f, 0.26f, 0.6f, 0.5f, 90.0f, 0.08f, 0.9f, 60.0f },
+        { 1.0f, 2.5f, 6.0f, 0.3499f, 0.0f, 1.0f, 450.0f, 0.5f, 1.2f, 30.0f } } },
+    /* Bite brass: two horns with teeth: the edge arrives after the note and stays, high up too. */
+    [SC_VOICE_INDEX(SC_VOICE_BITE_BRASS)] = {
+        ALG_PAIRS, 0, 60, 0.16f, 0.3f, 0.75f, 0.1f, 0.15f, 0.0f, 0.2f, 0.0f, 0.0f, 1.0f, {
+        { 1.0f, 0.0f, 0.0f, 0.55f, 0.35f, 25.0f, 500.0f, 0.75f, 0.0f, 40.0f },
+        { 1.0f, -3.0f, -5.0f, 0.4632f, 0.0f, 10.0f, 900.0f, 0.8f, 4.0f, 28.0f },
+        { 1.0f, 0.0f, 0.0f, 0.42f, 0.35f, 36.0f, 500.0f, 0.7f, 0.0f, 40.0f },
+        { 1.0f, 3.0f, 5.0f, 0.4632f, 0.0f, 14.0f, 900.0f, 0.8f, 4.0f, 28.0f } } },
+    /* Metal bell: struck metal: two clashing partials that ring and beat. */
+    [SC_VOICE_INDEX(SC_VOICE_METAL_BELL)] = {
+        ALG_PAIRS, 0, 60, 0.05f, 0.3f, 1.0f, 0.3f, 0.15f, 0.0f, 0.1f, 0.0f, 0.0f, 1.0f, {
+        { 3.5f, 0.0f, 0.0f, 0.45f, 0.4f, 0.5f, 445.0f, 0.18f, 1.2f, 220.0f },
+        { 1.0f, -2.0f, -4.0f, 0.4495f, 0.0f, 0.5f, 330.0f, 0.35f, 0.9f, 110.0f },
+        { 4.5f, 0.0f, 0.0f, 0.32f, 0.4f, 0.5f, 223.0f, 0.13f, 0.9f, 220.0f },
+        { 1.0f, 2.0f, 4.0f, 0.3323f, 0.0f, 0.5f, 445.0f, 0.35f, 0.9f, 110.0f } } },
+    /* Scream lead: pushed past its limit: feedback that growls on the pitch. */
+    [SC_VOICE_INDEX(SC_VOICE_SCREAM_LEAD)] = {
+        ALG_JOIN, 0, 67, 0.32f, 0.3f, 1.0f, 0.0f, 0.15f, 0.1f, 0.45f, 0.0f, 0.0f, 1.0f, {
+        { 1.0f, 0.0f, 0.0f, 0.84f, 0.3f, 1.0f, 1800.0f, 0.71f, 0.0f, 26.0f },
+        { 3.0f, 0.0f, 0.0f, 0.25f, 0.3f, 1.0f, 900.0f, 0.5f, 0.0f, 26.0f },
+        { 1.0f, 0.0f, 0.0f, 0.5f, 0.3f, 1.0f, 900.0f, 0.5f, 0.0f, 26.0f },
+        { 1.0f, 0.0f, 0.0f, 0.5561f, 0.0f, 2.0f, 3000.0f, 0.8f, 5.0f, 24.0f } } },
+    /* Tone organ: four pipes added up, odd ones first, and a click of air. */
+    [SC_VOICE_INDEX(SC_VOICE_HOLLOW_ORGAN)] = {
+        ALG_ALL, 0, 60, 0.12f, 0.3f, 1.0f, 0.0f, 0.1f, 0.0f, 0.15f, 0.25f, 0.0f, 1.0f, {
+        { 1.0f, 0.0f, 0.0f, 0.3893f, 0.0f, 2.0f, 900.0f, 1.0f, 0.0f, 14.0f },
+        { 3.0f, -1.0f, -4.0f, 0.2163f, 0.0f, 2.0f, 900.0f, 1.0f, 0.0f, 14.0f },
+        { 5.0f, 1.0f, 4.0f, 0.1298f, 0.0f, 1.5f, 900.0f, 1.0f, 0.0f, 14.0f },
+        { 8.0f, 0.0f, 0.0f, 0.1514f, 0.0f, 0.5f, 14.0f, 0.15f, 0.0f, 14.0f } } },
+    /* Twang pluck: a wire pulled hard: the edge sweeps down as it rings. */
+    [SC_VOICE_INDEX(SC_VOICE_TWANG_PLUCK)] = {
+        ALG_PAIRS, 0, 60, 0.12f, 0.3f, 1.0f, 0.3f, 0.2f, 0.0f, 0.18f, 0.0f, 0.0f, 1.0f, {
+        { 3.0f, 0.0f, 0.0f, 0.55f, 0.4f, 0.5f, 60.0f, 0.12f, 0.6f, 28.0f },
+        { 1.0f, -3.0f, -4.0f, 0.5096f, 0.0f, 0.5f, 223.0f, 0.35f, 0.6f, 28.0f },
+        { 1.0f, 0.0f, 0.0f, 0.8f, 0.35f, 0.5f, 150.0f, 0.12f, 1.0f, 28.0f },
+        { 1.0f, 3.0f, 4.0f, 0.4126f, 0.0f, 0.5f, 223.0f, 0.35f, 0.6f, 28.0f } } }
+};
+
+/* What makes a signature sound of a patch (fm_more). */
+static const fm_more k_more[SC_VOICE_BANK_COUNT] = {
+    [SC_VOICE_INDEX(SC_VOICE_THIN_STRINGS)] = { 1.8f, 1.0f, 0.28f },
+    [SC_VOICE_INDEX(SC_VOICE_TWIN_SQUARE)] = { 1.7f, 1.0f, 0.28f },
+    [SC_VOICE_INDEX(SC_VOICE_GRIT_BASS)] = { 1.5f, 1.0f, 0.4f },
+    [SC_VOICE_INDEX(SC_VOICE_LOG_MALLET)] = { 2.0f, 1.0f, 0.28f },
+    [SC_VOICE_INDEX(SC_VOICE_SNAP_BASS)] = { 1.7f, 1.0f, 0.28f },
+    [SC_VOICE_INDEX(SC_VOICE_BOUNCE_BASS)] = { 1.7f, 1.0f, 0.4f },
+    [SC_VOICE_INDEX(SC_VOICE_GLASS_KEYS)] = { 2.2f, 1.0f, 0.28f },
+    [SC_VOICE_INDEX(SC_VOICE_BITE_BRASS)] = { 1.7f, 0.8f, 0.28f },
+    [SC_VOICE_INDEX(SC_VOICE_METAL_BELL)] = { 1.8f, 1.0f, 0.28f },
+    [SC_VOICE_INDEX(SC_VOICE_SCREAM_LEAD)] = { 1.2f, 1.5f, 0.35f },
+    [SC_VOICE_INDEX(SC_VOICE_HOLLOW_ORGAN)] = { 2.2f, 1.0f, 0.28f },
+    [SC_VOICE_INDEX(SC_VOICE_TWANG_PLUCK)] = { 1.7f, 1.0f, 0.28f }
 };
 
 static const fm_patch k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT] = {
