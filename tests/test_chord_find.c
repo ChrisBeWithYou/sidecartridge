@@ -54,8 +54,7 @@ static const hand_row ROWS[] = {
     { 24, 0, MAJ, 3, { 51, 54, 58 }, { 0x2A, 0x01, 0x00, 0x00 }, CHORD, "Ebm", 0, -1, 0 },
     { 25, 9, MIN, 3, { 50, 53, 58 }, { 0x09, 0x00, 0x00, 0x00 }, CHORD, "Bb", 0, -1, 0 },
     { 26, 9, MIN, 3, { 49, 52, 57 }, { 0x20, 0x00, 0x00, 0x00 }, CHORD, "A", 0, -1, 0 },
-    /* 27: worked out by hand as 0D 00 00 00, Cb. chord-model.md 5.1 takes the simpler name, B. */
-    { 27, 3, MAJ, 3, { 51, 54, 59 }, { 0x14, 0x00, 0x00, 0x00 }, CHORD, "B", 0, -1, 0 },
+    { 27, 3, MAJ, 3, { 51, 54, 59 }, { 0x0D, 0x00, 0x00, 0x00 }, CHORD, "Cb", 0, -1, 0 },
     { 28, 4, MAJ, 3, { 48, 52, 57 }, { 0x23, 0x01, 0x00, 0x00 }, CHORD, "Am", 0, -1, 0 },
     { 29, 7, MIX, 3, { 48, 53, 57 }, { 0x06, 0x00, 0x00, 0x00 }, CHORD, "F", 0, -1, 0 },
     { 30, 11, LOC, 3, { 50, 53, 59 }, { 0x00, 0x00, 0x00, 0x00 }, CHORD, "Bdim", 0, -1, 0 },
@@ -288,6 +287,56 @@ static void test_every_root(void)
                     CHECK(!f.filled && !f.dropped);
                 }
             }
+}
+
+/* A chord outside the key is named as the mode it is borrowed from has it: like its root alone, and
+ * with the bytes of the borrow action. */
+static void test_borrowed_names(void)
+{
+    static const struct { uint8_t notes[3]; int count; const char *symbol; } A_MINOR[] = {
+        { { 49 }, 1, "C#m" }, { { 49, 52, 56 }, 3, "C#m" },
+        { { 54 }, 1, "F#m" }, { { 49, 54, 57 }, 3, "F#m" },
+    };
+    for (size_t i = 0; i < sizeof A_MINOR / sizeof *A_MINOR; ++i) {
+        sc_found_chord f;
+        char symbol[SC_SYMBOL_MAX];
+        find(9, MIN, A_MINOR[i].notes, A_MINOR[i].count, &f);
+        name_of(f.h, 9, MIN, symbol);
+        CHECK_MSG(!strcmp(symbol, A_MINOR[i].symbol), "%s, not %s", symbol, A_MINOR[i].symbol);
+    }
+    int moved = 0;
+    for (int mode = 0; mode < SC_MODE_COUNT; ++mode)
+        for (int key = 0; key < 12; ++key) {
+            for (int root = 0; root < 12; ++root) {
+                sc_found_chord one, whole;
+                sc_resolved r;
+                uint8_t n[3] = { (uint8_t)(36 + root), 0, 0 };
+                find(key, mode, n, 1, &one);
+                sc__chord_resolve((uint8_t)key, (uint8_t)mode, one.h, &r);
+                n[1] = (uint8_t)(n[0] + sc__triad_third[r.triad]);
+                n[2] = (uint8_t)(n[0] + sc__triad_fifth[r.triad]);
+                find(key, mode, n, 3, &whole);
+                CHECK_MSG(!memcmp(one.h, whole.h, 4), "key %d mode %d root %d: %02X %02X, whole %02X %02X",
+                          key, mode, root, one.h[0], one.h[1], whole.h[0], whole.h[1]);
+            }
+            for (int d = 0; d < 7; ++d) {
+                uint8_t h[4] = { (uint8_t)d, 0, 0, 0 };
+                sc_found_chord f;
+                sc_resolved r;
+                if (!sc_slot_borrow(h, (uint8_t)mode) || !sc_slot_accidental(h))
+                    continue;
+                sc__chord_resolve((uint8_t)key, (uint8_t)mode, h, &r);
+                const int root = 36 + r.root_pc;
+                const uint8_t n[3] = { (uint8_t)root, (uint8_t)(root + sc__triad_third[r.triad]),
+                                       (uint8_t)(root + sc__triad_fifth[r.triad]) };
+                find(key, mode, n, 3, &f);
+                CHECK_MSG(!memcmp(f.h, h, 4), "key %d mode %d degree %d: %02X %02X, borrowed %02X %02X",
+                          key, mode, d + 1, f.h[0], f.h[1], h[0], h[1]);
+                ++moved;
+            }
+        }
+    CHECK(moved > 0);
+    printf("%d borrowed chords with a root outside the key\n", moved);
 }
 
 /* ---- Every set of notes ------------------------------------------------------------------------- */
@@ -542,6 +591,7 @@ int main(void)
     test_two_hands();
     test_arguments();
     test_every_root();
+    test_borrowed_names();
     test_every_small_set();
     test_every_pitch_set();
     return test_finish("test_chord_find");
