@@ -254,9 +254,9 @@ void midi_sys_run(midi_in *m)
                 next = look(m) ? clock_us() + RETRY_US : 0;
             }
         }
-        const uint64_t now = clock_us();
+        const int wait = midi_in_wait_ms(m, next);
         struct pollfd w[2] = { { g_wake[0], POLLIN, 0 }, { g.fd, POLLIN, 0 } }; /* a closed one is left out */
-        poll(w, 2, !next ? -1 : next > now ? (int)((next - now) / 1000u) + 1 : 0);
+        poll(w, 2, wait);
         if (g.fd < 0)
             continue;
         if (w[1].revents) {

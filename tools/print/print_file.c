@@ -172,6 +172,7 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
     name.key_root = song->key_root;
     name.key_mode = song->key_mode;
     name.seat = seat;
+    name.hand = j->hand != 0;
     name.take = j->take > 0 ? (int32_t)j->take : -1;
     if (print_job_shots(j->kind, &kind)) {
         if (print_job_shots_plan(j, song, rate, &shots))
@@ -267,6 +268,11 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
         out[0] = 0;
     add(&t, file);
     add(&t, " |");
+    if (j->by_hand && *j->by_hand) {
+        add(&t, " by hand: ");
+        add(&t, j->by_hand);
+        add(&t, " | written:");
+    }
     for (int i = 0; i < song->chord_count; ++i) {
         sc_chord_symbol(&song->chords[i], song->key_root, song->key_mode, SC_SYMBOL_GRID, sym, NULL);
         add(&t, " ");
@@ -322,6 +328,27 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
         add(&t, line);
     }
     return t.n;
+}
+
+void print_hand_add(print_hand *h, const sc_held_chord *c, uint32_t beat)
+{
+    char sym[SC_SYMBOL_MAX] = "loop", s[SC_SYMBOL_MAX + 24];
+    sc_chord k;
+    if (++h->n > PRINT_HAND_MAX) { /* the count at the end is written over */
+        char *more = strstr(h->s, " and ");
+        snprintf(s, sizeof s, " and %d more", h->n - PRINT_HAND_MAX);
+        if (more)
+            *more = 0;
+    } else {
+        if (c) {
+            memset(&k, 0, sizeof k);
+            memcpy(k.h, c->h, sizeof k.h);
+            sc_chord_symbol(&k, c->key_root, c->key_mode, SC_SYMBOL_GRID, sym, NULL);
+        }
+        snprintf(s, sizeof s, "%s%s %u.%u", h->n > 1 ? ", " : "", sym, (unsigned)(beat / 4u) + 1u, (unsigned)(beat % 4u) + 1u);
+    }
+    note_text t = { h->s, strlen(h->s), sizeof h->s };
+    add(&t, s);
 }
 
 bool print_note_add(const char *dir, const char *line, bool create)

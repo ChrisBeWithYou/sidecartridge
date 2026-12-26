@@ -29,7 +29,7 @@
 # picture may tear on some screens. Try it if notes feel late.
 #fast_input = 0
 
-# A USB MIDI keyboard plays the melody from middle C up. 0 does not listen for one.
+# A USB MIDI keyboard holds chords for the band below middle C and plays the melody above. 0 does not listen for one.
 #midi = 1
 
 # 1 also plays notes from USB devices that carry sound as well. They are ignored otherwise: a

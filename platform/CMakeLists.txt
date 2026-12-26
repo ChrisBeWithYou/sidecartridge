@@ -111,7 +111,9 @@ add_executable(sidecartridge
   src/midi_event.c
   src/midi_keys.c
   src/midi_ports.c
-  src/midi_in.c)
+  src/midi_in.c
+  src/chord_hand.c
+  src/desk.c)
 
 # MIDI keyboards: one reader per system, and none where there is no reader yet.
 if(WIN32)
@@ -218,10 +220,20 @@ if(SC_BUILD_TESTS)
   target_include_directories(test_midi PRIVATE src)
   target_link_libraries(test_midi PRIVATE sc_warnings)
   add_test(NAME test_midi COMMAND test_midi)
+
+  # When a chord held on the low keys is read, and what replaces what. No SDL.
+  add_executable(test_chord_hand tests/test_chord_hand.c src/chord_hand.c src/midi_keys.c)
+  target_include_directories(test_chord_hand PRIVATE src)
+  target_link_libraries(test_chord_hand PRIVATE sc_core sc_warnings)
+  add_test(NAME test_chord_hand COMMAND test_chord_hand)
   if(NOT CMAKE_CROSSCOMPILING) # the whole app, with no screen, no sound and a scripted keyboard
     add_test(NAME midi_script COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
       -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_pages.txt -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_script.cmake)
     set_tests_properties(midi_script PROPERTIES TIMEOUT 60)
+    add_test(NAME midi_chords COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_chords.txt -DDIR=${CMAKE_CURRENT_BINARY_DIR}/midi_chords
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_chords.cmake)
+    set_tests_properties(midi_chords PROPERTIES TIMEOUT 150)
   endif()
 
   # Writing a progression: the model with its undo, and what a press means there. No SDL.

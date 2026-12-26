@@ -76,7 +76,10 @@ but nobody has built it yet.
   when the app starts.
 - `--script FILE` also takes the bytes of a keyboard that is not there: `1500 90 3C 64` presses middle C
   after 1.5 seconds, `2000 gone` pulls the plug. `platform/tests/midi_pages.txt` is an example,
-  and the test `midi_script` runs it.
+  `midi_chords.txt` another that holds chords, also in a
+  live print; the tests `midi_script` and `midi_chords` run them. The lines that start with `play:` say
+  what was made of the keys: the chord, how long after its first key it was posted, and when it was
+  heard; for a note the frame it was posted for and the one it sounded at.
 - `--capture-prints`: also keeps every live print as a WAV file in `captures/` beside the
   program (`--captures-dir DIR` for another folder): what was sent to the sound output,
   silence included. Config key `capture_prints`.

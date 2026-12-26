@@ -2,7 +2,7 @@
  *
  * From middle C up they are the melody: the note pressed, at once. Below it they are chord keys, which
  * are silent: here they are only collected, and midi_keys_chord() says when the hand has settled and
- * which keys make the chord. All keyboards are one big one, but each lets go of its own keys only. */
+ * which keys make the chord (chord_hand.h asks it). All keyboards are one big one, but each lets go of its own keys only. */
 #ifndef SC_MIDI_KEYS_H
 #define SC_MIDI_KEYS_H
 
@@ -33,7 +33,8 @@ typedef struct midi_keys {
     midi_hand  hand[MIDI_KEYBOARDS];
     uint32_t   order;
     uint64_t   struck;       /* chord keys struck since the wait began, let go or not */
-    uint64_t   newest_us;    /* when the last of them was */
+    uint64_t   first_us;     /* when the first of them was: that is when the chord was played */
+    uint64_t   newest_us;    /* and the last */
     uint8_t    waiting;      /* for the hand to settle */
     uint8_t    alive;        /* a chord was reported and is not over */
 } midi_keys;
@@ -59,8 +60,11 @@ int midi_keys_sounds(const midi_keys *k, uint8_t seat, uint8_t pitch);
 typedef enum { MIDI_CHORD_SAME = 0, MIDI_CHORD_READ, MIDI_CHORD_OVER } midi_chord_news;
 midi_chord_news midi_keys_chord(midi_keys *k, uint64_t now_us, uint64_t *keys);
 
-/* For a beat that falls while keys are arriving (midi_keys.waiting): what READ would say if the wait were
- * over. Changes nothing. */
+/* While keys are arriving (midi_keys.waiting): what READ would say if the wait were over, and when it will
+ * be if no other key comes. */
 uint64_t midi_keys_peek(const midi_keys *k);
+uint64_t midi_keys_settles(const midi_keys *k);
+/* The chord keys that are down now. */
+uint64_t midi_keys_down(const midi_keys *k);
 
 #endif /* SC_MIDI_KEYS_H */

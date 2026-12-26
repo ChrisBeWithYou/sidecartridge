@@ -1010,6 +1010,7 @@ typedef struct sc_print_name {
     int32_t     take;       /* -1 leaves the field out */
     const char *chord;      /* a chord symbol; NULL leaves the field out */
     uint32_t    place;      /* of the chord in the progression, from 1 */
+    uint8_t     hand;       /* 1: chords were held by hand in it, "_hand" before the seat */
 } sc_print_name;
 int sc_print_name_make(char out[SC_PRINT_NAME_MAX], const sc_print_name *n);
 /* Short name of a seat for file names: chrd, bass, arp, lead, sect or drum, with a number from

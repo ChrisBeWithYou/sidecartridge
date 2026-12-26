@@ -18,7 +18,7 @@ static midi_hand *hand_of(midi_keys *k, uint16_t keyboard, int make)
     return room;
 }
 
-static uint64_t keys_down(const midi_keys *k)
+uint64_t midi_keys_down(const midi_keys *k)
 {
     uint64_t m = 0;
     for (int i = 0; i < MIDI_KEYBOARDS; ++i)
@@ -134,6 +134,8 @@ int midi_keys_event(midi_keys *k, const midi_event *e, uint8_t seat, int octave,
             return melody_on(k, e, seat, octave, out);
         const uint64_t bit = (uint64_t)1 << e->note;
         k->struck = (k->waiting ? k->struck : 0u) | bit;
+        if (!k->waiting)
+            k->first_us = e->t_us;
         k->newest_us = e->t_us;
         k->waiting = 1;
         h->down |= bit;
@@ -164,22 +166,27 @@ int midi_keys_event(midi_keys *k, const midi_event *e, uint8_t seat, int octave,
 
 uint64_t midi_keys_peek(const midi_keys *k)
 {
-    return keys_down(k) | (k->waiting ? k->struck : 0u);
+    return midi_keys_down(k) | (k->waiting ? k->struck : 0u);
+}
+
+uint64_t midi_keys_settles(const midi_keys *k)
+{
+    const uint64_t m = midi_keys_peek(k);
+    return k->newest_us + (m & (m - 1u) ? MIDI_WAIT_US : MIDI_WAIT1_US);
 }
 
 midi_chord_news midi_keys_chord(midi_keys *k, uint64_t now_us, uint64_t *keys)
 {
     if (k->waiting) {
         const uint64_t m = midi_keys_peek(k);
-        const uint64_t wait = m & (m - 1u) ? MIDI_WAIT_US : MIDI_WAIT1_US;
-        if (now_us < k->newest_us + wait)
+        if (now_us < midi_keys_settles(k))
             return MIDI_CHORD_SAME;
         k->waiting = 0;
         k->alive = 1;
         *keys = m;
         return MIDI_CHORD_READ;
     }
-    uint64_t held = keys_down(k);
+    uint64_t held = midi_keys_down(k);
     for (int i = 0; i < MIDI_KEYBOARDS; ++i)
         held |= k->hand[i].kept;
     if (!k->alive || held)

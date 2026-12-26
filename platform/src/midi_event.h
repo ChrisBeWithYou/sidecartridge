@@ -16,7 +16,8 @@ typedef enum {
     MIDI_PEDAL,   /* velocity: 1 = down, 0 = up */
     MIDI_LET_GO,  /* every key and the pedal; keyboard 0: of every keyboard */
     MIDI_ARRIVED,
-    MIDI_GONE     /* unplugged: whatever it held is let go */
+    MIDI_GONE,    /* unplugged: whatever it held is let go */
+    MIDI_IGNORED  /* one was left out because it also plays sound */
 } midi_kind;
 
 typedef struct midi_event {

@@ -221,8 +221,8 @@ void midi_sys_run(midi_in *m)
                 next = clock_us() + 1000u * (uint64_t)RETRY_MS;
         }
         drain(m);
-        const uint64_t now = clock_us();
-        WaitForSingleObject(g_wake, !due ? INFINITE : next > now ? (DWORD)((next - now) / 1000u) + 1u : 0u);
+        const int wait = midi_in_wait_ms(m, due ? next : 0u);
+        WaitForSingleObject(g_wake, wait < 0 ? INFINITE : (DWORD)wait);
         drain(m);
     }
     if (notice)

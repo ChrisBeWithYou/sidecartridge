@@ -8,6 +8,8 @@
 
 void midi_in_emit(midi_in *m, midi_event *e)
 {
+    if (m->act)
+        m->act(m->user, e);
     const unsigned head = (unsigned)SDL_AtomicGet(&m->head);
     if (head - (unsigned)SDL_AtomicGet(&m->tail) >= MIDI_QUEUE) {
         SDL_AtomicSet(&m->lost, 1);
@@ -25,13 +27,9 @@ int midi_in_take(midi_in *m, midi_event *e)
         SDL_AtomicSet(&m->tail, (int)(tail + 1u));
         return 1;
     }
-    if (!SDL_AtomicSet(&m->lost, 0))
-        return 0;
-    printf("midi: too much at once, every key is let go\n");
-    memset(e, 0, sizeof *e);
-    e->t_us = clock_us();
-    e->kind = MIDI_LET_GO;
-    return 1;
+    if (SDL_AtomicSet(&m->lost, 0))
+        printf("midi: some events are missing in this log; they were played\n");
+    return 0;
 }
 
 /* ---- The thread -------------------------------------------------------------------- */
@@ -59,26 +57,37 @@ void midi_in_start(midi_in *m, int audio_too)
         printf("midi: no thread (%s), no keyboards\n", SDL_GetError());
 }
 
-void midi_in_stop(midi_in *m)
+int midi_in_stop(midi_in *m)
 {
     if (!m->thread)
-        return;
+        return 1;
     SDL_AtomicSet(&m->quit, 1);
     midi_sys_wake();
     for (int i = 0; i < 100 && !SDL_AtomicGet(&m->over); ++i)
         SDL_Delay(10);
-    if (SDL_AtomicGet(&m->over)) {
+    const int over = SDL_AtomicGet(&m->over);
+    if (over) {
         SDL_WaitThread(m->thread, NULL);
     } else { /* a driver that hangs must not keep the app from closing */
         printf("midi: a device does not answer, left behind\n");
         SDL_DetachThread(m->thread);
     }
     m->thread = NULL;
+    return over;
 }
 
 int midi_in_quitting(midi_in *m)
 {
     return SDL_AtomicGet(&m->quit) != 0;
+}
+
+int midi_in_wait_ms(midi_in *m, uint64_t until_us)
+{
+    const uint64_t due = m->tick ? m->tick(m->user, clock_us()) : 0u;
+    if (due && (!until_us || due < until_us))
+        until_us = due;
+    const uint64_t now = clock_us();
+    return !until_us ? -1 : until_us > now ? (int)((until_us - now + 999u) / 1000u) : 0;
 }
 
 void midi_in_message(midi_in *m, int slot, uint64_t t_us, uint8_t status, uint8_t a, uint8_t b)
@@ -119,6 +128,7 @@ int midi_in_found(midi_in *m, const midi_found *f, int n)
         case PORT_LEFT_ALONE:
             printf("midi: ignored, it also plays sound: %s (midi_audio_devices = 1 or --midi-audio-devices "
                    "listens to it)\n", is->name);
+            tell(m, MIDI_IGNORED, 0);
             break;
         default:
             why = midi_sys_open(slot, is);
@@ -141,21 +151,16 @@ int midi_in_found(midi_in *m, const midi_found *f, int n)
 
 /* ---- Scripts --------------------------------------------------------------------------- */
 
-void midi_in_inject(midi_in *m, uint64_t t_us, const uint8_t *bytes, int n)
+static void play_line(midi_in *m, midi_parser *p, uint64_t t_us, const uint8_t *bytes, int n)
 {
-    static midi_parser parser;
     midi_event e;
     memset(&e, 0, sizeof e);
     e.t_us = t_us;
-    if (m->thread) { /* the queue has room for one writer */
-        printf("midi: the script's keyboard is left out, a real one is listened for (--midi)\n");
-        return;
-    }
     if (!m->ports.port[0].keyboard) {
         if (!n)
             return;
         midi_ports_opened(&m->ports, 0);
-        memset(&parser, 0, sizeof parser);
+        memset(p, 0, sizeof *p);
         e.kind = MIDI_ARRIVED;
         e.keyboard = m->ports.port[0].keyboard;
         midi_in_emit(m, &e);
@@ -169,6 +174,44 @@ void midi_in_inject(midi_in *m, uint64_t t_us, const uint8_t *bytes, int n)
         printf("midi: keyboard %u is gone: from the script\n", (unsigned)e.keyboard);
     }
     for (int i = 0; i < n; ++i)
-        if (midi_parse(&parser, bytes[i], &e))
+        if (midi_parse(p, bytes[i], &e))
             midi_in_emit(m, &e);
+}
+
+static int SDLCALL play(void *user)
+{
+    midi_in *m = user;
+    midi_parser p;
+    char line[600], what[512];
+    uint8_t bytes[MIDI_LINE_BYTES];
+    double ms;
+    FILE *f = fopen(m->script, "r");
+    SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
+    memset(&p, 0, sizeof p);
+    while (f && !midi_in_quitting(m) && fgets(line, sizeof line, f)) {
+        const int n = sscanf(line, " %lf %511[^\r\n]", &ms, what) == 2 ? midi_line(what, bytes) : -1;
+        if (n < 0 || ms < 0.0)
+            continue;
+        const uint64_t at = m->script_us + (uint64_t)(1000.0 * ms);
+        while (!midi_in_quitting(m) && clock_us() < at) {
+            const int wait = midi_in_wait_ms(m, at);
+            SDL_Delay(wait < 0 || wait > 20 ? 20u : wait > 1 ? (Uint32)wait - 1u : 0u); /* the last ms awake */
+        }
+        play_line(m, &p, at, bytes, n);
+    }
+    while (!midi_in_quitting(m)) {
+        const int wait = midi_in_wait_ms(m, 0);
+        SDL_Delay(wait < 0 || wait > 20 ? 20u : (Uint32)wait);
+    }
+    if (f)
+        fclose(f);
+    SDL_AtomicSet(&m->over, 1);
+    return 0;
+}
+
+void midi_in_play(midi_in *m, const char *path, uint64_t start_us)
+{
+    SDL_strlcpy(m->script, path, sizeof m->script);
+    m->script_us = start_us;
+    m->thread = SDL_CreateThread(play, "midi", m);
 }

@@ -378,6 +378,18 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
 
 /* ---- Text ---------------------------------------------------------------------- */
 
+void stage_draw_keys(gfx *g, int x, int y, int keys)
+{
+    const theme *th = &theme_dark;
+    if (keys & KEYS_CHORD)
+        gfx_rect(g, x, y, KEYS_MARK_W / 2, 12, th->focus);
+    if (keys & KEYS_MELODY)
+        gfx_rect(g, x + KEYS_MARK_W / 2, y, KEYS_MARK_W / 2, 12, th->focus);
+    gfx_rect_outline(g, x, y, KEYS_MARK_W, 12, 2, th->sec);
+    for (int i = 1; i < 6; ++i) /* the gaps between the keys; the middle one is where the hands part */
+        gfx_rect(g, x + i * KEYS_MARK_W / 6 - 1, y + (i == 3 ? 0 : 5), 2, i == 3 ? 12 : 7, i == 3 ? th->ink : th->sec);
+}
+
 static void draw_text(const painter *p, const stage_layout *l)
 {
     gfx *g = p->g;
@@ -394,12 +406,17 @@ static void draw_text(const painter *p, const stage_layout *l)
     else
         gfx_text(g, FONT_UI_L, x, 18, th->ink, rest);
     gfx_text(g, FONT_UI_L, x, 48, th->sec, bass);
+    if (v->by_hand)
+        gfx_rect(g, l->left, 80, x - l->left - 4, 4, th->focus);
     gfx_text(g, FONT_UI_M, l->left, 88, th->ink, v->style);
     /* the tempo stands here, clear of the flower whatever the era is called */
     char bpm[16];
     snprintf(bpm, sizeof bpm, "%d", (int)(v->song->tempo_bpm + 0.5f));
     gfx_text(g, FONT_UI_M, l->left + (*v->style ? font_measure(FONT_UI_M, v->style) + 10 : 0), 88,
              th->sec, bpm);
+    if (v->keys)
+        stage_draw_keys(g, l->left + (*v->style ? font_measure(FONT_UI_M, v->style) + 10 : 0) + font_measure(FONT_UI_M, bpm) + 12,
+                        90, v->keys);
 
     /* right: era, density */
     int rx = l->right;
@@ -422,8 +439,8 @@ static void draw_text(const painter *p, const stage_layout *l)
     if (!v->playing) {
         gfx_text_right(g, FONT_UI_L, nx, 48, th->ink, "START");
     } else if (*v->next) {
-        gfx_text_right(g, FONT_UI_M, nx, 28, th->sec, "NEXT");
-        gfx_text_right(g, FONT_UI_L, nx, 46, th->ink, v->next);
+        gfx_text_right(g, FONT_UI_M, nx, 28, v->hand_next ? th->focus : th->sec, v->next_word ? v->next_word : "NEXT");
+        gfx_text_right(g, FONT_UI_L, nx, 46, v->hand_next ? th->focus : th->ink, v->next);
     }
 }
 
