@@ -81,11 +81,16 @@ int midi_in_quitting(midi_in *m)
     return SDL_AtomicGet(&m->quit) != 0;
 }
 
-int midi_in_wait_ms(midi_in *m, uint64_t until_us)
+/* Does what is due, and says when the next is: that or until_us, 0 = never. */
+static uint64_t next_due(midi_in *m, uint64_t until_us)
 {
     const uint64_t due = m->tick ? m->tick(m->user, clock_us()) : 0u;
-    if (due && (!until_us || due < until_us))
-        until_us = due;
+    return due && (!until_us || due < until_us) ? due : until_us;
+}
+
+int midi_in_wait_ms(midi_in *m, uint64_t until_us)
+{
+    until_us = next_due(m, until_us);
     const uint64_t now = clock_us();
     return !until_us ? -1 : until_us > now ? (int)((until_us - now + 999u) / 1000u) : 0;
 }
@@ -151,6 +156,8 @@ int midi_in_found(midi_in *m, const midi_found *f, int n)
 
 /* ---- Scripts --------------------------------------------------------------------------- */
 
+#define PLAY_LOOK_MS 20 /* the main thread can give this one something to do: look at least so often */
+
 static void play_line(midi_in *m, midi_parser *p, uint64_t t_us, const uint8_t *bytes, int n)
 {
     midi_event e;
@@ -178,6 +185,17 @@ static void play_line(midi_in *m, midi_parser *p, uint64_t t_us, const uint8_t *
             midi_in_emit(m, &e);
 }
 
+/* Does what is due and waits a little, at most until until_us (0 = for the next that is due). Where the clock
+ * goes by the sound, that goes no further than the next thing to do here, nor far before the next look. */
+static void play_wait(midi_in *m, uint64_t until_us)
+{
+    const uint64_t now = clock_us(), look = now + 1000u * PLAY_LOOK_MS;
+    const uint64_t due = next_due(m, until_us), next = due > now && due < look ? due : look;
+    clock_hold_at(CLOCK_MIDI, next);
+    const uint64_t ms = due && due <= now ? 0u : (next - now) / 1000u;
+    SDL_Delay(ms > 1u ? (Uint32)ms - 1u : 0u); /* the last ms awake */
+}
+
 static int SDLCALL play(void *user)
 {
     midi_in *m = user;
@@ -193,16 +211,13 @@ static int SDLCALL play(void *user)
         if (n < 0 || ms < 0.0)
             continue;
         const uint64_t at = m->script_us + (uint64_t)(1000.0 * ms);
-        while (!midi_in_quitting(m) && clock_us() < at) {
-            const int wait = midi_in_wait_ms(m, at);
-            SDL_Delay(wait < 0 || wait > 20 ? 20u : wait > 1 ? (Uint32)wait - 1u : 0u); /* the last ms awake */
-        }
+        while (!midi_in_quitting(m) && clock_us() < at)
+            play_wait(m, at);
         play_line(m, &p, at, bytes, n);
     }
-    while (!midi_in_quitting(m)) {
-        const int wait = midi_in_wait_ms(m, 0);
-        SDL_Delay(wait < 0 || wait > 20 ? 20u : (Uint32)wait);
-    }
+    while (!midi_in_quitting(m))
+        play_wait(m, 0);
+    clock_let_go(CLOCK_MIDI);
     if (f)
         fclose(f);
     SDL_AtomicSet(&m->over, 1);
@@ -213,5 +228,8 @@ void midi_in_play(midi_in *m, const char *path, uint64_t start_us)
 {
     SDL_strlcpy(m->script, path, sizeof m->script);
     m->script_us = start_us;
+    clock_hold_at(CLOCK_MIDI, start_us);
     m->thread = SDL_CreateThread(play, "midi", m);
+    if (!m->thread)
+        clock_let_go(CLOCK_MIDI);
 }
