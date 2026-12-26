@@ -6,7 +6,8 @@
  *             [--drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
  *             [--tape N] [--vinyl N] [--hardware 0|1] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
- *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots|lead-notes|chord-notes [--out-dir DIR] ...
+ *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots|lead-notes|chord-notes|effect-shots [--out-dir DIR] ...
+ *   sc_render --print effect-shots --effect NAME [-o out.wav] ...
  *   sc_render --song FILE [the options above that change a song]
  *   sc_render --save-song FILE [--replace] ...
  *   sc_render --list
@@ -137,7 +138,12 @@ static void usage(void)
             "  chord-notes a file per different chord with 8 single notes of the lead that fit it: the chord's\n"
             "              own, then what may be added, then its own again an octave up. With -o all in one\n"
             "              file. Both: held two beats, in slices as for chord-shots\n"
+            "  effect-shots  the eight effect sounds of the lead's engine, in two files: six short ones in 8\n"
+            "              slices of 2 s, and riser and fall in 4 slices of a bar; the slices left over are\n"
+            "              silent. All in the key; slices grow by the tail as for the others\n"
+            "  effect-bars  the second of those files alone\n"
             "              One-shots have every effect that is on; a sweep stands still in them\n"
+            "  --effect NAME  with effect-shots: this one alone (names per engine in --list)\n"
             "print options:\n"
             "  --out-dir D    folder for the named files (default: the current one). If it has a\n"
             "                 prints.txt, a line about each file is added there, as the application does\n"
@@ -290,6 +296,35 @@ static void list_sounds(void)
     }
 }
 
+/* An effect sound by name, on any engine; 0: there is none. */
+static uint8_t effect_id(const char *name)
+{
+    for (int id = SC_VOICE_FX; id < SC_VOICE_FX_END; ++id)
+        for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
+            const char *n = sc_fx_name((uint8_t)e, (uint8_t)id);
+            size_t k = 0;
+            while (n && n[k] && name[k] == (char)(n[k] + 32))
+                ++k;
+            if (n && !n[k] && !name[k])
+                return (uint8_t)id;
+        }
+    return 0;
+}
+
+static void list_effects(void)
+{
+    printf("effect sounds (--print effect-shots, --effect NAME):\n");
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
+        printf("  %-16s", engine_id(e));
+        for (int id = SC_VOICE_FX; id < SC_VOICE_FX_END; ++id) {
+            const char *n = sc_fx_name((uint8_t)e, (uint8_t)id);
+            for (printf("%s", n ? " " : ""); n && *n; ++n)
+                printf("%c", *n + 32);
+        }
+        printf("\n");
+    }
+}
+
 static void list_stage(void)
 {
     printf("places at width 1 (-1 left, 1 right; spread: how wide the seat itself is):\n");
@@ -318,6 +353,7 @@ static void list_ids(void)
     for (int i = 0; i < SC_ENGINE_COUNT; ++i)
         printf("  %-16s %s\n", engine_id(i), sc_engine_label((uint8_t)i));
     list_sounds();
+    list_effects();
     printf("tiers:");
     for (int i = 0; i < SC_TIER_COUNT; ++i)
         printf(" %s", sc_tier_id(sc_tier_at(i)));
@@ -633,7 +669,8 @@ static int parse_live(const char *list, const sc_song *song, unsigned rate, live
 static const char *print_id(int k)
 {
     static const char *const id[PRINT_KINDS] = { "loop", "live", "stems", "chop", "session",
-                                                 "drum-shots", "chord-shots", "lead-notes", "chord-notes" };
+                                                 "drum-shots", "chord-shots", "lead-notes", "chord-notes",
+                                                 "effect-shots", "effect-bars" };
     return id[k];
 }
 
@@ -901,6 +938,12 @@ int main(int argc, char **argv)
             if (kind < 0) return 2;
             job.on = 1;
             job.job.kind = (print_kind)kind;
+        } else if (!strcmp(argv[i], "--effect") && i + 1 < argc) {
+            job.job.effect = effect_id(argv[++i]);
+            if (!job.job.effect) {
+                fprintf(stderr, "sc_render: unknown effect '%s' (see --list)\n", argv[i]);
+                return 2;
+            }
         } else if (!strcmp(argv[i], "--out-dir") && i + 1 < argc) {
             job.dir = argv[++i];
         } else if (!strcmp(argv[i], "--bits") && i + 1 < argc) {
@@ -1089,6 +1132,14 @@ int main(int argc, char **argv)
                 SC_PRINT_MAX_LOOPS, SESSION_MAX, SC_PRINT_MAX_REGIONS);
         return 2;
     }
+    if (job.job.effect && (!job.on || job.job.kind != PRINT_EFFECTS)) {
+        fprintf(stderr, "sc_render: --effect goes with --print effect-shots\n");
+        return 2;
+    }
+    if (job.on && job.job.kind == PRINT_EFFECTS && !job.job.effect && path) {
+        fprintf(stderr, "sc_render: effect-shots are two files: no -o without --effect, use --out-dir\n");
+        return 2;
+    }
     if (live_list && (job.on || session > 0 || kit_only)) {
         fprintf(stderr, "sc_render: a print never has performance moves in it: no --live there\n");
         return 2;
@@ -1216,7 +1267,20 @@ int main(int argc, char **argv)
         job.rate = rate;
         job.job.style = sc_style_id(band_style);
         job.path = path;
-        return run_print(&job, &demo);
+        if (job.job.effect) {
+            const int lead = role_seat(&demo, SC_SEAT_LEAD);
+            const uint8_t on = demo.seats[demo.seats[lead].role == SC_SEAT_LEAD ? lead : 0].patch.engine;
+            if (!sc_fx_name(on, job.job.effect)) {
+                fprintf(stderr, "sc_render: the %s engine has no such effect (see --list)\n", engine_id(on));
+                return 2;
+            }
+        }
+        const int status = run_print(&job, &demo);
+        if (status == 0 && job.job.kind == PRINT_EFFECTS && !job.job.effect) { /* the second file */
+            job.job.kind = PRINT_EFFECT_BARS;
+            return run_print(&job, &demo);
+        }
+        return status;
     }
     if (!path)
         path = "sc_demo.wav";

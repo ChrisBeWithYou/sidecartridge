@@ -798,6 +798,8 @@ static void test_shelf(void)
                 CHECK(sh.voice[0] == sc_seat_voice(&own)); /* the style's own comes first */
                 CHECK(sh.start[0] == 0 && sh.start[sh.families] == sh.count && sh.count <= SHELF_MAX);
                 CHECK(shelf_find(&sh, 255) == 0);
+                for (int i = 0; i < sh.count; ++i) /* effect sounds are for prints */
+                    bad += sh.voice[i] >= SC_VOICE_FX && sh.voice[i] < SC_VOICE_FX + 32;
                 if (role == SC_SEAT_DRUMS)
                     CHECK(sh.families == 1 && sh.family[0] == SHELF_KITS &&
                           sh.count == 1 + (e == SC_ENGINE_WAVE ? SC_KIT_BANKED : SC_KIT_COUNT));
