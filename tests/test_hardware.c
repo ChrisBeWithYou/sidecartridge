@@ -105,7 +105,7 @@ static double worst_mono(const float *a, const float *b, size_t frames)
 
 /* ---- Where it does nothing --------------------------------------------------------------- */
 
-static void check_nothing(int step)
+static void check_modern(int step)
 {
     sc_song s, on;
     int bands = 0;
@@ -114,7 +114,6 @@ static void check_nothing(int step)
     for (int k = 0; k < sc_style_count(); k += step, ++bands) {
         s.hardware = 1;
         CHECK(sc_song_apply_style(&s, k, 0, 1, false) && s.hardware == 1); /* no style takes it away */
-        /* the modern engine: the same samples, one-shots too */
         band(&s, k, SC_ENGINE_WAVE);
         on = s;
         on.hardware = 1;
@@ -124,21 +123,6 @@ static void check_nothing(int step)
         free(a);
         free(b);
         CHECK(sc_song_space_home(&s) == sc_song_space_home(&on) && sc_song_tone_home(&s) == sc_song_tone_home(&on));
-        /* and an old chip in mono without effects: the engines do not answer to it yet. When they do,
-         * this is the check that goes. */
-        const uint8_t engine = k_old[k / step % OLD_CHIPS];
-        band(&s, k, engine);
-        s.width = 0;
-        s.space = s.tone = -100;
-        for (int i = 0; i < SC_MAX_SEATS; ++i)
-            s.seats[i].patch.ensemble = 0;
-        on = s;
-        on.hardware = 1;
-        a = play(&s, n, 256);
-        b = play(&on, n, 256);
-        CHECK_MSG(SAME(a, b, n), "%s on %u, dry and mono, differs at %zu", sc_style_id(k), engine, first_diff(a, b, n));
-        free(a);
-        free(b);
     }
     for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind) {
         band(&s, 0, SC_ENGINE_WAVE);
@@ -149,7 +133,205 @@ static void check_nothing(int step)
         free(a.x);
         free(b.x);
     }
-    printf("nothing changes: %d styles on the wavetable engine, as many dry in mono\n", bands);
+    printf("nothing changes: %d styles on the wavetable engine, and its one-shots\n", bands);
+}
+
+/* ---- The chips' own output ------------------------------------------------------------------- */
+
+#define NOTE (RATE * 3u / 4u)
+
+/* One voice by itself: struck, let go half way. `told`: -1 = never told anything, else on or off. After
+ * `before` frames of another note on the same voice, unless that is 0. False if it never ends. */
+static bool voice_alone(const sc_engine_api *api, uint8_t id, uint8_t pitch, uint16_t velocity, int told,
+                        uint32_t block, uint32_t before, float *out)
+{
+    union { double d; void *p; int64_t n; uint8_t bytes[SC_VOICE_STATE_MAX]; } v;
+    static const float macros[SC_MACROS] = { 0.3f, 0.25f, 0.3f, 0.2f };
+    float x[1024];
+    memset(&v, 0, sizeof v);
+    api->voice_init(v.bytes, RATE);
+    if (before) {
+        api->note_on(v.bytes, id, (uint8_t)(pitch > 12 ? pitch - 5 : pitch), 60000, macros);
+        if (told >= 0 && api->set_hardware)
+            api->set_hardware(v.bytes, told != 0);
+        for (uint32_t i = 0; i < before; i += 100) {
+            memset(x, 0, sizeof x);
+            (void)api->render(v.bytes, x, 100);
+        }
+    }
+    api->note_on(v.bytes, id, pitch, velocity, macros);
+    if (told >= 0 && api->set_hardware)
+        api->set_hardware(v.bytes, told != 0);
+    memset(out, 0, NOTE * sizeof *out);
+    bool more = true;
+    for (uint32_t i = 0; i < NOTE;) {
+        const uint32_t end = i < NOTE / 2 ? NOTE / 2 : NOTE, n = end - i < block ? end - i : block;
+        if (i == NOTE / 2)
+            api->note_off(v.bytes);
+        if (more)
+            more = api->render(v.bytes, out + i, n);
+        i += n;
+    }
+    for (uint32_t i = 0; more && i < RATE * 30u; i += 1000) {
+        memset(x, 0, sizeof x);
+        more = api->render(v.bytes, x, 1000);
+        CHECK(buf_finite(x, 1000));
+    }
+    memset(x, 0, sizeof x);
+    CHECK(more || (!api->render(v.bytes, x, 1000) && buf_peak(x, 1000) == 0.0f)); /* over is silent */
+    return !more;
+}
+
+/* Every sound of a chip as one voice: off is the engine that was never told, on is something else where
+ * the voice has a say, no block size matters, and every note ends in silence. */
+static void check_voices(void)
+{
+    static float plain[NOTE], off[NOTE], on[NOTE], cut[NOTE];
+    int sounds = 0, changed = 0;
+    for (int c = 0; c < OLD_CHIPS; ++c) {
+        const sc_engine_api *api = sc_engine_api_get(k_old[c]);
+        for (int id = 0; id < 256; ++id) {
+            const bool kit = id == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(id);
+            if (id >= SC_SEAT_ROLE_COUNT && !sc_voice_name(k_old[c], (uint8_t)id))
+                continue;
+            if (!g_all && !SC_VOICE_IS_KIT(id) && id >= SC_SEAT_ROLE_COUNT && id % 8 != c)
+                continue;
+            for (int k = 0; k < (kit ? 12 : 1); k += g_all ? 1 : 5) {
+                const uint8_t pitch = (uint8_t)(kit ? k : 40 + id % 30);
+                const uint16_t vel = (uint16_t)(kit && (k & 1) ? 20000 : 50000);
+                CHECK_MSG(voice_alone(api, (uint8_t)id, pitch, vel, -1, 256, 0, plain) &&
+                              voice_alone(api, (uint8_t)id, pitch, vel, 0, 256, 0, off) &&
+                              voice_alone(api, (uint8_t)id, pitch, vel, 1, 256, 0, on) &&
+                              voice_alone(api, (uint8_t)id, pitch, vel, 1, k & 1 ? 37 : 700, 0, cut),
+                          "engine %u, sound %d: a note goes on for ever", k_old[c], id);
+                CHECK_MSG(!memcmp(plain, off, sizeof off), "engine %u, sound %d: off is not off", k_old[c], id);
+                CHECK_MSG(!memcmp(on, cut, sizeof on), "engine %u, sound %d: block size", k_old[c], id);
+                CHECK(buf_finite(on, NOTE) && buf_peak(on, NOTE) < 2.5f);
+                const bool same = !memcmp(on, off, sizeof on);
+                CHECK(api->set_hardware || same);
+                CHECK_MSG(k_old[c] != SC_ENGINE_FM || !same, "sound %d misses the converter", id);
+                changed += !same;
+                ++sounds;
+                if (k_old[c] == SC_ENGINE_FM) /* nine bits, and nothing within four steps of zero */
+                    for (uint32_t i = 0; i < NOTE; ++i) {
+                        const float at = on[i] * 256.0f;
+                        if (at != floorf(at) || (at != 0.0f && fabsf(at) < 4.0f) || at > 259.0f || at < -259.0f) {
+                            CHECK_MSG(false, "sound %d: %g is no step of the converter", id, (double)at);
+                            break;
+                        }
+                    }
+            }
+        }
+        /* a voice that was taken over plays what a fresh one does, once the rest of the old note is gone.
+         * (The 8-bit engine lets a wave run on instead, with or without the mode.) */
+        if (k_old[c] == SC_ENGINE_CHIP)
+            continue;
+        CHECK(voice_alone(api, SC_SEAT_CHORDS, 64, 50000, 1, 256, 0, on));
+        CHECK(voice_alone(api, SC_SEAT_CHORDS, 64, 50000, 1, 256, 4000, cut));
+        CHECK(memcmp(on, cut, sizeof on) != 0);
+        CHECK_MSG(!memcmp(on + 100, cut + 100, sizeof on - 100 * sizeof on[0]), "engine %u: a stolen voice differs",
+                  k_old[c]);
+    }
+    CHECK(changed > sounds / 3);
+    printf("voices: %d sounds, %d of them changed by their voice\n", sounds, changed);
+}
+
+/* What stands behind the voices: silent on silence, no jump when it is switched while it sounds, off again
+ * to the bit, and no word about it means off. */
+static void check_board(void)
+{
+    enum { N = 6000, AT = 3001 };
+    static float x[N], plain[N], off[N], on[N], sw[N];
+    int boards = 0;
+    for (int c = 0; c < OLD_CHIPS; ++c) {
+        const sc_character_api *api = sc_character_api_get(sc_engine_api_get(k_old[c])->native_character);
+        union { double d; void *p; int64_t n; uint8_t bytes[SC_CHAR_STATE_MAX]; } st;
+        if (!api->set_hardware)
+            continue;
+        ++boards;
+        for (int way = 0; way < 2; ++way) { /* off to on, on to off */
+            for (int i = 0; i < N; ++i)
+                x[i] = 1.4f * sinf((float)i * 0.031f) + 0.3f * sinf((float)i * 0.2f);
+            for (int k = 0; k < 4; ++k) {
+                float *y = k == 0 ? plain : k == 1 ? off : k == 2 ? on : sw;
+                memcpy(y, x, sizeof x);
+                memset(&st, 0, sizeof st);
+                api->init(st.bytes, RATE);
+                if (k == 1) api->set_hardware(st.bytes, false);
+                if (k == 2) api->set_hardware(st.bytes, true);
+                if (k == 3) api->set_hardware(st.bytes, way == 1);
+                for (int i = 0; i < N;) {
+                    const int end = i < AT ? AT : N, n = end - i < 173 ? end - i : 173;
+                    if (i == AT && k == 3)
+                        api->set_hardware(st.bytes, way == 0);
+                    api->process(st.bytes, y + i, (uint32_t)n);
+                    i += n;
+                }
+            }
+            float step = 0.0f;
+            for (int i = 1; i < N; ++i)
+                step = fmaxf(step, fmaxf(fabsf(off[i] - off[i - 1]), fabsf(on[i] - on[i - 1])));
+            CHECK(!memcmp(plain, off, sizeof off) && memcmp(on, off, sizeof on) != 0 && buf_finite(on, N));
+            CHECK(!memcmp(sw, way ? on : off, AT * sizeof sw[0]));
+            for (int i = AT; i < N; ++i)
+                CHECK_MSG(fabsf(sw[i] - sw[i - 1]) < 1.5f * step, "engine %u jumps by %g at %d, a wave by %g", k_old[c],
+                          (double)fabsf(sw[i] - sw[i - 1]), i - AT, (double)step);
+        }
+        memset(x, 0, sizeof x);
+        memset(&st, 0, sizeof st);
+        api->init(st.bytes, RATE);
+        api->set_hardware(st.bytes, true);
+        api->process(st.bytes, x, N);
+        CHECK(buf_peak(x, N) == 0.0f); /* no hiss that nobody asked for */
+    }
+    CHECK(boards == 3);
+}
+
+/* A whole band, dry and in mono, so that nothing but the output stages is left of the mode: every seat of
+ * every chip goes through them, a sampled kit too, and the loudness stays. */
+static void check_character(int step)
+{
+    double worst = 0.0;
+    for (int c = 0; c < OLD_CHIPS; ++c)
+        for (int k = 0; k < sc_style_count(); k += step * 5)
+            for (int kit = 0; kit < 2; ++kit) {
+                sc_song s, on;
+                band(&s, k, k_old[c]);
+                s.width = 0;
+                s.space = s.tone = -100;
+                for (int i = 0; i < SC_MAX_SEATS; ++i) {
+                    s.seats[i].patch.ensemble = 0;
+                    if (kit && s.seats[i].role == SC_SEAT_DRUMS)
+                        CHECK(sc_seat_set_voice(&s.seats[i], SC_VOICE_KIT + SC_KIT_SAMPLED));
+                }
+                const size_t n = RATE * 2;
+                for (int seat = -1; seat < SC_MAX_SEATS; ++seat) {
+                    if (seat >= 0 && !s.seats[seat].enabled)
+                        continue;
+                    on = s;
+                    for (int i = 0; seat >= 0 && i < SC_MAX_SEATS; ++i)
+                        on.seats[i].enabled = i == seat;
+                    float *a = play(&on, n, 256);
+                    on.hardware = 1;
+                    float *b = play(&on, n, 256);
+                    double ea = 0.0, eb = 0.0;
+                    for (size_t i = 0; i < n; ++i) {
+                        ea += (double)a[2 * i] * a[2 * i];
+                        eb += (double)b[2 * i] * b[2 * i];
+                    }
+                    if (ea > 1.0e-3) {
+                        CHECK_MSG(!SAME(a, b, n), "%s on %u: seat %d has nothing of its chip", sc_style_id(k), k_old[c],
+                                  seat);
+                        const double db = 10.0 * log10(eb / ea);
+                        if (seat < 0 && fabs(db) > fabs(worst))
+                            worst = db;
+                    }
+                    free(a);
+                    free(b);
+                }
+            }
+    printf("output stages: a band gets louder or softer by %.1f dB at most\n", worst);
+    CHECK(fabs(worst) < 3.0);
 }
 
 /* ---- The stage ----------------------------------------------------------------------------- */
@@ -781,7 +963,10 @@ int main(int argc, char **argv)
     const int step = all ? 1 : 16;
     g_all = all;
     check_places();
-    check_nothing(step);
+    check_modern(step);
+    check_voices();
+    check_board();
+    check_character(step);
     check_one_side();
     check_mono(step);
     check_echo();

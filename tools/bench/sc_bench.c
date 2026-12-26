@@ -10,7 +10,8 @@
 #define HELD_NOTES    24     /* live notes held on top of the band */
 
 static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "wavetable", "6581",
-                                                      "4-bit wave", "mixed" };
+                                                      "4-bit wave", "mixed", "8-bit hw", "FM hw",
+                                                      "6581 hw", "4-bit hw" };
 
 /* Who sits where: the usual six and a second chords and section player. */
 static const uint8_t k_roles[SC_MAX_SEATS] = {
@@ -38,6 +39,18 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
 /* The style and feel with the most notes per bar at the full tier, counted over all of them. */
 #define BENCH_STYLE "disco"
 #define BENCH_FEEL  "slow"
+
+/* The engine of a variant that has one for everybody. */
+static int engine_of(sc_bench_variant v)
+{
+    switch (v) {
+    case SC_BENCH_CHIP_HW: return SC_ENGINE_CHIP;
+    case SC_BENCH_FM_HW:   return SC_ENGINE_FM;
+    case SC_BENCH_SID_HW:  return SC_ENGINE_SID;
+    case SC_BENCH_QUAD_HW: return SC_ENGINE_QUAD;
+    default:               return (int)v;
+    }
+}
 
 static int busy_style(int *feel)
 {
@@ -69,7 +82,7 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         st->richness = 4;
         if (st->level < BENCH_LEVEL)
             st->level = BENCH_LEVEL;
-        st->patch.engine = (uint8_t)(v == SC_BENCH_MIXED ? i % SC_ENGINE_COUNT : (int)v);
+        st->patch.engine = (uint8_t)(v == SC_BENCH_MIXED ? i % SC_ENGINE_COUNT : engine_of(v));
         (void)sc_seat_set_voice(st, k_sounds[st->patch.engine][i]);
         /* Every effect, on every seat, as far up as it goes. Add new ones here. */
         st->echo = 100;
@@ -82,11 +95,10 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
     }
     song->width = 100;
     song->tape = song->vinyl = 100;
-    /* Off, which is the dearer setting: hardware mode takes out the room, the ensemble, the filter, the
-     * spread and all repeats but one, and what it puts in instead is an addition or two per seat. Look at
-     * this again when the engines have a converter of their own in it: whatever that costs per voice
-     * has to be less than all of those together, or it belongs in here. */
-    song->hardware = 0;
+    /* Hardware mode takes out the room, the ensemble, the filter, the spread and all repeats but one, and
+     * puts a converter in every voice and a board behind every seat. So far that is the cheaper way on every
+     * chip; it has variants of its own so that this is seen and not assumed. */
+    song->hardware = v >= SC_BENCH_CHIP_HW;
     song->tempo_bpm = BENCH_TEMPO;
     /* The longest loop with as many chords as a song holds: the same ones over and over, a bar each. */
     for (int i = song->chord_count; i < SC_MAX_CHORDS; ++i)

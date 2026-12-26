@@ -10,10 +10,13 @@
 
 #include "sc/sc.h"
 
-/* One engine for every seat, or a different one per seat. */
+/* One engine for every seat, or a different one per seat; and the old chips once more in hardware mode, which
+ * has an output stage per voice but no room, ensemble or filter. Neither is the dearer one by definition,
+ * so both are measured. */
 typedef enum {
     SC_BENCH_CHIP = 0, SC_BENCH_FM, SC_BENCH_WAVE, SC_BENCH_SID, SC_BENCH_QUAD,
     SC_BENCH_MIXED,
+    SC_BENCH_CHIP_HW, SC_BENCH_FM_HW, SC_BENCH_SID_HW, SC_BENCH_QUAD_HW,
     SC_BENCH_VARIANTS
 } sc_bench_variant;
 

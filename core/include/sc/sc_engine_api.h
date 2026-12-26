@@ -39,9 +39,9 @@ typedef struct sc_engine_api {
      * the note: a song that switches the mode is heard in the notes after it. False must be, to the last
      * bit, the sound of an engine that has no such function.
      *
-     * What a voice may do with it: put its own output through the chip's converter and filter, in
-     * render(), last, on the voice alone. The core pans, sums and levels after that, so a hard-panned
-     * voice stays clean of the others. The steps are relative to a full-level voice and may follow the
+     * What a voice may do with it: put its own output through the chip's converter, in render(), on the
+     * voice alone, and last unless the chip had it further in. The core pans, sums and levels after
+     * that, so a hard-panned voice stays clean of the others. The steps are relative to a full-level voice and may follow the
      * patch and the velocity, never the seat's level, which the voice does not know. Silence in must
      * be true zeros out, and a finished voice must reach them, or it is never free again. No state that
      * outlives the note, nothing that depends on the block size, nothing random that is not a function of

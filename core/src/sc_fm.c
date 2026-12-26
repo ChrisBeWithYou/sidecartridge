@@ -147,6 +147,7 @@ typedef struct fm_voice {
     uint8_t  released;
     uint8_t  dead;            /* carriers that have landed on silence, bit per operator */
     uint8_t  ended;
+    uint8_t  hardware;   /* this note goes through the channel's converter */
 } fm_voice;
 
 _Static_assert(sizeof(fm_voice) <= SC_VOICE_STATE_MAX, "FM voice state too large");
@@ -692,6 +693,45 @@ static bool fm_render(void *vs, float *buf, uint32_t frames)
     return !v->ended || v->declick != 0.0f;
 }
 
+/* ---- Hardware mode: the converter of a channel ---------------------------------------
+ *
+ * The YM2612 turns each channel into 9 bits by itself and is wrong around zero: a value above comes out
+ * four steps too high, one below three too low. A loud note hides it. A tail does not fade, it ends as a
+ * small buzzing square. Every voice goes through it, a drum hit too, whether it is made of operators or
+ * is a sample: a sample took the place of a channel there. What a taken-over voice still played is
+ * added before it, as it was. A channel that is silent is silent. */
+#define DAC_STEPS 256.0f
+
+static bool fm_out(void *vs, float *buf, uint32_t frames)
+{
+    if (!((fm_voice *)vs)->hardware)
+        return fm_render(vs, buf, frames);
+    bool more;
+    do {
+        float x[SC_CHUNK];
+        const uint32_t n = frames < SC_CHUNK ? frames : SC_CHUNK;
+        memset(x, 0, sizeof x);
+        more = fm_render(vs, x, n);
+        for (uint32_t i = 0; i < n; ++i) {
+            if (x[i] == 0.0f)
+                continue;
+            const float at = x[i] * DAC_STEPS;
+            const float in = at > 255.0f ? 255.0f : at < -256.0f ? -256.0f : at; /* it clips there */
+            int32_t c = (int32_t)in;
+            c -= (float)c > in; /* down, also below zero */
+            buf[i] += (float)(c < 0 ? c - 3 : c + 4) * (1.0f / DAC_STEPS);
+        }
+        buf += n;
+        frames -= n;
+    } while (more && frames > 0);
+    return more;
+}
+
+static void fm_set_hardware(void *vs, bool on)
+{
+    ((fm_voice *)vs)->hardware = on ? 1u : 0u;
+}
+
 const sc_engine_api sc_fm_engine = {
     "fm",
     sizeof(fm_voice),
@@ -701,8 +741,8 @@ const sc_engine_api sc_fm_engine = {
     fm_note_on,
     fm_note_off,
     fm_set_macro,
-    fm_render,
-    NULL /* set_hardware */
+    fm_out,
+    fm_set_hardware
 };
 
 /* ---- Native character: the converter and the filter behind it ------------------------
@@ -712,6 +752,8 @@ const sc_engine_api sc_fm_engine = {
  * tails show a little grain. */
 #define DC_CUTOFF_HZ  10.0f
 #define LP_CUTOFF_HZ  12000.0f
+#define BOARD_HZ      3400.0f   /* hardware mode */
+#define BOARD_GAIN    0.98f
 #define OUT_STEPS     1024.0f   /* steps per unit of amplitude: 11 bits over -1..1 */
 
 typedef struct fm_char {
@@ -719,6 +761,9 @@ typedef struct fm_char {
     float lp;          /* low-pass coefficient */
     float x1, y1;      /* DC blocker */
     float z;           /* low-pass */
+    /* hardware mode */
+    float in, lp_board;
+    uint8_t hardware;
 } fm_char;
 
 _Static_assert(sizeof(fm_char) <= SC_CHAR_STATE_MAX, "FM character state too large");
@@ -730,11 +775,48 @@ static void fm_char_init(void *cs, uint32_t sample_rate)
     memset(c, 0, sizeof *c);
     c->dc_pole = 1.0f - 6.2831853f * DC_CUTOFF_HZ / (float)sample_rate;
     c->lp = w / (w + 1.0f);
+    c->lp_board = sc__hardware_pole(BOARD_HZ, sample_rate);
+}
+
+/* Hardware mode: the voices have been through the converter, so nothing is rounded here. What is left is
+ * the board behind the chip, one pole that takes the top off everything. BOARD_GAIN evens
+ * out the loudness. */
+static void fm_char_board(fm_char *c, float *buf, uint32_t frames)
+{
+    const float pole = c->dc_pole, lp = c->lp_board;
+    float x1 = c->x1, y1 = c->y1, z = c->z;
+    for (uint32_t i = 0; i < frames; ++i) {
+        const float x = buf[i] * BOARD_GAIN;
+        c->in = buf[i];
+        y1 = x - x1 + pole * y1;
+        x1 = x;
+        z += lp * (y1 - z);
+        buf[i] = z;
+    }
+    c->x1 = x1;
+    c->y1 = y1;
+    c->z = z;
+}
+
+/* The filters keep what they hold; the last input is put on the new scale, so nothing jumps. */
+static void fm_char_set_hardware(void *cs, bool on)
+{
+    fm_char *c = (fm_char *)cs;
+    if (on == (c->hardware != 0))
+        return;
+    c->hardware = on ? 1u : 0u;
+    if (on)
+        c->in = c->x1;
+    c->x1 = on ? c->in * BOARD_GAIN : c->in;
 }
 
 static void fm_char_process(void *cs, float *buf, uint32_t frames)
 {
     fm_char *c = (fm_char *)cs;
+    if (c->hardware) {
+        fm_char_board(c, buf, frames);
+        return;
+    }
     const float pole = c->dc_pole, lp = c->lp;
     float x1 = c->x1, y1 = c->y1, z = c->z;
     for (uint32_t i = 0; i < frames; ++i) {
@@ -756,5 +838,5 @@ const sc_character_api sc_fm_character = {
     sizeof(fm_char),
     fm_char_init,
     fm_char_process,
-    NULL /* set_hardware */
+    fm_char_set_hardware
 };

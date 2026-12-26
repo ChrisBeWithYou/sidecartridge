@@ -19,6 +19,10 @@ typedef struct sc_place {
                            is on */
 } sc_place;
 
+/* For the filters behind a converter: how far a one-pole low-pass moves each frame, 0..1. Exact, unlike
+ * w / (w + 1), and without libm. A high-pass of that frequency has the pole 1 - this. */
+float sc__hardware_pole(float hz, uint32_t rate);
+
 void sc__seat_place(const sc_song *song, int seat, sc_place *out);
 
 #endif /* SC_HARDWARE_H */
