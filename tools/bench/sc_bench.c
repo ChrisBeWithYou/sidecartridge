@@ -22,7 +22,7 @@ static const uint8_t k_roles[SC_MAX_SEATS] = {
  * trying every sound on every seat. When a costlier one comes in, seat it here. The sampled kit is on the
  * 8-bit engine, whose one-bit way is the dearest of them; on the others it is cheaper than their own. */
 static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
-    [SC_ENGINE_CHIP] = { SC_VOICE_FLUTE, SC_VOICE_FLUTE, SC_VOICE_MARIMBA, SC_VOICE_WHISTLE,
+    [SC_ENGINE_CHIP] = { SC_VOICE_FLUTE, SC_VOICE_KICK_BASS, SC_VOICE_TIN_BUZZ, SC_VOICE_WHISTLE,
                          SC_VOICE_FLUTE, SC_VOICE_KIT + SC_KIT_SAMPLED, SC_VOICE_WHISTLE,
                          1 + SC_SEAT_BASS },
     [SC_ENGINE_FM]   = { SC_VOICE_STRINGS, 0, SC_VOICE_SUB, SC_VOICE_WHISTLE,

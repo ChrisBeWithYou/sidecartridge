@@ -401,7 +401,54 @@ static const sid_patch k_bank[SC_VOICE_BANK_COUNT] = {
         .cut_key = 0.4f, .cut_vel = 1.5f, .res = 7, .mode = LOW, .drive = 1.4f, .env_oct = 3.0f,
         .env_ms = 60.0f, .lfo_hz = 4.0f, .lfo_cut_motion = 0.8f, .slide_semi = 17.0f,
         .slide_ms = 11.0f, .tick_wave = OSC_NOISE, .tick_ms = 6.0f, .tick_semi = 40.0f,
-        .tone_mid = 0.3f, .shape_mid = 0.25f }
+        .tone_mid = 0.3f, .shape_mid = 0.25f },
+    /* Hit bass: snare and bass in one voice: noise, a drop of pulse, noise, the note. */
+    [SC_VOICE_INDEX(SC_VOICE_HIT_BASS)] = {
+        .osc = { { OSC_PULSE, THRU, 1.0f, 0.0f, 0.0f },
+                 { OSC_SAW, THRU, 0.5f, 12.0f, 4.0f },
+                 { OSC_TRI, AROUND, 0.9f, 0.0f, 0.0f } },
+        .level = 0.3685f, .pw = 0.34f, .pw_sway = 0.16f, .pw_motion = 0.12f, .pw_hz = 1.3f,
+        .attack_ms = 1.0f, .decay_ms = 1700.0f, .sustain = 9, .release_ms = 75.0f, .cut = 1.0f,
+        .cut_key = 0.4f, .cut_vel = 1.4f, .res = 11, .mode = LOW, .drive = 1.5f, .env_oct = 2.6f,
+        .env_ms = 150.0f, .lfo_hz = 3.0f, .lfo_cut_motion = 1.0f, .tone_mid = 0.3f,
+        .shape_mid = 0.25f,
+        .frame = { { OSC_NOISE, 0, 104, OF_KEY, AROUND, 190 },
+                   { OSC_PULSE, 50, 57, OF_KEY, AROUND, 0 },
+                   { OSC_NOISE, 0, 100, OF_KEY, AROUND, 150 },
+                   { OSC_PULSE, 12, 12, OF_NOTE, THRU, 0 } },
+        .frames = 4 },
+    /* Fifth arp: root, fifth, octave, one a frame: one voice that buzzes like three. */
+    [SC_VOICE_INDEX(SC_VOICE_FIFTH_ARP)] = {
+        .osc = { { OSC_PULSE, THRU, 1.0f, 0.0f, 0.0f },
+                 { OSC_SAW, THRU, 0.45f, 0.0f, 6.0f } },
+        .level = 0.3243f, .pw = 0.36f, .pw_sway = 0.24f, .pw_motion = 0.06f, .pw_hz = 0.9f,
+        .attack_ms = 2.0f, .decay_ms = 2200.0f, .sustain = 8, .release_ms = 190.0f, .cut = 1.2f,
+        .cut_key = 0.4f, .cut_vel = 1.2f, .res = 9, .mode = LOW, .drive = 1.2f, .env_oct = 2.0f,
+        .env_ms = 190.0f, .lfo_hz = 0.7f, .lfo_cut_motion = 0.9f, .arp = { 0, 7, 12 }, .arps = 3,
+        .arp_loop = 1, .tone_mid = 0.3f, .shape_mid = 0.25f },
+    /* Sweep lead: pulses from needle to square and back, a ringing filter opening. */
+    [SC_VOICE_INDEX(SC_VOICE_SWEEP_LEAD)] = {
+        .osc = { { OSC_PULSE, THRU, 1.0f, 0.0f, -3.0f },
+                 { OSC_OFF, THRU, 0.0f, 0.0f, 0.0f },
+                 { OSC_PULSE, THRU, 0.9f, 0.0f, 4.0f } },
+        .level = 0.2564f, .pw = 0.5f, .pw_sway = 0.43f, .pw_motion = 0.02f, .pw_hz = 0.8f,
+        .attack_ms = 3.0f, .decay_ms = 3000.0f, .sustain = 14, .release_ms = 230.0f,
+        .cut_key = 0.5f, .cut_vel = 1.0f, .res = 13, .mode = LOW | BAND, .drive = 1.6f,
+        .env_oct = 3.2f, .env_attack_ms = 380.0f, .env_ms = 700.0f, .env_hold = 0.35f,
+        .lfo_hz = 5.8f, .lfo_delay_s = 0.35f, .lfo_cut_motion = 0.4f, .vib = 0.22f,
+        .vib_motion = 0.4f, .spread = 2.0f, .slide_semi = -1.0f, .slide_ms = 26.0f,
+        .glide_ms = 55.0f, .tone_mid = 0.3f, .shape_mid = 0.25f },
+    /* Ring lead: struck metal that slides into tune while the note is held. */
+    [SC_VOICE_INDEX(SC_VOICE_RING_LEAD)] = {
+        .osc = { { OSC_TRI, THRU, 0.0f, 12.0f, 2.0f },
+                 { OSC_RING, THRU, 1.0f, 0.0f, 0.0f },
+                 { OSC_TRI, AROUND, 0.55f, 0.0f, 0.0f } },
+        .level = 0.5111f, .attack_ms = 2.0f, .decay_ms = 3000.0f, .sustain = 13,
+        .release_ms = 210.0f, .cut = 1.9f, .cut_key = 0.4f, .cut_vel = 1.2f, .res = 8,
+        .mode = LOW, .drive = 1.3f, .env_oct = 1.3f, .env_ms = 75.0f, .lfo_hz = 5.4f,
+        .lfo_delay_s = 0.3f, .lfo_cut_motion = 0.3f, .vib = 0.12f, .vib_motion = 0.2f,
+        .glide_ms = 30.0f, .tone_mid = 0.3f, .shape_mid = 0.25f, .lead_semi = 19.4f,
+        .lead_motion = 5.0f }
 };
 
 static const sid_drum k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT] = {

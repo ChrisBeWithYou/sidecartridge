@@ -129,7 +129,55 @@ static const chip_patch k_bank[SC_VOICE_BANK_COUNT] = {
     [SC_VOICE_INDEX(SC_VOICE_THUMP_BASS)] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 9, .step_ms = 26.0f, .tail_ms = 120.0f, .release_ms = 8.0f,
-        .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 14.0f, .slide_ms = 9.0f, .gain = 0.8976f }
+        .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 14.0f, .slide_ms = 9.0f, .gain = 0.8976f },
+    /* Flip lead: the duty thrown from thin to full and back, then rocking between two widths. */
+    [SC_VOICE_INDEX(SC_VOICE_FLIP_LEAD)] = { .wave = WAVE_PULSE, .duty = { 0, 2, 0, 2, 1, 1, 0, 0 }, .duties = 8,
+        .duty_ticks = 2, .duty_loop = 1, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 12, .step_ms = 50.0f, .tail_ms = 0.0f, .release_ms = 20.0f,
+        .vib = 0.1f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.5617f,
+        .frames = 1, .duty_from = 4, .vib_hz = 6.0f },
+    /* Hard pluck: two frames an octave down, then the narrowest pulse, falling fast. */
+    [SC_VOICE_INDEX(SC_VOICE_HARD_PLUCK)] = { .wave = WAVE_PULSE, .duty = { 2, 2, 0 }, .duties = 3,
+        .duty_ticks = 1, .duty_loop = 0, .arp = { -12, -12, 0 }, .arps = 3, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 5, .step_ms = 12.0f, .tail_ms = 48.0f, .release_ms = 8.0f,
+        .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.5463f,
+        .frames = 1 },
+    /* Kick bass: a drum that turns into a bass note: noise, a fall, then the triangle at its one level. */
+    [SC_VOICE_INDEX(SC_VOICE_KICK_BASS)] = { .wave = WAVE_TRIANGLE, .duty = { 1 }, .duties = 1,
+        .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 15, .step_ms = 60.0f, .tail_ms = 0.0f, .release_ms = 4.0f,
+        .vib = 0.0f, .vib_motion = 0.4f, .slide_semi = 26.0f, .slide_ms = 10.0f, .gain = 0.4821f,
+        .fixed = 1, .gate_ms = 1000.0f, .hit = 7, .hit_rate = 7, .hit_gain = 0.35f },
+    /* Tin buzz: the short noise register, tuned: a struck tin can with a pitch. */
+    [SC_VOICE_INDEX(SC_VOICE_TIN_BUZZ)] = { .wave = WAVE_METAL, .duty = { 1 }, .duties = 1,
+        .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 4, .step_ms = 13.0f, .tail_ms = 55.0f, .release_ms = 14.0f,
+        .vib = 0.0f, .vib_motion = 0.4f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 1.1694f,
+        .frames = 1 },
+    /* Chord buzz: root, fifth and octave in turn, one a frame: three notes out of one voice. */
+    [SC_VOICE_INDEX(SC_VOICE_CHORD_BUZZ)] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
+        .duty_ticks = 1, .duty_loop = 0, .arp = { 0, 7, 12 }, .arps = 3, .arp_ticks = 1, .arp_loop = 1,
+        .climb = 0, .sustain = 8, .step_ms = 34.0f, .tail_ms = 110.0f, .release_ms = 10.0f,
+        .vib = 0.0f, .vib_motion = 0.4f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.3953f,
+        .frames = 1 },
+    /* Echo lead: let go and it plays the note again, and again, quieter. */
+    [SC_VOICE_INDEX(SC_VOICE_ECHO_LEAD)] = { .wave = WAVE_PULSE, .duty = { 1, 2 }, .duties = 2,
+        .duty_ticks = 2, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 12, .step_ms = 45.0f, .tail_ms = 0.0f, .release_ms = 8.0f,
+        .vib = 0.08f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4431f,
+        .frames = 1, .vib_hz = 6.0f, .echo_gap = 4, .echo_len = 7 },
+    /* Trill lead: shakes with the note below, then sits, with a vibrato of two pitches. */
+    [SC_VOICE_INDEX(SC_VOICE_TRILL_LEAD)] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
+        .duty_ticks = 1, .duty_loop = 0, .arp = { 0, -1, 0, -1, 0 }, .arps = 5, .arp_ticks = 2, .arp_loop = 0,
+        .climb = 0, .sustain = 13, .step_ms = 50.0f, .tail_ms = 0.0f, .release_ms = 12.0f,
+        .vib = 0.25f, .vib_motion = 0.5f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4836f,
+        .frames = 1, .vib_square = 1, .vib_hz = 7.5f },
+    /* Dive stab: a chord hit pulled down by the sweep unit until the channel gives up. */
+    [SC_VOICE_INDEX(SC_VOICE_DIVE_STAB)] = { .wave = WAVE_PULSE, .duty = { 1, 2 }, .duties = 2,
+        .duty_ticks = 2, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 9, .step_ms = 16.0f, .tail_ms = 30.0f, .release_ms = 12.0f,
+        .vib = 0.0f, .vib_motion = 0.0f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4571f,
+        .frames = 1, .dive_wait = 5, .dive_shift = 6 }
 };
 
 static const drum_layer_def k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT][DRUM_LAYERS] = {
