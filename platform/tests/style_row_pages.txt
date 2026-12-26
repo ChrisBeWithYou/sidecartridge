@@ -37,20 +37,22 @@
 12500 shot style-row-14-family.bmp
 12700 R2
 13300 shot style-row-15-family.bmp
+13500 R2
+14100 shot style-row-16-family.bmp
 # held, it keeps stepping
-13500 Right+
-15000 Right-
-15600 shot style-row-16-held.bmp
+14300 Right+
+15800 Right-
+16400 shot style-row-17-held.bmp
 # the row as a strip: which of all the styles
-15800 Down
-16500 shot style-row-17-strip.bmp
-16700 Up
+16600 Down
+17300 shot style-row-18-strip.bmp
+17500 Up
 # the fill is under the shoulder here
-17200 L1+
-17400 R2
-17600 shot style-row-18-fill.bmp
-17900 L1-
-18500 Select+
-19400 shot style-row-19-help.bmp
-19500 Select-
-19700 East
+18000 L1+
+18200 R2
+18400 shot style-row-19-fill.bmp
+18700 L1-
+19300 Select+
+20200 shot style-row-20-help.bmp
+20300 Select-
+20500 East
