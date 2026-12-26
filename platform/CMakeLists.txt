@@ -234,6 +234,10 @@ if(SC_BUILD_TESTS)
       -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_chords.txt -DDIR=${CMAKE_CURRENT_BINARY_DIR}/midi_chords
       -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_chords.cmake)
     set_tests_properties(midi_chords PROPERTIES TIMEOUT 150)
+    add_test(NAME freeze_keys COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/freeze_keys_pages.txt -DDIR=${CMAKE_CURRENT_BINARY_DIR}/freeze_keys
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/freeze_keys.cmake)
+    set_tests_properties(freeze_keys PROPERTIES TIMEOUT 60)
   endif()
 
   # Writing a progression: the model with its undo, and what a press means there. No SDL.

@@ -412,6 +412,115 @@ static void check_stamps(void)
     }
 }
 
+/* ---- Every 16th of a bar ------------------------------------------------------------------------------ */
+
+/* At a change no key is struck twice, the bass strikes once and the others a chord. A note may lean ahead of its beat as in any other bar, so the change begins a bit early;
+ * landing late it cannot, and what the loop struck on the beat before it is not part of it. */
+static void check_change(const sc_song *s, const run_log *r, int64_t at, bool late, const char *what)
+{
+    static int64_t since[SC_MAX_SEATS][128]; /* 0 = up; frame + 1 */
+    memset(since, 0, sizeof since);
+    int doubled = 0, struck[SC_MAX_SEATS] = { 0 };
+    const int64_t from = late ? at : at - MS(45), to = at + MS(45);
+    for (int i = 0; i < r->count && (int64_t)r->ev[i].frame <= to; ++i) {
+        const sc_ui_event *ev = &r->ev[i];
+        if ((ev->type != SC_UI_NOTE_ON && ev->type != SC_UI_NOTE_OFF) || ev->seat >= SC_MAX_SEATS)
+            continue;
+        const int role = s->seats[ev->seat].role, k = ev->pitch & 127;
+        if (role != SC_SEAT_CHORDS && role != SC_SEAT_SECTION && role != SC_SEAT_BASS)
+            continue;
+        if (ev->type == SC_UI_NOTE_OFF) {
+            since[ev->seat][k] = 0;
+            continue;
+        }
+        if ((int64_t)ev->frame >= from) {
+            ++struck[ev->seat];
+            doubled += since[ev->seat][k] > from;
+        }
+        since[ev->seat][k] = (int64_t)ev->frame + 1;
+    }
+    CHECK_MSG(doubled == 0, "%s: %d keys struck twice", what, doubled);
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        const int role = s->seats[p].role;
+        if (s->seats[p].enabled && role == SC_SEAT_BASS)
+            CHECK_MSG(struck[p] == 1, "%s: the bass strikes %d times", what, struck[p]);
+        else if (s->seats[p].enabled && (role == SC_SEAT_CHORDS || role == SC_SEAT_SECTION))
+            CHECK_MSG(struck[p] >= 2 && struck[p] <= SC_MAX_CHORD_NOTES, "%s: seat %d strikes %d notes", what, p,
+                      struck[p]);
+    }
+}
+
+/* No voice of the old chord sounds on once the change is over (looked at from inside:
+ * a sound that dies away by itself has no note off in the events). */
+static void check_voices(const sc_song *s, const sc_cmd *c, int n, int64_t at, const char *what)
+{
+    test_engine t = te_make(RATE, 512u);
+    te_post_song(&t, s);
+    te_post(&t, SC_CMD_PLAY);
+    int next = 0;
+    int64_t pos = 0;
+    const int64_t to = at + MS(80);
+    float x[2 * 256];
+    while (pos < to) {
+        const uint32_t len = to - pos < 256 ? (uint32_t)(to - pos) : 256u;
+        while (next < n && (int64_t)c[next].frame < pos + len)
+            CHECK(sc_engine_post(t.e, &c[next++]));
+        sc_engine_render(t.e, x, len);
+        pos += len;
+    }
+    const sc_hold *h = &t.e->hold;
+    const uint8_t now = h->now.id;
+    int old = 0, twice = 0;
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        const sc_voice *v = &t.e->pool.voices[i];
+        const int role = s->seats[v->seat].role;
+        if (!v->active || v->released || (role != SC_SEAT_CHORDS && role != SC_SEAT_SECTION && role != SC_SEAT_BASS))
+            continue;
+        old += v->layer != now && !(h->at != SC_NEVER && v->layer == h->next.id);
+        for (int j = i + 1; j < SC_MAX_VOICES; ++j) {
+            const sc_voice *w = &t.e->pool.voices[j];
+            twice += w->active && !w->released && w->seat == v->seat && w->pitch == v->pitch;
+        }
+    }
+    CHECK_MSG(old == 0, "%s: %d voices of the old chord are held", what, old);
+    CHECK_MSG(twice == 0, "%s: %d voices are held twice", what, twice);
+    te_free(&t);
+}
+
+/* Pressed on every 16th of the second bar, a little early, on it and a little late; let go two beats on. */
+static void check_sixteenths(const char *style, uint8_t engine)
+{
+    sc_song s;
+    band(&s, style, engine);
+    s.chord_count = 2;
+    int id = 0;
+    while (id < sc_style_count() && strcmp(style, sc_style_id(id))) ++id;
+    CHECK(sc_song_seat_player(&s, SC_SEAT_SECTION, SC_SEAT_SECTION, id, 2)); /* every kind of seat plays */
+    s.seats[SC_SEAT_SECTION].enabled = s.seats[SC_SEAT_ARP].enabled = 1;
+    sc_song_compile(&s);
+    static const int off_ms[3] = { 0, -20, 30 };
+    char what[80];
+    for (int k = 0; k < 16; ++k)
+        for (int o = 0; o < (g_all ? 3 : 1); ++o) {
+            const int64_t at = BAR + (int64_t)k * BEAT / 4 + MS(off_ms[o]);
+            const int64_t beat = at / BEAT * BEAT, land = at - beat <= MS(SC_LATE_MS) ? at : beat + BEAT;
+            const int64_t up = at + 2 * BEAT; /* later than the landing */
+            const int64_t back = (up + BAR - 1) / BAR * BAR;
+            const sc_cmd c[3] = { hold(&s, at, 0, 3, SC_LATE_MS), let_go(up), simple(back + BAR / 2, SC_CMD_STOP) };
+            run_log *r = play(&s, c, 3, back + BAR / 2 + 2 * BEAT, 256);
+            snprintf(what, sizeof what, "%s engine %u, 16th %d %+d ms", style, engine, k + 1, off_ms[o]);
+            CHECK_MSG(change(r, 1, 0) == land && change(r, 1, 1) < 0, "%s: lands at %lld, not %lld", what,
+                      (long long)change(r, 1, 0), (long long)land);
+            CHECK_MSG(change(r, 0, 0) == back && change(r, 0, 1) < 0, "%s: back at %lld, not %lld", what,
+                      (long long)change(r, 0, 0), (long long)back);
+            check_change(&s, r, land, land == at, what);
+            check_change(&s, r, back, false, what);
+            check_voices(&s, c, 1, land, what);
+            check_voices(&s, c, 2, back, what);
+            drop(r);
+        }
+}
+
 /* ---- Prints ------------------------------------------------------------------------------------------ */
 
 typedef struct sink { float *x; int64_t n, cap; } sink;
@@ -533,6 +642,7 @@ int main(int argc, char **argv)
         if (!g_all && i > 1) break;
         const uint8_t engine = (uint8_t)i; /* chip, fm, wave, 6581, quad */
         check_written(styles[i], engine);
+        check_sixteenths(styles[i], engine);
         check_blocks(styles[i], engine);
         check_print(styles[i], engine);
     }
