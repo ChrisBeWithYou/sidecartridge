@@ -1157,7 +1157,7 @@ const sc_engine_api sc_chip_engine = {
     chip_note_off,
     chip_set_macro,
     chip_render,
-    NULL /* set_hardware */
+    NULL /* set_hardware: its converters are the 15 levels and 16 steps it has anyway */
 };
 
 /* ---- Native character: gentle DC blocking, optional level quantisation ---- */
@@ -1166,6 +1166,10 @@ typedef struct chip_char {
     float r;       /* DC blocker pole */
     float x1, y1;
     float quant;   /* levels per unit; 0 = off */
+    /* hardware mode */
+    float in, z;   /* last input; low-pass */
+    float r_board, lp;
+    uint8_t hardware;
 } chip_char;
 
 _Static_assert(sizeof(chip_char) <= SC_CHAR_STATE_MAX, "chip character state too large");
@@ -1175,17 +1179,77 @@ _Static_assert(sizeof(chip_char) <= SC_CHAR_STATE_MAX, "chip character state too
  * 64 gives a coarse 7-bit-like output stage. */
 #define CHIP_QUANT_LEVELS 0
 
+/* Hardware mode: how the 2A03 adds its channels up, and the board behind it.
+ *
+ * Its mixer is not a sum. The pulses come out as 95.88 / (8128 / n + 100), n being their levels added
+ * up, so the louder it already is the less another one adds: chords are pressed together, notes beat
+ * against each other, and one half of a wave gets smaller than the other. Around the level it rests at
+ * (n = 20) that is x / (1 + BEND x), with 1 for a full channel. A sampled drum goes the same way and
+ * pushes on whatever plays beside it in the kit. Triangle and noise have a mixer that bends about half as
+ * much; a seat does not say which channels it uses, so all get the one of the pulses.
+ * Then a high-pass and a low-pass of one pole each. The board had a second high-pass at 440 Hz,
+ * which is left out: it takes the bass out of the bass. */
+#define BEND        0.148f
+#define BEND_MAX    4.0f     /* the divisor stays above 0.4 */
+#define BOARD_HP_HZ 90.0f
+#define BOARD_LP_HZ 14000.0f
+#define BOARD_GAIN  1.12f    /* back to the loudness without all this */
+
+static float chip_mixer(float x)
+{
+    x = x > BEND_MAX ? BEND_MAX : x < -BEND_MAX ? -BEND_MAX : x;
+    return BOARD_GAIN * x / (1.0f + BEND * x);
+}
+
+static void chip_char_board(chip_char *c, float *buf, uint32_t frames)
+{
+    float x1 = c->x1, y1 = c->y1, z = c->z;
+    const float r = c->r_board, lp = c->lp;
+    if (frames > 0)
+        c->in = buf[frames - 1];
+    for (uint32_t i = 0; i < frames; ++i) {
+        const float x = chip_mixer(buf[i]);
+        y1 = x - x1 + r * y1;
+        x1 = x;
+        z += lp * (y1 - z);
+        buf[i] = z;
+    }
+    c->x1 = x1;
+    c->y1 = y1;
+    c->z = z;
+}
+
+/* The filters keep what they hold; the last input is put on the new scale, so nothing jumps. */
+static void chip_char_set_hardware(void *cs, bool on)
+{
+    chip_char *c = (chip_char *)cs;
+    if (on == (c->hardware != 0))
+        return;
+    c->hardware = on ? 1u : 0u;
+    if (on) {
+        c->in = c->x1;
+        c->z = c->y1;
+    }
+    c->x1 = on ? chip_mixer(c->in) : c->in;
+}
+
 static void chip_char_init(void *cs, uint32_t sample_rate)
 {
     chip_char *c = (chip_char *)cs;
     memset(c, 0, sizeof *c);
     c->r = 1.0f - (6.2831853f * DC_CUTOFF_HZ / (float)sample_rate);
     c->quant = (float)CHIP_QUANT_LEVELS;
+    c->r_board = 1.0f - sc__hardware_pole(BOARD_HP_HZ, sample_rate);
+    c->lp = sc__hardware_pole(BOARD_LP_HZ, sample_rate);
 }
 
 static void chip_char_process(void *cs, float *buf, uint32_t frames)
 {
     chip_char *c = (chip_char *)cs;
+    if (c->hardware) {
+        chip_char_board(c, buf, frames);
+        return;
+    }
     float x1 = c->x1, y1 = c->y1, r = c->r;
     for (uint32_t i = 0; i < frames; ++i) {
         float x = buf[i];
@@ -1208,5 +1272,5 @@ const sc_character_api sc_chip_character = {
     sizeof(chip_char),
     chip_char_init,
     chip_char_process,
-    NULL /* set_hardware */
+    chip_char_set_hardware
 };
