@@ -777,9 +777,6 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
 
 /* ---- Effects -------------------------------------------------------------------------- */
 
-static const char *const fx_name[FX_COUNT] = { "SPACE", "TONE" };
-static const char *const fx_about[FX_COUNT] = { "echo and a room", "filter and drive" };
-
 /* The style's mark: what it asks for stands above it. */
 static void fx_caret(gfx *g, int cx, int y, int rows, uint32_t c)
 {
@@ -787,11 +784,19 @@ static void fx_caret(gfx *g, int cx, int y, int rows, uint32_t c)
         gfx_rect(g, cx - 1 - 2 * i, y + 2 * i, 2 + 4 * i, 2, c);
 }
 
+/* The switch: a frame with a knob at one end or the other, w x h. on -1: nobody has a use for it. */
+static void fx_switch(gfx *g, int x, int y, int w, int h, int on, uint32_t c)
+{
+    gfx_rect_outline(g, x, y, w, h, 2, on > 0 ? c : theme_dark.sec);
+    if (on >= 0)
+        gfx_rect(g, on ? x + w / 2 : x + 4, y + 4, w / 2 - 4, h - 8, on ? c : theme_dark.sec);
+}
+
 static void strip_effects(gfx *g, const overlay_view *v, const SDL_Rect *r, int cy)
 {
     const theme *th = &theme_dark;
     for (int e = 0; e < FX_COUNT; ++e) {
-        const int x = r->x + fx_strip_x(v->w, e), n = fx_step_of(fx_now(v->want, e));
+        const int x = r->x + fx_strip_x(v->w, e), n = fx_heard(v->want, e) ? fx_step_of(fx_now(v->want, e)) : 0;
         const int home = fx_step_of(fx_home(v->want, e));
         fx_art_small(g, v->engine, e, n > 0, x, cy - 14);
         gfx_rect(g, x + 34, cy, 4, 2, n ? th->sec : th->ink);
@@ -800,8 +805,12 @@ static void strip_effects(gfx *g, const overlay_view *v, const SDL_Rect *r, int 
                 gfx_rect(g, x + 41 + 11 * i, cy - 5, 8, 8, th->ink);
             else
                 gfx_rect_outline(g, x + 41 + 11 * i, cy - 5, 8, 8, 2, th->sec);
-        fx_caret(g, home ? x + 45 + 11 * (home - 1) : x + 36, cy + 6, 2, th->focus);
+        if (fx_heard(v->want, e))
+            fx_caret(g, home ? x + 45 + 11 * (home - 1) : x + 36, cy + 6, 2, th->focus);
     }
+    const int x = r->x + fx_strip_x(v->w, FX_HARD), can = fx_heard(v->want, FX_HARD), on = can && v->want->hardware;
+    fx_art_small(g, v->engine, FX_HARD, on, x, cy - 14);
+    fx_switch(g, x + 41, cy - 8, 36, 16, can ? on : -1, th->ink);
 }
 
 /* One effect: picture, name, amount and the style's mark. */
@@ -810,8 +819,10 @@ static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_R
 {
     const theme *th = &theme_dark;
     const int sel = e == p->fx, x = in->x + at->panel_x[e], y = in->y;
-    const int now = fx_now(v->want, e), was = fx_now(v->heard, e), n = fx_step_of(now), heard = fx_step_of(was);
-    const int wait = v->playing && now != was, side = FX_UNITS * at->unit;
+    const int knob = e == FX_HARD, can = fx_heard(v->want, e); /* what cannot be heard waits, dim */
+    const int n = knob ? can && v->want->hardware : fx_step_of(fx_now(v->want, e));
+    const int heard = knob ? n : fx_step_of(fx_now(v->heard, e));
+    const int wait = v->playing && fx_waits(v->want, v->heard, e), side = FX_UNITS * at->unit;
     const int fresh = sel && v->now - p->t_amount < T_S, stop = sel && v->now - p->t_end < T_S;
     fx_pose pose;
     fx_pose_rest(&pose);
@@ -820,20 +831,25 @@ static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_R
         const double hit = chords < 0 ? 0.0 : stage_hit(v->now, v->model->t_seat[chords], v->beat_ms);
         fx_pose_at(&pose, v->step, v->beat_ms, hit, v->motion == MOTION_CALM);
     }
-    fx_art_draw(g, v->engine, e, n, x + at->picture_x, y + at->picture_y, at->unit, &pose,
+    fx_art_draw(g, v->engine, e, can ? n : 0, hard_all(v->want), x + at->picture_x, y + at->picture_y, at->unit, &pose,
                 v->degrade && !sel);
     if (wait && !fresh) /* at 60 % until it is heard */
         gfx_rect(g, x + at->picture_x, y + at->picture_y, side, side, SC_ALPHA(0x08090C, 102));
-    gfx_text_center(g, FONT_UI_M, x + at->panel_w / 2, y + at->name_y, sel ? th->ink : th->sec, fx_name[e]);
+    gfx_text_center(g, FONT_UI_M, x + at->panel_w / 2, y + at->name_y, sel ? th->ink : th->sec, fx_name(e));
 
     const int px = x + at->pips_x, py = y + at->pips_y;
+    if (knob) {
+        fx_switch(g, x + at->panel_w / 2 - 26, py - 2, 52, 18, can ? n : -1,
+                  fresh ? th->flash : wait ? SC_ALPHA(th->ink, 153) : th->ink);
+        return;
+    }
     gfx_rect(g, x + at->zero_x, py + 9, 6, 2, n == 0 && !stop ? th->ink : th->sec);
     for (int i = 0; i < FX_STEPS; ++i) {
         const int cx = px + FX_PIP_PITCH * i;
         const int on = i < n, moving = i < n ? i >= heard : i < heard; /* picked, or on its way out */
         if (on && fresh && p->fx_dir > 0 && i == n - 1)
             gfx_rect(g, cx, py, FX_PIP, FX_PIP, th->flash);
-        else if (on && stop && i == n - 1)
+        else if (on && (!can || (stop && i == n - 1)))
             gfx_rect(g, cx, py, FX_PIP, FX_PIP, th->sec);
         else if (on || (wait && moving))
             gfx_rect(g, cx, py, FX_PIP, FX_PIP, wait && moving ? SC_ALPHA(th->ink, on ? 153 : 90) : th->ink);
@@ -841,7 +857,8 @@ static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_R
             gfx_rect_outline(g, cx, py, FX_PIP, FX_PIP, 2, th->sec);
     }
     const int home = fx_step_of(fx_home(v->want, e));
-    fx_caret(g, home ? px + FX_PIP_PITCH * (home - 1) + FX_PIP / 2 : x + at->zero_x + 3, py + 14, 3, th->focus);
+    if (can)
+        fx_caret(g, home ? px + FX_PIP_PITCH * (home - 1) + FX_PIP / 2 : x + at->zero_x + 3, py + 14, 3, th->focus);
 }
 
 /* The effects side by side, the chosen one standing on the line about it. */
@@ -851,29 +868,33 @@ static void tall_effects(gfx *g, const picker *p, const overlay_view *v, const S
     picker_box settled[ROW_COUNT]; /* the pictures do not grow with the row, it uncovers them */
     fx_places at;
     picker_layout(p, v->w, v->h, v->now, 1, settled);
-    fx_layout(in->w, settled[ROW_EFFECTS].h - 6, FX_COUNT, &at);
-    const int e = p->fx, now = fx_now(v->want, e), wait = v->playing && now != fx_now(v->heard, e);
-    const int n = fx_step_of(now), set = (int)((v->fx_set >> e) & 1u), y = in->y + at.line_y;
+    fx_layout(in->w, settled[ROW_EFFECTS].h - 6, FX_STOPS, &at);
+    const int e = p->fx, knob = e == FX_HARD, can = fx_heard(v->want, e);
+    const int wait = v->playing && fx_waits(v->want, v->heard, e);
+    const int n = knob ? v->want->hardware != 0 : fx_step_of(fx_now(v->want, e)), most = knob ? 1 : FX_STEPS;
+    const int set = !knob && can && ((v->fx_set >> e) & 1u), y = in->y + at.line_y;
+    const int less = can && n > 0, more = can && n < most;
     int a, b;
 
     gfx_text(g, FONT_UI_M, in->x, in->y + 9, th->focus, row_name[ROW_EFFECTS]);
     gfx_text_right(g, FONT_UI_M, in->x + in->w, in->y + 9, wait ? th->focus : th->ink,
-                   wait ? "FROM THE NEXT BAR" : fx_about[e]);
+                   wait ? "FROM THE NEXT BAR" : fx_about(v->want, e));
     tab_on_line(g, in, in->x + at.panel_x[e] + at.panel_w / 2, at.panel_w, in->y + at.panel_y, y);
-    for (int i = 0; i < FX_COUNT; ++i)
+    for (int i = 0; i < FX_STOPS; ++i)
         fx_panel(g, p, v, in, &at, i);
 
     gfx_rect(g, in->x, y, in->w, FX_LINE_H, SC_ALPHA(th->focus, 26));
     (void)slide(&p->amount, v, 40.0, &a, &b);
-    gfx_text(g, FONT_UI_L, in->x + 10 + b, y + 3, landed(th->ink, !wait, v->playing), fx_word(n));
+    gfx_text(g, FONT_UI_L, in->x + 10 + b, y + 3, can ? landed(th->ink, !wait, v->playing) : th->sec,
+             !can ? knob ? "NOT HERE" : "NOT HEARD" : knob ? n ? "ON" : "OFF" : fx_word(n));
     gfx_text(g, FONT_UI_M, in->x + 10, y + 37, set ? th->focus : th->sec,
-             set ? "stays as you set it" : v->style < 0 ? "nobody has set it" : "goes along with the style");
+             fx_state(v->want, e, set, v->style));
     /* the way the pips grow: less, then more */
     const int kx = in->x + in->w - 174;
-    keys_draw(g, 1u << BTN_NORTH, kx, y + 8, KEYS_S, n ? th->focus : th->sec, th->sec);
-    gfx_text(g, FONT_UI_M, kx + 21, y + 8, n ? th->ink : th->sec, "less");
-    keys_draw(g, 1u << BTN_SOUTH, kx + 80, y + 8, KEYS_S, n < FX_STEPS ? th->focus : th->sec, th->sec);
-    gfx_text(g, FONT_UI_M, kx + 101, y + 8, n < FX_STEPS ? th->ink : th->sec, "more");
+    keys_draw(g, 1u << BTN_NORTH, kx, y + 8, KEYS_S, less ? th->focus : th->sec, th->sec);
+    gfx_text(g, FONT_UI_M, kx + 21, y + 8, less ? th->ink : th->sec, knob ? "off" : "less");
+    keys_draw(g, 1u << BTN_SOUTH, kx + 80, y + 8, KEYS_S, more ? th->focus : th->sec, th->sec);
+    gfx_text(g, FONT_UI_M, kx + 101, y + 8, more ? th->ink : th->sec, knob ? "on" : "more");
     if (set) {
         keys_draw(g, 1u << BTN_WEST, kx, y + 37, KEYS_S, th->focus, th->sec);
         gfx_text(g, FONT_UI_M, kx + 21, y + 37, th->ink, "as the style");

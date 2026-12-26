@@ -6,12 +6,12 @@
 
 #define WHITE SC_RGB(0xFFFFFF)
 
-static atlas_rect small_body[FX_COUNT], small_tint[FX_COUNT], small_edge[FX_COUNT];
+static atlas_rect small_body[FX_STOPS], small_tint[FX_STOPS], small_edge[FX_STOPS];
 
 int fx_art_build(gfx *g)
 {
     int ok = 1;
-    for (int e = 0; ok && e < FX_COUNT; ++e) {
+    for (int e = 0; ok && e < FX_STOPS; ++e) {
         ok = gfx_alloc(g, FX_SMALL, FX_SMALL, &small_body[e]) == 0 &&
              gfx_alloc(g, FX_SMALL, FX_SMALL, &small_tint[e]) == 0 &&
              gfx_alloc(g, FX_SMALL, FX_SMALL, &small_edge[e]) == 0;
@@ -54,9 +54,9 @@ static void outline(gfx *g, const mat_effect *e, const fx_square *q, int thick, 
 static void plain_space(gfx *g, const mat_effect *e)
 {
     const int cell = 2 * e->unit;
-    for (int i = 0; i < fx_space_rooms(e->n); ++i)
+    for (int i = 0; i < e->rooms; ++i)
         outline(g, e, &fx_space_room[i], e->unit, SC_ALPHA(theme_dark.sec, 100));
-    for (int k = e->n; k >= 0; --k) {
+    for (int k = e->repeats; k >= 0; --k) {
         const fx_square *q = &fx_space_shape[k];
         const int s = q->size * e->unit, x = e->x + q->x * e->unit;
         const int y = e->y + q->y * e->unit - (k ? 0 : (int)(2.0 * e->jump + 0.5) * cell);
@@ -99,15 +99,30 @@ static void plain_tone(gfx *g, const mat_effect *e)
         gfx_rect(g, e->x + 2 * i * u, foot - FX_LEVEL * u, 2 * u, 2 * u, theme_dark.sec);
 }
 
+static void plain_hard(gfx *g, const mat_effect *e)
+{
+    const int u = e->unit;
+    gfx_rect(g, e->x, e->y + FX_FLOOR * u, FX_UNITS * u, 2 * u, theme_dark.sec);
+    for (int i = 0; i < 3; ++i) {
+        const fx_square *q = &fx_hard_shape[e->n > 0][i];
+        const int s = q->size * u, high = (FX_FLOOR - q->y) * u, up = (int)(2.0 * e->jump + 0.5) * 2 * u;
+        const uint32_t c = i == 1 ? theme_dark.ink : e->accent;
+        gfx_rect(g, e->x + q->x * u, e->y + q->y * u - up, s, high, material_mix(c, e->ground, 0.42));
+        gfx_rect(g, e->x + q->x * u, e->y + q->y * u - up, s - u, high - u, c);
+    }
+}
+
 /* ---- Both sizes --------------------------------------------------------------------------- */
 
-void fx_art_draw(gfx *g, int engine, int which, int n, int x, int y, int unit, const fx_pose *p,
-                 int plain)
+void fx_art_draw(gfx *g, int engine, int which, int n, int hard, int x, int y, int unit,
+                 const fx_pose *p, int plain)
 {
     const material *mat = material_of(engine);
     mat_effect e;
     e.which = which;
     e.n = n < 0 ? 0 : n > FX_STEPS ? FX_STEPS : n;
+    e.repeats = fx_space_repeats(e.n, hard);
+    e.rooms = fx_space_rooms(e.n, hard);
     e.x = x;
     e.y = y;
     e.unit = unit;
@@ -118,7 +133,9 @@ void fx_art_draw(gfx *g, int engine, int which, int n, int x, int y, int unit, c
     e.ground = mat->ground;
     e.accent = material_mix(mat->accent, WHITE, 0.35);
     gfx_rect(g, x, y, FX_UNITS * unit, FX_UNITS * unit, mat->ground); /* a window into its world */
-    if (mat->effect && !plain)
+    if (which == FX_HARD) /* the same in every look but for the colours */
+        plain_hard(g, &e);
+    else if (mat->effect && !plain)
         mat->effect(g, &e);
     else if (which == FX_SPACE)
         plain_space(g, &e);
@@ -130,7 +147,7 @@ void fx_art_small(gfx *g, int engine, int which, int on, int x, int y)
 {
     const material *mat = material_of(engine);
     const uint32_t tint = material_mix(mat->accent, WHITE, 0.35);
-    if (mat->effect_small) {
+    if (mat->effect_small && which != FX_HARD) {
         mat->effect_small(g, which, on, x, y);
     } else if (on) {
         gfx_sprite_part(g, &small_body[which], 0, 0, FX_SMALL, FX_SMALL, x, y, 2, theme_dark.ink);
