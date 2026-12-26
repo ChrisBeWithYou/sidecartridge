@@ -1357,7 +1357,7 @@ static void shot(ui_state *u, const layout *l, const char *name)
     char path[APP_PATH_MAX + 64];
     snprintf(path, sizeof path, "%s/%s", u->shots_dir, name);
     gfx_flush(&u->g);
-    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, l->out_w, l->out_h, 32,
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, l->out_w * l->scale, l->out_h * l->scale, 32,
                                                     SDL_PIXELFORMAT_ARGB8888);
     if (!s)
         return;
@@ -1399,8 +1399,13 @@ static void stage_shots(ui_state *u, const layout *l, const ui_band *band)
             continue;
         char name[96];
         stage_chair chairs[STAGE_MAX_CHAIRS];
-        snprintf(name, sizeof name, "stage-%dx%d-%dch-%s.bmp", l->out_w, l->out_h,
-                 stage_seat_players(song, chairs), S[i].name);
+        /* Named by the size of the file, as shot() saves it, and by the scale when there is one:
+         * a picture of half the size drawn twice as large fills the same file as a whole one. */
+        char times[16] = "";
+        if (l->scale > 1)
+            snprintf(times, sizeof times, "-%dx", l->scale);
+        snprintf(name, sizeof name, "stage-%dx%d%s-%dch-%s.bmp", l->out_w * l->scale, l->out_h * l->scale,
+                 times, stage_seat_players(song, chairs), S[i].name);
         draw_stage(u, l, band, &S[i].pose);
         shot(u, l, name);
         u->stage_shots |= 1u << i;

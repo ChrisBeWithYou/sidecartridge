@@ -112,8 +112,10 @@ static void usage(void)
             "              --drums-next --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
             "              prints, but for one-shots, which are made all the same; without --print,\n"
-            "              --live \"unmute:SEAT@1.1.1\" lets one in (the drummer needs --drums as well,\n"
-            "              if the song was saved with him left out of prints)\n"
+            "              --live \"unmute:SEAT@1.1.1\" lets one in. A player the song was saved with as\n"
+            "              left out of prints is not in a render at all, and unmute does not bring that one in;\n"
+            "              --drums brings the drummer back, and --voice SEAT=SOUND any seat, which\n"
+            "              then plays that sound\n"
             "  --save-song FILE  write the song all other options describe. Nothing is rendered unless -o,\n"
             "              --print or --session is there too\n"
             "  --replace   let --save-song write over a file that is there\n");

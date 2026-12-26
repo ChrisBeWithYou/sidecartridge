@@ -54,8 +54,10 @@ but nobody has built it yet.
 - `--rate 48000|32000`: sets the sample rate.
 - `--buffer N`: sets the requested buffer size in frames.
 - `--size WxH`: sets the window size on the desktop. Use it to imitate 640x480, 720x480,
-  720x720, 1024x768 or 1280x720 screens.
-- `--cell N`: forces the cell size.
+  720x720, 1024x768, 1280x720 or larger screens.
+- `--cell N`: forces the cell size and keeps the picture from being enlarged.
+- `--edge-margin N`: keeps the picture N percent (0 to 10) inside the screen on each side, for
+  a TV that cuts off the edges. Config key `edge_margin`.
 - `--face-swap`: swaps the face-button layout.
 - `--style ID`: starts with a band style instead of the plain demo. On the debug screen
   L1/R1 step through the styles; the bottom lines of that screen list the other band
@@ -211,10 +213,32 @@ What the pieces are:
 ### Display size
 
 The launcher's `DISPLAY_WIDTH`x`DISPLAY_HEIGHT` is passed as `--size` and logged, but the
-app uses the size SDL reports for the real output. If the two differ, the log says so.
-From that size the app picks the largest cell of 32, 24 or 16 pixels that still fits a
-40x30 grid. Leftover pixels become margins. Below 640x480 the app shows a "screen too
-small" message.
+app uses the size SDL reports for the real output. The log shows both on a `display:` line; on
+a TV they can differ. From the real size `layout.c` works out, in this order:
+
+1. **Scale.** The picture is doubled for as long as a screen of half the size would still hold
+   640x480: twice at 1920x1080 and 2560x1440, four times at 3840x2160. The renderer scales every
+   shape as it is drawn, so there is no second copy of the screen.
+2. **Edge margin.** `edge_margin` percent stays free on each side, but never so much that less
+   than 640x480 is left. Where the margin leaves no room for the scale, the next smaller whole
+   number that fits is used.
+3. **Widest and tallest.** The picture is at most 16:9 wide and at most square in height, in the
+   middle of the screen. Bars in the background colour fill the rest.
+4. **Cell.** The largest of 32, 24 or 16 picture pixels that still fits a 40x30 grid.
+
+| Screen | Picture | Scale | Cell | Grid |
+|--|--|--|--|--|
+| 640x480 | 640x480 | 1 | 16 | 40x30 |
+| 720x480 | 720x480 | 1 | 16 | 45x30 |
+| 720x576 | 720x576 | 1 | 16 | 45x36 |
+| 720x720 | 720x720 | 1 | 16 | 45x45 |
+| 1280x720 | 1280x720 | 1 | 24 | 53x30 |
+| 1920x1080 | 960x540 | 2 | 16 | 60x33 |
+| 2560x1440 | 1280x720 | 2 | 24 | 53x30 |
+| 3840x2160 | 960x540 | 4 | 16 | 60x33 |
+| 2560x1080 | 960x540 | 2 | 16 | 60x33 |
+
+Leftover pixels become margins. Below 640x480 the app shows a "screen too small" message.
 
 ### Before submitting to PortMaster
 
