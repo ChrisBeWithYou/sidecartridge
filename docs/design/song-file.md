@@ -1,6 +1,6 @@
 # Song files
 
-Status: specification, format version 1.2. The code is `tools/song/` (`song_file.h`), shared by the
+Status: specification, format version 1.3. The code is `tools/song/` (`song_file.h`), shared by the
 application and `sc_render`; `tests/test_song_file.c` tests it. A complete example is
 [song-example.song](song-example.song). That test loads it and checks that saving it again gives the
 same bytes.
@@ -12,7 +12,7 @@ names end in `.song`.
 ## 1. The file
 
 ```
-sidecartridge song 1.2
+sidecartridge song 1.3
 name = Rainy street
 key = C minor
 style = soul
@@ -89,6 +89,7 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 |---|---|
 | 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept. `melody-frozen`. A file without it has the melody buttons follow the chord |
 | 1.2 | `plain-drummer`. A file without it has the full drummer |
+| 1.3 | `arp-rate`. A file without it has the chip's own speed, which matters only to a seat whose chords come from one voice |
 
 ## 4. Every field
 
@@ -155,6 +156,7 @@ length of the loop is the sum of the chords' lengths, at most 32 bars, and is no
 | `feel.pattern` | `pattern` | `plain` for 0, the pattern's name (`sc_pattern_id()`), or a number for roles without a table | `plain` |
 | `feel.timing_ms`, `.ghost_ms`, `.hat_ms` | `timing`, `ghost-timing`, `hat-timing` | -128 to 127 | 0 |
 | `feel.loose_ms`, `.strum_ms` | `loose`, `strum` | 0 to 255 | 0 |
+| `feel.arp_rate` | `arp-rate` | 10 to 120 notes a second, for a chord that one voice runs through, or `chip` for a frame of the engine's own chip | `chip` |
 | `feel.strum_dir` | `strum-direction` | `up`, `down`, `alternate` | `up` |
 | `feel.accent_shape` | `accent-shape` | 0 to 255. Not read by the engine yet, like the two marked * | 0 |
 | `feel.accent_depth` | `accent-depth` | 0 to 100 | 0 |

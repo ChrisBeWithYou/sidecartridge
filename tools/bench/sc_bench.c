@@ -72,6 +72,18 @@ static int busy_style(int *feel)
     return style;
 }
 
+/* The part whose chords one voice runs through (sc_arp.h). A step costs a voice a new pitch, up to 120 times a
+ * second; the live notes fill the pool, so the voices this part saves are not missed. */
+static uint8_t arp_part(void)
+{
+    for (int k = 1; k < 255; ++k) {
+        const char *id = sc_pattern_id(SC_SEAT_CHORDS, (uint8_t)k);
+        if (id && !strcmp(id, "arp_chord"))
+            return (uint8_t)k;
+    }
+    return 0;
+}
+
 void sc_bench_song(sc_song *song, sc_bench_variant v)
 {
     int feel;
@@ -92,6 +104,9 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
             st->level = BENCH_LEVEL;
         st->patch.engine = (uint8_t)(v == SC_BENCH_MIXED ? i % SC_ENGINE_COUNT : engine_of(v));
         (void)sc_seat_set_voice(st, k_sounds[st->patch.engine][i]);
+        st->feel.arp_rate = SC_ARP_RATE_MAX;
+        if (i == 6) /* the second chords player */
+            st->feel.pattern = arp_part();
         /* Every effect, on every seat, as far up as it goes. Add new ones here. */
         st->echo = 100;
         st->patch.ensemble = 100;

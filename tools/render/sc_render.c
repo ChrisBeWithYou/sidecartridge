@@ -68,6 +68,7 @@ static void usage(void)
             "  --engine E  sound engine for every seat: chip (default), fm, wave, sid or quad\n"
             "  --bpm N     tempo, 20 to 400\n"
             "  --comp N    chords pattern number (sc_feel.pattern) in place of the style's\n"
+            "  --arp-rate N  10 to 120 notes a second for chords that one voice runs through (0: the chip's own)\n"
             "  --richness N  0 plain .. 4 lush, for the whole band (default: the style's own)\n"
             "  --echo N    0 to 1. 0 = dry; more = every chords, section, arp and lead seat sends this much\n"
             "              to the band's echo (default: what the style uses, see --list)\n"
@@ -114,7 +115,7 @@ static void usage(void)
     fprintf(stderr,
             "saved songs:\n"
             "  --song FILE  render this song instead of the demo. Options given with it change it, whatever\n"
-            "              their order: --engine --bpm --prog --style-prog --comp --richness --echo --ensemble --width\n"
+            "              their order: --engine --bpm --prog --style-prog --comp --arp-rate --richness --echo --ensemble --width\n"
             "              --tone --sweep --room --song-tone --space --hardware --voice --drums --take. Those that would\n"
             "              put another band in its place do not go with it: --style --tier --feel\n"
             "              --drums-next --plain-drums --sounds --kit\n"
@@ -986,7 +987,7 @@ static uint8_t percent(double share) { return (uint8_t)(share * 100.0 + 0.5); }
 
 int main(int argc, char **argv)
 {
-    long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1, sweep = -1;
+    long bars = 0, loops = 0, richness = -1, comp = -1, arp_rate = -1, session = 0, take = 0, feel = -1, sweep = -1;
     long tape = -1, vinyl = -1, hardware = -1; /* -1: as the song has it */
     int kit_only = 0, drums = 0, plain = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
@@ -1153,6 +1154,12 @@ int main(int argc, char **argv)
             comp = strtol(argv[++i], NULL, 10);
             if (comp < 0 || comp > 255) {
                 fprintf(stderr, "sc_render: pattern must be 0 to 255\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--arp-rate") && i + 1 < argc) {
+            arp_rate = strtol(argv[++i], NULL, 10);
+            if (arp_rate && (arp_rate < SC_ARP_RATE_MIN || arp_rate > SC_ARP_RATE_MAX)) {
+                fprintf(stderr, "sc_render: arp-rate must be 0, or %d to %d\n", SC_ARP_RATE_MIN, SC_ARP_RATE_MAX);
                 return 2;
             }
         } else if (!strcmp(argv[i], "--richness") && i + 1 < argc) {
@@ -1369,6 +1376,8 @@ int main(int argc, char **argv)
         if (room >= 0.0 && demo.seats[i].role != SC_SEAT_BASS)
             demo.seats[i].room = percent(room);
     }
+    for (int i = 0; i < SC_MAX_SEATS && arp_rate >= 0; ++i)
+        demo.seats[i].feel.arp_rate = (uint8_t)arp_rate;
     if (hardware >= 0) /* before the next two: it decides what there is to scale */
         demo.hardware = (uint8_t)hardware;
     if (song_tone >= 0.0)
