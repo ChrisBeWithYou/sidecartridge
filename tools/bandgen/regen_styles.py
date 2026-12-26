@@ -48,6 +48,8 @@ def main() -> int:
     ap.add_argument("--build", type=Path, default=ROOT / "build/win")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--measure", action="append", default=[], metavar="STYLE")
+    ap.add_argument("--drop", action="append", default=[], metavar="ID", help="a progression that may go though it is in "
+                    "the table: only for a style nobody has songs with yet")
     args = ap.parse_args()
     private, build = args.private.resolve(), args.build.resolve()
     data = private / "design/new-styles/data"
@@ -100,7 +102,7 @@ def main() -> int:
         make_tables()
     print(run(sys.executable, ROOT / "tools/bandgen/gen_style_progs.py", "--in",
               private / "design/style-progressions/styles", "--in", private / "design/new-styles/progs",
-              "--reader", program(build, "sc_prog_read")).strip())
+              "--reader", program(build, "sc_prog_read"), *(x for i in args.drop for x in ("--drop", i))).strip())
     for f in ("band_tables.c", "band_tables.h", "band_new_styles.h", "sc_style_sounds.h"):
         run(sys.executable, ROOT / "tools/brandcheck/brandcheck.py", ROOT / "core/src" / f)
     print("brand check passed on what was written; now build and run the tests")

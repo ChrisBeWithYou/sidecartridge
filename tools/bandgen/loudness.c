@@ -1,12 +1,12 @@
 /* sc_loudness: how loud the chords patterns and bass figures of styles are, for the tables of starting
  * levels (band_players.c, or "loud" in a new style's file).
  *
- *     sc_loudness STYLE...    every pattern those styles play
+ *     sc_loudness STYLE...    every pattern those styles play, a second keys player's too
  *     sc_loudness             of all styles
  *
  * One line each: comp or bass, the id, the number for the table. It is the RMS of the pattern alone at
  * level 1, per mille of full scale: averaged over six progressions, 84 and 124 BPM and richness 0 and
- * 1, played as hard as in the groove tier, with the default chip sounds, the Shape and the swing the style gives it, and no effects. */
+ * 1 (0 alone for a style that voices only what is written), played as hard as in the groove tier, with the default chip sounds, the Shape and the swing the style gives it, and no effects. */
 #include "sc/sc.h"
 #include "band_tables.h"
 
@@ -51,7 +51,7 @@ static double loudness(const sc_song *song, void *mem, size_t size)
     return sqrt(sum / (double)all) / (double)QUIET * 1000.0;
 }
 
-static double measure(int style, int feel, int tier, uint8_t role, void *mem, size_t size)
+static double measure(int style, int feel, int tier, uint8_t role, int pat, void *mem, size_t size)
 {
     double sum = 0.0;
     int n = 0;
@@ -65,9 +65,13 @@ static double measure(int style, int feel, int tier, uint8_t role, void *mem, si
                     ++prog;
                 sc_song_apply_progression(&s, prog);
                 sc_song_apply_style(&s, style, feel, tier, false);
+                const bool plain = s.seats[sc_song_find_seat(&s, SC_SEAT_CHORDS)].richness == 0;
+                if (rich && plain)
+                    continue;
                 s.tempo_bpm = fast ? 124.0f : 84.0f;
                 s.width = 0;
                 const int seat = sc_song_find_seat(&s, role);
+                s.seats[seat].feel.pattern = (uint8_t)(pat + 1);
                 for (int i = 0; i < SC_MAX_SEATS; ++i) {
                     sc_seat *st = &s.seats[i];
                     st->level = i == seat ? QUIET : st->role == SC_SEAT_BASS ? 1e-9f : 0.0f;
@@ -104,20 +108,22 @@ int main(int argc, char **argv)
         for (int a = 1; a < argc; ++a)
             wanted = wanted || !strcmp(sc_style_id(style), argv[a]);
         for (int feel = 0; wanted && feel < sc_style_feel_count(style); ++feel)
-            for (int tier = 0; tier < 3; ++tier)
+            for (int tier = 0; tier < 4; ++tier) /* the last: what a second keys player has */
                 for (int bass = 0; bass < 2; ++bass) {
                     sc_song s;
                     sc_song_demo(&s);
-                    sc_song_apply_style(&s, style, feel, tier, false);
+                    sc_song_apply_style(&s, style, feel, tier % 3, false);
+                    if (tier == 3)
+                        (void)sc_song_seat_player(&s, SC_SEAT_ARP, SC_SEAT_CHORDS, style, SC_TIER_GROOVE);
                     const uint8_t role = bass ? SC_SEAT_BASS : SC_SEAT_CHORDS;
-                    const int seat = sc_song_find_seat(&s, role);
+                    const int seat = tier == 3 && !bass ? SC_SEAT_ARP : sc_song_find_seat(&s, role);
                     const int pat = seat < 0 ? -1 : s.seats[seat].feel.pattern - 1;
                     if (pat < 0 || done[bass][pat])
                         continue;
                     done[bass][pat] = true;
                     printf("%s %s %.0f\n", bass ? "bass" : "comp",
                            bass ? sc_band_bass_figures[pat].id : sc_band_comp_patterns[pat].id,
-                           measure(style, feel, tier, role, mem, size));
+                           measure(style, feel, tier % 3, role, pat, mem, size));
                     fflush(stdout);
                 }
     }

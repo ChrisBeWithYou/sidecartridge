@@ -549,11 +549,11 @@ def short_comp(k: str, v: dict) -> dict:
         if target in ("drone", "deg_root", "deg_third", "deg_fifth"):
             fail(f"comp {k}: the target {target} makes no sound")
         grid[step - 1] = {"t": target, "a": artic, "acc": acc}
-    if set(v.get("flags", [])) - {"retarget"}:
+    if set(v.get("flags", [])) - {"retarget", "line"}:
         fail(f"comp {k}: flags {v['flags']}")
     return {"label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
             "category": v.get("category", "keys_or_synth"), "noSwing": v["div"] == 3,
-            "retarget": "retarget" in v.get("flags", [])}
+            "retarget": "retarget" in v.get("flags", []), "line": "line" in v.get("flags", [])}
 
 
 def short_bass(k: str, v: dict) -> dict:

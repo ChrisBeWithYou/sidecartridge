@@ -20,6 +20,8 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
                        tone [chords section arp, bars of a sweep], room [chords section arp lead drums],
                        width; all 0 to 100, but for the sweep: 0 to 32
     loud               {"comp": {id: n}, "bass": {id: n}} for its new patterns, from sc_loudness
+    trim               {"comp": {id: x}, "bass": {id: x}}: plays x times as loud as the measurement makes it, where
+                       it comes out wrong in the band (test_band_play)
     sounds             read by the generator of sc_style_sounds.h
     newComp newBass cells grooves   as in feels.json
     moves              what another take may change, for every new pattern but the plain groove:
@@ -40,12 +42,12 @@ from pathlib import Path
 
 NATURALS = "CDEFGAB"
 KEYS = {"id", "label", "key", "depth", "richness", "progressions", "leadScales", "section", "feels", "plain",
-        "effects", "loud", "moves", "sounds", "newComp", "newBass", "cells", "grooves", "note"}
+        "effects", "loud", "moves", "sounds", "newComp", "newBass", "cells", "grooves", "note", "trim"}
 EFFECTS = {"echo": 4, "ensemble": 2, "tone": 4, "room": 5}
 TIERS = ["sparse", "groove", "full"]
 LOUD_UNKNOWN = 170  # until it is measured
 MOVES_MAX, ANY_MIN, END_MIN = 12, 4, 1  # of one pattern
-TARGET = {"chord": 1, "shell": 2, "root5": 3, "pedal": 4, "top": 5}
+TARGET = {"chord": 1, "shell": 2, "root5": 3, "pedal": 4, "top": 5, "low": 10, "mid": 11}  # sc_band_comp_target
 ARTIC = {"stab": 0, "chug": 1, "sus": 2, "ring": 3, "chuck": 4}
 VOICE = {"kick": "KICK", "snare": "SNARE", "xstick": "XSTICK", "hat": "HH_CLOSED", "open": "HH_OPEN",
          "ride": "RIDE", "tom_hi": "TOM_HI", "tom_mid": "TOM_MID"}
@@ -83,7 +85,7 @@ class NewStyles:
         def bad(msg: str) -> None:
             raise StyleError(f"{sid}.json: {msg}")
 
-        need = KEYS - {"note", "cells", "loud"}
+        need = KEYS - {"note", "cells", "loud", "trim"}
         if d.get("id") != sid or not re.fullmatch(r"[a-z][a-z0-9_]*", sid):
             bad(f"its id is {d.get('id')!r}; a-z 0-9 _ only")
         if set(d) - KEYS or need - set(d):
@@ -101,6 +103,10 @@ class NewStyles:
                 if k in into:
                     bad(f"{name} {k} is another new style's already")
                 into[k] = v
+        for v in d["newComp"].values(): # turning a chord over changes every note of a picked line at once
+            singles = sum(h[1] in ("low", "mid", "top", "pedal") for h in v["hits"])
+            if 4 * singles >= 3 * len(v["hits"]) and "line" not in v.get("flags", []):
+                v["flags"] = v.get("flags", []) + ["line"]
         self.styles[sid] = {
             "label": d["label"], "defaultKey": d["key"], "progressions": d["progressions"],
             "leadScales": d["leadScales"], "chordDepth": d["depth"], "chordOverride": "auto", "guideTones": False,
@@ -186,7 +192,8 @@ class NewStyles:
             for k in d["newComp" if kind == "comp" else "newBass"]:
                 if k not in known:
                     self.notes.append(f"{d['id']}: {kind} {k} has no measured loudness yet (sc_loudness)")
-                out.append(str(int(known.get(k, LOUD_UNKNOWN))))
+                louder = d.get("trim", {}).get(kind, {}).get(k, 1.0)
+                out.append(str(round(known.get(k, LOUD_UNKNOWN) / louder)))
         return ", ".join(out)
 
     def header(self) -> str:

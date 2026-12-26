@@ -52,10 +52,7 @@ CHORDS_MAX, BARS_MAX, FEELS_MAX = 32, 32, 4
 NUMBER = r"(?:0|[1-9][0-9]*)"  # "08" is no number: in C a leading zero means octal
 PUSH_16THS = [0, 1, 2, 4]  # sc_push
 FLAG_INVALID = 128  # SC_HF_INVALID
-# Feels whose parts are in triplets. A chord cannot change inside their beats.
-TRIPLET = {"blues": {1}, "country": {3}, "gospel": {2}, "soul": {1}, "afrobeat": {2}, "norteno": {2, 3},
-           "bluegrass": {3}, "new_orleans": {3}, "flamenco": {2}, "folk": {1}, "manouche_jazz": {3},
-           "surf": {3}, "funk": {3}}
+TRIPLET_PARTS = 1 | 2  # what sc_prog_read says of a feel: chords, bass; drums alone (4) do not count
 
 
 class Facts:
@@ -64,6 +61,7 @@ class Facts:
     def __init__(self, reader: str) -> None:
         self.styles: dict[str, dict[int, tuple[int, int]]] = {}
         self.defaults: dict[str, set[int]] = {}
+        self.triplet: dict[str, set[int]] = {}  # feels whose chords or bass are: no chord may change inside a beat
         self.general: set[str] = set()
         style = ""
         for line in run(reader, "--facts"):
@@ -72,12 +70,14 @@ class Facts:
                 self.general.add(rest[0])
             elif kind == "style":
                 style = rest[0]
-                self.styles[style] = {}
+                self.styles[style], self.triplet[style] = {}, set()
                 self.defaults[style] = {int(rest[1]), int(rest[2])}
             elif kind == "feel":
-                k, lo, hi, next_lo, next_hi = map(int, rest)
+                k, lo, hi, next_lo, next_hi, parts = map(int, rest)
                 # a feel may have newer parts for another range: stay where both agree
                 self.styles[style][k] = (max(lo, next_lo), min(hi, next_hi))
+                if parts & TRIPLET_PARTS:
+                    self.triplet[style].add(k)
 
 
 def run(reader: str, arg: str) -> list[str]:
@@ -205,7 +205,7 @@ def read_chords(reader: str, blocks: list[dict]) -> dict[str, list[str]]:
         return out
 
 
-def check_chords(style: str, b: dict, said: list[str], errs: list[str], notes: list[str]) -> None:
+def check_chords(b: dict, said: list[str], triplets: set[int], errs: list[str], notes: list[str]) -> None:
     pid = b["id"]
     packed = []
     for line in said:
@@ -223,7 +223,7 @@ def check_chords(style: str, b: dict, said: list[str], errs: list[str], notes: l
         return
     if b["mode"] != MODES.index(b["f"]["key"].split()[1]):
         errs.append(f"{pid}: the mode came back as another")
-    triplet = bool(TRIPLET.get(style, set()) & set(b["listed"]))
+    triplet = bool(triplets & set(b["listed"]))
     total = 0
     for i, ((n, _, want), (c, got)) in enumerate(zip(b["chords"], packed)):
         push, length, valid, flags = c[4], c[7], c[8], c[12]
@@ -421,7 +421,7 @@ def main() -> int:
         if fit:  # a line that is not understood could swallow the ones after it
             said = read_chords(args.reader, blocks) if blocks else {}
             for b in blocks:
-                check_chords(style, b, said.get(b["id"], []), errs, notes)
+                check_chords(b, said.get(b["id"], []), facts.triplet[style], errs, notes)
             check_file(style, blocks, facts, errs, notes)
         report(files[style].name, errs)
         everything += blocks

@@ -1,16 +1,43 @@
 /* sc_prog_read: what the engine makes of chord lines, for gen_style_progs.py.
  *
- *   sc_prog_read --facts     the styles with their feels and tempo ranges, and the general ids
+ *   sc_prog_read --facts     the styles, their feels (tempo ranges, which parts are in triplets), the general ids
  *   sc_prog_read FILE        reads many small song files out of one; "@@ ID" stands before each
  *
  * A chord line has one reader, the song library's. The generator asks it here instead of having a
  * second one in Python that could come to read a line differently. Plain text out, one fact a line. */
+#include "band_tables.h"
 #include "sc/sc.h"
 #include "song_file.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+/* Which parts of a feel are written in triplets: 1 its chords, 2 its bass, 4 its drums; in any tier,
+ * the newer parts too. */
+static int triplets(int style, int feel)
+{
+    int found = 0;
+    for (int k = 0; k < 2 * SC_BAND_TIER_COUNT; ++k) {
+        sc_song s;
+        sc_song_demo(&s);
+        s.drums_next = k >= SC_BAND_TIER_COUNT;
+        (void)sc_song_apply_style(&s, style, feel, k % SC_BAND_TIER_COUNT, false);
+        for (int i = 0; i < SC_MAX_SEATS; ++i) {
+            const sc_seat *t = &s.seats[i];
+            const int p = t->feel.pattern - 1;
+            if (!t->enabled || p < 0)
+                continue;
+            if (t->role == SC_SEAT_CHORDS && sc_band_comp_patterns[p].div == 3)
+                found |= 1;
+            else if (t->role == SC_SEAT_BASS && sc_band_bass_figures[p].div == 3)
+                found |= 2;
+            else if (t->role == SC_SEAT_DRUMS && sc_band_drum_grooves[p].div == 3)
+                found |= 4;
+        }
+    }
+    return found;
+}
 
 static void facts(void)
 {
@@ -22,7 +49,7 @@ static void facts(void)
             int now[3] = { 0, 0, 0 }, next[3] = { 0, 0, 0 };
             (void)sc_style_feel_tempo(i, k, false, now);
             (void)sc_style_feel_tempo(i, k, true, next);
-            printf("feel %d %d %d %d %d\n", k, now[0], now[2], next[0], next[2]);
+            printf("feel %d %d %d %d %d %d\n", k, now[0], now[2], next[0], next[2], triplets(i, k));
         }
     }
 }

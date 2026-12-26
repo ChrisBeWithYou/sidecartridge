@@ -107,10 +107,11 @@ QUALITY = {
     "dom13": ("maj", "b7", TEN_9 | TEN_13),
 }
 
-# Labels replaced because the brand check flags a token in the data's label (a
-# plural written as a number plus letters splits into a letter run that collides
-# with a denylisted term). Keyed by table id; the value is the label to emit.
+# Labels replaced. Keyed by table id; the value is the label to emit. The comp's, because the brand
+# check flags a token in the data's label (a plural written as a number plus letters splits into a
+# letter run that collides with a denylisted term). The style's, because a later style is Modern R&B.
 LABEL_RENAMES = {
+    "funk": "Funk",
     "gallop_32nd_chug": "gallop chug (16th, two 32nd notes, 16th)",
 }
 
@@ -405,6 +406,8 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
             flags |= 4
         if v.get("retarget"):
             flags |= 2
+        if v.get("line"):
+            flags |= 8
         rows.append((k, label_of(v, k), len(pool), int(v["div"]), int(v["bars"]), steps,
                      len(grids) - 1, cat, flags))
         for g in grids:
@@ -981,7 +984,8 @@ typedef enum { SC_BAND_CAT_KEYS = 0, SC_BAND_CAT_PLACEMENT, SC_BAND_CAT_DROP } s
 enum {
     SC_BAND_PAT_NO_SWING = 1 << 0, /* played straight even in a swung song */
     SC_BAND_PAT_RETARGET = 1 << 1, /* keep the rhythm, re-voice for keys or synth */
-    SC_BAND_PAT_DROP     = 1 << 2  /* not meant for keys or synth as written */
+    SC_BAND_PAT_DROP     = 1 << 2, /* not meant for keys or synth as written */
+    SC_BAND_PAT_LINE     = 1 << 3  /* a tune of single notes: another take leaves the voicings alone */
 };
 
 typedef struct sc_band_comp_pattern {
