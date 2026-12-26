@@ -2154,6 +2154,23 @@ static void script_press(app *a, int button, int down, uint64_t t_us)
         on_button(a, &out[i]);
 }
 
+/* Everything up to now is done, posted and drawn: the sound may go on to the next line, but not far ahead of the
+ * next look at the song either. Only where the clock goes by the sound. */
+static void script_done(const script_run *s, uint64_t start_us, uint64_t frame_us)
+{
+    const uint64_t now = clock_us();
+    uint64_t next = now + 2u * frame_us;
+    if (s->f && s->up_button < 0 && !s->have) {
+        next = now; /* a picture was taken: the line after it has not been read yet */
+    } else if (s->f) {
+        const double ms = s->up_button >= 0 ? s->up_at : s->at;
+        const uint64_t at = start_us + (uint64_t)(1000.0 * ms + 0.999);
+        if (at < next)
+            next = at > now ? at : now + 1u;
+    }
+    clock_hold_at(CLOCK_MAIN, next);
+}
+
 /* Returns 0 when the script is over. */
 static int script_service(app *a, script_run *s, double ms)
 {
@@ -2492,6 +2509,10 @@ int main(int argc, char **argv)
             SDL_AtomicSet(&a.audio.mute, 1);
             printf("audio: quiet self-test, output muted (measurements unaffected)\n");
         }
+        if (a.opt.script[0] && !strcmp(a.audio.driver, "dummy")) {
+            clock_by_sound(a.audio.have.freq);
+            printf("script: no sound device, so its times are those of the sound rendered\n");
+        }
         SDL_PauseAudioDevice(a.audio.dev, 0);
         a.audio_started_us = clock_us();
         a.out_index = -1;
@@ -2585,6 +2606,7 @@ int main(int argc, char **argv)
             save_screenshot(&a, a.opt.screenshot);
         SDL_RenderPresent(a.ren);
         ++a.frames_drawn;
+        script_done(&script, start, frame_us);
 
         if (!a.vsync) {
             /* Frame cap by timer. With fast input the wait is spent reading buttons
@@ -2592,7 +2614,7 @@ int main(int argc, char **argv)
              * the next frame. */
             for (;;) {
                 uint64_t spent = clock_us() - now;
-                if (spent >= frame_us || !a.running) break;
+                if (spent >= frame_us || !a.running || clock_held()) break;
                 if (!a.opt.fast_input) {
                     SDL_Delay((Uint32)((frame_us - spent) / 1000u));
                     break;
@@ -2605,6 +2627,8 @@ int main(int argc, char **argv)
         }
     }
 
+    for (int i = 0; i < CLOCK_HOLDERS; ++i)
+        clock_let_go(i);
     /* Fade out first so neither quitting nor the end of a self-test cuts off sound. */
     if (a.audio_ok)
         audio_fade_out(&a.audio);
