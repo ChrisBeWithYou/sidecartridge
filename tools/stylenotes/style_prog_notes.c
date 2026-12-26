@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define COUNT 401
+#define COUNT 368
 
 /* in the order of the engine's table */
 static const char *const k_note[COUNT] = {
@@ -31,8 +31,6 @@ static const char *const k_note[COUNT] = {
     "Six beats of home, then flat three and four kick it round again: the stomping boogie that never leaves the I.",
     /* blues_one_four_vamp */
     "Two dominants rock back and forth and neither one resolves; the IV slides in an 8th early with its ninth.",
-    /* blues_minor_vamp */
-    "Two bars of minor home for the call, then the half-step fall from flat six to V as the answer.",
     /* blues_one_chord */
     "The oldest way: one dominant chord that never moves, so the groove and the phrase on top do all the talking.",
     /* rock_flat_seven_four */
@@ -65,12 +63,10 @@ static const char *const k_note[COUNT] = {
     "Major and minor third grind together in the home chord; two plain major chords answer.",
     /* rock_pedal_then_open */
     "Four bars pinned to one bass note, then four where the bass is let go and the chords turn major.",
-    /* rock_sixteen_verse_lift */
-    "Eight bars of riff harmony without a dominant, then eight in minor colours that finally reach a real V.",
     /* metal_gallop_answer */
     "A full bar of home gallop, then two quick fifths that climb back to it; the second answer goes by the bIII.",
     /* metal_flat_two_jab */
-    "The low root holds until the last half bar, where the fifth a semitone above hits and falls back.",
+    "The low root holds, then the fifth a semitone above jabs in the last half bar; the second time a flat three leads into it.",
     /* metal_low_pedal_fifths */
     "The fifths move and the bass stays on the low root, so each move is an accent and not a new key.",
     /* metal_descent_major_five */
@@ -82,7 +78,7 @@ static const char *const k_note[COUNT] = {
     /* metal_parallel_minors */
     "One minor shape slides to roots that share no key; slow changes under a tremolo line and a blast.",
     /* metal_tritone_crawl */
-    "A jump to the tritone, then fifths crawl down by semitones into the root; no chord works as a dominant.",
+    "A jump to the tritone, then fifths crawl down, by semitones at the end, into the root; no chord works as a dominant.",
     /* metal_breakdown_semitones */
     "Nearly all of it is one low root; a b2 on the last beat and a b5 in the last half bar are the riff.",
     /* metal_slow_flat_five */
@@ -111,16 +107,14 @@ static const char *const k_note[COUNT] = {
     "Two chords a bar that never stop turning; the second time round, the iii stands in for home.",
     /* jazz_two_five_one_six */
     "The cadence the whole music is built on, a bar each; the VI7 in the last bar pulls back to the ii.",
+    /* jazz_backdoor_home */
+    "The minor iv and the flat seven dominant slip home from below; then the usual turnaround.",
     /* jazz_minor_two_five_sixth */
     "Half-diminished, a dominant with a flat nine, then two bars of rest on a minor sixth.",
     /* jazz_minor_turnaround */
     "Two half-diminished chords in a row: the raised sixth degree gives the minor key its way round.",
-    /* jazz_backdoor_home */
-    "The minor iv and the flat seven dominant slip home from below; then the usual turnaround.",
     /* jazz_half_step_slide */
     "Tritone substitutes take the place of VI7 and V7, so the bass falls by half steps all the way home.",
-    /* jazz_flat_side_turnaround */
-    "A turnaround with every chord but home swapped for one on the flat side; the last falls a half step.",
     /* jazz_minor_circle */
     "Roots climb in fourths through the relative major and back; the V gets a whole bar to pull home.",
     /* jazz_twelve_bar_two_fives */
@@ -129,8 +123,6 @@ static const char *const k_note[COUNT] = {
     "Long stretches of one minor chord, then the flat six dominant drops a half step onto the V.",
     /* jazz_twelve_bar_major_home */
     "A bop blues: home is a major seventh, and two-fives run downhill to reach the IV in bar 5.",
-    /* jazz_cycle_bridge */
-    "Busy turnarounds outside, a bridge of four dominants for two bars each. One opening section, not two.",
     /* jazz_bridge_to_four */
     "Song form: a passing diminished chord lifts each A; the bridge goes to the IV and returns through II7.",
     /* jazz_homes_fall_by_step */
@@ -141,18 +133,16 @@ static const char *const k_note[COUNT] = {
     "One minor chord for eight bars, the same chord a half step up for four, and back. The space is the point.",
     /* jazz_parallel_sus */
     "Suspended ninths step down and up again, each an 8th early, and none of them resolves.",
-    /* jazz_dominant_pedal */
-    "The bass stays on the fifth while the chords climb over it: an intro or a tag that keeps waiting.",
     /* funk_minor_to_four_nine */
     "Two chords, a bar each. The ninth on the IV is the funk colour, and both chords land hard on the one.",
+    /* funk_four_walks_down */
+    "Smooth sevenths step down from the IV to a suspended V and never reach home, so the shuffle keeps rolling.",
     /* funk_one_ninth */
     "No change at all: one dominant ninth, so the 16ths and the holes between them are the tune.",
     /* funk_one_minor */
     "The dark one-chord groove. A plain minor seventh leaves the bass and your melody all the room.",
     /* funk_half_step_above */
     "One chord for seven beats, then the same chord a half step up, sliding back down into the one.",
-    /* funk_four_answers_early */
-    "The IV9 jumps in an 8th before beat 3 of bar two, then the home chord takes the one back.",
     /* funk_flat_three_four_punches */
     "A horn-section move: two ninth chords climb on beats 3 and 4 and throw the band back onto the one.",
     /* funk_sus_settles */
@@ -165,8 +155,6 @@ static const char *const k_note[COUNT] = {
     "The blues form with every chord a ninth and no quick change, so each groove gets time to sit.",
     /* funk_sixteen_bridge_on_four */
     "Eight bars on one chord, six on the IV, two on a sharp-nine V. The long wait makes the bridge an event.",
-    /* funk_four_walks_down */
-    "Smooth sevenths step down from the IV to a suspended V and never reach home, so the shuffle keeps rolling.",
     /* funk_flat_six_two_five */
     "Starts away from home; the V comes an 8th early, and the last bar is a ii-V that leads back to the top.",
     /* funk_two_five_sharp_nine */
@@ -175,8 +163,6 @@ static const char *const k_note[COUNT] = {
     "Home gets a whole bar, then the bass steps down twice in one bar. The V stays suspended, so the loop leans back to the top.",
     /* pop_home_withheld */
     "Home is never heard in root position. Its third in the bass leads up a semitone to the IV, so the loop keeps running.",
-    /* pop_held_home_bass */
-    "The bass stays on the home note while the chords move above it. The last change is late, half a bar before the top.",
     /* pop_two_bar_minor_lift */
     "Two quick chords climb to the minor home, which lands an 8th early and then holds. A complete hook in two bars.",
     /* pop_two_bar_bass_climb */
@@ -185,8 +171,6 @@ static const char *const k_note[COUNT] = {
     "A pre-chorus lift: the chords climb by step over a V in the bass for four bars, then the chorus opens on a long home chord.",
     /* pop_major_three_minor_four */
     "The major III is the surprise and slides up into the IV. The IV then turns minor and leads home without a V.",
-    /* pop_flat_six_seven_lift */
-    "Two bars of plain home, then two borrowed major chords climb back to it by whole steps. The late change is the hook.",
     /* pop_minor_sus_to_major_five */
     "Minor verse and chorus in one loop. The V holds its fourth for half a bar, then turns major and pulls home.",
     /* pop_four_five_one_bass */
@@ -195,14 +179,10 @@ static const char *const k_note[COUNT] = {
     "Two soft chords and almost no movement, with room for one hook line. The vi comes a 16th early and holds.",
     /* pop_major_two_to_four */
     "The II is major but skips the V it points to. Its third in the bass slips down by semitones: F sharp, F, E.",
-    /* pop_minor_semitone_bass */
-    "The bass falls A, G sharp, G, F sharp, F, E. Quick at first, then it slows down for the suspended V.",
     /* pop_slow_then_quick */
     "Changes speed up: two bars each, one bar each, then half bars down the scale to a suspended V. The verse makes room, the end pushes.",
     /* pop_major_semitone_bass */
     "A ballad fall from home to V, a semitone a bar: C, B, B flat, A, A flat, G. Two of the chords are borrowed from minor.",
-    /* pop_inner_line_climb */
-    "One voice moves while home stays put: G, G sharp, A, B flat, then back down through the IV and the minor iv.",
     /* pop_verse_lift_chorus */
     "Verse on a held home bass, a lift through the major II, then a chorus where the bass moves every bar. Each part changes the pace.",
     /* country_three_chord_verse */
@@ -235,8 +215,6 @@ static const char *const k_note[COUNT] = {
     "Starts on IV and reaches home only in bar 4, where a quick ii-V throws it back to IV. Two chords lean in early.",
     /* gospel_one_four_drive */
     "Two bars of I7, then IV7 and the diminished chord above it push straight back into the drive.",
-    /* gospel_one_chord_drive */
-    "The harmony stops and the band takes over: one dominant chord for as long as the room keeps going.",
     /* gospel_eight_bar_three_seven */
     "III7 promises vi but steps up to IV instead; the diminished climb and a plagal turnaround finish the eight.",
     /* gospel_minor_falling_bass */
@@ -247,8 +225,6 @@ static const char *const k_note[COUNT] = {
     "The closing tag kept going: from the 3rd the bass slides down by half steps until it lands on home again.",
     /* gospel_amen_held_root */
     "The amen cadence as a vamp: IV and then minor iv move over a bass that never leaves home.",
-    /* gospel_rising_dims */
-    "A diminished chord fills each gap from I to ii to iii, so the bass rises by half steps for two bars.",
     /* gospel_minor_drive */
     "The minor side of the fast drive: two bars at home, then two dominants a half step apart pull it round.",
     /* gospel_sixteen_bar_chorus */
@@ -271,8 +247,6 @@ static const char *const k_note[COUNT] = {
     "Up to V and back down through IV, two chops a chord: the V never resolves straight home.",
     /* reggae_three_minors */
     "The fifth chord stays minor, so there is no leading tone and the loop keeps its dark, level mood.",
-    /* reggae_minor_two */
-    "The same minor chord a whole step up and back: the raised sixth gives a minor melody its far-off colour.",
     /* reggae_major_late_drop */
     "A bar and a half of plain major, then the flat seven for the last two chops: proud, not sweet.",
     /* reggae_minor_late_five */
@@ -291,16 +265,12 @@ static const char *const k_note[COUNT] = {
     "Starts away from home and lands in bar 3; the minor v keeps it smooth, and the held home bars leave room for a string run.",
     /* disco_bass_climbs_major */
     "The bass steps up 1 3 4 5 under bright triads; IV over a V bass lifts into the next round without a hard dominant.",
-    /* disco_pedal_strings */
-    "The bass stays on the home note while the strings move down and back up: a build or a breakdown.",
     /* disco_early_lift */
     "A bar of groove, then two major chords climb back to the top; the second comes an 8th early, like a horn stab.",
     /* disco_minor_ninths */
     "Smooth minor ninths for the slower dance floor; the minor v arrives an 8th early and slides home with no leading note.",
     /* disco_sevenths_step_down */
     "Lush sevenths slide down by step, two to a bar, then hang over the V bass; home is never played, so it keeps floating.",
-    /* disco_one_chord */
-    "No change at all: the octave bass and the 16ths are the tune. The long groove or the breakdown.",
     /* disco_inner_line_falls */
     "One string line falls by half steps over a still bass for four bars, then the harmony moves and a long V7 calls it back.",
     /* disco_major_lift */
@@ -319,24 +289,18 @@ static const char *const k_note[COUNT] = {
     "The bass goes A G F-sharp F under chords that hardly move, then a ii-V brings it home to a minor sixth.",
     /* latin_three_slides_home */
     "Four roots in half steps, two a bar, and then two bars of rest at home, reached an 8th early.",
-    /* latin_minor_two_five_early */
-    "The home chord comes before the bar line and is a minor sixth: at rest, but not dark.",
     /* latin_major_sevenths_step */
     "The same soft chord a whole step lower and back. No dominant anywhere, so it floats.",
     /* latin_backdoor_eight */
     "Home opens to the IV, the flat seven dominant slips past it to iii, and a chain of fifths leads back.",
     /* latin_sixteen_minor_tour */
     "A minor song form: out to iv, a rest on the relative major, then II7 darkens to a half-diminished ii.",
-    /* latin_song_form_bridge */
-    "Slow chords, two bars each, with a diminished step down to ii; the bridge lifts to the flat three and falls back.",
     /* latin_four_climbs_dim */
     "The refrain lift: IV, a diminished step up, home over its fifth, then fifths all the way down.",
     /* latin_minor_opens_four */
     "The minor home turns into a dominant and pushes to iv: the sad samba that still moves forward.",
     /* latin_montuno_major */
     "The major montuno, with sixths instead of major sevenths, so it stays a dance and not a ballad.",
-    /* latin_home_five_five_home */
-    "Call and answer: the change falls on the three-side and the return too, so home spans the seam.",
     /* latin_minor_circle_from_four */
     "The verse before the montuno: fifths from iv through the relative major, and I7 throws it round again.",
     /* latin_flat_six_leans */
@@ -353,16 +317,10 @@ static const char *const k_note[COUNT] = {
     "The gritty vamp: both chords are sevenths. The bass reaches the four an 8th early, and the chords answer on the backbeat.",
     /* soul_eight_bar_dim_climb */
     "Church changes for a slow singer: III7 pulls to the six, then the bass climbs 4, sharp 4, 5 through a diminished chord.",
-    /* soul_two_major_sevenths */
-    "Only home and four, both as major sevenths, a bar each. Nothing pulls, so the bass line is the tune.",
     /* soul_minor_nine_lifted_four */
     "A silky minor ninth at home and a major four with a seventh. The late-night minor vamp, a bar each.",
-    /* soul_flat_six_way_round */
-    "Starts away from home and arrives in bar 3. A quick minor two-five then leads up to the flat six, so the loop never settles.",
     /* soul_minor_ballad */
     "The pleading minor ballad: one chord a bar, and the V7 at the end leaves the singer alone on the high note.",
-    /* soul_chain_of_dominants */
-    "After a bright sixth chord at home every chord is a seventh that pushes on to the next. A bar each, so the bass can walk between.",
     /* soul_sixteen_chorus_from_four */
     "The verse sits still and hangs on the five; the chorus jumps in on the four, steps down to home and moves twice as fast at the end.",
     /* soul_twelve_bar_sus_turn */
@@ -373,8 +331,6 @@ static const char *const k_note[COUNT] = {
     "No change at all. The interest is who plays and who drops out; four bars leave room for a full horn phrase.",
     /* afrobeat_flat_seven_turn */
     "A bar and a half at home, then the flat seven for two beats throws the loop back to the start.",
-    /* afrobeat_minor_five */
-    "The five stays minor, so nothing pulls home: two dark chords lean on each other for as long as you like.",
     /* afrobeat_step_up */
     "Three bars of home, then the same chord shape one step higher for a bar, and back down on the one.",
     /* afrobeat_one_dominant_ninth */
@@ -393,8 +349,6 @@ static const char *const k_note[COUNT] = {
     "One chord a bar and home already in bar 4, so each round starts with two easy bars of home for the singer.",
     /* afrobeat_five_in_the_middle */
     "Two chords for dancing: the first line goes out to the five, the second starts there and comes home.",
-    /* afrobeat_step_above */
-    "Only home and the minor chord a step above: picked thirds slide up and back, with no five to close it.",
     /* afrobeat_four_turns_minor */
     "The dance-band ending as a loop: home turns seventh, the four turns minor, and the five brings it in.",
     /* norteno_tonic_dominant */
@@ -422,7 +376,7 @@ static const char *const k_note[COUNT] = {
     /* norteno_trio_on_iv */
     "The instrumental form: a strain played twice, the same moves up a fourth for the trio, then the strain again.",
     /* tango_flat_six_to_five */
-    "The dominant chord on the flat six drops a half step into V7 in bar two; the minor sixth on iv tightens the way back.",
+    "The dominant chord on the flat six drops a half step into V7 in bar two; the sixth on the minor iv tightens the way back.",
     /* tango_half_step_bass */
     "The bass falls A, G sharp, G, F sharp, F, E, two steps a bar and then one, with a new chord on each step.",
     /* tango_accents_climb */
@@ -458,7 +412,7 @@ static const char *const k_note[COUNT] = {
     /* bluegrass_two_part_tune */
     "The fiddle tune form: a roomy first part played twice, then a second part that changes chord every half bar, also twice.",
     /* bluegrass_blues_form_cut_time */
-    "Twelve fast measures counted as six bars. Plain triads all through: the blue notes belong to the tune, not to the chords.",
+    "The twelve-measure form in cut time, played twice to make twelve bars. Plain triads all through: the blue notes belong to the tune, not to the chords.",
     /* bluegrass_chorus_from_four */
     "A chorus for stacked voices: it comes in on IV, a major II7 lifts the first line to V, and the second line goes straight home.",
     /* bluegrass_modal_minor */
@@ -501,6 +455,8 @@ static const char *const k_note[COUNT] = {
     "The piano player's twelve: a diminished chord lifts the IV home, major II7 replaces the minor ii, and flat VI7 falls into V7.",
     /* new_orleans_parade_hymn */
     "A church tune taken into the street, in a horn key: plain triads, a circle to V at the half, a diminished lift near the end.",
+    /* new_orleans_ballad_three_seven */
+    "III7 climbs to IV instead of falling to vi, and the diminished chord carries it on up; the repeated triplets do the crying.",
     /* new_orleans_two_chord_chant */
     "Three bars of home, four of V7, one of home: call and answer for a crowd. It ends at home on purpose and starts straight over.",
     /* new_orleans_minor_street_march */
@@ -513,10 +469,6 @@ static const char *const k_note[COUNT] = {
     "One bar of home, then three chords climb by half steps, one on each hit of the 3-3-2: piano funk in two bars.",
     /* new_orleans_brass_flat_seven */
     "A brass-band street riff in a horn key: home holds into bar 2, then flat VII and IV punch the last two hits of the 3-3-2.",
-    /* new_orleans_one_chord_street */
-    "One dominant chord and nothing else: the drums, the rolling left hand and the horn riffs are the tune.",
-    /* new_orleans_ballad_three_seven */
-    "III7 climbs to IV instead of falling to vi, and the diminished chord carries it on up; the repeated triplets do the crying.",
     /* new_orleans_ballad_raised_five */
     "Home, IV, home, then V7 with a raised fifth that aches back to the start: the intro and the ending of a slow triplet ballad.",
     /* classical_falling_thirds */
@@ -545,24 +497,20 @@ static const char *const k_note[COUNT] = {
     "The bass never leaves home while the chords go out and back above it. The diminished chord grinding on the pedal is the hook.",
     /* classical_romantic_sixth */
     "A singing-melody bass line down to IV, then an augmented sixth, spelled here as a flat-six seventh, opens outward to I over its fifth.",
-    /* classical_inner_voice_climbs */
-    "Romantic colour from one moving voice: G, G sharp, A, A flat over a still bass, and the loop takes it back to G.",
     /* classical_flat_two_cadence */
     "The major chord on the flat second, third in the bass, is the darkest way into a minor cadence.",
-    /* classical_two_bar_cadence */
-    "The closing formula as a loop: the bass steps E F G, the fourth over V falls to the third, then home.",
     /* flamenco_cadence_from_home */
     "iv, III, II, I: the fall that defines the style. The root of the flat two stays on as a flat ninth over the last home chord.",
-    /* flamenco_home_flat_two */
-    "Two chords a half step apart, one bar each. The fifth of home keeps ringing as a sharp eleventh in the flat two.",
     /* flamenco_climb_and_fall */
     "Major chords step up the phrygian scale from home and back down, half a bar each. The strum never stops.",
+    /* flamenco_low_home_lift */
+    "The lower of the two usual hand positions. A minor chord leans on home, the light opens on the flat six, the flat two shuts it.",
+    /* flamenco_home_flat_two */
+    "Two chords a half step apart, one bar each. The fifth of home keeps ringing as a sharp eleventh in the flat two.",
     /* flamenco_cadence_by_dominants */
     "The same fall, but each step is pushed by its own dominant: into iv, into III, into II. Then a whole bar of dry home.",
     /* flamenco_circle_to_home */
     "Roots fall by fifths through the relative major, then the flat two drops a half step home. Two chords come early, with the strum.",
-    /* flamenco_low_home_lift */
-    "The lower of the two usual hand positions. A minor chord leans on home, the light opens on the flat six, the flat two shuts it.",
     /* flamenco_verse_on_flat_six */
     "The sung verse lives in the relative major and sounds free of home, until its own IV chord turns out to be the flat two.",
     /* flamenco_dark_open_strings */
@@ -617,8 +565,6 @@ static const char *const k_note[COUNT] = {
     "A minor blues on sixth chords. The last line comes at V7 from bII7, a tritone away, instead of from iv.",
     /* manouche_jazz_minor_sixteen_bar */
     "Two bars a chord: home and V7 trade places, home turns dominant to reach iv, and II7-V7 closes at double speed.",
-    /* manouche_jazz_circle_sixteen_bar */
-    "A chain of dominants, two bars each, then IV climbs through a diminished chord to home over its fifth and the chain runs again.",
     /* manouche_jazz_major_long_form */
     "AABA: the A falls through a diminished chord to a minor sixth on ii, the bridge is four dominants round the circle.",
     /* manouche_jazz_minor_long_form */
@@ -635,8 +581,6 @@ static const char *const k_note[COUNT] = {
     "Starts far from home and takes two bars on each dominant, so home arrives only at the very end: the easy-going porch rag.",
     /* ragtime_minor_flat_six */
     "The dark strain: home turns major to push into the iv, then the bass leans up a half step from the fifth and falls back to it.",
-    /* ragtime_closing_four */
-    "The last four bars of a strain as a loop: up through the diminished chord, down the dominants, home for one bar and off again.",
     /* ragtime_flat_six_drop */
     "A dominant on the flat six barges in after one bar and slips a half step down to home over its fifth: the joke chord of a rag.",
     /* ragtime_half_step_climb */
@@ -651,6 +595,8 @@ static const char *const k_note[COUNT] = {
     "A twelve-bar boiled down to four: two bars of rolling home, one of IV, then I and V in one bar to kick it round.",
     /* surf_fall_to_v */
     "The bass falls E D C B, one step a bar; the major third of the last chord is the exotic note that pulls back home.",
+    /* surf_drone_two_hits */
+    "Three bars of one low minor chord under the toms, then two major chords climb in the last bar and throw it back.",
     /* surf_flat_two_answer */
     "A major home chord and the major chord a half step above it. The lead runs the exotic scale over both.",
     /* surf_minor_twelve */
@@ -665,8 +611,6 @@ static const char *const k_note[COUNT] = {
     "From Em to C to Am only one note moves each time, so the held tremolo chords hardly change until V7.",
     /* surf_sixteen_major_bridge */
     "Eight dark bars around i, iv and V7, then the sun comes out on G and D before C and B7 bring the minor back.",
-    /* surf_drone_two_hits */
-    "Three bars of one low minor chord under the toms, then two major chords climb in the last bar and throw it back.",
     /* surf_major_twelve */
     "The party instrumental: a blues form with bright plain chords on I and IV, and a seventh only on V.",
     /* surf_bright_two_bars_each */
@@ -705,8 +649,6 @@ static const char *const k_note[COUNT] = {
     "Chords of three, three and two beats lean across the bar line; the bass falls by step, then jumps up to an open fifth degree.",
     /* emo_bass_climb_held_four */
     "Six bars of climbing bass point at the high home note; it drops to a ringing IV for two bars instead.",
-    /* emo_one_chord_moving_third */
-    "One root for two bars: only the inner voice moves, 2nd, 3rd, 4th, 3rd, like one finger lifting off a held shape.",
     /* emo_minor_soft_fifth */
     "Minor without the gloom: the v keeps its flat 7th, so the way home is soft and nothing sounds like a cadence.",
     /* emo_minor_verse_major_lift */
@@ -715,8 +657,8 @@ static const char *const k_note[COUNT] = {
     "Three fifths and nothing else: up through IV and V, then the same two in reverse to fall home.",
     /* punk_half_step_stab */
     "Six beats of home, two beats a half step above it. The drums do the rest.",
-    /* punk_minor_sprint */
-    "Home every other bar; the answer climbs bVI-bVII first, then drops bIII-bVII. Room for a fast octave hook.",
+    /* punk_chromatic_slide */
+    "Two bars of home, then a jump to the flat three and a slide down fret by fret, leaning on the last one.",
     /* punk_cold_two_chords */
     "Only two chords and slow changes, so the bass line is the tune and the guitar can stay thin.",
     /* punk_flat_three_riff */
@@ -725,36 +667,28 @@ static const char *const k_note[COUNT] = {
     "The second pass skips the vi and sits on IV for two bars. Each IV comes an 8th early, as a sung chorus does.",
     /* punk_eight_chord_fall */
     "Eight fifths in four bars, a new one every two beats: the stately falling sequence at chorus speed.",
-    /* punk_fifties_double_length */
-    "The fifties loop with full ringing chords. At this speed two bars a chord feel like one.",
-    /* punk_ringing_flat_seven */
-    "Three full major chords and no V: two bars of home, then the flat seven falls through IV.",
     /* punk_twelve_bar_fifths */
     "The rock and roll 12-bar with the sevenths and the shuffle taken out. The V in bar 12 throws it round again.",
     /* punk_minor_drop_to_five */
     "Four fifths straight down from home to V, two beats each. With no thirds it is blunt, not Spanish.",
-    /* punk_chromatic_slide */
-    "Two bars of home, then a jump to the flat three and a slide down fret by fret, leaning on the last one.",
     /* punk_chords_over_one_bass */
     "The chords step down and back while the bass keeps coming back to the same low note.",
     /* punk_bright_open_four */
     "The bright side of post-punk: a plain major home and a IV with no third, two bars each.",
-    /* punk_one_minor_chord */
-    "No changes at all: bass, dry drums and a scratch of guitar on one chord.",
     /* prog_triads_over_tonic_pedal */
     "The bass never leaves the home note; plain major chords move above it, and a borrowed flat six in the last bar lifts it back.",
     /* prog_bass_falls_by_semitones */
     "Six bass notes in a row fall by half steps, each under a different chord, then a minor cadence turns it round.",
     /* prog_minor_riff_six_six_four */
     "Chords last 6, 6 and 4 sixteenths, so each bar limps and still lands on the one; first bar climbs, second falls.",
+    /* prog_minor_nine_altered_five */
+    "One cool minor bar, then two sharp-edged dominants; the first comes an 8th early and slides down a half step.",
     /* prog_minor_vamp_five_three */
     "Minor home and its major four over one bass note, five beats against three: the change always comes a beat late.",
     /* prog_one_and_two_same_bass */
     "The major chord a step up, over the home bass, gives the bright raised fourth; it floats and never needs a dominant.",
     /* prog_dim_over_minor_pedal */
     "A diminished chord grinds against the held home note; the bass only moves for the flat two and the dominant.",
-    /* prog_minor_nine_altered_five */
-    "One cool minor bar, then two sharp-edged dominants; the first comes an 8th early and slides down a half step.",
     /* prog_maj_sevens_fall_in_thirds */
     "The same major seventh chord drops by major thirds, a new key each bar; a suspended five brings it home.",
     /* prog_parallel_nine_sus */
@@ -764,7 +698,7 @@ static const char *const k_note[COUNT] = {
     /* prog_five_beats_per_chord */
     "Each bright chord lasts five beats over a plain four, so every change lands one beat later; it is home after five bars.",
     /* prog_seven_eighth_cells */
-    "Chords move in cells of seven 8ths over a plain four, each an 8th earlier in its bar, and meet the one again after seven bars.",
+    "Four cells of seven 8ths, each change an 8th earlier in its bar, then half a bar of V squares it up.",
     /* prog_slow_climb_to_sus */
     "Two bars a chord and a bass that only climbs; the last chord stays suspended, so the loop itself is the release.",
     /* prog_sixteen_pedal_then_lift */
@@ -819,4 +753,4 @@ const char *style_prog_note(int prog)
     return i >= 0 && i < COUNT ? k_note[i] : NULL;
 }
 
-uint32_t style_prog_notes_hash(void) { return 0x46D6948Cu; }
+uint32_t style_prog_notes_hash(void) { return 0x937A7F7Bu; }
