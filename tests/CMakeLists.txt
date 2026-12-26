@@ -32,6 +32,7 @@ set(SC_TESTS
   test_chip
   test_chip_drums
   test_fm
+  test_fm_signature
   test_wave
   test_sid
   test_quad
