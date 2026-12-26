@@ -1,5 +1,7 @@
 /* The sample player of the drum kits: every reduction, the end of a sample, block sizes, voices taken
- * over, the drums that stay synthesised, whole loops, and how much rough top the samples have. */
+ * over, the drums that stay synthesised, whole loops, and how much rough top the samples have.
+ * `test_pcm all` tries everything. Without it, for a run under an emulator, only the whole loops are
+ * fewer and shorter (g_all): they take nearly all of the time. */
 #include "test_util.h"
 #include "sc_internal.h"
 #include "sc_pcm.h"
@@ -15,6 +17,8 @@ static const uint8_t k_engines[4] = { SC_ENGINE_CHIP, SC_ENGINE_FM, SC_ENGINE_SI
 static const uint8_t k_drums[6] = { SC_BAND_DV_KICK, SC_BAND_DV_SNARE, SC_BAND_DV_TOM_LOW,
                                     SC_BAND_DV_TOM_MID, SC_BAND_DV_TOM_HI, SC_BAND_DV_TOM_FLOOR };
 static const float k_plain[SC_MACROS] = { 0.3f, 0.25f, 0.0f, 0.0f };
+
+static bool g_all;
 
 typedef union { double d; void *p; uint8_t b[SC_VOICE_STATE_MAX]; } voice;
 
@@ -183,15 +187,21 @@ static void test_rest(void)
     free(b);
 }
 
-/* A full band on a pool that has to steal, and the same loop again. */
+/* A full band on a pool that has to steal, and the same loop again. The sample: one kit on each engine, each
+ * kit on two of them, over the first two chords, and other blocks for one time round instead of three. */
 static void test_loops(void)
 {
     for (int e = 0; e < 4; ++e)
         for (int kit = 0; kit < KITS; ++kit) {
+            if (!g_all && kit != e % KITS)
+                continue;
             sc_song s;
             sc_song_demo(&s);
             sc_song_apply_style(&s, 1, 0, 2, false);
             sc_song_set_engine(&s, k_engines[e]);
+            if (!g_all && s.chord_count > 2)
+                s.chord_count = 2;
+            sc_song_compile(&s);
             for (int i = 0; i < SC_MAX_SEATS; ++i) {
                 sc_seat *st = &s.seats[i];
                 st->enabled = 1;
@@ -202,16 +212,17 @@ static void test_loops(void)
                 if (st->role == SC_SEAT_DRUMS) CHECK(sc_seat_set_voice(st, (uint8_t)(FIRST + kit)));
             }
             const size_t L = (size_t)sc_song_loop_frames(&s, RATE);
+            const size_t n[2] = { 3 * L, g_all ? 3 * L : L };
             float *b[2];
             for (int k = 0; k < 2; ++k) {
                 test_engine t = te_make(RATE, 512u);
                 te_post_song(&t, &s);
                 te_post(&t, SC_CMD_PLAY);
-                b[k] = te_render(&t, 3 * L, k ? 77 : 512);
+                b[k] = te_render(&t, n[k], k ? 77 : 512);
                 te_free(&t);
             }
             CHECK_MSG(!memcmp(b[0] + 2 * L, b[0] + 4 * L, sizeof(float) * 2 * L), "engine %u does not repeat", k_engines[e]);
-            CHECK(!memcmp(b[0], b[1], sizeof(float) * 6 * L));
+            CHECK(!memcmp(b[0], b[1], sizeof(float) * 2 * n[1]));
             free(b[0]);
             free(b[1]);
         }
@@ -223,15 +234,18 @@ static double top_of(uint8_t engine, uint8_t kit, uint8_t drum)
 {
     enum { N = 2048 };
     static float x[RATE];
+    static double w[N];
     double top = 0.0, all = 0.0;
     hit(engine, kit, drum, k_plain, RATE, -1, 512, x, RATE);
+    for (int i = 0; i < N; ++i)
+        w[i] = 0.5 - 0.5 * cos(2.0 * PI * i / N);
     for (int k = 1; k < N / 2; ++k) {
         double re = 0.0, im = 0.0;
         const double hz = (double)k * RATE / N;
         const double c = 2.0 * cos(2.0 * PI * k / N);
         double s1 = 0.0, s2 = 0.0;
         for (int i = 0; i < N; ++i) {
-            const double w = 0.5 - 0.5 * cos(2.0 * PI * i / N), s0 = (double)x[960 + i] * w + c * s1 - s2;
+            const double s0 = (double)x[960 + i] * w[i] + c * s1 - s2;
             s2 = s1;
             s1 = s0;
         }
@@ -257,8 +271,9 @@ static void test_rough_top(void)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    g_all = argc > 1 && !strcmp(argv[1], "all");
     test_tables();
     test_ways();
     test_hits();

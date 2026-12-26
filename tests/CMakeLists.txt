@@ -48,7 +48,6 @@ set(SC_TESTS
   test_room
   test_tape
   test_vinyl
-  test_pcm
 )
 
 foreach(t IN LISTS SC_TESTS)
@@ -92,6 +91,18 @@ if(CMAKE_CROSSCOMPILING)
   add_test(NAME test_from_top COMMAND test_from_top)
 else()
   add_test(NAME test_from_top COMMAND test_from_top all)
+endif()
+
+# The sampled drums. Under an emulator the whole loops are fewer and shorter; the hits are all there.
+add_executable(test_pcm test_pcm.c)
+target_link_libraries(test_pcm PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_pcm PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_pcm COMMAND test_pcm)
+else()
+  add_test(NAME test_pcm COMMAND test_pcm all)
 endif()
 
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
