@@ -30,10 +30,12 @@ void note_bar_draw(gfx *g, int w, int h, const char *text);
 void note_draw(gfx *g, int cx, int y, const char *text);
 
 /* The melody strip while R1 is held: which button plays which note. names: the notes of the
- * eight slots of melody.h; chord notes carry the chord's colour, held ones light up. hidden: no lead sits on the Stage. */
+ * eight slots of melody.h; those in `tones`, a bit each, carry the chord's colour, held ones light up.
+ * hidden: no lead sits on the Stage. about: whose notes they are, about_short where that has no room.
+ * frozen: they stay the same over every chord, and the strip says so. */
 #define MELODY_STRIP_H 92
-void melody_strip_draw(gfx *g, int cx, int y, const char names[][4], unsigned held, uint32_t colour,
-                       const char *sound, int hidden, int octave, const char *chord);
+void melody_strip_draw(gfx *g, int cx, int y, const char names[][4], unsigned held, unsigned tones, uint32_t colour,
+                       const char *sound, int hidden, int octave, int frozen, const char *about, const char *about_short);
 
 /* The whole screen: every button of the context, in two columns. */
 void help_draw(gfx *g, int w, int h, int ctx);

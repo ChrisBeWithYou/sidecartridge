@@ -51,7 +51,8 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
 - **Two effects for the whole band.** SPACE is echo and a room, TONE closes a filter and adds
   dirt. Every style sets its own amounts; turn them up or down, or leave them to the style.
 - **Melody.** Hold R1 and the D-pad and the face buttons play eight notes that fit the chord
-  you hear, over three octaves. A strip on the screen shows which button is which note.
+  you hear, over three octaves. A strip on the screen shows which button is which note. Press Select meanwhile to
+  freeze the buttons to the scale of the key, so that each keeps its note whatever the chord.
 - **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
 - **The Print page.** Print a loop, a chop-ready loop cut into equal slices, several takes in
   one file, or one-shots, one per slice and each with every effect that is on: drum hits, chord hits,
@@ -189,6 +190,7 @@ The app opens on a start screen. Any button starts the band and opens the Stage.
 | R1 (tap) | Open the Print page |
 | R1 (hold) + D-pad or a face button | Play a melody: chord notes on the face buttons, the notes between on the D-pad |
 | R1 (hold) + L1 / L2 | The melody an octave up / down while held |
+| R1 (hold) + Select | Freeze the melody: the scale of the key in a row, D-pad then face buttons, the same over every chord. Again: back to the notes of each chord |
 | R2 | Drum fill to the next bar; keep holding for more |
 | Select + L1 | Everyone back in, no fill |
 | D-pad Up / Down | Tempo up / down, from the next bar |

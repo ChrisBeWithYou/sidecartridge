@@ -159,8 +159,8 @@ void note_draw(gfx *g, int cx, int y, const char *text)
     gfx_text_center(g, FONT_UI_M, cx, text_y(y, 22), theme_dark.ink, text);
 }
 
-void melody_strip_draw(gfx *g, int cx, int y, const char names[][4], unsigned held, uint32_t colour,
-                       const char *sound, int hidden, int octave, const char *chord)
+void melody_strip_draw(gfx *g, int cx, int y, const char names[][4], unsigned held, unsigned tones, uint32_t colour,
+                       const char *sound, int hidden, int octave, int frozen, const char *about, const char *about_short)
 {
     enum { SLOT = 66, SPLIT = 28 };
     const theme *th = &theme_dark;
@@ -168,18 +168,18 @@ void melody_strip_draw(gfx *g, int cx, int y, const char names[][4], unsigned he
     char line[64];
     gfx_rect(g, x, y, w, MELODY_STRIP_H, SC_ALPHA(0x08090C, 232));
     gfx_rect(g, x, y, w, 2, th->focus);
-    snprintf(line, sizeof line, "MELODY  %s", sound);
+    snprintf(line, sizeof line, "%s  %s", frozen ? "FROZEN" : "MELODY", sound);
     gfx_text(g, FONT_UI_M, x + 10, y + 5, th->focus, line);
     const char *side = octave > 0 ? "OCTAVE UP" : octave < 0 ? "OCTAVE DOWN" : hidden ? "NO LEAD SITS" : "";
     const int from = x + 10 + 4 * SLOT + SPLIT, room = x + w - 24 - from - font_measure(FONT_UI_M, side);
-    snprintf(line, sizeof line, "NOTES OF %s", chord);
-    gfx_text(g, FONT_UI_M, from, y + 5, th->ink, font_measure(FONT_UI_M, line) <= room ? line : chord);
+    text_cut(g, FONT_UI_M, from, y + 5, room, th->ink, font_measure(FONT_UI_M, about) <= room ? about : about_short);
     gfx_text_right(g, FONT_UI_M, x + w - 10, y + 5, th->focus, side);
     for (int i = 0; i < MELODY_SLOTS; ++i) {
         const int on = (int)((held >> i) & 1u), face = i >= MELODY_STEPS;
         const int sx = x + 10 + i * SLOT + (face ? SPLIT : 0), sy = y + 26;
-        const uint32_t base = face ? colour : th->ink;
-        gfx_rect(g, sx, sy, SLOT - 4, 60, on ? th->flash : SC_ALPHA(base, face ? 60 : 28));
+        const int tone = (int)((tones >> i) & 1u);
+        const uint32_t base = tone ? colour : th->ink;
+        gfx_rect(g, sx, sy, SLOT - 4, 60, on ? th->flash : SC_ALPHA(base, tone ? 60 : 28));
         gfx_rect(g, sx, sy + 57, SLOT - 4, 3, base);
         const uint32_t ink = on ? th->label_ink : th->ink;
         gfx_text_center(g, FONT_UI_L, sx + SLOT / 2 - 2, sy - 3, ink, names[i]);
@@ -192,9 +192,10 @@ void melody_strip_draw(gfx *g, int cx, int y, const char names[][4], unsigned he
 
 #define KEY_COL 148 /* leaves the sentence as much again on a 640 screen (test_bindings) */
 #define LINE    18
+#define TIGHT   16 /* where twelve rows have to fit on a 640x480 screen */
 
 /* Words over as many lines as they need. Returns the lines; g NULL only counts. */
-static int wrapped(gfx *g, int x, int y, int max_w, uint32_t c, const char *s)
+static int wrapped(gfx *g, int x, int y, int max_w, int pitch, uint32_t c, const char *s)
 {
     int lines = 0;
     while (*s) {
@@ -206,7 +207,7 @@ static int wrapped(gfx *g, int x, int y, int max_w, uint32_t c, const char *s)
             size_t m = (size_t)n < sizeof line - 1 ? (size_t)n : sizeof line - 1;
             memcpy(line, s, m);
             line[m] = '\0';
-            gfx_text(g, FONT_UI_M, x, y + LINE * lines, c, line);
+            gfx_text(g, FONT_UI_M, x, y + pitch * lines, c, line);
         }
         ++lines;
         s += n;
@@ -216,7 +217,7 @@ static int wrapped(gfx *g, int x, int y, int max_w, uint32_t c, const char *s)
     return lines;
 }
 
-static void help_row(gfx *g, const ui_binding *b, const char *text, int x, int cy, int text_w)
+static void help_row(gfx *g, const ui_binding *b, const char *text, int x, int cy, int text_w, int pitch)
 {
     const theme *th = &theme_dark;
     const char *how = b->key & KEY_TAP ? "tap" : b->key & KEY_LONG ? "hold" : NULL;
@@ -228,8 +229,8 @@ static void help_row(gfx *g, const ui_binding *b, const char *text, int x, int c
         pen += gfx_text(g, FONT_UI_M, pen, ty, th->sec, "+") + 4;
     }
     keys(g, b->show, pen, y, KEYS_L, th->ink, DIM);
-    int lines = wrapped(NULL, 0, 0, text_w, 0, text);
-    wrapped(g, x + KEY_COL, cy - (LINE * lines) / 2, text_w, th->ink, text);
+    int lines = wrapped(NULL, 0, 0, text_w, pitch, 0, text);
+    wrapped(g, x + KEY_COL, cy - (pitch * lines) / 2, text_w, pitch, th->ink, text);
 }
 
 void help_draw(gfx *g, int w, int h, int ctx)
@@ -252,7 +253,8 @@ void help_draw(gfx *g, int w, int h, int ctx)
         int cx = 16 + (i / rows) * (col + 16), y = top + (i % rows) * pitch;
         if (i % rows)
             gfx_rect(g, cx, y, col, 1, th->rule);
-        help_row(g, b, b->help ? b->help : b->label, cx, y + pitch / 2, col - KEY_COL);
+        help_row(g, b, b->help ? b->help : b->label, cx, y + pitch / 2, col - KEY_COL,
+                 pitch < 2 * LINE ? TIGHT : LINE);
     }
     gfx_text_center(g, FONT_UI_M, w / 2, h - 21, th->focus, "press any button to go back");
 }

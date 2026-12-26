@@ -22,10 +22,41 @@ int melody_slot(int button)
     return -1;
 }
 
+/* Where a layout begins: its first note at the height the melody is played at. */
+static int base_note(int pc, int octave)
+{
+    return ROOT_LOW + (pc % 12 + 12 - ROOT_LOW % 12) % 12 + 12 * (octave < 0 ? -1 : octave > 0 ? 1 : 0);
+}
+
+void melody_map_scale(int key_root, int key_mode, int octave, melody_map *out)
+{
+    const uint8_t *scale = sc_mode_scale((uint8_t)key_mode);
+    const int tonic = base_note(key_root, octave);
+    for (int i = 0; i < MELODY_SLOTS; ++i)
+        out->pitch[i] = (uint8_t)(tonic + scale[i % 7] + 12 * (i / 7));
+}
+
+void melody_map_now(const sc_song *song, const sc_harmony_frame *f, int frozen, int octave, melody_map *out)
+{
+    if (frozen)
+        melody_map_scale(song->key_root, song->key_mode, octave, out);
+    else
+        melody_map_make(f, octave, out);
+}
+
+unsigned melody_chord_tones(const sc_harmony_frame *f, const melody_map *m)
+{
+    unsigned tones = 0, slots = 0;
+    for (int i = 0; i < f->tone_count && i < SC_MAX_CHORD_NOTES; ++i)
+        tones |= 1u << ((f->root_pc + f->tone_iv[i]) % 12);
+    for (int i = 0; i < MELODY_SLOTS; ++i)
+        slots |= ((tones >> (m->pitch[i] % 12)) & 1u) << i;
+    return slots;
+}
+
 void melody_map_make(const sc_harmony_frame *f, int octave, melody_map *out)
 {
-    int root = ROOT_LOW + (f->root_pc + 12 - ROOT_LOW % 12) % 12;
-    root += 12 * (octave < 0 ? -1 : octave > 0 ? 1 : 0);
+    const int root = base_note(f->root_pc, octave);
 
     /* The faces: the chord's own tones, its first four where it has more: root, third, fifth, seventh. A
      * chord of three or fewer goes on an octave higher. */
@@ -93,6 +124,15 @@ void melody_note_name(const sc_harmony_frame *f, const char *symbol, int pitch, 
         out[1] = off == 1 ? '#' : off == 11 ? 'b' : '\0';
         return;
     }
+}
+
+void melody_scale_name(int key_root, int key_mode, const char *key_name, int pitch, char out[4])
+{
+    sc_harmony_frame key; /* the key as if it were a chord with its own scale */
+    memset(&key, 0, sizeof key);
+    key.root_pc = (uint8_t)(key_root % 12);
+    memcpy(key.scale_iv, sc_mode_scale((uint8_t)key_mode), sizeof key.scale_iv);
+    melody_note_name(&key, key_name, pitch, out);
 }
 
 int melody_release(melody_hold *h, int slot, melody_note *end)
