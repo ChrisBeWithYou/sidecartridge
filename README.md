@@ -195,7 +195,7 @@ the app instead.
 | Up / Down | Go to another row |
 | CHIP: Left / Right | Swap the chip for the whole band |
 | STYLE: Left / Right | Flip through the styles and their sounds; hold to keep flipping |
-| STYLE: North / South | Busier / calmer: sparse, groove or full |
+| STYLE: South / North | Busier / calmer: full, groove or sparse |
 | CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop |
 | CHORDS: South | The list of all chords: your songs, the style's and the general ones |
 | CHORDS: North | Write your own on the Chords screen |

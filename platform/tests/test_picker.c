@@ -611,7 +611,9 @@ static void test_bindings(void)
         CHECK(binding_find(c, BTN_EAST, -1)->action == ACT_PICKER);
         CHECK(!binding_find(c, BTN_SOUTH, -1) == (c == CTX_CHIP));
     }
-    CHECK(binding_find(CTX_STYLE, BTN_NORTH, -1)->action == ACT_BUSIER && binding_find(CTX_STYLE, BTN_SOUTH, -1)->action == ACT_CALMER);
+    /* South is more and North is less, on the style as on the effects */
+    CHECK(binding_find(CTX_STYLE, BTN_SOUTH, -1)->action == ACT_BUSIER && binding_find(CTX_STYLE, BTN_NORTH, -1)->action == ACT_CALMER);
+    CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
     CHECK(binding_find(CTX_FLIP, BTN_SOUTH, -1)->action == ACT_LIST && binding_find(CTX_FLIP, BTN_NORTH, -1)->action == ACT_WRITE);
     CHECK(binding_find(CTX_FLIP, BTN_WEST, -1)->action == ACT_FLIP_BACK && binding_find(CTX_STAGE, BTN_DOWN, BTN_SELECT)->action == ACT_FLIP);
     CHECK(binding_find(CTX_EFFECTS, BTN_SOUTH, -1)->action == ACT_FX_MORE);

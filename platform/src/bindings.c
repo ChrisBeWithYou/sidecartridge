@@ -63,9 +63,9 @@ const ui_binding ui_bindings[] = {
       "Swap the chip; sounds go along", 0, NULL },
     { STYLE,  -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "style",
       "Flip styles and their sounds", 0, NULL },
-    { STYLE,  -1, BTN_NORTH, ACT_BUSIER, B(BTN_NORTH) | B(BTN_SOUTH), 4, "how busy",
-      "Busier (upper), calmer (lower)", 0, NULL },
-    { STYLE,  -1, BTN_SOUTH, ACT_CALMER, SAME },
+    { STYLE,  -1, BTN_SOUTH, ACT_BUSIER, B(BTN_SOUTH) | B(BTN_NORTH), 4, "how busy", /* as the effects' */
+      "Busier (lower), calmer (upper)", 0, NULL },
+    { STYLE,  -1, BTN_NORTH, ACT_CALMER, SAME },
     { FLIP,   -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "flip",
       "Your chords, then the style's", 0, NULL },
     { FLIP,   -1, BTN_SOUTH, ACT_LIST, B(BTN_SOUTH), 4, "all chords", "The list of all chords", 0, NULL },

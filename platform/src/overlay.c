@@ -569,8 +569,8 @@ static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL
     const int d = v->density < 0 ? 0 : v->density > 2 ? 2 : v->density;
     pips(g, x, cy + 73, 10, d, landed(th->ink, d == v->density_heard, v->playing), th->sec);
     gfx_text(g, FONT_UI_M, x + 54, cy + 68, landed(th->ink, d == v->density_heard, v->playing), density_name[d]);
-    a = x + card_key(g, BTN_NORTH, "busier", x, cy + 91, d < 2) + 14;
-    card_key(g, BTN_SOUTH, "calmer", a, cy + 91, d > 0);
+    a = x + card_key(g, BTN_NORTH, "calmer", x, cy + 91, d > 0) + 14;
+    card_key(g, BTN_SOUTH, "busier", a, cy + 91, d < 2);
 }
 
 /* The chords by name, the one that sounds lit; what they are called; which style's they are and why. */

@@ -11,10 +11,10 @@
 5000 Down
 5600 shot chords-row-03-style.bmp
 # busier, calmer twice
-5800 North
+5800 South
 6000 shot chords-row-04-busier.bmp
-6200 South
-6400 South
+6200 North
+6400 North
 # the row as START leaves it: the first of the style's, going along with it
 6700 Down
 7300 shot chords-row-05-opener.bmp
