@@ -175,7 +175,7 @@ static void test_every_field(test_engine *t)
         st->patch.voice = st->role == SC_SEAT_DRUMS ? SC_VOICE_KIT + SC_KIT_BRUSH : SC_VOICE_ECHO_PULSE;
         for (int m = 0; m < SC_MACROS; ++m)
             st->patch.macros[m] = 1.0f / (float)(3 + m + i);
-        const sc_feel feel = { 2, -3, 6, 9, SC_STRUM_ALTERNATE, 4, 71, 33, 88, 5, i & 1 ? SC_BUSY_BARE : 82, 1, -2, 3 };
+        const sc_feel feel = { 2, -3, 6, 9, SC_STRUM_ALTERNATE, 4, 71, 33, 88, 5, i & 1 ? SC_BUSY_BARE : 82, 1, -2, 3, (uint8_t)(i & 1 ? 0 : 45) };
         st->feel = feel;
         song_chair *c = &d.band.chair[i];
         c->seated = (int8_t)(i == 0 ? SONG_SEATED_NOBODY : i % SC_SEAT_ROLE_COUNT);

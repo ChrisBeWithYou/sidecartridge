@@ -5,6 +5,8 @@
 #include "band_pick.h"
 #include "sc_rng.h"
 
+#include <string.h>
+
 #define BAR ((int64_t)SC_TICKS_PER_BAR_44)
 #define SLOT 80 /* common grid of all lanes: 48 slots per bar holds 2, 3 and 4 steps a beat */
 

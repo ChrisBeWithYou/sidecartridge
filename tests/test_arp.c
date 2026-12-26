@@ -72,7 +72,7 @@ static const sound k_sound[] = {
 };
 #define SOUNDS (sizeof k_sound / sizeof k_sound[0])
 
-static const sc_arp k_chord = { 60, 4, { 0, 4, 7, 11 } };
+static const sc_arp k_chord = { 60, 4, { 0, 4, 7, 11 }, 0 };
 
 static sc_patch patch_of(const sound *s)
 {
@@ -153,7 +153,7 @@ static void test_clock(void)
     for (int r = 0; r < 3; ++r)
         for (int b = 0; b < 5; ++b)
             for (int h = 0; h < 5; ++h) {
-                const sound s = { SC_ENGINE_CHIP, SC_SEAT_CHORDS, 0 };
+                const sound s = { SC_ENGINE_CHIP, SC_SEAT_CHORDS, 0, false };
                 sc_arp a = k_chord;
                 a.rate = hz[h];
                 sc_voice_pool_init(&pool, rates[r]);
