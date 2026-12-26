@@ -703,10 +703,13 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             m->side_on = 0;
     }
 
-    /* The drums' own way into the room. */
+    /* The drums' own way into the room. It stays open while their room still rings, also when they send
+     * nothing any more: they hold its return back as they play, and when that ends must not depend on
+     * where a span does. */
     int kit = e->has_song ? sc_song_find_seat(&e->songs[e->play_slot], SC_SEAT_DRUMS) : -1;
     if (kit >= 0 && (!((e->print.mix_mask >> kit) & 1u) ||
-                     (e->mix[kit].room == 0.0f && seat_target_room(e, kit) == 0.0f)))
+                     (e->mix[kit].room == 0.0f && seat_target_room(e, kit) == 0.0f &&
+                      e->room.kit.carry == 0)))
         kit = -1;
     if (kit >= 0)
         memset(e->kit_buf, 0, len * sizeof(float));
@@ -772,8 +775,12 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
         if (!roomy[p])
             e->mix[p].room = glide_on(e->mix[p].room, room_to[p], step, len);
     }
-    if (kit >= 0 && !roomy[kit])
-        kit = -1;
+    if (kit >= 0 && !roomy[kit]) {
+        if (mixed[kit] && e->room.kit.carry > 0)
+            memset(e->room.kit_in, 0, len * sizeof(float));
+        else
+            kit = -1;
+    }
 
     /* The echo: which seats go into it, and the repeats due in this span. A seat out of the
      * mix still glides to its new send, so that nothing depends on how spans are cut. */
