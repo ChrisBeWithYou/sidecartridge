@@ -267,6 +267,11 @@ static const sc_song *song_to_print(app *a)
         return &a->edit;
     a->notes_song = a->edit;
     lead_hide(a, &a->notes_song);
+    const sc_seat *was = &a->edit.seats[a->lead]; /* the empty chair still has what the style sends from it */
+    if (print_page_effects(&a->ui.print) && !was->enabled && was->role == SC_SEAT_LEAD) {
+        a->notes_song.seats[a->lead].echo = was->echo;
+        a->notes_song.seats[a->lead].room = was->room;
+    }
     return &a->notes_song;
 }
 
