@@ -113,8 +113,33 @@ int print_job_shots(print_kind kind, uint8_t *shots)
     case PRINT_CHORD_SHOTS: *shots = SC_SHOTS_CHORDS; return 1;
     case PRINT_LEAD_NOTES:  *shots = SC_SHOTS_LEAD_NOTES; return 1;
     case PRINT_CHORD_NOTES: *shots = SC_SHOTS_CHORD_NOTES; return 1;
+    case PRINT_EFFECTS:     *shots = SC_SHOTS_EFFECTS; return 1;
+    case PRINT_EFFECT_BARS: *shots = SC_SHOTS_TIMED; return 1;
     default:                return 0;
     }
+}
+
+/* The same for a job, which may be one effect. */
+static int job_shots(const print_job *j, uint8_t *shots)
+{
+    if (!print_job_shots(j->kind, shots))
+        return 0;
+    if (j->kind == PRINT_EFFECTS && j->effect)
+        *shots = j->effect;
+    return 1;
+}
+
+/* What an effect print is called: "fx", "rise", or the effect. */
+static const char *effect_word(uint8_t kind)
+{
+    if (kind == SC_SHOTS_EFFECTS)
+        return "fx";
+    if (kind == SC_SHOTS_TIMED)
+        return "rise";
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e)
+        if (sc_fx_name((uint8_t)e, kind))
+            return sc_fx_name((uint8_t)e, kind);
+    return NULL;
 }
 
 /* The one-shots of the job's take, which has chords voiced in its own way. */
@@ -128,7 +153,7 @@ bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate
 {
     sc_song take;
     uint8_t kind = 0;
-    if (!print_job_shots(j->kind, &kind))
+    if (!job_shots(j, &kind))
         return false;
     shots_song(j, song, &take);
     return sc_shots_plan_make(&take, kind, rate, out);
@@ -173,11 +198,13 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
     name.key_mode = song->key_mode;
     name.seat = seat;
     name.take = j->take > 0 ? (int32_t)j->take : -1;
-    if (print_job_shots(j->kind, &kind)) {
+    if (job_shots(j, &kind)) {
         if (print_job_shots_plan(j, song, rate, &shots))
             name.slices = shots.slices / shots.files;
         name.seat = kind == SC_SHOTS_DRUMS ? "drum" : kind == SC_SHOTS_CHORDS ? "chrd"
-                    : kind == SC_SHOTS_LEAD_NOTES ? "lead" : NULL;
+                    : kind == SC_SHOTS_LEAD_NOTES ? "lead" : effect_word(kind);
+        if (j->effect)
+            name.slices = 0;
         const int slot = file_chord(j, song, sym);
         if (slot >= 0) {
             name.chord = sym;
@@ -204,7 +231,7 @@ uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate
     sc_print_plan plan;
     sc_shots_plan shots;
     uint8_t kind = 0;
-    if (print_job_shots(j->kind, &kind))
+    if (job_shots(j, &kind))
         return print_job_shots_plan(j, song, rate, &shots) ? shots.frames : 0;
     if (!sc_print_plan_make(song, &j->p, rate, &plan))
         return 0;
@@ -219,7 +246,7 @@ uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
                           sc_print_sink sink, void *user)
 {
     uint8_t kind = 0;
-    if (print_job_shots(j->kind, &kind)) {
+    if (job_shots(j, &kind)) {
         sc_song take;
         shots_song(j, song, &take);
         return sc_shots_render(e, &take, kind, sink, user);
@@ -260,7 +287,7 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
     sc_slot root;
     sc_chord tonic;
     uint8_t kind = 0;
-    const bool one_shots = print_job_shots(j->kind, &kind) != 0;
+    const bool one_shots = job_shots(j, &kind) != 0;
     memset(&plan, 0, sizeof plan);
     const bool planned = !one_shots && sc_print_plan_make(song, &j->p, rate, &plan);
     if (cap)
@@ -292,6 +319,16 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
             add_count(&t, n, "slice, chord hits", "slices, chord hits");
         } else if (kind == SC_SHOTS_LEAD_NOTES) {
             add_count(&t, n, "slice, lead notes", "slices, lead notes");
+        } else if (kind == SC_SHOTS_EFFECTS) {
+            add_count(&t, n, "slice, effect hits", "slices, effect hits");
+        } else if (kind == SC_SHOTS_TIMED) {
+            add_count(&t, n, "slice, riser and fall", "slices, riser and fall");
+        } else if (kind != SC_SHOTS_CHORD_NOTES) {
+            add(&t, " | one ");
+            for (const char *c = effect_word(kind); c && *c; ++c) {
+                const char one[2] = { (char)(*c + ('a' - 'A')), 0 };
+                add(&t, one);
+            }
         } else {
             const int slot = file_chord(j, song, sym);
             add_count(&t, n, "slice, notes for ", "slices, notes for ");

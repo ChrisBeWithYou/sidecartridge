@@ -6,6 +6,7 @@
  *                         of two bars, and every rule at least once */
 #include "test_util.h"
 #include "sc_internal.h"
+#include "sc_fx.h"
 
 #define RATE 32000u
 #define OLD_CHIPS 4
@@ -884,6 +885,90 @@ static void check_shots(uint8_t engine)
     free(a.x);
 }
 
+/* Effect sounds are voices like any other: with the mode on they go through their chip's own way out, end in
+ * silence, begin from the same state whatever the voice played before, and print the same every time. */
+static size_t effect_note(uint8_t engine, uint8_t id, bool on, bool taken, uint32_t block, float *out, size_t n)
+{
+    static const float neutral[SC_MACROS] = { 0.3f, 0.25f, 0.0f, 0.0f };
+    static union { double d; void *p; uint8_t b[SC_VOICE_STATE_MAX]; } z;
+    const sc_engine_api *api = sc_engine_api_get(engine);
+    float old[RATE / 400u];
+    memset(&z, 0, sizeof z);
+    memset(out, 0, n * sizeof *out);
+    api->voice_init(z.b, RATE);
+    if (taken) { /* the same effect, broken off */
+        api->note_on(z.b, id, sc__fx_pitch(id, 5), 60000, neutral);
+        if (api->set_hardware)
+            api->set_hardware(z.b, on);
+        for (int i = 0; i < 20; ++i) {
+            memset(old, 0, sizeof old);
+            api->render(z.b, old, RATE / 400u);
+        }
+    }
+    api->note_on(z.b, id, sc__fx_pitch(id, 0), 52000, neutral);
+    if (api->set_hardware)
+        api->set_hardware(z.b, on);
+    if (SC_FX_TIMED(id))
+        api->set_span(z.b, RATE + 17u);
+    for (size_t at = 0; at < n; at += block)
+        api->render(z.b, out + at, n - at < block ? (uint32_t)(n - at) : block);
+    while (n > 0 && out[n - 1] == 0.0f)
+        --n;
+    return n; /* silent from here on */
+}
+
+static void check_effects(uint8_t engine)
+{
+    enum { N = 2 * RATE };
+    static float a[N], b[N];
+    const size_t fade = RATE / 400u;
+    int other = 0;
+    for (int k = 0; k < SC_FX_PER_ENGINE; ++k) {
+        const uint8_t id = sc__fx_of(engine, k);
+        const char *name = sc_fx_name(engine, id);
+        const size_t last = effect_note(engine, id, true, false, 512, a, N);
+        CHECK(buf_finite(a, N) && buf_peak(a, N) > 0.1f && buf_peak(a, N) < 1.6f);
+        CHECK_MSG(last < (SC_FX_TIMED(id) ? RATE + 17u : N * 9u / 10u), "%s on %u goes on to %zu", name, engine, last);
+        effect_note(engine, id, true, false, 77, b, N);
+        CHECK_MSG(!memcmp(a, b, sizeof a), "%s on %u: block size", name, engine);
+        effect_note(engine, id, true, true, 512, b, N);
+        CHECK_MSG(!memcmp(a + fade, b + fade, (N - fade) * sizeof *a), "%s on %u again on its own voice", name, engine);
+        effect_note(engine, id, false, false, 512, b, N);
+        other += memcmp(a, b, sizeof a) != 0;
+    }
+    /* its converter is heard: in all of them on FM, in all but bare pulses and noise on the others. The 8-bit
+     * chip has none in the voice, its mixer is behind the seat */
+    CHECK_MSG(engine == SC_ENGINE_CHIP ? other == 0 : engine == SC_ENGINE_FM ? other == SC_FX_PER_ENGINE : other >= 4,
+              "engine %u: %d effects are different", engine, other);
+
+    sc_song s, off;
+    band(&s, 3, engine);
+    s.hardware = 1;
+    off = s;
+    off.hardware = 0;
+    static const uint8_t kinds[2] = { SC_SHOTS_EFFECTS, SC_SHOTS_TIMED };
+    for (int k = 0; k < 2; ++k) {
+        sc_shots_plan q;
+        CHECK(sc_shots_plan_make(&s, kinds[k], RATE, &q) && q.hits == (k ? 2u : 6u));
+        test_engine t = te_make(RATE, 256u); /* one engine for all three: nothing of a print is left in the next */
+        take_buf f[3] = { { NULL, 0, 0 }, { NULL, 0, 0 }, { NULL, 0, 0 } };
+        for (int i = 0; i < 3; ++i) {
+            const uint64_t n = sc_shots_render(t.e, i == 1 ? &off : &s, kinds[k], collect, &f[i]);
+            CHECK(n == f[i].n && n > 0);
+        }
+        te_free(&t);
+        CHECK(f[0].n == q.frames && f[2].n == q.frames);
+        CHECK_MSG(SAME(f[0].x, f[2].x, f[0].n), "effects on %u: two prints differ at %zu", engine, first_diff(f[0].x, f[2].x, f[0].n));
+        for (uint32_t i = 0; i < q.hits; ++i) { /* each of them, not just the set, has the mode in it */
+            const float *x = f[0].x + 2u * i * q.slice_frames, *y = f[1].x + 2u * i * (f[1].n / q.slices);
+            CHECK(buf_peak(x, 2u * (size_t)q.slice_frames) > 0.2f && !SAME(x, y, RATE / 4u));
+            CHECK(buf_peak(x + 2u * (size_t)(q.slice_frames - 1u), 2u) < 0.001f);
+        }
+        for (int i = 0; i < 3; ++i)
+            free(f[i].x);
+    }
+}
+
 /* ---- Who is told ------------------------------------------------------------------------------------ */
 
 static char g_log[64]; /* what a pretend engine and character were asked, in order */
@@ -979,6 +1064,7 @@ int main(int argc, char **argv)
                 check_prints(k, k_old[c]);
         if (g_all || c >= 2)
             check_shots(k_old[c]); /* and the other two */
+        check_effects(k_old[c]);
     }
     check_told();
     return test_finish("test_hardware");

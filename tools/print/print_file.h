@@ -33,7 +33,10 @@ int  wav_close(wav_file *w);
 
 typedef enum {
     PRINT_LOOP = 0, PRINT_LIVE, PRINT_STEMS, PRINT_CHOP, PRINT_SESSION, PRINT_DRUM_SHOTS,
-    PRINT_CHORD_SHOTS, PRINT_LEAD_NOTES, PRINT_CHORD_NOTES, PRINT_KINDS
+    PRINT_CHORD_SHOTS, PRINT_LEAD_NOTES, PRINT_CHORD_NOTES,
+    PRINT_EFFECTS,      /* the short effect sounds, or the one in `effect` */
+    PRINT_EFFECT_BARS,  /* riser and fall */
+    PRINT_KINDS
 } print_kind;
 
 typedef struct print_job {
@@ -42,6 +45,7 @@ typedef struct print_job {
     uint32_t    takes;   /* PRINT_SESSION */
     uint32_t    take;    /* the first one */
     uint32_t    file;    /* of a print that is several files, the one to name or to write about */
+    uint8_t     effect;  /* PRINT_EFFECTS: this one alone (sc_fx_id), of either set; 0 = the set */
     const char *style;   /* id, or NULL */
     uint32_t    cut_16ths; /* a live print that was stopped: its file ends here; 0 = the whole */
 } print_job;
@@ -60,7 +64,7 @@ uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate
 uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
                           sc_print_sink sink, void *user);
 
-/* 1 and the slices' kind for a one-shot print. */
+/* 1 and the slices' kind for a one-shot print; for effects that of the whole set. */
 int print_job_shots(print_kind kind, uint8_t *shots);
 /* What a one-shot print will be, in the job's take. False for any other kind. */
 bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate, sc_shots_plan *out);
