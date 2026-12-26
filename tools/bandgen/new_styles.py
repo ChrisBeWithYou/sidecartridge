@@ -36,7 +36,8 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
 The folder "feels" beside it has ID.json for a style some of whose feels sound different:
 
     style              its id
-    feels              {feel id: {"effects": {...}, "sounds": {...}}}: any of echo, ensemble, tone, room (null
+    feels              {feel id: {"effects": {...}, "sounds": {...}, "plain": groove}}: "plain" is a plain
+                       drummer of its own; "effects" any of echo, ensemble, tone, room (null
                        leaves an amount as the style has it) and width; for chip, fm, wave, sid, quad six
                        names as in the style's sounds, "=" for the style's and "-" for the role's own voice
     newFeels           for one of the first styles only: rows as in feels.json that go after those it has,
@@ -117,17 +118,22 @@ class NewStyles:
             self.files.append({**d, "id": f"{sid} (feels)", "extra": True})
         for fid, x in d["feels"].items():
             fx = x.get("effects", {})
-            if set(x) - {"effects", "sounds", "note"} or set(fx) - set(EFFECTS) - {"width"}:
+            if set(x) - {"effects", "sounds", "plain", "note"} or set(fx) - set(EFFECTS) - {"width"}:
                 bad(f"{fid}: {sorted(x)}, {sorted(fx)}")
             for k, n in EFFECTS.items():
                 if k in fx and (len(fx[k]) != n or any(v is not None and not 0 <= v <= 100 for v in fx[k])):
                     bad(f"{fid}: {k} needs {n} amounts, null for the style's")
             if (fx.get("tone") or [0] * 4)[3] not in (None, *range(33)) or not 0 <= fx.get("width", 0) <= 100:
                 bad(f"{fid}: a sweep has 0 to 32 bars, a width 0 to 100")
+            if x.get("plain") and not self.grooves.get(x["plain"], {}).get("plain"):
+                bad(f"{fid}: {x['plain']} is no plain groove of a new style or of this file")
             for e, row in x.get("sounds", {}).items():
                 if e not in ENGINES or len(row.split()) != 6:
                     bad(f"{fid}: sounds of {e!r}: six names, '=' for the style's, '-' for the role's own")
         self.looks.append(d)
+
+    def feel_plain(self) -> dict[tuple[str, str], str]:
+        return {(d["style"], fid): x["plain"] for d in self.looks for fid, x in d["feels"].items() if x.get("plain")}
 
     def look_rows(self, feels: dict[str, list[str]]) -> list[str]:
         """`feels`: the ids of every style's feels, in the order of the tables."""
@@ -140,7 +146,8 @@ class NewStyles:
                 fx = x.get("effects", {})
                 v = lambda k: "{ " + ", ".join("255" if a is None else str(a) for a in fx.get(k, [None] * EFFECTS[k])) + " }"
                 row = [f"{{ SC_BAND_STYLE_{ident(sid)}, {feels[sid].index(fid)}, {v('echo')}, {v('ensemble')}, "
-                       f"{v('tone')}, {v('room')}, {fx.get('width', 255)}, {{"]
+                       f"{v('tone')}, {v('room')}, {fx.get('width', 255)}, "
+                       f"{'SC_BAND_DRUM_' + ident(x['plain']) if x.get('plain') else 255}, {{"]
                 for e, names in x.get("sounds", {}).items():
                     cells = [f"[SC_SEAT_{role}] = " + ("SC_BAND_ROLE_VOICE" if n == "-" else
                              f"SC_VOICE_KIT + SC_KIT_{n}" if role == "DRUMS" else f"SC_VOICE_{n}")

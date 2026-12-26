@@ -976,7 +976,7 @@ static void test_band(void)
     /* the drummer's switch: full, plain where the style has one, out */
     int plain_styles = 0;
     for (int style = -1; style < sc_style_count(); ++style) {
-        const bool has = sc_style_has_plain_drummer(style);
+        const bool has = sc_style_has_plain_drummer(style, 0);
         plain_styles += has;
         chord_edit_init(&e);
         band_init(&b, SC_ENGINE_CHIP);

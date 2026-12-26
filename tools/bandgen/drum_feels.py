@@ -791,14 +791,24 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             if f["swing"] == 67 and any(ln.hit[i] and i % ln.div * 2 % ln.div for ln in s.grooves[gid].lanes
                                         for i in range(ln.steps)):
                 rep.error(st, f"{gid} has 16ths, and {f['id']} is on triplets")
+    own_plain = more.feel_plain() if more else {}
+    for (st, fid), gid in own_plain.items(): # one feel's own: only what that feel plays has to suit him
+        f = next((f for f in s.feels[st] if f["id"] == fid), None)
+        if f is None or gid in used or not s.grooves[gid].plain:
+            rep.error(f"{st}:{fid}", f"{gid} is not a groove for the plain drummer alone")
+            continue
+        used.add(gid)
+        high[gid] = f["bpm"][2]
+        if s.grooves[gid].pre_swung and (f["swing"], f["grid"]) != (67, 8):
+            rep.error(f"{st}:{fid}", f"{gid} is on triplets, the feel is not")
     for gid in s.grooves:
         if gid not in used and s.grooves[gid].new:
             rep.error(gid, "no feel plays it")
 
     # -- grooves
     for gid, g in s.grooves.items():
-        if g.plain and gid not in s.plain.values():
-            rep.error(gid, "a plain groove that is no style's plain drummer")
+        if g.plain and gid not in (*s.plain.values(), *own_plain.values()):
+            rep.error(gid, "a plain groove that is no style's or feel's plain drummer")
         check_groove(g, high.get(gid, 0), rep)
     for (gid, figure), who in pairs.items():
         check_anchors(s.grooves[gid], figure, all_bass, who, rep)

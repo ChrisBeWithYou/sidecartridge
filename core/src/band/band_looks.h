@@ -1,6 +1,6 @@
 /* What a feel changes of its style's sounds and effect amounts. Rows are made from data
- * (tools/bandgen/new_styles.py, SC_NEW_STYLES_FEEL_LOOKS); a feel without a row, which is every one of
- * the first styles but for reggae's dub, is as its style says. Control thread. */
+ * (tools/bandgen/new_styles.py, SC_NEW_STYLES_FEEL_LOOKS); a feel without a row, like those the first
+ * styles were made with, is as its style says. Control thread. */
 #ifndef SC_BAND_LOOKS_H
 #define SC_BAND_LOOKS_H
 
@@ -16,6 +16,7 @@ typedef struct sc_band_look {
     uint8_t tone[4];     /* chords, section, arp, bars of a sweep */
     uint8_t room[5];     /* chords, section, arp, lead, drums */
     uint8_t width;
+    uint8_t plain;       /* the groove of its own plain drummer */
     uint8_t sound[SC_ENGINE_COUNT][SC_SEAT_ROLE_COUNT]; /* for sc_seat_set_voice(); 0 as the style,
                                                            SC_BAND_ROLE_VOICE the role's own */
 } sc_band_look;

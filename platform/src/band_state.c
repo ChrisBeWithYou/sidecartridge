@@ -28,7 +28,7 @@ void band_restyle(band_state *b, int style)
 
 void band_next_drummer(band_state *b)
 {
-    const bool plain = sc_style_has_plain_drummer(b->style);
+    const bool plain = sc_style_has_plain_drummer(b->style, b->feel);
     b->drums = b->drums == DRUMMER_OUT ? DRUMMER_FULL
              : b->drums == DRUMMER_FULL && plain ? DRUMMER_PLAIN : DRUMMER_OUT;
 }

@@ -541,23 +541,32 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     return true;
 }
 
-bool sc_style_has_plain_drummer(int style)
+/* The feel's own, or else the style's; SC_BAND_NONE. */
+static uint8_t plain_groove(int style, int feel)
 {
-    return style >= 0 && style < SC_BAND_STYLE_COUNT && sc_band_style_plain[style] != SC_BAND_NONE;
+    if (style < 0 || style >= SC_BAND_STYLE_COUNT)
+        return SC_BAND_NONE;
+    const sc_band_look *l = sc_band_look_of(style, feel);
+    return l && l->plain != SC_BAND_AS_STYLE ? l->plain : sc_band_style_plain[style];
+}
+
+bool sc_style_has_plain_drummer(int style, int feel)
+{
+    return plain_groove(style, feel) != SC_BAND_NONE;
 }
 
 /* The groove has one bar, no fills and no turns, and no take has moves for it. What is left to take
  * away is what a player adds: lean, drift and strokes that differ. */
 bool sc_song_plain_drummer(sc_song *song, int style)
 {
-    if (!song || !sc_style_has_plain_drummer(style))
+    if (!song || !sc_style_has_plain_drummer(style, song->feel))
         return false;
     bool found = false;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         sc_seat *seat = &song->seats[i];
         if (seat->role != SC_SEAT_DRUMS || !seat->feel.pattern)
             continue;
-        seat->feel.pattern = (uint8_t)(sc_band_style_plain[style] + 1);
+        seat->feel.pattern = (uint8_t)(plain_groove(style, song->feel) + 1);
         seat->feel.timing_ms = seat->feel.ghost_ms = seat->feel.hat_ms = 0;
         seat->feel.loose_ms = 0;
         found = true;

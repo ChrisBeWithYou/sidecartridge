@@ -52,7 +52,7 @@ static void band(sc_song *s, int style, int feel, int tier, int bars, bool next)
 static void test_numbers(void)
 {
     static const struct { const char *style, *feels; } T[] = {
-        { "blues", "default slow128 rhumba straight" }, { "rock", "default drive half toms" },
+        { "blues", "default slow128 rhumba straight jump" }, { "rock", "default drive half toms" },
         { "metal", "default thrash half blast" }, { "djent", "default half bounce clean" },
         { "jazz", "default two brush even" }, { "funk", "default deep swung halfshuf" },
         { "pop", "default dance half laid" }, { "disco", "default hats boogie slow" },

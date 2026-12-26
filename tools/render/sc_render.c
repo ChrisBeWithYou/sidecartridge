@@ -411,10 +411,12 @@ static void list_ids(void)
             printf("%s %d%s%s %s %d-%d", k ? "," : "", k, sc_style_feel_has_next(i, k) ? "+" : "",
                    k && k == sc_style_default_feel(i, true) ? "*" : "", /* where --drums-next starts */
                    sc_style_feel_name(i, k, false), bpm[0], bpm[2]);
+            if (k && sc_style_has_plain_drummer(i, k) && !sc_style_has_plain_drummer(i, 0))
+                printf(" (plain drummer)");
             if (newer[0] != bpm[0] || newer[2] != bpm[2])
                 printf(" (+ %d-%d)", newer[0], newer[2]);
         }
-        printf(")%s\n", sc_style_has_plain_drummer(i) ? " (plain drummer)" : "");
+        printf(")%s\n", sc_style_has_plain_drummer(i, 0) ? " (plain drummer)" : "");
     }
     list_stage();
     printf("progressions:\n");
@@ -1218,8 +1220,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next and --sounds need --style\n");
         return 2;
     }
-    if (plain && (song_path || !sc_style_has_plain_drummer(style))) {
-        fprintf(stderr, "sc_render: --plain-drums needs a --style with a plain drummer (see --list)\n");
+    if (plain && (song_path || !sc_style_has_plain_drummer(style, feel < 0 ? sc_style_default_feel(style, next) : feel))) {
+        fprintf(stderr, "sc_render: --plain-drums needs a --style or a --feel with a plain drummer (see --list)\n");
         return 2;
     }
     if (feel >= sc_style_feel_count(style) && feel > 0) {

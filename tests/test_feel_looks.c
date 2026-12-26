@@ -49,8 +49,8 @@ static void test_tables(void)
             for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
                 const sc_band_look *l = sc_band_look_of(style, feel);
                 looks += l && e == 0;
-                CHECK_MSG(!l || style > SC_BAND_STYLE_synthwave || (style == SC_BAND_STYLE_reggae && feel == 4),
-                          "%s feel %d: the first styles stay as they were", sc_style_id(style), feel);
+                CHECK_MSG(!l || style > SC_BAND_STYLE_synthwave || feel == 4,
+                          "%s feel %d: the feels the first styles had stay as they were", sc_style_id(style), feel);
                 band(&s, style, feel, e);
                 band(&was, style, plain < 0 ? 0 : plain, e); /* where all have one, each says all its amounts */
                 CHECK(s.width == (l ? want(l->width, was.width) : was.width));
@@ -70,6 +70,7 @@ static void test_tables(void)
                 }
             }
     }
+    CHECK(!sc_style_has_plain_drummer(SC_BAND_STYLE_blues, 0) && sc_style_has_plain_drummer(SC_BAND_STYLE_blues, 4)); /* one of the feel's own */
     CHECK(looks >= 20 && sounds > 40);
     for (int style = 0; style < sc_style_count(); ++style) /* no stand-ins: the engine has what a feel names */
         for (int feel = 0; feel < sc_style_feel_count(style); ++feel)

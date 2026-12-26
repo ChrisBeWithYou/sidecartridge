@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define COUNT 461
+#define COUNT 475
 
 /* in the order of the engine's table */
 static const char *const k_note[COUNT] = {
@@ -33,6 +33,20 @@ static const char *const k_note[COUNT] = {
     "Two dominants rock back and forth and neither one resolves; the IV slides in an 8th early with its ninth.",
     /* blues_one_chord */
     "The oldest way: one dominant chord that never moves, so the groove and the phrase on top do all the talking.",
+    /* blues_jump_sixth_home */
+    "Home is a bright sixth chord and turns into a seventh only in bar 4, to throw the band at the IV9. The V is held for two bars.",
+    /* blues_jump_stop_time */
+    "In the first three bars a chord a half step above home falls on beat 4 and frames each bar like a band hit; then the IV lets the swing run.",
+    /* blues_jump_eight_dim_lift */
+    "The bass climbs from the IV through a diminished chord to home over its fifth, then a chain of dominants runs back to the top.",
+    /* blues_jump_dominant_bridge */
+    "Four dominants, two bars each, every one falling a fifth to the next. Home is never played, so it always wants to go round again.",
+    /* blues_jump_two_beat_round */
+    "Two chords a bar at a fast swing. The second time round it starts on the iii instead of home, so four bars pass before it repeats.",
+    /* blues_jump_minor_riff */
+    "The dark side of the dance floor: a minor sixth chord that swings for two bars, its minor IV, and a half-step fall into the V.",
+    /* blues_jump_tag_early_five */
+    "One bar of home, then flat six falls to the V, which comes an 8th early like a horn kick. Two bars, one chop.",
     /* rock_flat_seven_four */
     "A full bar of home, then two quick major chords fall back to it by fourths. No dominant anywhere.",
     /* rock_sus_falls */
@@ -329,6 +343,20 @@ static const char *const k_note[COUNT] = {
     "The verse sits still and hangs on the five; the chorus jumps in on the four, steps down to home and moves twice as fast at the end.",
     /* soul_twelve_bar_sus_turn */
     "The 12-bar as a stomper: four full bars at home, straight 8ths, and a suspended five at the end where the horns hold on.",
+    /* soul_four_chords_bar_each */
+    "The slow-dance loop: home sinks to vi, the sixth on IV keeps it sweet, and V7 asks for one more round. A bar each for a singer.",
+    /* soul_two_for_four_three_for_one */
+    "The ballad loop with ii in place of IV, softer into V7. The second time iii stands in for home, so the tune does not land yet.",
+    /* soul_two_bar_turnaround */
+    "Two chords a bar, round and round: the intro, the ending and the bed for a spoken verse. The shortest loop of the set.",
+    /* soul_six_then_minor_four_home */
+    "The cry: IV turns minor with only one note moving, A to A flat, and it falls to G as home arrives. A late V7 starts it again.",
+    /* soul_half_steps_up_to_five */
+    "The bass climbs C to G by half steps, a diminished chord in every gap. The upper voices hardly move; the floor does the lifting.",
+    /* soul_sixteen_two_seven_bridge */
+    "Eight bars of the ballad loop end at home, whose seventh opens the bridge on IV. A bright II7 then lifts it to V7 and the verse.",
+    /* soul_four_chords_two_speeds */
+    "The ballad changes sent to the dance floor: long and easy for six bars, then all four again in two bars to turn it round.",
     /* afrobeat_minor_bright_four */
     "Two bars each: the first chord leaves room, the major-third four lifts bars 3 and 4 where the horns answer.",
     /* afrobeat_one_minor_chord */
@@ -939,4 +967,4 @@ const char *style_prog_note(int prog)
          ? k_note[prog - SC_STYLE_PROG_FIRST] : NULL;
 }
 
-uint32_t style_prog_notes_hash(void) { return 0x5A89F568u; }
+uint32_t style_prog_notes_hash(void) { return 0x25F529F1u; }

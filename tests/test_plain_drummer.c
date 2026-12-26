@@ -41,7 +41,7 @@ static void test_notes(int style)
     static sc_note first[CAP], n[CAP];
     int full_fills = 0;
     for (int feel = 0; feel < sc_style_feel_count(style); ++feel)
-        for (int tier = 0; tier < SC_TIER_COUNT; ++tier) {
+        for (int tier = 0; sc_style_has_plain_drummer(style, feel) && tier < SC_TIER_COUNT; ++tier) {
             int count = -1;
             for (uint32_t take = 0; take < 5; ++take) {
                 static sc_song s, was;
@@ -90,7 +90,10 @@ static void test_sound(int style)
             const size_t frames = 18u * BAR_FRAMES;
             for (uint32_t take = 0; take < 2; ++take) {
                 static sc_song s;
-                sixteen_bars(&s, style, engine % sc_style_feel_count(style), tier, take);
+                int feel = engine % sc_style_feel_count(style);
+                while (!sc_style_has_plain_drummer(style, feel))
+                    feel = (feel + 1) % sc_style_feel_count(style);
+                sixteen_bars(&s, style, feel, tier, take);
                 sc_song_plain_drummer(&s, style);
                 sc_song_set_engine(&s, (uint8_t)engine);
                 sc_song_apply_style_sounds(&s, style);
@@ -124,7 +127,10 @@ int main(int argc, char **argv)
     int with = 0;
     for (int style = -1; style <= sc_style_count(); ++style) {
         static sc_song s, was;
-        if (sc_style_has_plain_drummer(style)) {
+        bool any = false;
+        for (int f = 0; f < sc_style_feel_count(style); ++f)
+            any = any || sc_style_has_plain_drummer(style, f);
+        if (any) {
             ++with;
             test_notes(style);
             if (argc > 1 || with == 1) /* one style is enough under an emulator */
