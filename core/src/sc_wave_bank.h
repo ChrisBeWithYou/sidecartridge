@@ -232,7 +232,75 @@ static const wave_patch k_bank[SC_VOICE_BANK_COUNT] = {
         .attack_ms = 140.0f, .decay_ms = 900.0f, .sustain = 0.95f, .release_ms = 180.0f,
         .cut = -0.4f, .cut_key = 0.4f, .cut_vel = 0.6f, .damp = 0.5f, .env_oct = 2.8f,
         .env_attack_ms = 1300.0f, .env_ms = 1500.0f, .lfo_hz = 0.2f, .lfo_cut = 0.9f,
-        .tone_mid = 0.3f, .shape_mid = 0.25f, .scatter = 1 }
+        .tone_mid = 0.3f, .shape_mid = 0.25f, .scatter = 1 },
+    /* Travel pad: a ringing edge climbs sixteen waves and comes down again. */
+    [SC_VOICE_INDEX(SC_VOICE_TRAVEL_PAD)] = {
+        .osc = { { ROW_SWEEP, 3, 1.0f, 0.0f, 0.0f, 1.5f, 7.0f },
+                 { ROW_CLASSIC, 2, 0.22f, 0.0f, 0.5f, 1.0f, 1.0f } },
+        .detune = 6.0f, .detune_motion = 8.0f, .level = 0.9897f, .sub = 0.3f, .attack_ms = 90.0f,
+        .decay_ms = 900.0f, .sustain = 0.95f, .release_ms = 170.0f, .cut = 1.9f, .cut_key = 0.3f,
+        .cut_vel = 1.4f, .damp = 1.5f, .lfo_hz = 0.3f, .lfo_cut = 0.5f, .tone_mid = 0.3f,
+        .shape_mid = 0.25f, .scan = 11.5f, .scan_ms = 2400.0f, .scan_way = SCAN_SWING,
+        .scatter = 1 },
+    /* Talk lead: every note opens from oo through ah to ee; Motion makes it chew. */
+    [SC_VOICE_INDEX(SC_VOICE_TALK_LEAD)] = {
+        .osc = { { ROW_MOUTH, 1, 1.0f, 0.0f, 2.5f, 5.0f, 7.0f },
+                 { ROW_MOUTH, 1, 0.5f, 0.0f, 2.5f, 5.0f, 7.0f } },
+        .detune = 6.0f, .detune_motion = 8.0f, .level = 1.7478f, .sub = 0.12f, .attack_ms = 6.0f,
+        .decay_ms = 400.0f, .sustain = 0.88f, .fade_s = 15.0f, .release_ms = 40.0f, .cut = 1.7f,
+        .cut_key = 0.4f, .cut_vel = 1.4f, .damp = 1.1f, .lfo_hz = 5.2f, .lfo_delay_s = 0.3f,
+        .lfo_pos = 1.2f, .vib = 0.09f, .vib_motion = 0.3f, .slide_semi = -0.7f, .slide_ms = 20.0f,
+        .glide_ms = 32.0f, .tone_mid = 0.3f, .shape_mid = 0.25f, .scan = -5.0f, .scan_ms = 420.0f },
+    /* Scan bass: hits at the torn end of the table, lands on a round note. */
+    [SC_VOICE_INDEX(SC_VOICE_SCAN_BASS)] = {
+        .osc = { { ROW_SYNC, 1, 1.0f, 0.0f, 0.0f, 0.8f, 5.0f } },
+        .detune_motion = 4.0f, .level = 1.8728f, .sub = 0.6f, .attack_ms = 0.5f,
+        .decay_ms = 240.0f, .sustain = 0.7f, .fade_s = 3.0f, .release_ms = 16.0f, .cut = 1.5f,
+        .cut_key = 0.4f, .cut_vel = 1.4f, .damp = 0.9f, .env_oct = 1.4f, .env_ms = 90.0f,
+        .lfo_hz = 4.5f, .lfo_delay_s = 0.1f, .lfo_cut = 0.8f, .slide_semi = 10.0f,
+        .slide_ms = 4.0f, .glide_ms = 18.0f, .tone_mid = 0.3f, .shape_mid = 0.25f, .scan = 9.5f,
+        .scan_ms = 300.0f },
+    /* Tower bell: a crowd of partials, minor third and all, thins out to the hum. */
+    [SC_VOICE_INDEX(SC_VOICE_TOWER_BELL)] = {
+        .osc = { { ROW_CHIME, 2, 1.0f, CHIME_SEMI, 5.0f, 4.6f, 2.0f } },
+        .detune = 1.6f, .detune_motion = 4.0f, .level = 1.5223f, .attack_ms = 0.8f,
+        .decay_ms = 700.0f, .sustain = 0.42f, .fade_s = 1.5f, .release_ms = 170.0f, .cut = 2.2f,
+        .cut_key = 0.3f, .cut_vel = 2.0f, .damp = 1.6f, .lfo_hz = 0.6f, .lfo_cut = 0.4f,
+        .tone_mid = 0.3f, .shape_mid = 0.25f, .scan = -4.6f, .scan_ms = 2200.0f },
+    /* Glass pluck: partials far apart, tumbling down to the bare note. */
+    [SC_VOICE_INDEX(SC_VOICE_GLASS_PLUCK)] = {
+        .osc = { { ROW_PRISM, 1, 1.0f, 0.0f, 0.0f, 0.4f, 3.0f },
+                 { ROW_PRISM, 1, 0.28f, 12.0f, 0.0f, 0.0f, 2.0f } },
+        .detune = 4.0f, .detune_motion = 8.0f, .level = 2.1014f, .sub = 0.2f, .attack_ms = 0.8f,
+        .decay_ms = 240.0f, .sustain = 0.35f, .fade_s = 0.7f, .release_ms = 75.0f, .cut = 2.8f,
+        .cut_key = 0.4f, .cut_vel = 1.4f, .damp = 1.5f, .env_oct = 0.8f, .env_ms = 120.0f,
+        .lfo_hz = 0.8f, .lfo_cut = 0.6f, .tone_mid = 0.3f, .shape_mid = 0.25f, .scan = 6.4f,
+        .scan_ms = 420.0f },
+    /* Step keys: a held chord jumps from wave to wave, eight steps a round. */
+    [SC_VOICE_INDEX(SC_VOICE_STEP_KEYS)] = {
+        .osc = { { ROW_PRISM, 2, 1.0f, 0.0f, 0.0f, 0.0f, 2.5f },
+                 { ROW_CLASSIC, 1, 0.18f, -12.0f, 0.0f, 1.0f, 2.0f } },
+        .detune = 4.0f, .detune_motion = 9.0f, .level = 1.6924f, .sub = 0.15f, .attack_ms = 2.0f,
+        .decay_ms = 600.0f, .sustain = 0.7f, .fade_s = 5.0f, .release_ms = 60.0f, .cut = 2.5f,
+        .cut_key = 0.4f, .cut_vel = 1.8f, .damp = 1.3f, .lfo_hz = 0.4f, .lfo_cut = 0.6f,
+        .tone_mid = 0.3f, .shape_mid = 0.25f, .scan = 7.0f, .scan_ms = 125.0f,
+        .scan_way = SCAN_STEPS, .scatter = 1 },
+    /* Bloom keys: struck hollow, the light comes on while the note is held. */
+    [SC_VOICE_INDEX(SC_VOICE_BLOOM_KEYS)] = {
+        .osc = { { ROW_BLOOM, 2, 1.0f, 0.0f, 3.0f, 4.4f, 5.0f } },
+        .detune = 3.5f, .detune_motion = 6.0f, .level = 1.4791f, .sub = 0.3f, .attack_ms = 2.0f,
+        .decay_ms = 700.0f, .sustain = 0.6f, .fade_s = 4.0f, .release_ms = 45.0f, .cut = 1.4f,
+        .cut_key = 0.4f, .cut_vel = 2.2f, .damp = 1.3f, .lfo_hz = 0.5f, .lfo_cut = 0.6f,
+        .tone_mid = 0.3f, .shape_mid = 0.25f, .scan = -4.4f, .scan_ms = 1300.0f, .scatter = 1 },
+    /* Wide stack: five torn saws side by side, falling through the table together. */
+    [SC_VOICE_INDEX(SC_VOICE_WIDE_STACK)] = {
+        .osc = { { ROW_SYNC, 5, 1.0f, 0.0f, 0.0f, 1.0f, 6.0f },
+                 { ROW_CLASSIC, 1, 0.25f, 12.0f, 1.0f, 1.0f, 2.0f } },
+        .detune = 11.0f, .detune_motion = 14.0f, .level = 1.5258f, .sub = 0.3f, .attack_ms = 2.0f,
+        .decay_ms = 450.0f, .sustain = 0.75f, .fade_s = 6.0f, .release_ms = 60.0f, .cut = 2.4f,
+        .cut_key = 0.3f, .cut_vel = 1.2f, .damp = 1.2f, .env_oct = 0.8f, .env_ms = 300.0f,
+        .lfo_hz = 0.5f, .lfo_cut = 0.5f, .tone_mid = 0.3f, .shape_mid = 0.25f, .scan = 9.0f,
+        .scan_ms = 900.0f, .scatter = 1 }
 };
 
 static const wave_patch k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT] = {

@@ -2,6 +2,7 @@
  * glide, drum kit, folded partials, and the loudness of each role against the FM engine. */
 #include "test_util.h"
 #include "band_tables.h"
+#include "sc_internal.h"
 #include "sc_wave.h"
 
 #define RATE 48000u
@@ -250,7 +251,134 @@ static void test_macros(void)
                           "%s pitch %d corner %d peak %f", k_role[role], pitch, corner, (double)p);
                 if (p > loudest) loudest = p;
             }
+    for (int id = SC_VOICE_TRAVEL_PAD; id <= SC_VOICE_WIDE_STACK; ++id) /* the long tables too */
+        for (int pitch = 0; pitch < 128; ++pitch)
+            for (int corner = 0; corner < 16; ++corner) {
+                union { double align; void *p; uint8_t bytes[SC_VOICE_STATE_MAX]; } vs;
+                float macros[SC_MACROS];
+                for (int m = 0; m < SC_MACROS; ++m)
+                    macros[m] = (corner >> m) & 1 ? 1.0f : 0.0f;
+                memset(buf, 0, sizeof buf);
+                sc_wave_engine.voice_init(vs.bytes, corner & 1 ? 32000u : RATE);
+                sc_wave_engine.note_on(vs.bytes, (uint8_t)id, (uint8_t)pitch, 65535u, macros);
+                (void)sc_wave_engine.render(vs.bytes, buf, 8192u);
+                const float p = buf_peak(buf, 8192);
+                CHECK_MSG(buf_finite(buf, 8192) && p > 0.005f && p < 2.0f,
+                          "sound %d pitch %d corner %d peak %f", id, pitch, corner, (double)p);
+                if (p > loudest) loudest = p;
+            }
     printf("loudest single voice at any key and corner: %.2f\n", (double)loudest);
+}
+
+/* Shares of the half-octave bands of 1024 frames, in dB, nothing lower than -50. */
+enum { BANDS = 17 };
+static void bands_of(const float *b, double *db)
+{
+    double e[BANDS] = { 0.0 }, all = 1e-20;
+    for (int q = 1; q < 341; ++q) { /* bins of 47 Hz up to 16 kHz */
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < 1024; ++i) {
+            const double a = 6.283185307179586 * ((q * i) & 1023) / 1024.0;
+            const double x = (double)b[i] * (0.5 - 0.5 * cos(6.283185307179586 * i / 1024.0));
+            re += x * cos(a);
+            im += x * sin(a);
+        }
+        const int band = (int)(2.0 * log2((double)q) + 1e-9);
+        e[band] += re * re + im * im;
+        all += re * re + im * im;
+    }
+    for (int k = 0; k < BANDS; ++k)
+        db[k] = fmax(-50.0, 10.0 * log10(e[k] / all + 1e-20));
+}
+
+/* How far the spectrum gets from where the note started within two seconds, in dB between the
+ * bands that sound. *reach is the highest band, as an average over the energy, it gets to. */
+static double travel_of(uint8_t id, float motion, double *reach)
+{
+    static float x[2u * RATE];
+    const float macros[SC_MACROS] = { 0.3f, 0.25f, motion, 0.0f };
+    union { double align; void *p; uint8_t bytes[SC_VOICE_STATE_MAX]; } vs;
+    sc_seat s;
+    sc_seat_default(&s, SC_SEAT_LEAD);
+    s.patch.engine = SC_ENGINE_WAVE;
+    s.patch.voice = id;
+    memset(x, 0, sizeof x);
+    sc_wave_engine.voice_init(vs.bytes, RATE);
+    sc_wave_engine.note_on(vs.bytes, id, k_pitch[sc_seat_voice_role(&s)], VEL, macros);
+    (void)sc_wave_engine.render(vs.bytes, x, 2u * RATE);
+    double first[BANDS], now[BANDS], most = 0.0;
+    bands_of(x + 480, first);
+    *reach = 0.0;
+    for (size_t at = 4800; at + 1024 < 2u * RATE; at += 7200) {
+        bands_of(x + at, now);
+        double sum = 0.0, high = 0.0;
+        int n = 0;
+        for (int k = 0; k < BANDS; ++k)
+            high += k * pow(10.0, 0.1 * now[k]);
+        *reach = fmax(*reach, high);
+        for (int k = 0; k < BANDS; ++k)
+            if (first[k] > -45.0 || now[k] > -45.0) {
+                sum += (now[k] - first[k]) * (now[k] - first[k]);
+                ++n;
+            }
+        most = fmax(most, sqrt(sum / n));
+    }
+    return most;
+}
+
+/* The sounds of the long tables are their way through the table: they must move, and at the seat's
+ * neutral Motion further than with it off. The step sound goes between waves that are all far apart,
+ * so there Motion shows in how high the steps reach. */
+static void test_travel(void)
+{
+    for (int id = SC_VOICE_TRAVEL_PAD; id <= SC_VOICE_WIDE_STACK; ++id) {
+        double high, low;
+        const double home = travel_of((uint8_t)id, 0.3f, &high);
+        const double still = travel_of((uint8_t)id, 0.0f, &low);
+        printf("%-12s moves %.1f dB, %.1f with Motion at 0\n",
+               sc_voice_name(SC_ENGINE_WAVE, (uint8_t)id), home, still);
+        CHECK_MSG(home > 10.0, "sound %d hardly moves", id);
+        CHECK_MSG(id == SC_VOICE_STEP_KEYS ? low < high - 1.0 : still < home, "sound %d: Motion %f %f",
+                  id, low, high);
+    }
+}
+
+/* Travel is timed from note on: a loop with these sounds on every seat repeats bit for bit, also at
+ * another block size, with Motion home and up. */
+static void test_travel_loop(void)
+{
+    static const uint8_t cast[2][5] = {
+        { SC_VOICE_STEP_KEYS, SC_VOICE_SCAN_BASS, SC_VOICE_GLASS_PLUCK, SC_VOICE_TALK_LEAD,
+          SC_VOICE_TRAVEL_PAD },
+        { SC_VOICE_WIDE_STACK, SC_VOICE_SCAN_BASS, SC_VOICE_TOWER_BELL, SC_VOICE_TALK_LEAD,
+          SC_VOICE_BLOOM_KEYS }
+    };
+    for (int k = 0; k < 4; ++k) {
+        sc_song s;
+        sc_song_demo(&s);
+        sc_song_apply_style(&s, k & 1 ? 0 : sc_style_count() - 1, 0, 1, false);
+        sc_song_set_engine(&s, SC_ENGINE_WAVE);
+        for (int i = 0; i < SC_MAX_SEATS; ++i)
+            if (s.seats[i].role < SC_SEAT_DRUMS) {
+                CHECK(sc_seat_set_voice(&s.seats[i], cast[k & 1][s.seats[i].role]));
+                if (k & 2)
+                    s.seats[i].patch.macros[SC_MACRO_MOTION] = 0.8f;
+            }
+        s.seats[SC_SEAT_ARP].enabled = 1;
+        const size_t L = (size_t)sc_song_loop_frames(&s, RATE);
+        float *b[2];
+        for (int e = 0; e < 2; ++e) {
+            test_engine t = te_make(RATE, 512u);
+            te_post_song(&t, &s);
+            te_post(&t, SC_CMD_PLAY);
+            b[e] = te_render(&t, 3 * L, e ? 333u : 512u);
+            te_free(&t);
+        }
+        CHECK(!memcmp(b[0], b[1], sizeof(float) * 6 * L) && buf_peak(b[0], 6 * L) > 0.05f);
+        CHECK_MSG(!memcmp(b[0] + 2 * L, b[0] + 4 * L, sizeof(float) * 2 * L), "cast %d repeats", k);
+        free(b[0]);
+        free(b[1]);
+    }
 }
 
 /* Posting the same sound again must not disturb a held note; a new one must be heard. */
@@ -551,6 +679,8 @@ int main(void)
     test_voice();
     test_roles();
     test_macros();
+    test_travel();
+    test_travel_loop();
     test_macro_update();
     test_folding();
     test_drums();
