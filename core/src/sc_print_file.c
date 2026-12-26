@@ -1,6 +1,7 @@
 /* Prints into a callback (file prints, sessions, one-shots) and their file names. Runs on the
  * caller's thread with an engine of its own; the audio path is the live print's. */
 #include "sc_internal.h"
+#include "sc_arp.h"
 #include "sc_chord_model.h"
 #include "sc_fx.h"
 
@@ -416,6 +417,24 @@ static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, 
     push_shot_at(e, 0, seat, pitch, velocity, length, place);
 }
 
+/* A chord of a seat that plays its chords on one voice. */
+static void push_arp(sc_engine *e, int seat, const sc_band_voicing *v, uint8_t rate, uint16_t velocity,
+                     int64_t length)
+{
+    sc_event ev;
+    memset(&ev, 0, sizeof ev);
+    const int low = sc__arp_fold(&ev.arp, v->midi, v->count, rate);
+    if (low < 0)
+        return;
+    ev.type = SC_EV_NOTE;
+    ev.frame = e->cursor;
+    ev.off_frame = ev.frame + length;
+    ev.seat = (uint8_t)seat;
+    ev.pitch = (uint8_t)low;
+    ev.velocity = velocity;
+    (void)sc_queue_push(&e->queue, &ev);
+}
+
 /* An effect from the first frame of its slice. The sparkle is its patch 24 times, round and round the
  * chord while it fades: fast enough to be heard as a shimmer. */
 static void push_effect(sc_engine *e, int seat, uint8_t id, int64_t bar)
@@ -493,7 +512,13 @@ static void shot_strike(sc_engine *e, const shot_set *t, uint32_t k)
     } else if (note) {
         push_shot(e, t->seat, note, NOTE_VELOCITY, t->hit / 2, 0);
     } else if (k % t->bank < (uint32_t)t->chords) {
+        const sc_song *s = &e->songs[e->play_slot];
         const sc_band_voicing *v = &t->chord[k % t->bank];
+        if (sc__seat_arps(s, t->seat)) {
+            push_arp(e, t->seat, v, s->seats[t->seat].feel.arp_rate, 56000u,
+                     k < t->bank ? t->hit * 3 / 4 : t->hit / 8);
+            return;
+        }
         for (int i = 0; i < v->count; ++i) /* held three beats of the bar, or an 8th */
             push_shot(e, t->seat, v->midi[i], 56000u, k < t->bank ? t->hit * 3 / 4 : t->hit / 8,
                       sc__chord_place((uint8_t)i, (uint8_t)v->count));

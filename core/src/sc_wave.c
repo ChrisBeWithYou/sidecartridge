@@ -18,6 +18,9 @@
  *  - Every note starts from the same state, phases included. A note that takes over a held one
  *    fades it out (declick) and, on bass and lead, glides from its pitch. Only that pitch is
  *    read, so a loop repeats exactly.
+ *  - A chord on one voice (sc_arp.h) is not this engine's own trick, but it can: the copies and the sub
+ *    step together, their phases and envelopes go on, and the tables are the ones for the step's pitch. The
+ *    filter stays where the lowest note puts it. There is no instrument for it here.
  *  - Mono, like every seat: the stack is wide in pitch, not in space.
  *  - Instruments and extra kits (sc_voices.h) are more patches of the same kind: sc_wave_bank.h.
  *
@@ -138,7 +141,10 @@ typedef struct wave_voice {
         float sub_fall;         /* drum kit: the sub's own decay */
         float scan;             /* notes: where the travel is, in ways or steps */
     };
-    float    sub_fall_mul;      /* drum kit */
+    union {
+        float  sub_fall_mul;    /* drum kit */
+        int8_t arp;             /* notes: semitones above pitch, the step of a chord on one voice */
+    };
     float    env_attack, env_fall, env_mul;
     float    cut;               /* octaves above 1 kHz before anything that moves */
     float    s1, s2;            /* filter integrators */
@@ -434,7 +440,8 @@ static void apply_note(wave_voice *v)
     const wave_patch *p = v->p;
     const float vel = (float)v->velocity * (1.0f / 65535.0f);
     const float cents = p->detune + p->detune_motion * macro_get(v, SC_MACRO_MOTION);
-    const double hz = pitch_hz(v->pitch);
+    const int key = v->pitch + v->arp;
+    const double hz = pitch_hz((uint8_t)(key < 0 ? 0 : key));
 
     for (int o = 0; o < 2; ++o) {
         const wave_osc_def *d = &p->osc[o];
@@ -654,6 +661,28 @@ static void move_filter(wave_voice *v, float oct)
     }
 }
 
+/* The band-limited copy of its waves each oscillator reads at its pitch, `bend` included. */
+static void pick_tables(wave_voice *v, float bend)
+{
+    for (int o = 0; o < 2; ++o) {
+        uint32_t top = 0;
+        for (int k = 0; k < v->p->osc[o].copies; ++k)
+            if (v->inc[o * COPIES_A + k] > top)
+                top = v->inc[o * COPIES_A + k];
+        v->table_level[o] = table_level(top, bend, v->sr);
+    }
+}
+
+static void wave_set_arp(void *vs, int8_t semi)
+{
+    wave_voice *v = (wave_voice *)vs;
+    if (is_drum(v))
+        return;
+    v->arp = semi;
+    apply_note(v);
+    pick_tables(v, v->bend);
+}
+
 /* One tick: where pitch, level, filter and table position go in the next WAVE_TICK samples. */
 static void wave_tick(wave_voice *v)
 {
@@ -678,13 +707,7 @@ static void wave_tick(wave_voice *v)
         v->bend = wave_exp2(now.semi * (1.0f / 12.0f));
     }
     if (v->age == 0 || v->bend != 1.0f)
-        for (int o = 0; o < 2; ++o) {
-            uint32_t top = 0;
-            for (int k = 0; k < p->osc[o].copies; ++k)
-                if (v->inc[o * COPIES_A + k] > top)
-                    top = v->inc[o * COPIES_A + k];
-            v->table_level[o] = table_level(top, is_drum(v) ? 1.0f : v->bend, v->sr);
-        }
+        pick_tables(v, is_drum(v) ? 1.0f : v->bend);
     const float motion = macro_get(v, SC_MACRO_MOTION);
     float lfo = 0.0f;
     if (p->lfo_hz > 0.0f) {
@@ -954,5 +977,6 @@ const sc_engine_api sc_wave_engine = {
     wave_render,
     NULL, /* set_hardware */
     wave_set_span,
-    wave_set_glide
+    wave_set_glide,
+    wave_set_arp
 };

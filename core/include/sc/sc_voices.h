@@ -5,11 +5,12 @@
 #define SC_VOICE_BANK 16 /* first instrument id in sc_patch.voice */
 #define SC_VOICE_KIT  64 /* first extra kit; only a drums seat plays them */
 #define SC_VOICE_BANK2 80 /* the instruments go on here */
+#define SC_VOICE_BANK3 160 /* and here */
 #define SC_KIT_BANKED 4   /* kits in the tables of every engine */
 
 /* The instrument list: one id means the same kind of instrument on every engine. Append only:
  * the numbers are stored in songs. Ids below 16 are the role voices (0..6), 64 to 79 are kits,
- * and the list goes on at SC_VOICE_BANK2. New instruments go at its end. */
+ * and the list goes on at SC_VOICE_BANK2 and SC_VOICE_BANK3. New instruments go at the end of that. */
 typedef enum {
     SC_VOICE_PIANO = SC_VOICE_BANK,
     SC_VOICE_TINE,
@@ -105,18 +106,25 @@ typedef enum {
     SC_VOICE_MORPH_LEAD,
     SC_VOICE_FLIP_PLUCK,
     SC_VOICE_TUNED_STATIC,
-    SC_VOICE_BANK2_END
+    SC_VOICE_BANK2_END,
+    SC_VOICE_ARP_CHORD = SC_VOICE_BANK3,
+    SC_VOICE_BANK3_END
 } sc_voice_id;
-#define SC_VOICE_BANK_COUNT 93 /* both ranges */
+#define SC_VOICE_BANK_COUNT 94 /* all three ranges */
 
 #define SC_VOICE_IS_INSTRUMENT(id) (((id) >= SC_VOICE_BANK && (id) < SC_VOICE_BANK_END) || \
-                                    ((id) >= SC_VOICE_BANK2 && (id) < SC_VOICE_BANK2_END))
+                                    ((id) >= SC_VOICE_BANK2 && (id) < SC_VOICE_BANK2_END) || \
+                                    ((id) >= SC_VOICE_BANK3 && (id) < SC_VOICE_BANK3_END))
 #define SC_VOICE_IS_KIT(id) ((id) >= SC_VOICE_KIT && (id) < SC_VOICE_KIT + SC_KIT_COUNT)
 /* An instrument's place in a table of SC_VOICE_BANK_COUNT entries, and back. */
 #define SC_VOICE_INDEX(id) ((id) < SC_VOICE_BANK2 ? (id) - SC_VOICE_BANK \
-                            : (id) - SC_VOICE_BANK2 + (SC_VOICE_BANK_END - SC_VOICE_BANK))
-#define SC_VOICE_AT(index) ((index) < SC_VOICE_BANK_END - SC_VOICE_BANK ? (index) + SC_VOICE_BANK \
-                            : (index) - (SC_VOICE_BANK_END - SC_VOICE_BANK) + SC_VOICE_BANK2)
+                            : (id) < SC_VOICE_BANK3 ? (id) - SC_VOICE_BANK2 + SC_VOICE_BANK_1ST \
+                            : (id) - SC_VOICE_BANK3 + SC_VOICE_BANK_2ND)
+#define SC_VOICE_AT(index) ((index) < SC_VOICE_BANK_1ST ? (index) + SC_VOICE_BANK \
+                            : (index) < SC_VOICE_BANK_2ND ? (index) - SC_VOICE_BANK_1ST + SC_VOICE_BANK2 \
+                            : (index) - SC_VOICE_BANK_2ND + SC_VOICE_BANK3)
+#define SC_VOICE_BANK_1ST (SC_VOICE_BANK_END - SC_VOICE_BANK) /* instruments before the second range, */
+#define SC_VOICE_BANK_2ND (SC_VOICE_BANK2_END - SC_VOICE_BANK2 + SC_VOICE_BANK_1ST) /* and the third */
 
 /* The first ones are in every engine's tables. The others are samples, with one of the first behind
  * them for the drums that have none; sc_voice_name() is NULL where an engine plays another kit instead. */
@@ -126,7 +134,7 @@ typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND,
 typedef enum { SC_FAMILY_KEYS = 0, SC_FAMILY_MALLET, SC_FAMILY_PLUCK, SC_FAMILY_STRINGS, SC_FAMILY_WIND,
                SC_FAMILY_BASS, SC_FAMILY_LEAD, SC_FAMILY_COUNT } sc_voice_family;
 
-/* Effect sounds, for one-shot prints only: 128 to 143 are given out, 144 to 159 are spare, and new
+/* Effect sounds, for one-shot prints only: 128 to 143 are given out, 144 to 159 are spare, and the
  * instruments go on at 160. The first six are on every engine, the others on the one named. They are no
  * instruments: sc_seat_set_voice() and song files refuse them, sc_voice_name() does not know them and
  * nothing offers them for a seat. See sc_fx_name(). */

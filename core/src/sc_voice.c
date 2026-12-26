@@ -1,6 +1,7 @@
 /* Engine-agnostic voice allocator: fixed pool, oldest-released-then-oldest stealing,
  * per-seat voice cap and same-pitch re-strike. */
 #include "sc_internal.h"
+#include "sc_arp.h"
 #include "sc_fx.h"
 
 #include <string.h>
@@ -83,11 +84,12 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
     if (!api)
         api = sc_engine_api_get(SC_ENGINE_CHIP);
 
-    /* Same-pitch re-strike: end the held note before the new one starts. */
+    /* Same-pitch re-strike: end the held note before the new one starts. A held chord on one voice is not
+     * at the pitch it is filed under, so a note beside it leaves it alone. */
     for (int i = 0; i < SC_MAX_VOICES; ++i) {
         sc_voice *h = &p->voices[i];
         if (h->active && !h->released && h->seat == seat && h->pitch == pitch &&
-            h->live == (live ? 1u : 0u))
+            h->live == (live ? 1u : 0u) && !h->arp.count)
             sc_voice_release(p, h);
     }
 
@@ -117,6 +119,7 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
     v->start_order = ++p->order;
     v->release_order = 0;
     v->fade_len = v->fade_left = 0;
+    memset(&v->arp, 0, sizeof v->arp);
     api->note_on(v->state.bytes, role, pitch, velocity, patch->macros);
     return v;
 }
@@ -145,6 +148,40 @@ void sc_voice_hand_over(sc_voice_pool *p, uint8_t seat)
     for (int i = 0; i < SC_MAX_VOICES; ++i)
         if (p->voices[i].active && p->voices[i].seat == seat && !p->voices[i].live)
             sc_voice_fade(p, &p->voices[i], p->sample_rate * HAND_OVER_MS / 1000u);
+}
+
+void sc_voice_set_arp(sc_voice *v, const sc_arp *arp)
+{
+    if (!arp->count || !v->api->set_arp)
+        return;
+    v->arp = *arp;
+    if (v->arp.count > SC_ARP_NOTES)
+        v->arp.count = SC_ARP_NOTES;
+    v->arp_hz = sc__arp_hz(arp->rate, v->engine);
+    v->arp_step = v->arp_age = 0;
+    v->api->set_arp(v->state.bytes, v->arp.semi[0]);
+}
+
+bool sc_voice_render(sc_voice *v, uint32_t sample_rate, float *buf, uint32_t frames)
+{
+    if (!v->arp.count)
+        return v->api->render(v->state.bytes, buf, frames);
+    bool more = true;
+    while (frames > 0 && more) {
+        const int64_t next = (v->arp_step + 1) * (int64_t)sample_rate / v->arp_hz;
+        uint32_t n = frames;
+        if (next - v->arp_age < (int64_t)n)
+            n = (uint32_t)(next - v->arp_age);
+        more = v->api->render(v->state.bytes, buf, n);
+        v->arp_age += n;
+        if (v->arp_age == next) {
+            ++v->arp_step;
+            v->api->set_arp(v->state.bytes, v->arp.semi[v->arp_step % v->arp.count]);
+        }
+        buf += n;
+        frames -= n;
+    }
+    return more;
 }
 
 void sc_voice_release(sc_voice_pool *p, sc_voice *v)

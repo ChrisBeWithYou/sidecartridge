@@ -9,6 +9,7 @@ add_library(sc_core STATIC
   src/sc_harmony.c
   src/sc_feel.c
   src/sc_voice.c
+  src/sc_arp.c
   src/sc_chip.c
   src/sc_fm.c
   src/sc_wave.c

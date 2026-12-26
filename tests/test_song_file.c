@@ -185,7 +185,7 @@ static void test_every_field(test_engine *t)
         for (int m = 0; m < SC_MACROS; ++m)
             st->patch.macros[m] = 1.0f / (float)(3 + m + i);
         const sc_feel feel = { 2, -3, 6, 9, SC_STRUM_ALTERNATE, 4, 71, 33, 88, 5, i & 1 ? SC_BUSY_BARE : 82, 1, -2, 3,
-                               12, 34 };
+                               12, 34, (uint8_t)(i & 1 ? 0 : 45) };
         st->feel = feel;
         song_chair *c = &d.band.chair[i];
         c->seated = (int8_t)(i == 0 ? SONG_SEATED_NOBODY : i % SC_SEAT_ROLE_COUNT);
@@ -459,6 +459,17 @@ static void test_versions(void)
     CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 &&
           d.song.tape == 0 && d.song.vinyl == 0 && d.song.hardware == 0 && d.band.muted == 0 && d.song.swing_pct == 50 &&
           d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
+    static const char *const old[] = { "1.0", "1.1", "1.2" };
+    for (int i = 0; i < 3; ++i) { /* 1.3 brought these */
+        char text[300];
+        snprintf(text, sizeof text, "sidecartridge song %s\ntempo = 100\nkey = C major\n" CHORDS "[seat 1]\nrole = chords\non = yes\nend\n",
+                 old[i]);
+        CHECK(reads(&d, text) && g_rep.warnings == 0);
+        const sc_seat *st = &d.song.seats[0];
+        CHECK(st->enabled && d.song.pump == 0 && d.song.pump_release == 0 && d.song.pump_four == 0);
+        CHECK(st->feel.arp_rate == 0 && st->feel.drag_lo_ms == 0 && st->feel.drag_hi_ms == 0 && st->pump == 0 &&
+              st->swell_from == 0 && st->swell_to == 0 && st->swell_beats == 0 && st->swell_turn == 0 && st->swell_curve == 0);
+    }
 }
 
 /* ---- Numbers with a point --------------------------------------------------------------------- */

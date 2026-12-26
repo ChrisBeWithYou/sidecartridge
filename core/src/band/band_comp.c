@@ -18,6 +18,17 @@ int sc_band_comp_vel_pct(uint8_t step, int k, int div, int beats_per_bar)
     return v < 20 ? 20 : v > 97 ? 97 : v;
 }
 
+bool sc_band_comp_arps(int pattern)
+{
+    if (pattern < 0 || pattern >= SC_BAND_COMP_COUNT)
+        return false;
+    const sc_band_comp_pattern *p = &sc_band_comp_patterns[pattern];
+    for (int i = 0; i < p->steps * (1 + p->variants); ++i)
+        if (sc_band_step_target(sc_band_comp_steps[p->offset + i]) == SC_BAND_T_ARP)
+            return true;
+    return false;
+}
+
 void sc_band_comp_variants(uint8_t pattern, uint32_t seed, uint8_t seat, int32_t total_ticks,
                            uint8_t out[SC_MAX_LOOP_BARS])
 {

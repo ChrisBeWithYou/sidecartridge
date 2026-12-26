@@ -299,6 +299,7 @@ typedef enum {
     SC_BAND_COMP_emo_cross7,
     SC_BAND_COMP_brass_push,
     SC_BAND_COMP_post_scratch,
+    SC_BAND_COMP_arp_chord,
     SC_BAND_COMP_house_two,
     SC_BAND_COMP_house_stab,
     SC_BAND_COMP_house_stab_full,
@@ -908,7 +909,7 @@ typedef enum {
 #define SC_BAND_RECIPE_COUNT 419
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
-#define SC_BAND_COMP_POOL 3228
+#define SC_BAND_COMP_POOL 3232
 #define SC_BAND_BASS_POOL 2716
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
@@ -1015,6 +1016,8 @@ enum {
     SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LOW2, SC_BAND_T_PAIR,
     SC_BAND_T_LAST = SC_BAND_T_PAIR
 };
+/* And the last there can be, for the fast chip arpeggio: the whole voicing on one voice (sc_arp.h). */
+enum { SC_BAND_T_ARP = 15 };
 
 /* What a groove has beside its lanes. The arrays are per tier. */
 typedef struct sc_band_drum_info {
@@ -1038,6 +1041,7 @@ typedef struct sc_band_style_feel {
     uint8_t loose_ms[4];  /* chords, bass, section, drums; SC_BAND_NONE: as every style has it */
     uint8_t strum_ms;     /* the same for the chords' strum */
     uint8_t next;         /* into sc_band_feel_nexts, SC_BAND_NONE if it has nothing newer */
+    uint8_t arp_hz;       /* how fast its SC_BAND_T_ARP chords go round (sc_feel.arp_rate), 0 = as the chip */
 } sc_band_style_feel;
 
 /* What a feel becomes with sc_song.drums_next: the same fields, and the parts that differ. */

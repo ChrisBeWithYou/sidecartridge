@@ -1,6 +1,7 @@
 /* The band plan and its per-step reader. See band_plan.h. */
 #include "band_plan.h"
 
+#include "../sc_arp.h"
 #include "../sc_internal.h"
 #include "band_feel.h"
 #include "band_theory.h"
@@ -886,6 +887,7 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
             sp->index = (uint8_t)entry;
             sp->second = st->role == SC_SEAT_ARP;
             sp->keys = !sp->second && (st->feel.voicing == VOICING_KEYS || in_blocks(song, p));
+            sp->arps = sc_band_comp_arps(sp->index);
             if (bare && sp->second) {
                 sp->play = SC_BAND_PLAY_REST;
                 continue;
@@ -976,6 +978,20 @@ static void full_length(sc_note *notes, int n)
         notes[i].flags |= SC_NOTE_FULL;
 }
 
+/* The whole chord on one voice. */
+static int put_arp(const sc_band_voicing *v, uint8_t rate, int32_t tick, int32_t length, uint16_t vel,
+                   uint8_t accent, sc_note *out, int n, int max)
+{
+    sc_arp arp;
+    const int low = sc__arp_fold(&arp, v->midi, v->count, rate);
+    if (low < 0 || n >= max)
+        return n;
+    const sc_band_voicing one = { 1, { (uint8_t)low } };
+    n = put_chord(&one, tick, length, vel, accent, out, n, max);
+    out[n - 1].arp = arp;
+    return n;
+}
+
 /* A chord without a third or a seventh plays its whole voicing for a shell. */
 static bool chord_has_shell(const uint8_t *iv, int n)
 {
@@ -1019,7 +1035,7 @@ static void target_notes(const sc_band_plan *plan, const sc_band_seat_plan *sp,
     if ((sc_band_comp_patterns[sp->index].flags & SC_BAND_PAT_RETARGET) &&
         target == SC_BAND_T_ROOT5 && (artic == SC_BAND_A_STAB || artic == SC_BAND_A_CHUG))
         target = SC_BAND_T_CHORD;
-    if (target == SC_BAND_T_CHORD || (target == SC_BAND_T_SHELL && sp->keys)) {
+    if (target == SC_BAND_T_CHORD || target == SC_BAND_T_ARP || (target == SC_BAND_T_SHELL && sp->keys)) {
         *out = *v;
         return;
     }
@@ -1064,7 +1080,10 @@ static int comp_notes(const sc_band_plan *plan, const sc_song *song, int seat, i
             accent = accent == 2 ? 1 : 0;
         }
         const int first = n;
-        n = put_chord(&v, h->tick, h->length, velocity(pct, sp->vel_pct), accent, out, n, max);
+        const uint16_t vel = velocity(pct, sp->vel_pct);
+        n = h->target == SC_BAND_T_ARP
+                ? put_arp(&v, song->seats[seat].feel.arp_rate, h->tick, h->length, vel, accent, out, n, max)
+                : put_chord(&v, h->tick, h->length, vel, accent, out, n, max);
         if (h->artic == SC_BAND_A_CUT || h->artic == SC_BAND_A_LONG)
             full_length(out + first, n - first);
     }
@@ -1082,7 +1101,7 @@ static int put_drone(const sc_band_plan *plan, const sc_band_seat_plan *sp, int3
     return n;
 }
 
-static int pad_notes(const sc_band_plan *plan, int seat, int64_t from, int64_t to, sc_note *out,
+static int pad_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from, int64_t to, sc_note *out,
                      int max)
 {
     const sc_band_seat_plan *sp = &plan->seat[seat];
@@ -1095,8 +1114,10 @@ static int pad_notes(const sc_band_plan *plan, int seat, int64_t from, int64_t t
         if (w->start < from || w->start >= to || (w->flags & SC_BAND_WIN_CONTINUES))
             continue;
         int32_t end = w->flags & SC_BAND_WIN_WRAPPED ? tl->total_ticks + tl->win[0].end : w->end;
-        n = put_chord(&sp->voicing[w->slot], w->start, end - w->start,
-                      velocity(PAD_VEL_PCT, sp->vel_pct), 1, out, n, max);
+        const uint16_t vel = velocity(PAD_VEL_PCT, sp->vel_pct);
+        n = sp->arps ? put_arp(&sp->voicing[w->slot], song->seats[seat].feel.arp_rate, w->start,
+                               end - w->start, vel, 1, out, n, max)
+                     : put_chord(&sp->voicing[w->slot], w->start, end - w->start, vel, 1, out, n, max);
     }
     return n;
 }
@@ -1190,7 +1211,7 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         break;
     case SC_BAND_PLAY_PAD:
     case SC_BAND_PLAY_HOLD:
-        n = pad_notes(plan, seat, from, to, out, max);
+        n = pad_notes(plan, song, seat, from, to, out, max);
         break;
     default:
         return 0;
@@ -1328,7 +1349,9 @@ int sc_band_strike(const sc_band_plan *plan, const sc_song *song, int seat, int6
     }
     end = next_note(plan, song, seat, tick, end, sample_rate);
     const int pct = st->role == SC_SEAT_SECTION ? PAD_VEL_PCT : sc_band_vel_tier_pct[1];
-    int n = put_chord(&v, (int32_t)tick, (int32_t)(end - tick), velocity(pct, sp->vel_pct), 1, out, 0, max);
+    const uint16_t vel = velocity(pct, sp->vel_pct);
+    int n = sp->arps ? put_arp(&v, st->feel.arp_rate, (int32_t)tick, (int32_t)(end - tick), vel, 1, out, 0, max)
+                           : put_chord(&v, (int32_t)tick, (int32_t)(end - tick), vel, 1, out, 0, max);
     if (tied)
         full_length(out, n);
     if (sp->play == SC_BAND_PLAY_PAD && sp->drone)

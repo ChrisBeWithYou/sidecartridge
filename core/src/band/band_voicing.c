@@ -323,6 +323,7 @@ void sc_band_comp_target(uint8_t target, const sc_band_voicing *voicing, int roo
     int count = 0;
     switch (target) {
     case SC_BAND_T_CHORD:
+    case SC_BAND_T_ARP: /* the caller makes one note of it */
         *out = *voicing;
         return;
     case SC_BAND_T_TOP:

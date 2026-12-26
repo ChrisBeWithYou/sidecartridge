@@ -57,6 +57,14 @@ typedef struct sc_engine_api {
      * engine does by itself. The note is a new one in every other way: where it comes from is the
      * sequencer's business, not the voice's. Drums and effect sounds ignore it. NULL: the engine has none. */
     void (*set_glide)(void *vs, float semis, uint32_t frames);
+    /* The voice plays a whole chord by itself (sc_arp) and stands `semi` semitones above the pitch of its
+     * note_on from here on. Called with the first step right after note_on and set_hardware, before the
+     * first frame, and then at each step between two calls of render(), on the exact frame, also while
+     * the note is released. Never called for a plain note. Only the pitch moves, with what follows
+     * from it (band limits, key scaling, the choice of a wave): no envelope starts again, and no phase
+     * jumps. What else bends the note (vibrato, a slide, a glide) is on top of the step it stands on.
+     * NULL: the engine holds the first pitch. */
+    void (*set_arp)(void *vs, int8_t semi);
 } sc_engine_api;
 
 typedef struct sc_character_api {

@@ -93,6 +93,10 @@ typedef struct sc_voice {
     float    room;            /* a drum: how much of it its seat sends to the room (sc_room.h) */
     int64_t  grid;            /* of a sequenced note, as in its sc_event */
     uint8_t  layer;
+    sc_arp   arp;             /* count 0: a plain note */
+    uint32_t arp_hz;
+    int64_t  arp_step;        /* the one it stands on, from note on, */
+    int64_t  arp_age;         /* and the frames it has played */
 } sc_voice;
 
 typedef struct sc_voice_pool {
@@ -118,6 +122,10 @@ void      sc_voice_set_hardware(sc_voice *v, bool on);
 void      sc_voice_set_span(sc_voice *v, uint8_t role, int64_t frames);
 /* And how it glides; no frames: not at all. */
 void      sc_voice_set_glide(sc_voice *v, int semis, int64_t frames);
+/* After these two: the note is a whole chord (sc_arp.h). A plain note is left as it is. */
+void      sc_voice_set_arp(sc_voice *v, const sc_arp *arp);
+/* As the engine's render(), with the steps of such a note on their exact frames. */
+bool      sc_voice_render(sc_voice *v, uint32_t sample_rate, float *buf, uint32_t frames);
 void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
 /* Ends what the band plays in a seat within a few milliseconds: a note that glides takes over from it, and
  * two low notes a little apart would beat. */
@@ -149,6 +157,7 @@ typedef struct sc_event {
     int32_t  glide_frames;  /* SC_EV_NOTE: how long it glides, 0 = not */
     int8_t   glide_semis;   /* SC_EV_NOTE: from how far off its pitch */
     uint8_t  takes_over;    /* SC_EV_NOTE: the seat's notes before it end here (SC_NOTE_LEGATO) */
+    sc_arp   arp;           /* SC_EV_NOTE: as in its sc_note */
 } sc_event;
 
 typedef struct sc_event_queue {
@@ -452,6 +461,9 @@ void sc__engine_debug_offset(sc_engine *e, uint8_t seat, int32_t offset_frames);
 /* Interface event emitters (sc_events.c), audio thread only. */
 void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16_t velocity,
                  int64_t frame, uint8_t flags);
+/* The same for a note that may be a whole chord: one event per note of it, low to high. */
+void sc__ui_chord(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, const sc_arp *arp,
+                  uint16_t velocity, int64_t frame, uint8_t flags);
 void sc__ui_live(sc_engine *e, uint8_t type, uint8_t seat, bool on, int64_t frame, uint8_t flags);
 void sc__ui_beat(sc_engine *e, uint32_t bar, uint32_t beat, int64_t frame);
 void sc__ui_song(sc_engine *e, int64_t frame); /* after song_serial has advanced */

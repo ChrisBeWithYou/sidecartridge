@@ -8,8 +8,8 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 177
-#define EXPECT_COMP_POOL 3228
+#define EXPECT_COMP 178
+#define EXPECT_COMP_POOL 3232
 #define EXPECT_BASS 138
 #define EXPECT_BASS_POOL 2716
 #define EXPECT_SCALE 28
@@ -109,7 +109,7 @@ static void test_comp(void)
                 continue;
             }
             ++hits;
-            CHECK(t <= SC_BAND_T_LAST);
+            CHECK(t <= SC_BAND_T_LAST || t == SC_BAND_T_ARP);
             CHECK(sc_band_step_artic(s) < SC_BAND_ARTIC_COUNT);
             /* no player reads a drone or a scale degree */
             if (t >= SC_BAND_T_DRONE && t < SC_BAND_T_COUNT)

@@ -53,6 +53,20 @@ enum {
     SC_NOTE_FULL   = 1 << 3  /* as long as it says: sc_feel.length_pct leaves it alone */
 };
 
+/* The fast chip arpeggio: a whole chord on one voice, which runs through its notes dozens of times a
+ * second (core/src/sc_arp.h). Whoever knows the chord folds it into one note with this. */
+#define SC_ARP_NOTES    4
+#define SC_ARP_RATE_MIN 10
+#define SC_ARP_RATE_MAX 120
+typedef struct sc_arp {
+    uint8_t rate;               /* notes a second, whatever the tempo; 0 = the frame of the engine's own
+                                   chip: 50 on SC_ENGINE_SID, 60 on the others */
+    uint8_t count;              /* notes in the chord, 0 = a plain note */
+    int8_t  semi[SC_ARP_NOTES]; /* above the note's own pitch, in the order they are played */
+    uint8_t lifted;             /* 1: in place of a chord its seat's level was set for, so louder by what
+                                   the missing voices would have added */
+} sc_arp;
+
 /* One note as the sequencer hands it to the voices. Grid position and feel offset
  * are kept apart so a tempo change recomputes correctly. */
 typedef struct sc_note {
@@ -70,6 +84,7 @@ typedef struct sc_note {
                                are written out, then set on every hit but the first. 0 on any other note */
     int8_t   glide_semis;   /* it starts this far from its pitch ... */
     uint16_t glide_ticks;   /* ... and is there after this long; 0 = no glide */
+    sc_arp   arp;
 } sc_note;
 
 /* ---- Harmony bus: chord slots ------------------------------------------ */
@@ -356,6 +371,7 @@ typedef struct sc_feel {
     uint8_t  drag_hi_ms;     /* by a drawn amount from lo to hi, at most 60 and 45 % of a 16th. Takes
                                 the place of timing_ms, and loose_ms then counts in full on every
                                 engine. The first note of the loop stays on the grid. hi 0 = none */
+    uint8_t  arp_rate;       /* sc_arp.rate of the chords that one voice plays: 0, or notes a second */
 } sc_feel;
 
 typedef struct sc_patch {
