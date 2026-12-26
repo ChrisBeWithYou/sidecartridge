@@ -118,7 +118,7 @@ static void check_nothing(int step)
         band(&s, k, SC_ENGINE_WAVE);
         on = s;
         on.hardware = 1;
-        const size_t n = RATE * 4;
+        const size_t n = RATE * (g_all ? 4 : 2);
         float *a = play(&s, n, 256), *b = play(&on, n, 256);
         CHECK_MSG(SAME(a, b, n), "%s on wave differs at %zu", sc_style_id(k), first_diff(a, b, n));
         free(a);
@@ -282,7 +282,7 @@ static void check_one_side(void)
             s.width = c & 1 ? 100 : 45;
             mono = s;
             mono.width = 0;
-            const size_t n = RATE * 3;
+            const size_t n = RATE * (g_all ? 3 : 1);
             float *a = play(&s, n, 256), *b = play(&mono, n, 256);
             float in[2] = { 0.0f, 0.0f }, worst = 0.0f;
             for (size_t i = 0; i < n; ++i) {
@@ -315,7 +315,7 @@ static void check_mono(int step)
             s.hardware = 1;
             m = s;
             m.width = 0;
-            const size_t n = RATE * 3;
+            const size_t n = RATE * (g_all ? 3 : 1);
             float *a = play(&s, n, 256), *b = play(&m, n, 256);
             worst = fmax(worst, worst_mono(a, b, n));
             CHECK(!SAME(a, b, n) && buf_finite(a, 2 * n));
@@ -397,7 +397,7 @@ static void check_echo(void)
 {
     static const float bpm[] = { 20.0f, 61.0f, 118.4f, 400.0f };
     for (int c = 0; c < OLD_CHIPS; ++c)
-        for (int k = 0; k < 4; ++k)
+        for (int k = g_all ? 0 : 1 + c % 3; k < (g_all ? 4 : 2 + c % 3); ++k) /* or one a chip, all three places */
             check_repeat(k_old[c], k % 3 == 0 ? SC_SEAT_LEAD : k == 1 ? SC_SEAT_CHORDS : SC_SEAT_ARP, bpm[k], k & 1 ? 62 : 50);
 
     /* the repeat is quieter than its note at any setting there is */
@@ -444,7 +444,7 @@ static void check_loops(int step)
     static const uint32_t blocks[] = { 64u, 333u, 1024u };
     int bands = 0;
     for (int k = 0; k < sc_style_count(); k += step)
-        for (int c = 0; c < OLD_CHIPS; ++c, ++bands) {
+        for (int c = 0; c < OLD_CHIPS; ++c) {
             sc_song s;
             band(&s, k, k_old[c]);
             s.hardware = 1;
@@ -460,6 +460,7 @@ static void check_loops(int step)
             CHECK_MSG(SAME(b, x, L), "%s on %u: block %u differs", sc_style_id(k), k_old[c], blocks[bands % 3]);
             free(x);
             free(b);
+            ++bands;
         }
     printf("loops: %d bands, every pass the same\n", bands);
 }
@@ -467,7 +468,7 @@ static void check_loops(int step)
 /* Switched off and on at bar lines: the same however it is cut, and back where it was after it. */
 static void check_switch(void)
 {
-    for (int c = 0; c < OLD_CHIPS; c += g_all ? 1 : 3) {
+    for (int c = 0; c < OLD_CHIPS; c += g_all ? 1 : OLD_CHIPS) {
         sc_song off, on;
         band(&off, 5, k_old[c]);
         off.chord_count = 2; /* two bars: passes to spare */
@@ -569,6 +570,8 @@ static void check_prints(int style, uint8_t engine)
     }
 
     /* stems */
+    if (!g_all && engine != k_old[0])
+        return;
     sc_print_default(&p);
     CHECK(sc_print_plan_make(&s, &p, RATE, &q));
     take_buf mix = file_print(&s, &p);
@@ -732,8 +735,10 @@ int main(int argc, char **argv)
     check_switch();
     for (int c = 0; c < OLD_CHIPS; ++c) {
         for (int k = all ? 0 : c; k < sc_style_count(); k += all ? 6 : sc_style_count())
-            check_prints(k, k_old[c]);
-        check_shots(k_old[c]);
+            if (g_all || c < 2) /* two chips in the short sweep */
+                check_prints(k, k_old[c]);
+        if (g_all || c >= 2)
+            check_shots(k_old[c]); /* and the other two */
     }
     check_told();
     return test_finish("test_hardware");
