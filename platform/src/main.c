@@ -1605,9 +1605,14 @@ static int video_open(app *a)
 /* Moves to a USB output when one shows up, and keeps the readout's output line fresh. */
 static void route_service(app *a, uint64_t now)
 {
-    if (!a->route_ok || now < a->route_next_us) return;
-    if (ui_title(&a->ui) && a->route_tries == 0) return; /* asking the sound server takes a while: not
-                                                            just when the first button comes */
+    if (!a->route_ok) return;
+    if (ui_title(&a->ui) && a->route_tries == 0) {
+        /* Asking the sound server takes a while: not while the title shows, and not on the frame that
+         * leaves it either, so the next look is a full interval after its last frame. */
+        a->route_next_us = now + 2000000u;
+        return;
+    }
+    if (now < a->route_next_us) return;
     a->route_next_us = now + (a->route_tries > 0 ? 700000u : 2000000u);
     if (a->route_tries > 0) {
         char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
