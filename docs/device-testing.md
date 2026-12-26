@@ -183,8 +183,15 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     it, the muted player too? Then choose LOAD: is the song in the list? Does the picture or
     the sound ever stutter when a song saves itself (about two seconds after a change)? The log lines
     starting `songs:` say how long the card took. Then choose START, mute somebody and quit: nothing
-    of that may be in the list, and CONTINUE must still have your song. On the SONG row look at CHORDS:
-    are your songs there, the newest first? (A handheld without a clock may get that order wrong.)
+    of that may be in the list, and CONTINUE must still have your song. On the CHORDS row press South:
+    are your songs in the list, the newest first? (A handheld without a clock may get that order wrong.)
+    Result: ____________________
+
+12a. **Flipping through chords.** While the band plays, tap L1, go to the CHORDS row and press Left and
+    Right. Does each progression start from its first chord at the next bar line, and do quick presses
+    end on the last one asked for? Write a chord of your own (North), come back and flip on: is YOUR OWN
+    still there with Left, and with one press of West? On the Stage, does Select + Down show the name of
+    the next one until you hear it?
     Result: ____________________
 
 12b. **Back to the start screen.** While the band plays with some SPACE on, tap L1, go to the SONG row

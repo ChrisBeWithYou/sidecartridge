@@ -18,6 +18,7 @@
 #include "band_state.h"
 #include "bindings.h"
 #include "chord_edit.h"
+#include "chord_flip.h"
 #include "follow.h"
 #include "from_top.h"
 #include "sc_bench.h"
@@ -128,6 +129,7 @@ typedef struct app {
     band_state    band;
     /* The progression, the key and the mode, with their history: the one place they are kept. */
     chord_edit    chords;
+    chord_flip    flip;                      /* the player's own among the chords one can flip through */
     from_top      top;                       /* whether the next song starts from its first chord */
     follow        follow;                    /* whether that and the tempo go along with the style */
     float         tempo_next, tempo_played;  /* of the song posted last, and of the one the engine has */
@@ -358,6 +360,7 @@ static void chord_notes_from_demo(app *a)
 static void band_apply(app *a)
 {
     band_build(&a->band, &a->chords, a->opt.lineup, &a->edit);
+    flip_look(&a->flip, &a->chords, a->band.style);
     lead_find(a);
     chord_notes_from_demo(a);
     a->song_dirty = 1;
@@ -399,6 +402,22 @@ static void band_set_style(app *a, int style)
     band_apply(a);
 }
 
+/* The next chords or the ones before: the row and the Stage's shortcut go the same round. Returns 0 when
+ * there are no others. */
+static int chords_flip(app *a, int dir)
+{
+    if (!flip_go(&a->flip, &a->chords, a->band.style, dir)) {
+        ui_say(&a->ui, a->band.style < 0 ? "PICK A STYLE: IT BRINGS CHORDS" : "THIS STYLE HAS NO OTHER CHORDS");
+        return 0;
+    }
+    follow_mine(&a->follow);
+    from_top_new(&a->top);
+    band_apply(a);
+    printf("flip: stop %d of %d, '%s'\n", flip_place(&a->flip, &a->chords, a->band.style) + 1,
+           flip_stops(&a->flip, a->band.style), flip_name(&a->chords));
+    return 1;
+}
+
 /* Applies the changes the pages over the Stage ask for. */
 static void band_requests(app *a)
 {
@@ -410,8 +429,14 @@ static void band_requests(app *a)
             sound_picks_join(a->band.sounds, SC_MAX_SEATS);
             break;
         case REQ_DENSITY:
-            a->band.tier = step_wrap(a->band.tier, r.dir, 0, 2);
+            if (a->band.tier + r.dir < SC_TIER_SPARSE || a->band.tier + r.dir > SC_TIER_FULL)
+                continue;
+            a->band.tier += r.dir;
             break;
+        case REQ_CHORDS:
+            if (!chords_flip(a, r.dir))
+                label_slide_reset(&a->ui.pick.chords, 0); /* the name stays put */
+            continue;
         case REQ_PLAYER: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
             int role = picker_next_role(s->enabled ? s->role : -1, picker_home_role(r.seat), r.dir);
@@ -710,6 +735,8 @@ static void song_take_over(app *a, const song_doc *d)
     hear_end(a);
     band_from_doc(d, &a->band, &a->chords, &a->edit, &a->mute_want);
     follow_mine(&a->follow);
+    flip_new(&a->flip);
+    flip_look(&a->flip, &a->chords, a->band.style);
     from_top_new(&a->top);
     a->mutes_due = a->song_dirty = 1;
     lead_find(a);
@@ -746,6 +773,7 @@ static void song_begin(app *a, begin_kind kind, int engine)
     band_init(&a->band, engine);
     chord_edit_init(&a->chords);
     follow_mine(&a->follow);
+    flip_new(&a->flip);
     from_top_new(&a->top); /* NEW can be asked for while the band plays */
     int style = o->style[0] ? style_find(o->style) : -1;
     if (o->style[0] && style < 0)
@@ -1022,7 +1050,6 @@ static void song_row_go(app *a)
     case SONG_SAVE:   songs_ask(a, ASK_SAVE, NULL); break;
     case SONG_COPY:   songs_ask(a, ASK_COPY, NULL); break;
     case SONG_NEW:    songs_ask(a, ASK_NEW, NULL); break;
-    case SONG_CHORDS: list_open(a, SHEET_CHORDS); break;
     case SONG_RENAME:
         snprintf(name, sizeof name, "%s", a->songs.name);
         if (!name[0])
@@ -1066,6 +1093,8 @@ static void sheet_choose(app *a)
         follow_mine(&a->follow);
         from_top_new(&a->top);
         band_apply(a);
+        if (l.source == CHORD_SOURCE_EMPTY && l.song < 0)
+            ui_show(&a->ui, SCREEN_CHORDS); /* it says so: write your own. There R2 brings them back */
         break;
     }
     case SHEET_NAME:
@@ -1499,12 +1528,20 @@ static void button_act(app *a, const input_event *e)
         a->band.drums = !a->band.drums;
         band_apply(a);
         break;
-    case ACT_CHORDS:
-        chord_load(&a->chords, chord_source_next(a->chords.now.source, a->band.style, 1));
+    case ACT_FLIP:
+        if (chords_flip(a, 1)) /* until it is heard the Stage says NEXT before it */
+            ui_say(&a->ui, flip_name(&a->chords));
+        break;
+    case ACT_FLIP_BACK:
+        if (!chord_flip_back(&a->chords)) {
+            ui_say(&a->ui, "NOTHING FLIPPED");
+            break;
+        }
+        from_top_back(&a->top, &a->chords, 1, 0);
         follow_mine(&a->follow);
-        from_top_new(&a->top);
         band_apply(a);
         break;
+    case ACT_LIST:     list_open(a, SHEET_CHORDS); break;
     case ACT_TEST_PREV:
     case ACT_TEST_NEXT:
         a->test_mode = (a->test_mode + (act == ACT_TEST_NEXT ? 1 : TEST_MODE_COUNT - 1)) %
@@ -2149,6 +2186,7 @@ int main(int argc, char **argv)
     a.ui.chords = &a.chords;
     a.ui.songs = &a.songs;
     a.ui.style = &a.band.style;
+    a.ui.following = &a.follow.on;
     a.ui.songs_dir = a.opt.songs_dir;
     title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */
 

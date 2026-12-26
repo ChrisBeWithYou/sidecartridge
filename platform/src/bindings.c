@@ -16,7 +16,7 @@
 #define SONG    B(CTX_SONG)
 #define CHIP    B(CTX_CHIP)
 #define STYLE   B(CTX_STYLE)
-#define BUSY    B(CTX_BUSY)
+#define FLIP    B(CTX_FLIP) /* the band page's CHORDS row */
 #define PLAYERS B(CTX_PLAYERS)
 #define EFFECTS B(CTX_EFFECTS)
 #define PRINT   B(CTX_PRINT)
@@ -29,7 +29,7 @@
 #define NAME    B(CTX_NAME)
 #define SHEETS  (SONGS | LIST | DELETE | NAME)
 #define TITLE   B(CTX_TITLE)
-#define PICKER  (SONG | CHIP | STYLE | BUSY | PLAYERS | EFFECTS)
+#define PICKER  (SONG | CHIP | STYLE | FLIP | PLAYERS | EFFECTS)
 #define LIVE    (STAGE | PICKER)
 #define PLAYED  (LIVE | WRITE) /* the band can be played along with */
 #define PAGES   (PICKER | PRINT)
@@ -63,8 +63,14 @@ const ui_binding ui_bindings[] = {
       "Swap the chip; sounds go along", 0, NULL },
     { STYLE,  -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "style",
       "Flip styles and their sounds", 0, NULL },
-    { BUSY,   -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "how busy",
-      "How much the band plays", 0, NULL },
+    { STYLE,  -1, BTN_NORTH, ACT_BUSIER, B(BTN_NORTH) | B(BTN_SOUTH), 4, "how busy",
+      "Busier (upper), calmer (lower)", 0, NULL },
+    { STYLE,  -1, BTN_SOUTH, ACT_CALMER, SAME },
+    { FLIP,   -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "flip",
+      "Your chords, then the style's", 0, NULL },
+    { FLIP,   -1, BTN_SOUTH, ACT_LIST, B(BTN_SOUTH), 4, "all chords", "The list of all chords", 0, NULL },
+    { FLIP,   -1, BTN_NORTH, ACT_WRITE, B(BTN_NORTH), 5, "write", "Write your own chords", 0, NULL },
+    { FLIP,   -1, BTN_WEST,  ACT_FLIP_BACK, B(BTN_WEST), 6, "back", "Chords from before flipping", 0, NULL },
     { PLAYERS, -1, BTN_LEFT, ACT_PREV, SIDES, 3, "chair", "Pick a chair", 0, NULL },
     { EFFECTS, -1, BTN_LEFT, ACT_PREV, SIDES, 3, "effect", "Pick an effect", 0, NULL },
     { PRINT,  -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "change", "Change this row", 0, NULL },
@@ -235,7 +241,7 @@ const ui_binding ui_bindings[] = {
       "Plainer or richer chords", 0, NULL },
     { HUD | STAGE, BTN_SELECT, BTN_RIGHT, ACT_RICH_MORE, SAME },
     { HUD | STAGE, BTN_SELECT, BTN_UP,   ACT_DRUMS, B(BTN_UP), 0, "drums", "Drummer in or out", 0, NULL },
-    { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_CHORDS, B(BTN_DOWN), 0, "chords", "Other chords", 0, NULL },
+    { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_FLIP, B(BTN_DOWN), 0, "flip", "Next chords of this style", 0, NULL },
 
 
     { HUD | LIVE | PRINT, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
@@ -372,10 +378,10 @@ const char *binding_place(int ctx)
 {
     static const char *const place[CTX_COUNT] = {
         "TEST READOUT", "GRAPHICS DEMO", "BLOOM", "STAGE",
-        "BAND, SONG ROW", "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, BUSY ROW",
+        "BAND, SONG ROW", "BAND, CHIP ROW", "BAND, STYLE ROW", "BAND, CHORDS ROW",
         "BAND, PLAYERS ROW", "BAND, EFFECTS ROW", "PRINT",
         "CHORDS", "CHORD DETAIL",
-        "SAVED SONGS", "CHORDS", "DELETE A SONG", "NAME OF THE SONG",
+        "SAVED SONGS", "ALL CHORDS", "DELETE A SONG", "NAME OF THE SONG",
         "START"
     };
     return ctx >= 0 && ctx < CTX_COUNT ? place[ctx] : "";

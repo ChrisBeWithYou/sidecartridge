@@ -89,6 +89,7 @@ add_executable(sidecartridge
   src/fx_art.c
   src/melody.c
   src/chord_edit.c
+  src/chord_flip.c
   src/chord_keys.c
   src/chords_shape.c
   src/chords_view.c
@@ -206,6 +207,17 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_chord_edit PRIVATE m)
   endif()
   add_test(NAME test_chord_edit COMMAND test_chord_edit)
+
+  # Flipping through chords: the stops and their order, what is kept, the way back, and that the open row
+  # has room for every progression. No SDL.
+  add_executable(test_chord_flip tests/test_chord_flip.c src/chord_flip.c src/chord_edit.c src/chord_list.c src/from_top.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
+    src/follow.c src/font.c src/font_data.c)
+  target_include_directories(test_chord_flip PRIVATE src)
+  target_link_libraries(test_chord_flip PRIVATE sc_song_file sc_style_notes sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_chord_flip PRIVATE m)
+  endif()
+  add_test(NAME test_chord_flip COMMAND test_chord_flip)
 
   # Whether the song goes along with the style after START, and what makes it the player's. No SDL.
   add_executable(test_follow tests/test_follow.c src/follow.c src/chord_edit.c src/band_state.c src/picker.c

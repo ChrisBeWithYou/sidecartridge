@@ -803,30 +803,6 @@ static void test_band(void)
     band_restyle(&b2, 0);
     CHECK(b2.feel == 0 && b2.chair_role[4] == CHAIR_AS_STYLE && b2.take == 7);
 
-    /* the round of progressions has an empty stop, and leaving it can be undone */
-    int stops = 0, empty = 0, source = CHORD_SOURCE_DEMO;
-    do {
-        source = chord_source_next(source, -1, 1);
-        CHECK(chord_source_next(chord_source_next(source, -1, -1), -1, 1) == source && chord_source_name(source)[0]);
-        empty += source == CHORD_SOURCE_EMPTY;
-        ++stops;
-    } while (source != CHORD_SOURCE_DEMO && stops < 1000);
-    CHECK(stops == sc_progression_count() + 2 && empty == 1);
-    /* with a style its own come first, each once, then the general ones with the empty stop, then again */
-    for (int style = 0; style < sc_style_count(); ++style) {
-        const int own = sc_style_prog_count(style), first = sc_style_prog_at(style, 0);
-        source = first;
-        for (int i = 0; i < own; ++i, source = chord_source_next(source, style, 1))
-            CHECK(source == sc_style_prog_at(style, i));
-        CHECK(source == CHORD_SOURCE_EMPTY);
-        for (int i = 0; i < sc_progression_count() + 2; ++i, source = chord_source_next(source, style, 1))
-            CHECK(source == CHORD_SOURCE_EMPTY + i && chord_source_next(chord_source_next(source, style, -1), style, 1) == source);
-        CHECK(source == first && chord_source_next(first, style, -1) == sc_progression_count() - 1);
-        /* the band has changed since: out of the old style's set first, then on to the new one's */
-        const int other = (style + 1) % sc_style_count(), last = sc_style_prog_at(style, own - 1);
-        CHECK(chord_source_next(first, other, 1) == sc_style_prog_at(style, 1) && chord_source_next(last, other, 1) == CHORD_SOURCE_EMPTY);
-        CHECK(chord_source_next(sc_progression_count() - 1, other, 1) == sc_style_prog_at(other, 0));
-    }
     CHECK(!strcmp(sc_progression_id(chord_source_find("I-V-vi-IV")), "I-V-vi-IV"));
     CHECK(chord_source_find("nothing") == CHORD_SOURCE_DEMO);
 

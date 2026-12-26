@@ -9,6 +9,7 @@
 #include "motion.h"
 #include "song_view.h"
 #include "stage.h"
+#include "style_prog_notes.h"
 #include "theme.h"
 
 #include <math.h>
@@ -28,7 +29,7 @@
 #define CONTACTS_H  16
 
 static const char *const density_name[3] = { "SPARSE", "GROOVE", "FULL" };
-static const char *const row_name[ROW_COUNT] = { "SONG", "CHIP", "STYLE", "BUSY", "PLAYERS", "EFFECTS" };
+static const char *const row_name[ROW_COUNT] = { "SONG", "CHIP", "STYLE", "CHORDS", "PLAYERS", "EFFECTS" };
 
 /* ---- Words ------------------------------------------------------------------------- */
 
@@ -151,20 +152,6 @@ static int disc_r(const SDL_Rect *in)
     return r > in->w * 9 / 40 ? in->w * 9 / 40 : r;
 }
 
-/* One of the three ways to be busy, and how large its flower is. */
-static SDL_Rect busy_panel(const SDL_Rect *in, int d)
-{
-    const int gap = 12, w = (in->w - 2 * gap) / 3;
-    SDL_Rect q = { in->x + d * (w + gap), in->y + 34, w, in->h - 34 - 8 };
-    return q;
-}
-
-static float busy_scale(const SDL_Rect *q)
-{
-    int room = q->h - 70 - 26;
-    return 0.46f * (float)(room < q->w - 8 ? room : q->w - 8) / FLOWER_R;
-}
-
 static int slide(const label_slide *s, const overlay_view *v, double span, int *old_dx, int *new_dx)
 {
     double a = 0.0, b = 0.0;
@@ -178,7 +165,7 @@ int overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
 {
     SDL_Rect r[ROW_COUNT];
     int a, b;
-    if (!p->open || p->row == ROW_SONG || p->row == ROW_PLAYERS || p->row == ROW_EFFECTS || !rows_now(p, v, r))
+    if (!p->open || p->row == ROW_SONG || p->row == ROW_CHORDS || p->row == ROW_PLAYERS || p->row == ROW_EFFECTS || !rows_now(p, v, r))
         return 0;
     SDL_Rect in = inside(&r[p->row]);
     if (in.h < 60)
@@ -189,12 +176,6 @@ int overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
         out->cx = (float)(q.x + q.w / 2 + b);
         out->cy = (float)(q.y + q.h / 2);
         out->scale = 0.5f * (float)(q.h < q.w ? q.h : q.w) / FLOWER_R;
-    } else if (p->row == ROW_BUSY) {
-        SDL_Rect q = busy_panel(&in, v->density < 0 ? 0 : v->density > 2 ? 2 : v->density);
-        out->clipped = 0;
-        out->cx = (float)(q.x + q.w / 2);
-        out->cy = (float)(q.y + 70 + (q.h - 96) / 2);
-        out->scale = busy_scale(&q);
     } else {
         int R = disc_r(&in);
         out->clipped = slide(&p->crate, v, in.w, &a, &b);
@@ -448,10 +429,7 @@ static void tall_song(gfx *g, const picker *p, const overlay_view *v, const SDL_
     tab_on_line(g, in, in->x + x + wide / 2, wide, top, foot);
     gfx_rect(g, in->x, foot, in->w, 52, SC_ALPHA(th->focus, 26));
     keys_draw(g, 1u << BTN_SOUTH, in->x + 12, foot + 12, 28, th->focus, th->sec);
-    const ui_binding *own = p->act == SONG_CHORDS ? binding_find(CTX_SONG, BTN_R1, BTN_SELECT) : NULL;
-    gfx_text(g, FONT_UI_M, in->x + 54, foot + (own ? 7 : 17), th->ink, song_act_about(p->act));
-    if (own) /* whoever looks for chords here may want to write them */
-        hint_draw(g, own, "write your own", in->x + 54, foot + 29);
+    gfx_text(g, FONT_UI_M, in->x + 54, foot + 17, th->ink, song_act_about(p->act));
 }
 
 static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int engine, int dx)
@@ -545,6 +523,14 @@ static void tall_chip(gfx *g, const picker *p, const overlay_view *v, const SDL_
     heading(g, ROW_CHIP, q.x + q.w + 24, in->y + 9, in->x + in->w - 14, buf);
 }
 
+/* A button and what it does, on a card. Returns the width. */
+static int card_key(gfx *g, int button, const char *word, int x, int y, int lit)
+{
+    const theme *th = &theme_dark;
+    const int k = keys_draw(g, 1u << button, x, y, KEYS_S, lit ? th->focus : th->sec, th->sec) + 5;
+    return k + gfx_text(g, FONT_UI_M, x + k, y, lit ? th->ink : th->sec, word);
+}
+
 static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in, int front)
 {
     const theme *th = &theme_dark;
@@ -579,34 +565,62 @@ static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL
             pen += gfx_text(g, FONT_UI_M, pen, cy + 44, th->ink, part[i]) + 14;
         }
     }
+    /* how much it plays */
+    const int d = v->density < 0 ? 0 : v->density > 2 ? 2 : v->density;
+    pips(g, x, cy + 73, 10, d, landed(th->ink, d == v->density_heard, v->playing), th->sec);
+    gfx_text(g, FONT_UI_M, x + 54, cy + 68, landed(th->ink, d == v->density_heard, v->playing), density_name[d]);
+    a = x + card_key(g, BTN_NORTH, "busier", x, cy + 91, d < 2) + 14;
+    card_key(g, BTN_SOUTH, "calmer", a, cy + 91, d > 0);
 }
 
-static void tall_busy(gfx *g, const overlay_view *v, const SDL_Rect *in, int front)
+/* The chords by name, the one that sounds lit; what they are called; which style's they are and why. */
+static void tall_chords(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in)
 {
-    static const char *const say[3] = { "fewer notes", "the usual", "more notes" };
     const theme *th = &theme_dark;
-    if (front)
-        heading(g, ROW_BUSY, in->x, in->y + 9, in->x + in->w,
-                v->playing && v->density != v->density_heard ? "FROM THE NEXT BAR" : "HOW MUCH THE BAND PLAYS");
-    for (int d = 0; d < 3; ++d) {
-        int sel = d == v->density;
-        SDL_Rect q = busy_panel(in, d);
-        int cx = q.x + q.w / 2;
-        if (!front) {
-            uint32_t c = material_of(v->engine)->accent;
-            gfx_rect(g, q.x, q.y, q.w, q.h, sel ? material_mix(c, SC_RGB(0x08090C), 0.78) : SC_ALPHA(0x000000, 120));
-            if (sel)
-                gfx_rect_outline(g, q.x, q.y, q.w, q.h, 3, th->ink);
-            else /* the chosen one's flower is the living one */
-                stage_draw_density(g, v->engine, (float)cx, (float)(q.y + 70 + (q.h - 96) / 2),
-                                   0.9f * busy_scale(&q), d, v->model->cur.hue);
-            continue;
-        }
-        if (!sel)
-            gfx_rect(g, q.x, q.y, q.w, q.h, SC_ALPHA(0x08090C, 110));
-        gfx_text_center(g, FONT_UI_L, cx, q.y + 5, sel ? th->ink : th->sec, density_name[d]);
-        pips(g, cx - 28, q.y + 46, 14, d, sel ? th->focus : th->sec, th->sec);
-        gfx_text_center(g, FONT_UI_M, cx, q.y + q.h - 25, sel ? th->ink : th->sec, say[d]);
+    const flip_words *f = v->words;
+    const int right = in->x + in->w, foot = in->y + in->h - FLIP_FOOT, wait = v->chords_wait;
+    const char *note = style_prog_note(f->source), *rest = note;
+    char bars[32], from[40], style[32], part[200];
+    sc_style_prog own;
+    flip_spots s;
+    int a, b, notes = 0;
+    heading(g, ROW_CHORDS, in->x, in->y + 9, right, f->count);
+    (void)slide(&p->chords, v, 40.0, &a, &b);
+
+    if (v->chords->now.count) {
+        bars_text(chord_edit_bars16(v->chords), bars, sizeof bars);
+        gfx_text_right(g, FONT_UI_M, right, in->y + FLIP_NAME_Y, wait ? th->focus : th->ink, wait ? "FROM THE NEXT BAR" : bars);
+    }
+    int x = in->x + b;
+    x += gfx_text(g, FONT_UI_M, x, in->y + FLIP_NAME_Y, th->ink, f->name) + 10;
+    if (sc_style_prog_info(f->source, &own) && own.style != v->style) {
+        style_name(own.style, style, sizeof style);
+        snprintf(from, sizeof from, "from %s", style);
+        gfx_text(g, FONT_UI_M, x, in->y + FLIP_NAME_Y, th->sec, from);
+    }
+
+    for (; rest && *rest && notes < FLIP_NOTE_LINES; ++notes)
+        for (rest += font_line(FONT_UI_M, rest, in->w); *rest == ' '; ++rest) {}
+    flip_spots_make(&s, v->chords, in->w, flip_chords_h(in->h, notes));
+    for (int i = 0; i < s.count; ++i) {
+        const int cx = in->x + b + s.x[i], cy = in->y + FLIP_CHORDS_Y + s.y[i], on = i == v->sounding && !wait;
+        if (s.x[i] < 0)
+            break;
+        if (on)
+            gfx_rect(g, cx - 5, cy, font_measure(s.face, s.name[i]) + 10, s.line_h - 2, th->focus);
+        gfx_text(g, s.face, cx, cy + (s.face == FONT_UI_L ? -2 : 1), on ? th->label_ink : landed(th->ink, !wait, v->playing), s.name[i]);
+    }
+
+    int y = foot - 4 - notes * FLIP_NOTE_LINE;
+    for (int i = 0; i < notes; ++i, y += FLIP_NOTE_LINE) {
+        note = font_line_take(FONT_UI_M, note, in->w, part, sizeof part);
+        gfx_text(g, FONT_UI_M, in->x, y, th->sec, part);
+    }
+    gfx_text(g, FONT_UI_M, in->x, foot, v->following ? th->sec : th->focus,
+             !v->chords->now.count ? "write some, or flip to the style's" : v->following ? "go along with the style" : "stay with any style");
+    if (chord_flipped(v->chords)) {
+        const char *word = "as before";
+        card_key(g, BTN_WEST, word, right - KEYS_S - 5 - font_measure(FONT_UI_M, word), foot, 1);
     }
 }
 
@@ -897,14 +911,27 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
     case ROW_STYLE:
         record(g, v, p->crate.to, (float)ax, (float)cy, 17.0f, 1);
         style_name(p->crate.to, buf, sizeof buf);
-        gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
+        if (vx + font_measure(FONT_UI_L, buf) <= right - 154) /* clear of the busy marks */
+            gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
+        else
+            gfx_text(g, FONT_UI_M, vx, cy - 10, th->ink, buf);
         place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
+        pips(g, right - 144, cy - 5, 10, v->density, th->ink, th->sec); /* left of the widest count */
         break;
-    case ROW_BUSY:
-        pips(g, ax - 17, cy - 5, 10, v->density, th->ink, th->sec);
-        gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, density_name[v->density < 0 ? 0 : v->density > 2 ? 2 : v->density]);
+    case ROW_CHORDS: {
+        const flip_words *f = v->words;
+        char syms[96];
+        for (int i = 0; i < 4; ++i) /* four pads, one of them pressed */
+            gfx_rect(g, ax - 11 + 12 * (i & 1), cy - 11 + 12 * (i >> 1), 10, 10, i ? th->sec : th->ink);
+        gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, f->count);
+        const int end = right - (f->count[0] ? font_measure(FONT_UI_M, f->count) + 14 : 0);
+        const int x = vx + text_cut(g, FONT_UI_M, vx, cy - 10, end - vx, th->ink, f->name) + 14;
+        chord_symbols(chord_edit_key(v->chords), v->chords->now.chord, v->chords->now.count, syms, sizeof syms);
+        if (end - x >= 60)
+            text_cut(g, FONT_UI_M, x, cy - 10, end - x, th->sec, syms);
         break;
+    }
     case ROW_EFFECTS:
         strip_effects(g, v, r, cy);
         break;
@@ -936,8 +963,8 @@ static void tall(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect 
         tall_chip(g, p, v, &in, front);
     else if (p->row == ROW_STYLE)
         tall_style(g, p, v, &in, front);
-    else if (p->row == ROW_BUSY)
-        tall_busy(g, v, &in, front);
+    else if (front && p->row == ROW_CHORDS)
+        tall_chords(g, p, v, &in);
     else if (front && p->row == ROW_SONG)
         tall_song(g, p, v, &in);
     else if (front && p->row == ROW_PLAYERS)

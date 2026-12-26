@@ -279,7 +279,7 @@ static void test_rows(void)
     CHECK(p.open && p.t_open == 10.0 && p.row == ROW_CHIP);
 
     /* down through all six and round to the first, and up the other way */
-    static const int down[7] = { ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_SONG, ROW_CHIP, ROW_STYLE };
+    static const int down[7] = { ROW_STYLE, ROW_CHORDS, ROW_PLAYERS, ROW_EFFECTS, ROW_SONG, ROW_CHIP, ROW_STYLE };
     for (int i = 0; i < 7; ++i) {
         int was = p.row;
         picker_move_row(&p, 1, 20.0 + i);
@@ -310,7 +310,7 @@ static void test_rows(void)
 
     /* each row changes its own thing, in the direction pressed; the request does not move it */
     static const struct { int row, type; } want[3] = {
-        { ROW_CHIP, REQ_ENGINE }, { ROW_STYLE, REQ_STYLE }, { ROW_BUSY, REQ_DENSITY }
+        { ROW_CHIP, REQ_ENGINE }, { ROW_STYLE, REQ_STYLE }, { ROW_CHORDS, REQ_CHORDS }
     };
     for (int i = 0; i < 3; ++i)
         for (int dir = -1; dir <= 1; dir += 2) {
@@ -322,6 +322,15 @@ static void test_rows(void)
             CHECK(picker_sit(&p, dir, 50.0, &r) == 0); /* the face buttons are the players row's */
             CHECK(picker_effect(&p, dir, 50.0, &r) == 0);
             CHECK(picker_sound(&p, REQ_SOUND, 50.0, &r) == 0 && picker_sound(&p, REQ_CHIP, 50.0, &r) == 0);
+        }
+
+    /* how much the band plays is the STYLE row's too, and only there */
+    for (int row = 0; row < ROW_COUNT; ++row)
+        for (int dir = -1; dir <= 1; dir += 2) {
+            p.row = row;
+            memset(&r, 0, sizeof r);
+            CHECK(picker_busy(&p, dir, &r) == (row == ROW_STYLE));
+            CHECK(row == ROW_STYLE ? r.type == REQ_DENSITY && r.dir == dir : r.type == REQ_NONE);
         }
 
     /* on the players row Left and Right only point, round at both ends */
@@ -372,6 +381,14 @@ static void test_no_style(void)
         place_text(i, n, a, sizeof a);
         snprintf(b, sizeof b, "%d OF %d", i + 1, n);
         CHECK(!strcmp(a, b));
+        /* on the narrowest strip the name, the busy marks and the count stand apart (overlay.c) */
+        char name[48];
+        size_t k = 0;
+        for (const char *s = sc_style_label(i); *s && *s != '/' && k + 1 < sizeof name; ++s)
+            name[k++] = (char)(*s >= 'a' && *s <= 'z' ? *s - 32 : *s);
+        name[k] = '\0';
+        const int large = font_measure(FONT_UI_L, name) <= 280;
+        CHECK(font_measure(large ? FONT_UI_L : FONT_UI_M, name) <= 280 && font_measure(FONT_UI_M, b) <= 94);
     }
 }
 
@@ -531,6 +548,9 @@ static void test_bindings(void)
         CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_SLOT) && hinted_at(CTX_CHORDS, 640, playing, ACT_PART));
         CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_UNDO) && hinted_at(CTX_CHORDS, 640, playing, ACT_DETAIL));
         CHECK(hinted_at(CTX_DETAIL, 640, playing, ACT_DETAIL) && hinted_at(CTX_DETAIL, 640, playing, ACT_UNDO));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_PREV) && hinted_at(CTX_FLIP, 640, playing, ACT_LIST));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_WRITE) && hinted_at(CTX_FLIP, 640, playing, ACT_FLIP_BACK));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_HELP) && hinted_at(CTX_STYLE, 640, playing, ACT_BUSIER));
         CHECK(hinted_at(CTX_SONG, 640, playing, ACT_MUTE)); /* the Stage's has no room for it */
     }
     CHECK(binding_shown(CTX_STAGE, 0)->action == ACT_WRITE); /* first on the help page */
@@ -589,8 +609,11 @@ static void test_bindings(void)
         CHECK(binding_find(c, BTN_LEFT, -1)->action == ACT_PREV);
         CHECK(binding_find(c, BTN_RIGHT, -1)->action == ACT_NEXT);
         CHECK(binding_find(c, BTN_EAST, -1)->action == ACT_PICKER);
-        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c != CTX_PLAYERS && c != CTX_EFFECTS && c != CTX_SONG));
+        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c == CTX_CHIP));
     }
+    CHECK(binding_find(CTX_STYLE, BTN_NORTH, -1)->action == ACT_BUSIER && binding_find(CTX_STYLE, BTN_SOUTH, -1)->action == ACT_CALMER);
+    CHECK(binding_find(CTX_FLIP, BTN_SOUTH, -1)->action == ACT_LIST && binding_find(CTX_FLIP, BTN_NORTH, -1)->action == ACT_WRITE);
+    CHECK(binding_find(CTX_FLIP, BTN_WEST, -1)->action == ACT_FLIP_BACK && binding_find(CTX_STAGE, BTN_DOWN, BTN_SELECT)->action == ACT_FLIP);
     CHECK(binding_find(CTX_EFFECTS, BTN_SOUTH, -1)->action == ACT_FX_MORE);
     CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
     CHECK(binding_find(CTX_EFFECTS, BTN_WEST, -1)->action == ACT_FX_STYLE);

@@ -1,0 +1,96 @@
+# The CHORDS row of the band page: the style's progressions, your own among them, what comes in at the next
+# bar, the way back, the list of all, the Chords screen; busy on the STYLE row; the same round on the Stage.
+# With an empty folder of its own:
+#   sidecartridge --screen title --songs-dir songs-chords-row --script chords_row_pages.txt
+1800 South
+3200 L1
+3500 Up
+4100 shot chords-row-01-song.bmp
+4300 Down
+4800 shot chords-row-02-chip.bmp
+5000 Down
+5600 shot chords-row-03-style.bmp
+# busier, calmer twice
+5800 North
+6000 shot chords-row-04-busier.bmp
+6200 South
+6400 South
+# the row as START leaves it: the first of the style's, going along with it
+6700 Down
+7300 shot chords-row-05-opener.bmp
+# the next one, before the bar line and after it
+7500 Right
+7700 shot chords-row-06-next.bmp
+10300 shot chords-row-07-heard.bmp
+# back in one press after three
+10500 Right
+10700 Right
+10900 West
+11300 shot chords-row-08-back.bmp
+# round the end
+11500 Left
+14200 shot chords-row-09-last.bmp
+# written on from there: that is your own, the first stop
+14400 North
+15200 shot chords-row-10-write.bmp
+15400 South
+15700 L1
+18200 shot chords-row-11-own.bmp
+18400 Right
+18600 Right
+21400 shot chords-row-12-flipped.bmp
+21600 Left
+21800 Left
+24400 shot chords-row-13-own-again.bmp
+# another style: the chords stay, and its own come after them
+24600 Right
+24900 Up
+25100 Right
+25300 Down
+27800 shot chords-row-14-guest.bmp
+28000 Left
+30400 shot chords-row-15-own-first.bmp
+# the list of all; "empty" leads to the Chords screen, R2 there takes it back
+30600 South
+31300 shot chords-row-16-list.bmp
+31500 Left
+31700 Left
+31900 Left
+32100 South
+32900 shot chords-row-17-empty.bmp
+33100 R2
+33800 shot chords-row-18-undone.bmp
+34000 L1
+34300 Down
+34900 shot chords-row-19-players.bmp
+35100 Down
+35700 shot chords-row-20-effects.bmp
+35900 L1
+# the Stage: the same round, with NEXT until it is heard
+36000 Select+
+36050 R1
+36150 Select-
+36500 Select+
+36600 Down
+36700 Select-
+36900 shot chords-row-21-stage-next.bmp
+40200 shot chords-row-22-stage-heard.bmp
+# the Print page names what it will print
+40400 R1
+41000 shot chords-row-23-print.bmp
+41200 R1
+# the row over the Stage, stopped: nothing waits; and its help page
+41500 Start
+41900 L1
+42200 Down
+42300 Down
+42400 Down
+42500 Down
+42700 Right
+43300 shot chords-row-24-stopped.bmp
+43400 Select+
+44200 shot chords-row-25-help.bmp
+44300 Select-
+44500 East
+44700 L1
+44900 Start

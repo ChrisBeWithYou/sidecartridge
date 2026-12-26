@@ -68,7 +68,7 @@
 37800 Right
 41500 shot fx-23-another-style.bmp
 41600 Down
-42200 shot fx-24-busy.bmp
+42200 shot fx-24-chords.bmp
 42300 Down
 42900 shot fx-25-players.bmp
 43000 Down

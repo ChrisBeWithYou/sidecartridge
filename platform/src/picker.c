@@ -60,6 +60,7 @@ void picker_init(picker *p)
     p->t_open = p->t_row = p->t_nudge = -1e9;
     label_slide_reset(&p->cart, 0);
     label_slide_reset(&p->crate, 0);
+    label_slide_reset(&p->chords, 0);
     label_slide_reset(&p->who, 0);
     label_slide_reset(&p->sound, 0);
     label_slide_reset(&p->amount, 0);
@@ -92,7 +93,7 @@ static void ask(picker_request *out, int type, int dir, int seat)
 
 int picker_change(picker *p, int dir, double now, picker_request *out)
 {
-    static const uint8_t type[ROW_COUNT] = { REQ_NONE, REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE, REQ_NONE };
+    static const uint8_t type[ROW_COUNT] = { REQ_NONE, REQ_ENGINE, REQ_STYLE, REQ_CHORDS, REQ_NONE, REQ_NONE };
     dir = dir < 0 ? -1 : 1;
     p->nudge = dir;
     p->t_nudge = now;
@@ -112,7 +113,19 @@ int picker_change(picker *p, int dir, double now, picker_request *out)
         p->t_amount = p->t_end = -1e9;
         return 0;
     }
+    if (p->row == ROW_CHORDS) {
+        label_slide_go(&p->chords, 0, dir, now);
+        p->chords.len = T_S;
+    }
     ask(out, type[p->row], dir, 0);
+    return 1;
+}
+
+int picker_busy(picker *p, int dir, picker_request *out)
+{
+    if (p->row != ROW_STYLE)
+        return 0;
+    ask(out, REQ_DENSITY, dir, 0);
     return 1;
 }
 
@@ -163,7 +176,7 @@ void picker_effect_refused(picker *p)
 
 const char *song_act_name(int act)
 {
-    static const char *const name[SONG_ACTS] = { "OPEN", "SAVE", "COPY", "NEW", "CHORDS", "NAME", "TITLE" };
+    static const char *const name[SONG_ACTS] = { "OPEN", "SAVE", "COPY", "NEW", "NAME", "TITLE" };
     return name[act < 0 || act >= SONG_ACTS ? 0 : act];
 }
 
@@ -171,7 +184,7 @@ const char *song_act_about(int act)
 {
     static const char *const about[SONG_ACTS] = {
         "another song you have saved", "into this song's file, now", "go on in a copy, keep this one",
-        "a blank song, to write chords in", "swap the chords, keep the band", "give this song another name",
+        "a blank song, to write chords in", "give this song another name",
         "stop here, back to the start screen"
     };
     return about[act < 0 || act >= SONG_ACTS ? 0 : act];

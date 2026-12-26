@@ -13,13 +13,11 @@
 # another way out is not the answer: told again
 4400 Right
 4500 Right
-4600 Right
 4800 South
 5300 shot row-02-title-asked.bmp
 # back to NEW, and away and back: told again; then twice running
 5500 Left
 5600 Left
-5700 Left
 5900 South
 6400 shot row-03-new-asked-again.bmp
 6600 South

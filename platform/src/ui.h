@@ -16,6 +16,7 @@
 #include "bloom.h"
 #include "cart.h"
 #include "chord_edit.h"
+#include "chord_flip.h"
 #include "chord_keys.h"
 #include "gfx.h"
 #include "input.h"
@@ -94,8 +95,9 @@ typedef struct ui_state {
     chord_press gesture;     /* the last press that meant something there */
     const song_session *songs; /* main.c's as well */
     const int *style;        /* of the band, -1 = none: main.c's too */
+    const int *following;    /* the chords go along with it (follow.h); main.c's */
     const char *songs_dir;   /* where they are, to show */
-    song_sheet sheet;        /* a song sheet, from the SONG row or over the start screen */
+    song_sheet sheet;        /* a song sheet, from the band page or over the start screen */
     title_state title;       /* the start screen over the Stage */
 
     /* the help page lies over any screen; any button closes it */

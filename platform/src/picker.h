@@ -4,8 +4,9 @@
  * Up and Down move between the rows, Left and Right change the highlighted one:
  *   SONG     the song and its file: Left and Right pick what to do with it, South does it
  *   CHIP     the sound of the whole band
- *   STYLE    what kind of band it is
- *   BUSY     how much it plays
+ *   STYLE    what kind of band it is, and with North and South how much it plays
+ *   CHORDS   the player's own chords and the style's progressions: Left and Right flip, South opens the
+ *            list of all, North the Chords screen, West goes back to before the flipping (chord_flip.h)
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
  *            change who is in it, West the player's sound, L2 the family of sounds; L2 held gives
  *            this one player another chip
@@ -21,10 +22,10 @@
 #include "fx_shape.h"
 #include "sc/sc.h"
 
-typedef enum { ROW_SONG = 0, ROW_CHIP, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
+typedef enum { ROW_SONG = 0, ROW_CHIP, ROW_STYLE, ROW_CHORDS, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
 
 /* What the SONG row offers. */
-typedef enum { SONG_OPEN = 0, SONG_SAVE, SONG_COPY, SONG_NEW, SONG_CHORDS, SONG_RENAME, SONG_HOME, SONG_ACTS } song_act;
+typedef enum { SONG_OPEN = 0, SONG_SAVE, SONG_COPY, SONG_NEW, SONG_RENAME, SONG_HOME, SONG_ACTS } song_act;
 const char *song_act_name(int act);
 const char *song_act_about(int act);
 /* Where it stands on a row w wide: each has its word and the same air around it. */
@@ -39,7 +40,8 @@ void mutes_send(uint32_t *left, uint32_t want, int (*send)(void *to, int seat, i
 typedef enum {
     REQ_NONE = 0,
     REQ_ENGINE,  /* dir: next or previous cartridge */
-    REQ_DENSITY, /* dir: steps through sparse, groove, full and round again */
+    REQ_DENSITY, /* dir: busier or calmer, sparse, groove and full; the ends are ends */
+    REQ_CHORDS,  /* dir: flips to the next or previous chords */
     REQ_PLAYER,  /* seat, dir: somebody else sits there */
     REQ_SOUND,   /* seat: the next sound of the family for whoever sits there */
     REQ_FAMILY,  /* seat: the next family of sounds */
@@ -87,6 +89,7 @@ typedef struct picker {
     int         nudge;        /* the last Left (-1) or Right (1), for its arrow */
     double      t_nudge;
     label_slide cart, crate;  /* of engine numbers and of style numbers */
+    label_slide chords;       /* the name on the CHORDS row */
     label_slide who, sound;   /* the chosen chair's two lines */
     int         act;          /* song_act the SONG row points at */
     int         fx;           /* fx_id the EFFECTS row points at */
@@ -109,6 +112,9 @@ int  picker_sit(picker *p, int dir, double now_ms, picker_request *out);
 /* Another sound for the chosen chair, one of REQ_SOUND to REQ_STYLE_SOUND. Returns 0 on the
  * other rows. */
 int  picker_sound(picker *p, int type, double now_ms, picker_request *out);
+
+/* The STYLE row's second thing: busier (dir 1) or calmer (-1). Returns 0 on the other rows. */
+int  picker_busy(picker *p, int dir, picker_request *out);
 
 /* The chosen effect: dir 1 more, -1 less, 0 as the style has it. Returns 0 on the other rows. */
 int  picker_effect(picker *p, int dir, double now_ms, picker_request *out);

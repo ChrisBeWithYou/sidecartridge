@@ -75,7 +75,7 @@ typedef struct chord_step {
     int8_t     slot;        /* where it happened, -1 = the whole song */
     uint8_t    advance;     /* the arrow it left behind */
     uint8_t    whole;       /* another progression took the place of this one */
-    uint8_t    style;       /* and a style brought it */
+    uint8_t    by;          /* and what brought it: a style, or flipping */
 } chord_step;
 
 typedef struct chord_edit {
@@ -158,13 +158,17 @@ void chord_load(chord_edit *e, int source);
 /* The same with a key, for what a style brings along: leafing through styles is one step to undo, also
  * when the cursor moves in between, and not the same one as a progression that is picked afterwards. */
 void chord_load_with_style(chord_edit *e, int source, int key_root);
+/* The same for flipping through a style's own (chord_flip.h): a run of flips is one step, also when the
+ * cursor moves in between. _own puts back chords that were kept; both leave the key as it is. */
+void chord_flip_load(chord_edit *e, int source);
+void chord_flip_own(chord_edit *e, const chord_song *own);
+/* The chords from before the run, when nothing was changed since. 0 = there was none. */
+int  chord_flip_back(chord_edit *e);
+int  chord_flipped(const chord_edit *e); /* whether that would do anything */
 /* The same with the chords of another song: with their lengths, pushes and pinned tops, and its mode. */
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode);
 /* 1 while the chords are still those they began as. */
 int  chord_edit_as_loaded(const chord_edit *e);
-/* Round through a style's own, then the general ones: empty, the demo's, 0, 1... and the style's again.
- * Out of the set of another style it goes on through that one first. style -1: only the general ones. */
-int  chord_source_next(int source, int style, int dir);
 /* The number of an id, of either list; CHORD_SOURCE_DEMO = there is none. */
 int  chord_source_find(const char *id);
 const char *chord_source_name(int source);
