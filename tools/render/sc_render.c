@@ -94,10 +94,12 @@ static void usage(void)
             "progressions of a style:\n"
             "  --list-progs STYLE  print the style's own: id, name, key, tempo, bars, feels, chords and what\n"
             "              each is about; * is the one it starts with\n"
-            "  --style-prog ID  play this one, in its key, with its style's band in the first feel it lists\n"
-            "              and at its tempo. --style, --feel, --bpm and the rest still say otherwise; where\n"
-            "              its tempo does not suit the feel, the feel's own is used. ID 'start' with --style\n"
-            "              is the one the style opens with in the feel. With --song only the chords change\n");
+            "  --style-prog ID  play this one, in its key, with its style's band in the first feel it lists.\n"
+            "              With another --style that band plays these chords, in its own first feel;\n"
+            "              --feel picks another one either way. The tempo is the progression's where the\n"
+            "              feel that is played allows it, else the feel's own; --bpm goes before both.\n"
+            "              ID 'start' with --style is the one the style opens with in the feel. With\n"
+            "              --song only the chords change\n");
     fprintf(stderr,
             "saved songs:\n"
             "  --song FILE  render this song instead of the demo. Options given with it change it, whatever\n"
@@ -1048,11 +1050,12 @@ int main(int argc, char **argv)
         int tempo[3];
         demo.drums_next = (uint8_t)next;
         sc_song_apply_style(&demo, style, (int)feel, tier < 0 ? 1 : tier, false);
-        if (own.id && style == own.style)
-            demo.tempo_bpm = (float)sc_style_prog_tempo(prog, demo.feel, next != 0);
-        else if (!own.id && (demo.feel > 0 || next) &&
-                 sc_style_feel_tempo(style, demo.feel, next != 0, tempo))
-            demo.tempo_bpm = (float)tempo[1];
+        if (sc_style_feel_tempo(style, demo.feel, next != 0, tempo)) {
+            /* a style's progression keeps its tempo where the feel allows it, whoever's band this is */
+            const bool suits = own.tempo_bpm >= tempo[0] && own.tempo_bpm <= tempo[2];
+            if (own.id ? !suits : demo.feel > 0 || next)
+                demo.tempo_bpm = (float)tempo[1];
+        }
         /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
         demo.seats[SC_SEAT_ARP].enabled = 0;
     }

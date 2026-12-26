@@ -7,6 +7,8 @@
 #include "style_prog_notes.h"
 #include "test_util.h"
 
+#include <limits.h>
+
 #define RATE 32000u
 
 static bool same_chords(const sc_song *a, const sc_song *b)
@@ -142,8 +144,8 @@ static void test_nothing_there(void)
     sc_style_prog p;
     sc_song_demo(&s);
     kept = s;
-    const int none[] = { -2, -1, 0, sc_progression_count(), SC_STYLE_PROG_FIRST - 1,
-                         SC_STYLE_PROG_FIRST + SC_BAND_SPROG_COUNT };
+    const int none[] = { INT_MIN, INT_MIN + SC_STYLE_PROG_FIRST, -2, -1, 0, sc_progression_count(),
+                         SC_STYLE_PROG_FIRST - 1, SC_STYLE_PROG_FIRST + SC_BAND_SPROG_COUNT, INT_MAX };
     for (size_t i = 0; i < sizeof none / sizeof none[0]; ++i) {
         CHECK(!sc_song_apply_style_prog(&s, none[i], true) && !sc_style_prog_info(none[i], &p));
         CHECK(sc_style_prog_tempo(none[i], 0, false) == 0 && style_prog_note(none[i]) == NULL);
