@@ -20,6 +20,7 @@
 #define DESIGN_H 480
 #define LOG_EVERY_US 5000000u
 #define NOTE_MS 1600.0
+#define TIP_MS  9000.0 /* about four bars */
 #define BUDGET_MS 14.0   /* a frame over this for 30 frames in a row degrades effects */
 
 typedef char screens_are_contexts[SCREEN_STAGE + 0 == CTX_STAGE + 0 ? 1 : -1];
@@ -248,6 +249,15 @@ void ui_say(ui_state *u, const char *text)
 {
     snprintf(u->note, sizeof u->note, "%s", text);
     u->t_note = now_ms(u);
+    u->note_ms = NOTE_MS;
+    u->tip = 0;
+}
+
+void ui_tip(ui_state *u, const char *text)
+{
+    ui_say(u, text);
+    u->note_ms = TIP_MS;
+    u->tip = 1;
 }
 
 /* One page at a time: opening one closes the other. */
@@ -483,6 +493,11 @@ static int gesture_action(ui_state *u)
 
 static int button_down(ui_state *u, int button, int layer, int select, uint64_t t_us)
 {
+    if (u->tip) {
+        u->tip = 0;
+        u->note[0] = '\0';
+        u->t_note = -1e9;
+    }
     if (u->printing) { /* nothing but the end of it; the button means nothing else */
         u->eaten |= 1u << button;
         u->select_armed = 0;
@@ -1200,7 +1215,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         }
         note_draw(&u->g, v.w / 2, pk->open && below ? top - 36 : top - 24, /* over the row's own words */
                   "MUTE: press the button under a player");
-    } else if (tnow - u->t_note < NOTE_MS && !u->printing && !ui_title(u) && !u->sheet.kind) {
+    } else if (tnow - u->t_note < u->note_ms && !u->printing && !ui_title(u) && !u->sheet.kind) {
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
         note_draw(&u->g, v.w / 2, chords || pk->open || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
@@ -1257,7 +1272,7 @@ static void draw_sheet(ui_state *u, const layout *l)
     v.key = chord_edit_key(u->chords);
     v.source = chord_edit_as_loaded(u->chords) ? u->chords->now.source : CHORD_SOURCE_EMPTY - 1;
     song_sheet_draw(&u->g, &u->sheet, &v);
-    if (v.now - u->t_note < NOTE_MS)
+    if (v.now - u->t_note < u->note_ms)
         note_draw(&u->g, v.w / 2, v.h - HINT_BAR_H - 34, u->note);
 }
 
