@@ -394,6 +394,14 @@ typedef struct sc_song {
                                 sc_song_seat_player(), which read it. 0 = as always */
     uint8_t  swing_ease;     /* 1 = a swing of 67 on 8ths evens out from 140 BPM on, down to 60 at
                                 220, for everybody. Set by sc_song_apply_style() */
+    uint8_t  hardware;       /* 1 = hardware mode: seats on the old chips (every engine but SC_ENGINE_WAVE)
+                                as such a chip was heard. A seat is at one side or in the centre (a pan
+                                of 10 or more is all the way, at any width but 0), without spread; no
+                                ensemble, tone filter or room; the echo is one bright repeat from the
+                                other side. Amounts and places stay in the song and come back with 0.
+                                Tape and vinyl are as they are set. No function here sets it, not even
+                                sc_song_apply_style(): a new song is the application's to decide.
+                                0 = as always (sc_hardware.c) */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];

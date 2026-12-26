@@ -112,6 +112,11 @@ static int8_t note_place(const sc_engine *e, uint8_t seat, uint8_t pitch, int8_t
     return role == SC_SEAT_DRUMS ? sc__drum_place(pitch) : in_chord;
 }
 
+static bool seat_hardware(const sc_engine *e, uint8_t seat)
+{
+    return e->has_song && sc__hardware(&e->songs[e->play_slot], seat);
+}
+
 static uint8_t seat_cap(const sc_engine *e, uint8_t seat)
 {
     return e->has_song ? e->songs[e->play_slot].seats[seat].voice_cap : 0u;
@@ -141,6 +146,16 @@ static void sync_seats(sc_engine *e)
             memset(&m->cstate, 0, sizeof m->cstate);
             m->capi->init(m->cstate.bytes, e->sample_rate);
             m->side_on = 0;
+            m->hardware = 0; /* as init() leaves it */
+        }
+        const bool on = seat_hardware(e, p);
+        if (on != (m->hardware != 0)) {
+            m->hardware = on ? 1u : 0u;
+            if (m->capi->set_hardware) {
+                m->capi->set_hardware(m->cstate.bytes, on);
+                if (m->side_on)
+                    m->capi->set_hardware(m->sstate.bytes, on);
+            }
         }
     }
 }
@@ -199,8 +214,14 @@ static void snap_idle_gains(sc_engine *e)
             e->mix[p].gain = seat_target_gain(e, p);
             e->mix[p].send = seat_target_send(e, p);
             e->mix[p].room = seat_target_room(e, p);
-            if (e->has_song)
-                sc__seat_stage(&e->songs[e->play_slot].seats[p], &e->mix[p].pan, &e->mix[p].spread);
+            if (e->has_song) {
+                sc_place at;
+                sc__seat_place(&e->songs[e->play_slot], p, &at);
+                e->mix[p].pan = at.pan;
+                e->mix[p].spread = at.spread;
+                e->mix[p].hard = at.hard;
+                e->mix[p].answer = at.answer;
+            }
             sc__ens_idle(&e->ens, p);
             sc__tone_idle(&e->tone, p);
         }
@@ -373,6 +394,7 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
                                       (int64_t)length_16ths * SC_TICKS_PER_16);
     sc_voice *v = sc_voice_start(&e->pool, patch, seat, voice_role(e, seat), seat_cap(e, seat), pitch,
                                  velocity, off, true, note_place(e, seat, pitch, 0));
+    sc_voice_set_hardware(v, seat_hardware(e, seat));
     v->room = sc__drum_room(pitch);
     sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, velocity, frame, SC_UI_FLAG_LIVE);
 }
@@ -385,6 +407,7 @@ void sc__engine_play_note(sc_engine *e, const sc_event *ev)
     sc_voice *v = sc_voice_start(&e->pool, patch, ev->seat, voice_role(e, ev->seat),
                                  seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false,
                                  note_place(e, ev->seat, ev->pitch, ev->place));
+    sc_voice_set_hardware(v, seat_hardware(e, ev->seat));
     v->room = sc__drum_room(ev->pitch);
     sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
 }
@@ -548,7 +571,10 @@ static void thicken(sc_engine *e, int64_t at, uint32_t len, const uint8_t sided[
         if (!loop && song->seats[p].patch.ensemble)
             loop = loop_frames(e, song);
         sc_ens_want want;
-        sc__ens_want(&song->seats[p], loop, loop_origin(e), &want);
+        if (sc__hardware(song, p))
+            sc__ens_none(&want);
+        else
+            sc__ens_want(&song->seats[p], loop, loop_origin(e), &want);
         sc__ens_process(&e->ens, p, &want, e->sample_rate, at, e->part_buf[p],
                         sided[p] ? e->side_buf[p] : NULL, len);
     }
@@ -684,19 +710,21 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
     /* Which seats have a side of their own. In a mono mix there is none and nothing below that
      * has to do with it runs. */
     const bool wide = e->width != 0.0f || target_width(e) != 0.0f;
-    float pan_to[SC_MAX_SEATS] = { 0.0f }, spread_to[SC_MAX_SEATS] = { 0.0f };
+    sc_place to[SC_MAX_SEATS];
+    memset(to, 0, sizeof to);
     uint8_t sounding[SC_MAX_SEATS], sided[SC_MAX_SEATS];
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
         sc_seat_mix *m = &e->mix[p];
         memset(e->part_buf[p], 0, len * sizeof(float));
         sounding[p] = 0;
         if (e->has_song)
-            sc__seat_stage(&e->songs[e->play_slot].seats[p], &pan_to[p], &spread_to[p]);
+            sc__seat_place(&e->songs[e->play_slot], p, &to[p]);
         if (!wide) {
-            m->pan = pan_to[p];
-            m->spread = spread_to[p];
+            m->pan = to[p].pan;
+            m->spread = to[p].spread;
+            m->hard = to[p].hard;
         }
-        sided[p] = (uint8_t)(wide && (m->spread != 0.0f || spread_to[p] != 0.0f));
+        sided[p] = (uint8_t)(wide && (m->spread != 0.0f || to[p].spread != 0.0f));
         if (sided[p])
             memset(e->side_buf[p], 0, len * sizeof(float));
         else
@@ -754,6 +782,8 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             if (!m->side_on) {
                 memset(&m->sstate, 0, sizeof m->sstate);
                 m->capi->init(m->sstate.bytes, e->sample_rate);
+                if (m->hardware && m->capi->set_hardware)
+                    m->capi->set_hardware(m->sstate.bytes, true);
                 m->side_on = 1;
             }
             m->capi->process(m->sstate.bytes, e->side_buf[p], len);
@@ -787,7 +817,7 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
     const uint8_t solo = e->print.solo;
     float send_to[SC_MAX_SEATS];
     uint8_t sends[SC_MAX_SEATS];
-    bool fed = false;
+    bool fed = false, hard = false; /* hard: somebody is wired to one side */
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
         sc_seat_mix *m = &e->mix[p];
         send_to[p] = seat_target_send(e, p);
@@ -795,17 +825,23 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
         fed = fed || sends[p];
         if (!mixed[p]) {
             m->send = glide_on(m->send, send_to[p], step, len);
-            m->pan = glide_on(m->pan, pan_to[p], step, len);
-            m->spread = glide_on(m->spread, spread_to[p], step, len);
+            m->pan = glide_on(m->pan, to[p].pan, step, len);
+            m->spread = glide_on(m->spread, to[p].spread, step, len);
+            m->hard = glide_on(m->hard, to[p].hard, step, len);
+            m->answer = glide_on(m->answer, to[p].answer, step, len);
         }
+        hard = hard || (wide && mixed[p] && (m->hard != 0.0f || to[p].hard != 0.0f));
     }
     if (e->has_song)
         sc__echo_sync(&e->echo, &e->songs[e->play_slot], e->sample_rate, solo != 0);
     const bool wet = sc__echo_read(&e->echo, len, solo != 0, wide);
+    const bool hard_in = fed && sc__echo_hard(&e->echo), hard_wet = wet && e->echo.hard_out;
+    hard = hard || hard_wet;
 
     for (uint32_t i = 0; i < len; ++i) {
         float m = 0.0f, stem = 0.0f, in = 0.0f, in_stem = 0.0f, side = 0.0f, side_stem = 0.0f;
         float to_room = 0.0f, to_room_stem = 0.0f;
+        float wired = 0.0f, wired_stem = 0.0f, answer = 0.0f, answer_stem = 0.0f; /* sides, both */
         for (int p = 0; p < SC_MAX_SEATS; ++p) {
             if (!mixed[p])
                 continue;
@@ -820,6 +856,8 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             const bool heard = solo && ((solo >> p) & 1u);
             if (heard)
                 stem += x;
+            if (e->mix[p].answer != to[p].answer)
+                e->mix[p].answer = glide(e->mix[p].answer, to[p].answer, step);
             if (sends[p]) {
                 float s = e->mix[p].send;
                 if (s != send_to[p])
@@ -827,6 +865,11 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
                 in += x * s;
                 if (heard)
                     in_stem += x * s;
+                if (hard_in) {
+                    answer -= x * s * e->mix[p].answer;
+                    if (heard)
+                        answer_stem -= x * s * e->mix[p].answer;
+                }
             }
             if (roomy[p]) {
                 float s = e->mix[p].room;
@@ -843,23 +886,35 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             }
             if (wide) {
                 sc_seat_mix *mx = &e->mix[p];
-                if (mx->pan != pan_to[p])
-                    mx->pan = glide(mx->pan, pan_to[p], step);
+                if (mx->pan != to[p].pan)
+                    mx->pan = glide(mx->pan, to[p].pan, step);
                 float y = -x * mx->pan;
                 if (sided[p]) { /* a seat that stands aside has less room to spread */
-                    if (mx->spread != spread_to[p])
-                        mx->spread = glide(mx->spread, spread_to[p], step);
+                    if (mx->spread != to[p].spread)
+                        mx->spread = glide(mx->spread, to[p].spread, step);
                     y += e->side_buf[p][i] * g * mx->spread * (1.0f - fabsf(mx->pan));
                 }
                 side += y;
                 if (heard)
                     side_stem += y;
+                if (hard) {
+                    if (mx->hard != to[p].hard)
+                        mx->hard = glide(mx->hard, to[p].hard, step);
+                    wired -= x * mx->hard;
+                    if (heard)
+                        wired_stem -= x * mx->hard;
+                }
             }
         }
         if (fed) {
             const bool sane = fabsf(in) <= 1.0e6f && fabsf(in_stem) <= 1.0e6f;
             e->echo.in[0][i] = sane ? in : 0.0f;
             e->echo.in[1][i] = sane ? in_stem : 0.0f;
+            if (hard_in) {
+                const bool placed = sane && fabsf(answer) <= 1.0e6f && fabsf(answer_stem) <= 1.0e6f;
+                e->echo.in_side[0][i] = placed ? answer : 0.0f;
+                e->echo.in_side[1][i] = placed ? answer_stem : 0.0f;
+            }
         }
         if (room_fed) {
             const bool sane = fabsf(to_room) <= 1.0e6f && fabsf(to_room_stem) <= 1.0e6f;
@@ -875,17 +930,27 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
                 if (solo)
                     side_stem += e->echo.side[1][i];
             }
+            if (hard_wet) {
+                wired += e->echo.hard[0][i];
+                if (solo)
+                    wired_stem += e->echo.hard[1][i];
+            }
         }
         m *= SC_MIX_CENTRE;
         stem *= SC_MIX_CENTRE;
         if (!(fabsf(m) <= 1.0e6f)) /* NaN or runaway: drop the sample */
-            m = stem = side = side_stem = 0.0f;
+            m = stem = side = side_stem = wired = wired_stem = 0.0f;
         e->mid_out[0][i] = m;
         e->mid_out[1][i] = stem;
         if (wide) {
             const bool sane = fabsf(side) <= 1.0e6f && fabsf(side_stem) <= 1.0e6f;
             e->side_out[0][i] = sane ? side * SC_MIX_CENTRE : 0.0f;
             e->side_out[1][i] = sane ? side_stem * SC_MIX_CENTRE : 0.0f;
+        }
+        if (hard) {
+            const bool sane = fabsf(wired) <= 1.0e6f && fabsf(wired_stem) <= 1.0e6f;
+            e->hard_out[0][i] = sane ? wired * SC_MIX_CENTRE : 0.0f;
+            e->hard_out[1][i] = sane ? wired_stem * SC_MIX_CENTRE : 0.0f;
         }
     }
     sc__echo_write(&e->echo, len, fed, solo != 0);
@@ -896,6 +961,8 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             sc__side_process(&e->side[k], e->side_out[k], len);
         else
             sc__side_clear(&e->side[k]);
+        for (uint32_t i = 0; hard && i < len; ++i) /* but one speaker alone is one speaker, down to the lows */
+            e->side_out[k][i] += e->hard_out[k][i];
     }
     play_back(e, pos, len, wide);
     master(e, out, len, wide, solo != 0, peak);

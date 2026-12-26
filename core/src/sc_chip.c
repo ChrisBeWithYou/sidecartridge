@@ -929,7 +929,8 @@ const sc_engine_api sc_chip_engine = {
     chip_note_on,
     chip_note_off,
     chip_set_macro,
-    chip_render
+    chip_render,
+    NULL /* set_hardware */
 };
 
 /* ---- Native character: gentle DC blocking, optional level quantisation ---- */
@@ -979,5 +980,6 @@ const sc_character_api sc_chip_character = {
     "chip native",
     sizeof(chip_char),
     chip_char_init,
-    chip_char_process
+    chip_char_process,
+    NULL /* set_hardware */
 };

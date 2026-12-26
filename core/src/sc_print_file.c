@@ -185,7 +185,7 @@ static int64_t shots_tail(const sc_song *made, int seat, uint32_t rate)
                                                        : sc__room_span(&s, mask, rate);
     if (sc__echo_config(&s, mask, rate, &echo) && sc__echo_span(&echo) > tail)
         tail = sc__echo_span(&echo);
-    if (sc__ens_voicing(&s.seats[seat]))
+    if (!sc__hardware(&s, seat) && sc__ens_voicing(&s.seats[seat]))
         tail += (int64_t)rate * SC_ENS_REACH_US / 1000000 + 1;
     return tail;
 }
