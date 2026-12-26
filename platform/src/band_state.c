@@ -111,28 +111,20 @@ void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_so
 
 /* ---- Nobody in the lead's chair ------------------------------------------------------- */
 
-void band_lead_make(const band_state *b, sc_seat *s)
+void band_lead_make(const band_state *b, const sc_song *song, sc_seat *s)
 {
+    int chair = 0; /* the one the core would take */
+    while (chair < SC_MAX_SEATS && (song->seats[chair].enabled || song->seats[chair].role != SC_SEAT_LEAD))
+        ++chair;
+    const uint8_t echo = chair < SC_MAX_SEATS ? song->seats[chair].echo : 0;
+    const uint8_t room = chair < SC_MAX_SEATS ? song->seats[chair].room : 0;
     sc_seat_default(s, SC_SEAT_LEAD);
     s->level = LIVE_LEVEL;
     s->print = 0;
+    s->echo = echo;
+    s->room = room;
     s->patch.macros[SC_MACRO_TONE] = LIVE_TONE;
     sound_pick_apply(&b->sounds[LIVE_PART], s, b->engine, b->style);
-}
-
-void band_lead_print(const band_state *b, const sc_song *song, int lead, bool effects, sc_song *out)
-{
-    *out = *song;
-    if (song->seats[lead].enabled)
-        return;
-    band_lead_make(b, &out->seats[lead]);
-    int chair = 0; /* the first empty lead's chair, the one the core would take */
-    while (chair < SC_MAX_SEATS && song->seats[chair].role != SC_SEAT_LEAD)
-        ++chair;
-    if (chair == SC_MAX_SEATS || (effects && chair != lead))
-        return;
-    out->seats[lead].echo = song->seats[chair].echo;
-    out->seats[lead].room = song->seats[chair].room;
 }
 
 /* ---- Files ------------------------------------------------------------------------ */

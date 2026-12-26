@@ -245,16 +245,17 @@ static void lead_hide(const app *a, sc_song *song)
 {
     sc_seat *s = &song->seats[a->lead];
     if (a->lead_hidden && !s->enabled)
-        band_lead_make(&a->band, s);
+        band_lead_make(&a->band, song, s);
 }
 
-/* The song the Print page is about. A print of the melody's notes needs its player too, and
- * the effects are on his chip and go through his echo and room. */
+/* The song the Print page is about. A print of the melody's notes has the player who is
+ * heard, and the effects are on his chip and go through his echo and room. */
 static const sc_song *song_to_print(app *a)
 {
     if (!a->lead_hidden || (!print_page_notes(&a->ui.print) && !print_page_effects(&a->ui.print)))
         return &a->edit;
-    band_lead_print(&a->band, &a->edit, a->lead, print_page_effects(&a->ui.print), &a->notes_song);
+    a->notes_song = a->edit;
+    lead_hide(a, &a->notes_song);
     return &a->notes_song;
 }
 
@@ -263,7 +264,7 @@ static const char *lead_sound(const app *a)
 {
     sc_seat s = a->edit.seats[a->lead];
     if (!s.enabled)
-        band_lead_make(&a->band, &s);
+        band_lead_make(&a->band, &a->edit, &s);
     const char *name = sc_voice_name(s.patch.engine, sc_seat_voice(&s));
     return name ? name : "";
 }
