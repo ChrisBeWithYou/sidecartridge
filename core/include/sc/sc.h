@@ -538,7 +538,8 @@ typedef enum {
     SC_CMD_PLAY = 1,      /* start the loop from bar one */
     SC_CMD_STOP,          /* notes are released, and they and the echo ring out (the echo within
                              a bar); a print is cut to silence */
-    SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line */
+    SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line. The loop keeps its
+                             place, or with sc_cmd.from_top starts again at its first chord */
     SC_CMD_NOTE_ON,       /* u.live: play now or on the next beat, for auditioning */
     SC_CMD_NOTE_OFF,      /* u.live */
     SC_CMD_ALL_NOTES_OFF,
@@ -609,6 +610,15 @@ typedef enum {
 
 typedef struct sc_cmd {
     uint8_t type;
+    uint8_t from_top;        /* SC_CMD_SONG only, 0 or 1. 1: from its bar line on the song plays from
+                                its first bar, as after SC_CMD_PLAY, for new chords that are to be
+                                heard from their beginning. What the old song still holds is let go on
+                                the line; its release, echo and room ring out over the new one. Once
+                                nothing of it is left, every pass is sample for sample what a fresh
+                                start would play. 0: the loop goes on at the bar it had reached. A
+                                song that replaces one still waiting takes this wish over from it. No
+                                difference while stopped or printing: play starts at the top anyway.
+                                Not part of the song, so nothing of it is saved. */
     union {
         const sc_song *song; /* must stay valid until a later SC_CMD_SONG replaces it
                                 and sc_stats.song_serial has advanced */

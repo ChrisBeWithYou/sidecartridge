@@ -126,6 +126,7 @@ typedef struct sc_event {
     uint8_t  seat;
     uint8_t  pitch;
     uint8_t  slot;          /* SC_EV_MARKER: song slot becoming audible */
+    uint8_t  from_top;      /* SC_EV_MARKER: its loop starts here, the old song's notes end */
     int8_t   place;         /* SC_EV_NOTE: of a note in its chord; a drum has its own */
 } sc_event;
 
@@ -138,11 +139,16 @@ typedef struct sc_event_queue {
 void sc_queue_clear(sc_event_queue *q);
 bool sc_queue_push(sc_event_queue *q, const sc_event *ev); /* stable by frame */
 void sc_queue_pop(sc_event_queue *q);
+/* Takes out every note that would sound at `frame` or later. */
+void sc_queue_cut(sc_event_queue *q, int64_t frame);
+/* A song starts from its top at or before `pos`. */
+bool sc_queue_restarts(const sc_event_queue *q, int64_t pos);
 
 /* The generator runs ahead of the audio cursor by the look-ahead and turns the
  * song into timed note events. */
 typedef struct sc_gen {
     int64_t  loop_origin;   /* absolute frame of tick 0 of the current iteration */
+    int64_t  first;         /* no note sounds before this: where a song came in from its top */
     int64_t  tick;          /* next step to generate, within the loop */
     int64_t  total_ticks;
     int64_t  chord_start[SC_MAX_CHORDS + 1];
@@ -235,6 +241,7 @@ struct sc_engine {
     uint8_t  play_slot;     /* audible song */
     uint8_t  marker_pending;
     const sc_song *pending; /* posted, waiting for a bar line */
+    uint8_t  pending_top;   /* it is to start from its first chord there */
     uint32_t song_serial;
 
     uint8_t  playing;

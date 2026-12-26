@@ -42,6 +42,23 @@ void sc_queue_pop(sc_event_queue *q)
         memmove(&q->ev[0], &q->ev[1], (size_t)q->count * sizeof(sc_event));
 }
 
+void sc_queue_cut(sc_event_queue *q, int64_t frame)
+{
+    uint32_t keep = 0;
+    for (uint32_t i = 0; i < q->count; ++i)
+        if (q->ev[i].type != SC_EV_NOTE || q->ev[i].frame < frame)
+            q->ev[keep++] = q->ev[i];
+    q->count = keep;
+}
+
+bool sc_queue_restarts(const sc_event_queue *q, int64_t pos)
+{
+    for (uint32_t i = 0; i < q->count && q->ev[i].frame <= pos; ++i)
+        if (q->ev[i].type == SC_EV_MARKER && q->ev[i].from_top)
+            return true;
+    return false;
+}
+
 /* Rebuilds the generator's tables for the song in its slot. */
 static void gen_load(sc_engine *e)
 {
@@ -82,6 +99,7 @@ void sc_gen_start(sc_engine *e, int64_t origin)
     g->slot = e->play_slot;
     gen_load(e);
     g->loop_origin = origin;
+    g->first = INT64_MIN;
     g->tick = 0;
     g->running = 1;
     e->play_origin = origin;
@@ -89,9 +107,13 @@ void sc_gen_start(sc_engine *e, int64_t origin)
     sc_queue_clear(&e->queue);
 }
 
+/* The generator has come to a bar line and a song waits. Up to the line the old song is in the queue
+ * already, past it there is nothing yet but a late note or two. From the top: those go, the loop
+ * begins on the line, and the marker ends what the old song still holds (process_chunk). */
 static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
 {
     sc_gen *g = &e->gen;
+    const bool from_top = e->pending_top != 0;
     uint8_t slot = (uint8_t)(g->slot ^ 1u);
     e->songs[slot] = *e->pending;
     e->pending = NULL; /* the posted pointer is no longer read */
@@ -100,7 +122,7 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
     g->slot = slot;
     gen_load(e);
     const sc_song *s = &e->songs[slot];
-    g->tick = old_tick < g->total_ticks ? old_tick : 0;
+    g->tick = !from_top && old_tick < g->total_ticks ? old_tick : 0;
     g->loop_origin = bar_frame - sc__tick_frames(s, e->sample_rate, g->tick);
 
     sc_event m;
@@ -109,6 +131,11 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
     m.frame = bar_frame;
     m.origin = g->loop_origin;
     m.slot = slot;
+    m.from_top = from_top;
+    if (from_top) {
+        g->first = bar_frame;
+        sc_queue_cut(&e->queue, bar_frame);
+    }
     if (sc_queue_push(&e->queue, &m)) {
         e->marker_pending = 1;
     } else {
@@ -169,6 +196,8 @@ static void emit_step(sc_engine *e)
             ev.type = SC_EV_NOTE;
             ev.grid = g->loop_origin + sc__tick_frames(s, e->sample_rate, nt->tick);
             ev.frame = ev.grid + off;
+            if (ev.frame < g->first)
+                ev.frame = g->first;
             ev.off_frame = g->loop_origin +
                            sc__tick_frames(s, e->sample_rate, nt->tick + nt->length_ticks) + off;
             if (ev.off_frame <= ev.frame)
