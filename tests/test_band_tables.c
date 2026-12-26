@@ -10,8 +10,8 @@
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
 #define EXPECT_COMP 177
 #define EXPECT_COMP_POOL 3228
-#define EXPECT_BASS 135
-#define EXPECT_BASS_POOL 2652
+#define EXPECT_BASS 138
+#define EXPECT_BASS_POOL 2716
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
@@ -22,10 +22,10 @@
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
-#define EXPECT_DRUM 149
-#define EXPECT_DRUM_LANES 797
+#define EXPECT_DRUM 153
+#define EXPECT_DRUM_LANES 828
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 16976
+#define EXPECT_DRUM_POOL 17568
 #define EXPECT_STYLE_FEELS 157
 #define EXPECT_FEEL_NEXTS 32
 
@@ -307,7 +307,7 @@ static int check_drum_lanes(const char *id, int first, int count, int bars, int 
     CHECK(first + count <= SC_BAND_DRUM_LANE_COUNT);
     for (int i = first; i < first + count && i < SC_BAND_DRUM_LANE_COUNT; ++i) {
         const sc_band_drum_lane *l = &sc_band_drum_lanes[i];
-        CHECK(l->voice < SC_BAND_DV_COUNT);
+        CHECK(l->voice < SC_BAND_DV_ALL);
         CHECK(l->div >= 1 && l->div <= 4);
         CHECK(l->steps == l->div * 4 * bars);
         CHECK(l->vel_pct >= 1 && l->vel_pct <= 100);

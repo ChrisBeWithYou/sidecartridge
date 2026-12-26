@@ -166,7 +166,7 @@ void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, 
     int64_t off = 0;
     for (int i = 0; i < n; ++i) {
         const sc_note *nt = &notes[i];
-        const bool rolls_on = nt->flags >> SC_NOTE_ROLL_SHIFT != 0; /* where the first hit of it went */
+        const bool rolls_on = nt->roll != 0; /* where the first hit of it went */
         if (!rolls_on)
             off = (int64_t)nt->offset_frames + e->debug_offset[p];
         if (!rolls_on && off < 0 && e->print.anchor_ticks > 0 && nt->tick % e->print.anchor_ticks == 0)
@@ -196,6 +196,10 @@ void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, 
         ev.place = sc__chord_place(nt->voice_index, nt->voice_count);
         ev.layer = layer;
         ev.added = added;
+        ev.glide_semis = nt->glide_semis;
+        ev.glide_frames = (int32_t)(sc__tick_frames(s, e->sample_rate, nt->tick + nt->glide_ticks) -
+                                    sc__tick_frames(s, e->sample_rate, nt->tick));
+        ev.takes_over = (nt->flags & SC_NOTE_LEGATO) != 0;
         ev.order = step * 16 + 1 + p;
         (void)sc_queue_push(&e->queue, &ev);
     }

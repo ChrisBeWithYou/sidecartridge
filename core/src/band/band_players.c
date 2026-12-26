@@ -736,7 +736,7 @@ bool sc_style_rhythm(int style, int tier, sc_rhythm *out)
         for (int i = 0; i < g->lane_count; ++i) {
             const sc_band_drum_lane *l = &sc_band_drum_lanes[g->lane_offset + i];
             int row = l->voice == SC_BAND_DV_KICK ? SC_RHYTHM_LOW
-                    : l->voice == SC_BAND_DV_SNARE || l->voice == SC_BAND_DV_XSTICK
+                    : l->voice == SC_BAND_DV_SNARE || l->voice == SC_BAND_DV_XSTICK || l->voice == SC_BAND_DV_CLAP
                         ? SC_RHYTHM_MID : SC_RHYTHM_HIGH;
             int bar = l->div * 4; /* the first bar stands for the groove */
             for (int k = 0; k < bar && k < l->steps; ++k) {

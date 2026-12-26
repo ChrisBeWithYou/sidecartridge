@@ -133,8 +133,14 @@ typedef enum {
     SC_BAND_DV_KICK = 0, SC_BAND_DV_SNARE, SC_BAND_DV_XSTICK, SC_BAND_DV_HH_CLOSED,
     SC_BAND_DV_HH_OPEN, SC_BAND_DV_HH_PEDAL, SC_BAND_DV_RIDE, SC_BAND_DV_CRASH,
     SC_BAND_DV_TOM_LOW, SC_BAND_DV_TOM_MID, SC_BAND_DV_TOM_HI, SC_BAND_DV_TOM_FLOOR, /* fills */
-    SC_BAND_DV_COUNT
+    SC_BAND_DV_COUNT, /* the drum set ends here */
+    SC_BAND_DV_CLAP = SC_BAND_DV_COUNT, /* the drummer's own hand */
+    SC_BAND_DV_SHAKER, SC_BAND_DV_COWBELL, SC_BAND_DV_CONGA_HI, SC_BAND_DV_CONGA_LOW,
+    SC_BAND_DV_CONGA_SLAP, SC_BAND_DV_CLAVE, SC_BAND_DV_TAMBOURINE, /* a second player's */
+    SC_BAND_DV_ALL
 } sc_band_drum_voice;
+/* Hand percussion: played by somebody else than the drummer, so it goes on through his fills. */
+#define SC_BAND_IS_PERC(v) ((v) > SC_BAND_DV_CLAP && (v) < SC_BAND_DV_ALL)
 typedef enum {
     SC_BAND_HIT_REST = 0, SC_BAND_HIT_ACCENT, SC_BAND_HIT_NORMAL, SC_BAND_HIT_GHOST,
     SC_BAND_HIT_FEATHER, SC_BAND_HIT_COUNT
@@ -491,6 +497,9 @@ typedef enum {
     SC_BAND_BASS_jump_skip,
     SC_BAND_BASS_riddim_dub_low,
     SC_BAND_BASS_riddim_dub,
+    SC_BAND_BASS_sample_glide_sub,
+    SC_BAND_BASS_sample_scoop,
+    SC_BAND_BASS_sample_glide_crowd,
     SC_BAND_BASS_COUNT
 } sc_band_bass_id;
 
@@ -776,6 +785,10 @@ typedef enum {
     SC_BAND_DRUM_blues_jump,
     SC_BAND_DRUM_blues_jump_plain,
     SC_BAND_DRUM_dub_steppers,
+    SC_BAND_DRUM_sample_clap_shaker,
+    SC_BAND_DRUM_sample_clave_congas,
+    SC_BAND_DRUM_sample_crowd,
+    SC_BAND_DRUM_sample_crowd_roll,
     SC_BAND_DRUM_COUNT
 } sc_band_drum_id;
 
@@ -887,13 +900,13 @@ typedef enum {
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
 #define SC_BAND_COMP_POOL 3228
-#define SC_BAND_BASS_POOL 2652
+#define SC_BAND_BASS_POOL 2716
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
 #define SC_BAND_STYLE_PROG_POOL 167
 #define SC_BAND_STYLE_SCALE_POOL 125
-#define SC_BAND_DRUM_POOL 16976
-#define SC_BAND_DRUM_LANE_COUNT 797
+#define SC_BAND_DRUM_POOL 17568
+#define SC_BAND_DRUM_LANE_COUNT 828
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
 #define SC_BAND_STYLE_FEEL_COUNT 157
@@ -980,7 +993,7 @@ static inline uint8_t sc_band_drum_step_lock(uint8_t s) { return (uint8_t)(s >> 
 enum {
     SC_BAND_INFO_TIERED    = 1 << 0, /* density changes the notes, not only the loudness */
     SC_BAND_INFO_FLOW      = 1 << 1, /* a continuous figure */
-    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand carries a timeline: never edited or leaned */
+    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand, or the clave, carries a timeline: never edited or leaned */
     SC_BAND_INFO_BELL      = 1 << 3, /* the same for the hat or ride hand */
     SC_BAND_INFO_COMPOUND  = 1 << 4, /* 12/8: all three triplets count */
     SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
@@ -1047,6 +1060,11 @@ extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
 /* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
  * Beside sc_band_bass_steps. */
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
+/* How a bass step's note begins: `len` quarters of a 16th from `from` semitones off its pitch, or from the
+ * pitch of the note before. len 0: on its pitch. Beside sc_band_bass_steps. */
+#define SC_BAND_SLIDE_PREV 127
+typedef struct sc_band_bass_slide { int8_t from; uint8_t len; } sc_band_bass_slide;
+extern const sc_band_bass_slide sc_band_bass_slides[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
 extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
 /* The groove of a style's plain drummer (sc_band_drum_id), SC_BAND_NONE if it has none. */

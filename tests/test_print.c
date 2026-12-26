@@ -398,7 +398,7 @@ static void check_shots(uint8_t engine)
         sc_shots_plan q;
         CHECK(sc_shots_plan_make(&s, kind, 44100u, &q));
         CHECK(q.slices == (kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_LEAD_NOTES ? 16u
-                           : kind == SC_SHOTS_CHORDS || kind == SC_SHOTS_EFFECTS ? 8u
+                           : kind == SC_SHOTS_CHORDS || kind == SC_SHOTS_EFFECTS || kind == SC_SHOTS_PERC ? 8u
                            : kind == SC_SHOTS_TIMED ? 4u : 32u) && q.frames == q.slices * q.slice_frames);
         const bool effects = kind == SC_SHOTS_EFFECTS || kind == SC_SHOTS_TIMED; /* the last two slices are spare */
         CHECK(q.hits == q.slices - (effects ? 2u : 0u));

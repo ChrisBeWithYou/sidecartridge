@@ -48,12 +48,10 @@ typedef enum { SC_MACRO_TONE = 0, SC_MACRO_SHAPE, SC_MACRO_MOTION, SC_MACRO_SPAC
 
 enum {
     SC_NOTE_ANCHOR = 1 << 0, /* never moved early: bar one, slice boundaries */
-    SC_NOTE_LEGATO = 1 << 1,
-    SC_NOTE_GHOST  = 1 << 2
+    SC_NOTE_LEGATO = 1 << 1, /* takes over from the note before it in its seat, which ends here */
+    SC_NOTE_GHOST  = 1 << 2,
+    SC_NOTE_FULL   = 1 << 3  /* as long as it says: sc_feel.length_pct leaves it alone */
 };
-/* The upper five bits of a drum note's flags: the roll it stands for (sc_band_roll and its ramp) until
- * its hits are written out, then set on every hit but the first. 0 on any other note. */
-#define SC_NOTE_ROLL_SHIFT 3
 
 /* One note as the sequencer hands it to the voices. Grid position and feel offset
  * are kept apart so a tempo change recomputes correctly. */
@@ -68,6 +66,10 @@ typedef struct sc_note {
     uint8_t  voice_count;
     uint8_t  accent;        /* 0 weak, 1 medium, 2 strong */
     uint8_t  flags;
+    uint8_t  roll;          /* a drum note: the roll it stands for (sc_band_roll and its ramp) until its hits
+                               are written out, then set on every hit but the first. 0 on any other note */
+    int8_t   glide_semis;   /* it starts this far from its pitch ... */
+    uint16_t glide_ticks;   /* ... and is there after this long; 0 = no glide */
 } sc_note;
 
 /* ---- Harmony bus: chord slots ------------------------------------------ */
@@ -1002,6 +1004,8 @@ typedef enum {
     SC_SHOTS_EFFECTS,   /* 8 slices of 2 s: the short effect sounds of the engine (sc_fx_id) in the order
                            zap, chirp, tick, burst and the two that only this engine has; two are silent */
     SC_SHOTS_TIMED,     /* 4 slices of a bar: riser and fall, each exactly a bar long; two are silent */
+    SC_SHOTS_PERC,      /* 8 slices of 2 s: the hand percussion of the same kit: clap, shaker, tambourine, cowbell,
+                           clave, high and low open conga, conga slap */
     SC_SHOTS_COUNT
 } sc_shots_kind;
 

@@ -582,7 +582,7 @@ static uint8_t bass_line(sc_band_plan *plan, const sc_song *song, uint8_t figure
     sc_band_take_bass(&plan->bass[i], &plan->tl, song->frames, figure, seed);
     fit_bass(plan, song, &plan->bass[i], figure);
     if (walk_again) {
-        sc_band_bass_plan again; /* 4 KB of stack */
+        sc_band_bass_plan again; /* 6 KB of stack */
         sc_band_bass_plan_build(&again, &plan->tl, song->frames, figure, seed);
         fit_bass(plan, song, &again, figure);
         sc_band_take_walk(&plan->bass[i], &again, &plan->tl, song->frames, seed);
@@ -598,6 +598,7 @@ static uint8_t bass_line(sc_band_plan *plan, const sc_song *song, uint8_t figure
         sc_band_bare_drums_build(&kit, &d);
         sc_band_bare_bass(&plan->bass[i], &plan->tl, song->frames, &kit);
     }
+    sc_band_bass_join(&plan->bass[i], plan->tl.total_ticks);
     return i;
 }
 

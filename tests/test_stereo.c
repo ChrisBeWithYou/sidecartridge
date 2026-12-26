@@ -210,7 +210,7 @@ static void check_centre(uint8_t engine)
     free(b);
 
     CHECK(sc__drum_place(SC_BAND_DV_KICK) == 0 && sc__drum_place(SC_BAND_DV_SNARE) == 0);
-    for (uint8_t drum = 0; drum < SC_BAND_DV_COUNT; ++drum) {
+    for (uint8_t drum = 0; drum < SC_BAND_DV_ALL; ++drum) {
         test_engine t = te_make(RATE, 512u);
         sc_song kit;
         sc_song_demo(&kit);

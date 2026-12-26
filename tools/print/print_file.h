@@ -36,6 +36,7 @@ typedef enum {
     PRINT_CHORD_SHOTS, PRINT_LEAD_NOTES, PRINT_CHORD_NOTES,
     PRINT_EFFECTS,      /* the effect sounds: the short ones, then riser and fall; or the one in `effect` */
     PRINT_EFFECT_BARS,  /* riser and fall alone */
+    PRINT_PERC_SHOTS,   /* the hand percussion of the kit */
     PRINT_KINDS
 } print_kind;
 

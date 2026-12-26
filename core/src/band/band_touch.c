@@ -91,9 +91,11 @@ void sc_band_touch_build(sc_band_touch *t, const sc_song *song, int seat)
     const int tier = sc_band_tier_of_busy(st->feel.busy);
     t->hat_grid = lane_grid(g, tier, SC_BAND_DV_HH_CLOSED);
     t->ride_grid = lane_grid(g, tier, SC_BAND_DV_RIDE);
+    t->shaker_grid = lane_grid(g, tier, SC_BAND_DV_SHAKER);
     t->ghost_us = clamp(st->feel.ghost_ms * 1000, -most, most);
     t->hat_us = clamp(st->feel.hat_ms * 1000, -most, most);
-    t->clave = (sc_band_drum_infos[groove].flags & SC_BAND_INFO_CLAVE) != 0;
+    t->clave = (sc_band_drum_infos[groove].flags & SC_BAND_INFO_CLAVE) != 0 &&
+               !sc_band_drum_voice_plays(g, tier, SC_BAND_DV_CLAVE);
     t->bell = (sc_band_drum_infos[groove].flags & SC_BAND_INFO_BELL) != 0;
 }
 
@@ -190,13 +192,19 @@ static int limb_of(const sc_band_touch *t, const sc_note *n)
             return SC_BAND_LIMB_CLAVE;
         /* fall through */
     case SC_BAND_DV_SNARE:
+    case SC_BAND_DV_CLAP:
         return n->accent == 0 ? SC_BAND_LIMB_GHOST : SC_BAND_LIMB_BACKBEAT;
     case SC_BAND_DV_HH_CLOSED:
     case SC_BAND_DV_HH_OPEN:
     case SC_BAND_DV_RIDE:
         return t->bell ? SC_BAND_LIMB_CLAVE : SC_BAND_LIMB_CYMBAL;
     case SC_BAND_DV_HH_PEDAL:
+    case SC_BAND_DV_SHAKER:
+    case SC_BAND_DV_TAMBOURINE:
         return SC_BAND_LIMB_CYMBAL;
+    case SC_BAND_DV_CLAVE: /* the others play around these two */
+    case SC_BAND_DV_COWBELL:
+        return SC_BAND_LIMB_CLAVE;
     default:
         return SC_BAND_LIMB_TOM;
     }
@@ -265,7 +273,8 @@ void sc_band_touch_accents(const sc_band_touch *t, sc_note *notes, int count)
     for (int i = 0; i < count; ++i) {
         sc_note *n = &notes[i];
         const uint8_t grid = n->pitch == SC_BAND_DV_HH_CLOSED ? t->hat_grid
-                           : n->pitch == SC_BAND_DV_RIDE ? t->ride_grid : 0;
+                           : n->pitch == SC_BAND_DV_RIDE ? t->ride_grid
+                           : n->pitch == SC_BAND_DV_SHAKER ? t->shaker_grid : 0;
         if (n->accent != 1 || grid == 0)
             continue;
         const int pct = 100 + (pulse(n->tick, grid, n->pitch == SC_BAND_DV_RIDE) - 100) *

@@ -31,10 +31,14 @@ static const stage_spot k_stage[SC_SEAT_ROLE_COUNT] = {
 };
 
 /* The kit as the audience sees it, in SC_PLACE_FULL. Kick and both backbeats are the centre. */
-static const int8_t k_kit[SC_BAND_DV_COUNT] = {
+static const int8_t k_kit[SC_BAND_DV_ALL] = {
     [SC_BAND_DV_HH_CLOSED] = 25,  [SC_BAND_DV_HH_OPEN] = 25,  [SC_BAND_DV_HH_PEDAL] = 25,
     [SC_BAND_DV_RIDE] = -30,      [SC_BAND_DV_CRASH] = 35,    [SC_BAND_DV_TOM_HI] = 20,
-    [SC_BAND_DV_TOM_MID] = 0,     [SC_BAND_DV_TOM_LOW] = -20, [SC_BAND_DV_TOM_FLOOR] = -35
+    [SC_BAND_DV_TOM_MID] = 0,     [SC_BAND_DV_TOM_LOW] = -20, [SC_BAND_DV_TOM_FLOOR] = -35,
+    /* the percussion stands around the drummer, the shaker across from his hat */
+    [SC_BAND_DV_SHAKER] = -40,    [SC_BAND_DV_COWBELL] = 30,  [SC_BAND_DV_CONGA_HI] = -25,
+    [SC_BAND_DV_CONGA_LOW] = -40, [SC_BAND_DV_CONGA_SLAP] = -25, [SC_BAND_DV_CLAVE] = 40,
+    [SC_BAND_DV_TAMBOURINE] = -30
 };
 
 /* Every style must be listed: one that is missing is mono, and test_stereo fails on it.
@@ -99,7 +103,7 @@ int8_t sc__chord_place(uint8_t index, uint8_t count)
 
 int8_t sc__drum_place(uint8_t drum)
 {
-    return drum < SC_BAND_DV_COUNT ? k_kit[drum] : 0;
+    return drum < SC_BAND_DV_ALL ? k_kit[drum] : 0;
 }
 
 /* ---- The low cut ------------------------------------------------------------------- */

@@ -7,12 +7,26 @@
 #include <string.h>
 
 #define BAR SC_TICKS_PER_BAR_44
-#define CAP 1024
+#define CAP 4096 /* the longest loop with a stroke everywhere */
 #define FIRST_STAGE (SC_BAND_DRUM_afrobeat + 1)
 
 static sc_note g_n[SC_BAND_TIER_COUNT][CAP];
 
 static bool is_foot(int v) { return v == SC_BAND_DV_KICK || v == SC_BAND_DV_HH_PEDAL; }
+/* The strokes of the drummer's hands at n[i]'s tick. Percussion has a player of its own, and a clap with
+ * a snare or a cross-stick is one stroke. */
+static int hands_at(const sc_note *n, int i, int count)
+{
+    int hands = 0, clap = 0, backbeat = 0;
+    const int64_t tick = n[i].tick;
+    for (; i < count && n[i].tick == tick; ++i) {
+        clap += n[i].pitch == SC_BAND_DV_CLAP;
+        backbeat += n[i].pitch == SC_BAND_DV_SNARE || n[i].pitch == SC_BAND_DV_XSTICK;
+        hands += !is_foot(n[i].pitch) && !SC_BAND_IS_PERC(n[i].pitch);
+    }
+    return hands - (clap && backbeat);
+}
+
 static bool is_hat(int v) { return v == SC_BAND_DV_HH_CLOSED || v == SC_BAND_DV_HH_OPEN; }
 
 /* One line per rule a tick breaks. `strict`: one of the newer grooves; the first ones have an open
@@ -25,10 +39,10 @@ static void check_limbs(const char *id, int tier, const sc_note *n, int count, b
         if (!strcmp(sc_band_drum_grooves[i].id, id))
             g = &sc_band_drum_grooves[i];
     for (int i = 0; i < count;) {
-        int hands = 0, feet = 0, hats = 0, open = 0, pedal = 0, k = i;
+        const int hands = hands_at(n, i, count);
+        int feet = 0, hats = 0, open = 0, pedal = 0, k = i;
         for (; k < count && n[k].tick == n[i].tick; ++k) {
             const int v = n[k].pitch;
-            hands += !is_foot(v);
             feet += is_foot(v);
             hats += is_hat(v);
             open += v == SC_BAND_DV_HH_OPEN;
@@ -122,9 +136,7 @@ static void test_takes(void)
                 int kicks = 0;
                 int64_t last = -9999;
                 for (int i = 0; i < n; ++i) {
-                    int hands = 0;
-                    for (int k = i; k < n && g_n[0][k].tick == g_n[0][i].tick; ++k)
-                        hands += !is_foot(g_n[0][k].pitch);
+                    const int hands = hands_at(g_n[0], i, n);
                     CHECK_MSG(hands <= (g >= FIRST_STAGE ? 2 : 3),
                               "%s tier %d take %u tick %d: %d hands", sc_band_drum_grooves[g].id,
                               t, (unsigned)take, (int)g_n[0][i].tick, hands);
@@ -161,9 +173,8 @@ static void test_landings(void)
                     const int n = sc_band_drums_notes_edited(&d, &edits, 0, d.loop_ticks, g_n[0], CAP);
                     CHECK(n < CAP);
                     for (int i = 0, k; i < n; i = k) {
-                        int hands = 0;
+                        const int hands = hands_at(g_n[0], i, n);
                         for (k = i; k < n && g_n[0][k].tick == g_n[0][i].tick; ++k) {
-                            hands += !is_foot(g_n[0][k].pitch);
                             crashes += g >= FIRST_STAGE && g_n[0][k].pitch == SC_BAND_DV_CRASH;
                         }
                         CHECK_MSG(hands <= (g >= FIRST_STAGE ? 2 : 3),

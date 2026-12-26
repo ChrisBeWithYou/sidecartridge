@@ -428,7 +428,7 @@ static void test_drums(void)
     CHECK(bright[SC_BAND_DV_HH_CLOSED] > 1.5 * bright[SC_BAND_DV_SNARE]);
 
     /* Unknown ids share one quiet hat. */
-    float *u = note(&s, RATE, 512, SC_BAND_DV_COUNT, vel, RATE, 4 * RATE);
+    float *u = note(&s, RATE, 512, SC_BAND_DV_ALL, vel, RATE, 4 * RATE);
     float *v = note(&s, RATE, 512, 127, vel, RATE, 4 * RATE);
     CHECK(!memcmp(u, v, sizeof(float) * 8 * RATE));
     CHECK(buf_peak(u, 8 * RATE) > 0.02f && buf_peak(u, 8 * RATE) < 0.75f * closed_peak);

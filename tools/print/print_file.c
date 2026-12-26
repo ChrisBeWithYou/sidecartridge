@@ -122,6 +122,7 @@ int print_job_shots(print_kind kind, uint8_t *shots)
     case PRINT_CHORD_NOTES: *shots = SC_SHOTS_CHORD_NOTES; return 1;
     case PRINT_EFFECTS:     *shots = SC_SHOTS_EFFECTS; return 1;
     case PRINT_EFFECT_BARS: *shots = SC_SHOTS_TIMED; return 1;
+    case PRINT_PERC_SHOTS:  *shots = SC_SHOTS_PERC; return 1;
     default:                return 0;
     }
 }
@@ -284,7 +285,7 @@ static void set_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_s
         kind = set_kind(j, set);
         if (!apart(j) && set_plan(j, set, song, rate, &shots))
             name.slices = shots.slices / shots.files;
-        name.seat = kind == SC_SHOTS_DRUMS ? "drum" : kind == SC_SHOTS_CHORDS ? "chrd"
+        name.seat = kind == SC_SHOTS_DRUMS ? "drum" : kind == SC_SHOTS_PERC ? "perc" : kind == SC_SHOTS_CHORDS ? "chrd"
                     : kind == SC_SHOTS_LEAD_NOTES ? "lead" : effect_word(kind);
         if (j->effect)
             name.slices = 0;
@@ -470,7 +471,8 @@ static void add_count(note_text *t, unsigned n, const char *one, const char *mor
 static void folder_note(note_text *t, const print_job *j, const sc_song *song, uint32_t rate)
 {
     static const char *const what[PRINT_KINDS] = { [PRINT_DRUM_SHOTS] = "drum hits", [PRINT_CHORD_SHOTS] = "chord hits",
-        [PRINT_LEAD_NOTES] = "lead notes", [PRINT_EFFECTS] = "effect hits", [PRINT_EFFECT_BARS] = "riser and fall" };
+        [PRINT_LEAD_NOTES] = "lead notes", [PRINT_EFFECTS] = "effect hits", [PRINT_EFFECT_BARS] = "riser and fall",
+        [PRINT_PERC_SHOTS] = "percussion hits" };
     const uint32_t files = print_job_files(j, song, rate), from = j->file / PRINT_FOLDER_FILES * PRINT_FOLDER_FILES;
     const uint32_t n = files - from < PRINT_FOLDER_FILES ? files - from : PRINT_FOLDER_FILES;
     char line[64], word[24], sym[SC_SYMBOL_MAX];
@@ -539,6 +541,8 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
         const unsigned n = print_job_shots_plan(j, song, rate, &shots) ? (unsigned)(shots.slices / shots.files) : 0;
         if (kind == SC_SHOTS_DRUMS) {
             add_count(&t, n, "slice, drum hits", "slices, drum hits");
+        } else if (kind == SC_SHOTS_PERC) {
+            add_count(&t, n, "slice, percussion hits", "slices, percussion hits");
         } else if (kind == SC_SHOTS_CHORDS) {
             add_count(&t, n, "slice, chord hits", "slices, chord hits");
         } else if (kind == SC_SHOTS_LEAD_NOTES) {

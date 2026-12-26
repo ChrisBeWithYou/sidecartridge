@@ -531,7 +531,8 @@ static void test_bass_notes(void)
                         &s.frames[g_plan.tl.win[sc_band_window_at(&g_plan.tl, n->tick)].slot];
                     int iv = (n->pitch + 120 - f->root_pc) % 12;
                     int was = (r->pitch + 120 - f->root_pc) % 12;
-                    rhythm += n->tick != r->tick || n->length != r->length || n->tier != r->tier;
+                    const bool held = (n->joins & 2) && n->length > r->length; /* up to a glide */
+                    rhythm += n->tick != r->tick || (n->length != r->length && !held) || n->tier != r->tier;
                     range += n->pitch < 28 || n->pitch > 51;
                     if (gen == SC_BAND_GEN_WALKING) {
                         int prev = line->note[(i + line->count - 1) % line->count].pitch;

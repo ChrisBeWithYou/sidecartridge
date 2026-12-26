@@ -524,7 +524,7 @@ static void check_print_rules(void)
         t = te_make(44100u, 256u);
         CHECK(sc_shots_render(t.e, &s, kind, collect, &a) == u.frames);
         CHECK(sc_shots_render(t.e, &dry, kind, collect, &b) == v.frames);
-        if (kind == SC_SHOTS_DRUMS) {
+        if (kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_PERC) {
             CHECK(a.n == b.n && SAME(a.x, b.x, a.n));
         } else {
             const size_t R = (size_t)u.slice_frames, H = (size_t)u.hit_frames, beat = H / 4;

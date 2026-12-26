@@ -69,7 +69,8 @@ TIERS = ["sparse", "groove", "full"]
 LANE_KINDS = ["lane2", "stab"]
 ENERGIES = ["chill", "groove", "drive"]
 DRUM_VOICES = ["kick", "snare", "snare_xstick", "hh_closed", "hh_open", "hh_pedal",
-               "ride", "crash", "tom_low", "tom_mid", "tom_hi", "tom_floor"]
+               "ride", "crash", "tom_low", "tom_mid", "tom_hi", "tom_floor",
+               "clap", "shaker", "cowbell", "conga_hi", "conga_low", "conga_slap", "clave", "tambourine"]
 DRUM_HITS = ".angx"
 DRUM_FILLS = [None, "rock_tom", "funk_snare", "jazz_tom"]
 NOTE_PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -824,7 +825,7 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
     for k in drum_ids:
         g = s.grooves[k]
         fl = [n for n, on in (("TIERED", g.marked), ("FLOW", g.flow),
-                              ("CLAVE", g.timeline == "hand"), ("BELL", g.timeline == "time"),
+                              ("CLAVE", g.timeline in ("hand", "clave")), ("BELL", g.timeline == "time"),
                               ("COMPOUND", g.compound), ("BRUSH", g.brush),
                               ("TWO_KICKS", g.double), ("PLAIN", g.plain)) if on]
         bank = f"SC_BAND_BANK_{c_ident(g.bank)}" if g.bank else "SC_BAND_NONE"
@@ -839,6 +840,12 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
     C.extend(wrap_numbers([str(x) for x in lens]))
     C.append("};")
     o.table("bass lengths", len(lens), len(lens))
+    slides = [x for k in bass_ids if bass[k]["kind"] != "gen"
+              for x in bass[k].get("slides", [(0, 0)] * len(bass[k]["grid"]))]
+    C.append("const sc_band_bass_slide sc_band_bass_slides[SC_BAND_BASS_POOL] = {")
+    C.extend(wrap_numbers([f"{{ {a}, {b} }}" for a, b in slides]))
+    C.append("};")
+    o.table("bass slides", len(slides), 2 * len(slides))
     touch = lambda f, x: (f"{{ {', '.join(map(str, f.get('loose' + x, f.get('loose', [255] * 4))))} }}, "
                           f"{f.get('strum' + x, f.get('strum', 255))}")
     some = lambda ids, names: ", ".join(str(ids.index(x)) for x in names) if names else "255, 255, 255"
@@ -898,7 +905,7 @@ static inline uint8_t sc_band_drum_step_lock(uint8_t s) { return (uint8_t)(s >> 
 enum {
     SC_BAND_INFO_TIERED    = 1 << 0, /* density changes the notes, not only the loudness */
     SC_BAND_INFO_FLOW      = 1 << 1, /* a continuous figure */
-    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand carries a timeline: never edited or leaned */
+    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand, or the clave, carries a timeline: never edited or leaned */
     SC_BAND_INFO_BELL      = 1 << 3, /* the same for the hat or ride hand */
     SC_BAND_INFO_COMPOUND  = 1 << 4, /* 12/8: all three triplets count */
     SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
@@ -965,6 +972,11 @@ extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
 /* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
  * Beside sc_band_bass_steps. */
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
+/* How a bass step's note begins: `len` quarters of a 16th from `from` semitones off its pitch, or from the
+ * pitch of the note before. len 0: on its pitch. Beside sc_band_bass_steps. */
+#define SC_BAND_SLIDE_PREV 127
+typedef struct sc_band_bass_slide { int8_t from; uint8_t len; } sc_band_bass_slide;
+extern const sc_band_bass_slide sc_band_bass_slides[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
 extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
 /* The groove of a style's plain drummer (sc_band_drum_id), SC_BAND_NONE if it has none. */
@@ -1110,8 +1122,14 @@ typedef enum {
     SC_BAND_DV_KICK = 0, SC_BAND_DV_SNARE, SC_BAND_DV_XSTICK, SC_BAND_DV_HH_CLOSED,
     SC_BAND_DV_HH_OPEN, SC_BAND_DV_HH_PEDAL, SC_BAND_DV_RIDE, SC_BAND_DV_CRASH,
     SC_BAND_DV_TOM_LOW, SC_BAND_DV_TOM_MID, SC_BAND_DV_TOM_HI, SC_BAND_DV_TOM_FLOOR, /* fills */
-    SC_BAND_DV_COUNT
+    SC_BAND_DV_COUNT, /* the drum set ends here */
+    SC_BAND_DV_CLAP = SC_BAND_DV_COUNT, /* the drummer's own hand */
+    SC_BAND_DV_SHAKER, SC_BAND_DV_COWBELL, SC_BAND_DV_CONGA_HI, SC_BAND_DV_CONGA_LOW,
+    SC_BAND_DV_CONGA_SLAP, SC_BAND_DV_CLAVE, SC_BAND_DV_TAMBOURINE, /* a second player's */
+    SC_BAND_DV_ALL
 } sc_band_drum_voice;
+/* Hand percussion: played by somebody else than the drummer, so it goes on through his fills. */
+#define SC_BAND_IS_PERC(v) ((v) > SC_BAND_DV_CLAP && (v) < SC_BAND_DV_ALL)
 typedef enum {
     SC_BAND_HIT_REST = 0, SC_BAND_HIT_ACCENT, SC_BAND_HIT_NORMAL, SC_BAND_HIT_GHOST,
     SC_BAND_HIT_FEATHER, SC_BAND_HIT_COUNT

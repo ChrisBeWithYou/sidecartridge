@@ -16,9 +16,8 @@
 #include "sc/sc.h"
 
 /* Most notes one call returns per 16th step (240 ticks, starting anywhere). A lane is
- * never denser than 16ths, so this is one note per lane sounding in a bar: the busiest
- * bar has six (a tom fill's lanes; a groove has at most four, plus an overlay lane and
- * the crash that ends a fill). */
+ * never denser than 16ths, so this is one note per lane sounding in a bar: a crash, at most four
+ * strokes of the drummer and at most three of the percussion (the generator checks both). */
 #define SC_BAND_DRUM_MAX_PER_STEP 8
 
 #define SC_BAND_DRUM_FILL_EVERY 8   /* bars between fills when the groove names none */
@@ -100,7 +99,7 @@ typedef struct sc_band_drum_edits {
  * spans give exactly the notes of one call over the joined span. offset_frames is 0.
  * length_ticks matters for the open hat only (it reaches to the next hat hit); the other
  * voices are one-shots with a nominal length. Returns the count; stops at `max`.
- * A roll comes as one note, as long as the whole of it, with the roll in the upper bits of its flags:
+ * A roll comes as one note, as long as the whole of it, with the roll in sc_note.roll:
  * whatever happens to a stroke (accent, feel, swing) happens to all of it. sc_band_drums_unroll()
  * then writes its hits out. */
 int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_note *out,
@@ -120,7 +119,9 @@ int sc_band_drums_unroll(sc_note *notes, int count, int max);
 void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, uint8_t hit,
                         uint8_t lane_pct, sc_note *out);
 
-/* A fill on demand, to `end` (a beat, a bar line or the loop end), its first 16th at `first`.
+/* A fill, of any kind, is the drummer's: hand percussion (SC_BAND_IS_PERC) plays on through it.
+ *
+ * A fill on demand, to `end` (a beat, a bar line or the loop end), its first 16th at `first`.
  * Writes the hits whose tick lies in [from, end), unswung. The drummer picks among fills of
  * his kind that are one beat, half a bar or a bar long, the shortest that reaches back to
  * `first`, and plays the end of it: the pick is a hash of the seed, the bar and `first`.

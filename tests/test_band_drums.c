@@ -106,7 +106,7 @@ static void test_splits_and_repeat(void)
             CHECK(na > 0 && na < CAP);
             for (int i = 0; i < na; ++i) {
                 const sc_note *n = &g_a[i];
-                CHECK(n->tick >= 0 && n->tick < d.loop_ticks && n->pitch < SC_BAND_DV_COUNT);
+                CHECK(n->tick >= 0 && n->tick < d.loop_ticks && n->pitch < SC_BAND_DV_ALL);
                 CHECK(n->velocity > 0 && n->length_ticks > 0 && n->seat == 5 && n->accent <= 2);
                 CHECK(((n->flags & SC_NOTE_ANCHOR) != 0) == (n->tick == 0));
                 if (i > 0)

@@ -11,6 +11,7 @@
  */
 #include "sc_internal.h"
 #include "band_feel.h"
+#include "band_tables.h"
 
 #include <string.h>
 
@@ -423,7 +424,7 @@ bool sc__live_drops(const sc_engine *e, const sc_event *ev)
         return bit(e->print.joined, ev->seat); /* its player was left out and stays out */
     if (seat_out(e, ev->seat, ev->grid))
         return true;
-    if (ev->seat != l->seat)
+    if (ev->seat != l->seat || SC_BAND_IS_PERC(ev->pitch)) /* a fill is the drummer's alone */
         return false;
     if (fill_playing(l) && ev->grid >= l->start &&
         (ev->grid < l->end || (ev->grid == l->end && (l->land_mask >> ev->pitch & 1u))))

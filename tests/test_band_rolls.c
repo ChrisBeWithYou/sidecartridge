@@ -89,7 +89,7 @@ static void test_hits(void)
                 const int after = all_notes(&g_plan, &s, seat, 240, g_b);
                 int rolls = 0;
                 for (int n = 0; n < after; ++n) {
-                    if (g_b[n].flags >> SC_NOTE_ROLL_SHIFT || n + 1 >= after || !(g_b[n + 1].flags >> SC_NOTE_ROLL_SHIFT))
+                    if (g_b[n].roll || n + 1 >= after || !(g_b[n + 1].roll))
                         continue;
                     ++rolls;
                     const sc_note *h = &g_b[n];
@@ -98,7 +98,7 @@ static void test_hits(void)
                     for (int m = 0; m < hits[i]; ++m) {
                         CHECK(h[m].pitch == SC_BAND_DV_HH_CLOSED && h[m].tick == h->tick + m * apart);
                         CHECK(h[m].offset_frames == h->offset_frames && h[m].length_ticks == apart);
-                        CHECK((m == 0) == (h[m].flags >> SC_NOTE_ROLL_SHIFT == 0));
+                        CHECK((m == 0) == (h[m].roll == 0));
                         if (m && ramp == SC_BAND_RAMP_FLAT) CHECK(h[m].velocity == h[m - 1].velocity);
                         if (m && ramp == SC_BAND_RAMP_UP)   CHECK(h[m].velocity > h[m - 1].velocity);
                         if (m && ramp == SC_BAND_RAMP_DOWN) CHECK(h[m].velocity < h[m - 1].velocity);
@@ -280,6 +280,84 @@ static void test_frames(void)
     }
 }
 
+/* The drummer rolls while a percussionist plays every 16th beside him: the groove of the benchmark, in every
+ * density, over takes and through fills. A step has at most as many strokes as the engine takes, the seat never
+ * holds more voices than it may, and the loop is the same at any block size and every time round. */
+static void test_with_percussion(void)
+{
+    static sc_song s;
+    int most = 0, crowded = 0, both = 0;
+    open_tables_reset();
+    for (int tier = 0; tier < 3; ++tier)
+        for (uint32_t take = 0; take < 12; ++take) {
+            rock(&s, SC_ENGINE_FM, 50);
+            const int seat = drums_seat(&s);
+            s.seats[seat].feel.pattern = SC_BAND_DRUM_sample_crowd_roll + 1;
+            s.seats[seat].feel.busy = (uint8_t)(tier * 50);
+            s.seats[seat].take_seed = take * 77u;
+            sc_band_plan_build(&g_plan, &s);
+            for (int64_t t = 0; t < g_plan.tl.total_ticks; t += SC_TICKS_PER_16) {
+                sc_note n[SC_MAX_CHORD_NOTES * 4];
+                const int max = (int)(sizeof n / sizeof n[0]);
+                const int count = sc_band_seat_notes(&g_plan, &s, seat, t, t + SC_TICKS_PER_16, RATE, n, max);
+                int strokes = 0, perc = 0, rolls = 0;
+                for (int i = 0; i < count; ++i) {
+                    strokes += !n[i].roll;
+                    perc += !n[i].roll && SC_BAND_IS_PERC(n[i].pitch);
+                    rolls += n[i].roll != 0;
+                }
+                CHECK_MSG(strokes <= SC_BAND_DRUM_MAX_PER_STEP && perc <= 3, "tier %d take %u: %d strokes, %d of percussion",
+                          tier, (unsigned)take, strokes, perc);
+                most = strokes > most ? strokes : most;
+                crowded = count > crowded ? count : crowded;
+                both += perc && rolls;
+            }
+        }
+    CHECK(most >= 6 && crowded > 16 && both > 0);
+    printf("  rolls and percussion: at most %d strokes and %d hits in a 16th\n", most, crowded);
+
+    for (int eng = 0; eng < SC_ENGINE_COUNT; ++eng) {
+        rock(&s, (uint8_t)eng, 50);
+        const int seat = drums_seat(&s);
+        s.seats[seat].feel.pattern = SC_BAND_DRUM_sample_crowd_roll + 1;
+        s.seats[seat].feel.busy = 100;
+        s.seats[seat].voice_cap = 8;
+        for (int i = 0; i < SC_MAX_SEATS; ++i)
+            s.seats[i].echo = s.seats[i].room = 0;
+        const size_t loop = sc_song_loop_frames(&s, RATE);
+        float *a = play(&s, 256, loop * 3, NULL), *b = play(&s, 64, loop * 3, NULL), *c = play(&s, 333, loop * 3, NULL);
+        CHECK_MSG(!memcmp(a, b, loop * 3 * 8) && !memcmp(a, c, loop * 3 * 8), "engine %d: another block size", eng);
+        CHECK_MSG(!memcmp(a + 2 * loop, a + 4 * loop, loop * 8), "engine %d: loop 2 and 3", eng);
+        free(a); free(b); free(c);
+
+        test_engine t = te_make(RATE, 256);
+        te_post_song(&t, &s);
+        te_post(&t, SC_CMD_PLAY);
+        float out[128];
+        int most_held = 0, most_ringing = 0;
+        for (size_t at = 0; at < loop; at += 64) {
+            int held = 0, ringing = 0, hats = 0, shakers = 0;
+            sc_engine_render(t.e, out, 64);
+            for (int i = 0; i < SC_MAX_VOICES; ++i) {
+                const sc_voice *v = &t.e->pool.voices[i];
+                if (!v->active || v->seat != seat)
+                    continue;
+                ++ringing; /* the cap is for those that are held: what was struck again fades out beside them */
+                held += !v->released;
+                hats += !v->released && v->pitch == SC_BAND_DV_HH_CLOSED;
+                shakers += !v->released && v->pitch == SC_BAND_DV_SHAKER;
+            }
+            CHECK_MSG(held <= 8 && hats <= 1 && shakers <= 1, "engine %d: %d voices, %d hats, %d shakers", eng, held, hats, shakers);
+            most_held = held > most_held ? held : most_held;
+            most_ringing = ringing > most_ringing ? ringing : most_ringing;
+        }
+        printf("  engine %d: at most %d held, %d with those that fade, %u stolen\n", eng, most_held, most_ringing,
+               (unsigned)t.e->pool.stolen);
+        CHECK(most_held >= 5); /* a full pool takes the voice that has faded longest: loops stay the same, see above */
+        te_free(&t);
+    }
+}
+
 int main(void)
 {
     open_tables_reset();
@@ -288,5 +366,6 @@ int main(void)
     test_frames();
     test_snare_stays();
     test_sound();
+    test_with_percussion();
     return test_finish("test_band_rolls");
 }

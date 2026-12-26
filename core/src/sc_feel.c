@@ -24,6 +24,8 @@ void sc_feel_dynamics(const sc_feel *feel, sc_note *notes, int count)
         n->velocity = n->velocity == 0
                           ? k_accent_velocity[a]
                           : (uint16_t)((uint32_t)n->velocity * k_accent_velocity[2] / 65535u);
+        if (n->flags & SC_NOTE_FULL)
+            continue;
         int64_t len = ((int64_t)n->length_ticks * pct) / 100;
         n->length_ticks = (int32_t)(len < 1 ? 1 : len);
     }

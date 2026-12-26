@@ -116,7 +116,7 @@ static void one(const sc_song *s, uint8_t kind, int noise)
 int main(void)
 {
     static sc_song s;
-    static const uint8_t kinds[] = { SC_SHOTS_DRUMS, SC_SHOTS_CHORDS, SC_SHOTS_LEAD_NOTES, SC_SHOTS_EFFECTS, SC_SHOTS_TIMED };
+    static const uint8_t kinds[] = { SC_SHOTS_DRUMS, SC_SHOTS_CHORDS, SC_SHOTS_LEAD_NOTES, SC_SHOTS_EFFECTS, SC_SHOTS_TIMED, SC_SHOTS_PERC };
     char w[32];
     for (int e = 0; e < SC_ENGINE_COUNT; ++e)
         for (int how = 0; how < 3; ++how) {
@@ -169,6 +169,7 @@ int main(void)
     CHECK(sc_shots_word(&s, SC_SHOTS_LEAD_NOTES, 0, 60, w, sizeof w) == 2 && !strcmp(w, "C4"));
     CHECK(sc_shots_word(&s, SC_SHOTS_LEAD_NOTES, 0, 39, w, sizeof w) == 3 && !strcmp(w, "Eb2"));
     CHECK(sc_shots_word(&s, SC_SHOTS_DRUMS, 13, 0, w, sizeof w) && !strcmp(w, "snare-hard"));
+    CHECK(sc_shots_word(&s, SC_SHOTS_PERC, 7, 0, w, sizeof w) && !strcmp(w, "conga-slap"));
     CHECK(sc_shots_word(&s, SC_SHOTS_CHORDS, 1, 0, w, sizeof w) && !strcmp(w, "Fadd9"));
     CHECK(sc_shots_word(&s, SC_SHOTS_CHORDS, 5, 0, w, sizeof w) && !strcmp(w, "Fadd9-stab"));
     CHECK(sc_shots_word(&s, SC_SHOTS_CHORDS, 5, 0, w, 9) == 8 && !strcmp(w, "Fad-stab"));
