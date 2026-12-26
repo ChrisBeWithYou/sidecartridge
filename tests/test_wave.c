@@ -274,14 +274,17 @@ static void test_macros(void)
 enum { BANDS = 17 };
 static void bands_of(const float *b, double *db)
 {
+    static double cosine[1024];
     double e[BANDS] = { 0.0 }, all = 1e-20;
+    if (cosine[0] == 0.0)
+        for (int i = 0; i < 1024; ++i)
+            cosine[i] = cos(6.283185307179586 * i / 1024.0);
     for (int q = 1; q < 341; ++q) { /* bins of 47 Hz up to 16 kHz */
         double re = 0.0, im = 0.0;
         for (int i = 0; i < 1024; ++i) {
-            const double a = 6.283185307179586 * ((q * i) & 1023) / 1024.0;
-            const double x = (double)b[i] * (0.5 - 0.5 * cos(6.283185307179586 * i / 1024.0));
-            re += x * cos(a);
-            im += x * sin(a);
+            const double x = (double)b[i] * (0.5 - 0.5 * cosine[i]);
+            re += x * cosine[(q * i) & 1023];
+            im += x * cosine[(q * i + 768) & 1023];
         }
         const int band = (int)(2.0 * log2((double)q) + 1e-9);
         e[band] += re * re + im * im;
