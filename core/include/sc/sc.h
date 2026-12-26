@@ -177,6 +177,11 @@ bool sc_chord_type_fields(int type, uint8_t *triad, uint8_t *seventh, uint8_t *t
 bool sc_chord_type_in_v1(int type);
 bool sc_chord_type_offers_ninth(int type);
 
+/* Moves the root to a pitch class: writes degree and accidental and nothing else, named as spec 5.1 has
+ * it. `triad` is the sc_triad the chord has there, or -1 for whatever the key gives. An auto triad
+ * follows the new root, so state the triad if it has to stay. */
+void sc_slot_set_root(sc_slot *f, uint8_t key_root, uint8_t key_mode, int root_pc, int triad);
+
 /* The borrow action (spec 5.2): rewrites the slot to the parallel mode's chord on
  * the same degree, or back to the diatonic chord if it already is that chord.
  * Seventh bits, tensions and bass are kept. Returns false when the parallel mode

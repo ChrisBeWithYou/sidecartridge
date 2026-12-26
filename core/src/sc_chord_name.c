@@ -125,13 +125,55 @@ static void spell_note(char *out, size_t cap, int pc, int letter, bool sharp_key
     copy(out, cap, s);
 }
 
-int sc__root_accidentals(int key_root, int mode, int degree, int pc)
+/* ---- Which name a new root gets (5.1) --------------------------------------- */
+
+static int degree_at(int mode, int above)
 {
-    key_spell ks;
-    char name[4];
-    key_spelling(key_root, mode, &ks);
-    spell_note(name, sizeof name, pc, (ks.tonic_letter + degree) % 7, ks.sharp_key);
-    return (int)strlen(name) - 1;
+    for (int d = 0; d < 7; ++d)
+        if (sc__scale[mode][d] == sc__mod12(above))
+            return d;
+    return -1;
+}
+
+/* Signs in the spelled triad, each tone on its own letter; a double one counts 2. */
+static int triad_accidentals(int root_pc, int letter, int triad)
+{
+    const int third = acc_of((root_pc + sc__triad_third[triad]) % 12, (letter + 2) % 7);
+    const int fifth = acc_of((root_pc + sc__triad_fifth[triad]) % 12, (letter + 4) % 7);
+    const int root = acc_of(root_pc, letter);
+    return (root < 0 ? -root : root) + (third < 0 ? -third : third) + (fifth < 0 ? -fifth : fifth);
+}
+
+void sc_slot_set_root(sc_slot *f, uint8_t key_root, uint8_t key_mode, int root_pc, int triad)
+{
+    const int mode = key_mode < SC_MODE_COUNT ? key_mode : SC_MODE_MAJOR;
+    const int above = sc__mod12(root_pc - key_root % 12);
+    const int natural = degree_at(mode, above);
+    const int deg[2] = { degree_at(mode, above + 1), degree_at(mode, above - 1) }; /* flat, sharp */
+    int pick = -1;
+    if (natural >= 0) {
+        f->degree = (uint8_t)natural;
+        f->accidental = SC_ACC_NATURAL;
+        return;
+    }
+    const bool any = triad != SC_TRIAD_MAJ && triad != SC_TRIAD_MIN && triad != SC_TRIAD_DIM &&
+                     triad != SC_TRIAD_AUG; /* sus and power have no third to disagree */
+    for (int i = 0; i < 2 && pick < 0; ++i) {
+        const int src = deg[i] < 0 ? -1 : sc__source_mode(mode, deg[i], i == 0 ? -1 : 1);
+        if (src >= 0 && (any || sc__stack_triad(src, deg[i]) == triad))
+            pick = i;
+    }
+    if (pick < 0 && deg[0] >= 0 && deg[1] >= 0) {
+        key_spell ks;
+        const int t = any ? SC_TRIAD_MAJ : triad; /* what an auto triad is where no mode has the root */
+        key_spelling(key_root % 12, mode, &ks);
+        pick = triad_accidentals(sc__mod12(root_pc), (ks.tonic_letter + deg[1]) % 7, t) <
+               triad_accidentals(sc__mod12(root_pc), (ks.tonic_letter + deg[0]) % 7, t);
+    }
+    if (pick < 0)
+        pick = deg[0] < 0; /* a gap of three semitones: only one of them is there */
+    f->degree = (uint8_t)deg[pick];
+    f->accidental = (uint8_t)(pick ? SC_ACC_SHARP : SC_ACC_FLAT);
 }
 
 /* ---- Symbol pieces (6.4, 6.5) ----------------------------------------------- */

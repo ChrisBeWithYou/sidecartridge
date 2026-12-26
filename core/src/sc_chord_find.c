@@ -324,59 +324,6 @@ static bool rootless_dominant(const key_info *k, const hand *h, reading *out)
     return true;
 }
 
-/* ---- Spelling ----------------------------------------------------------------------------------- */
-
-/* Writes the root as degree `d` with an accidental, if a related mode has a chord there. `triad`: only
- * if it is that one, -1 = any. */
-static bool from_related_mode(const key_info *k, int d, int accidental, int triad, sc_slot *s)
-{
-    const int src = d < 0 ? -1 : sc__source_mode(k->mode, d, accidental == SC_ACC_FLAT ? -1 : 1);
-    if (src < 0 || (triad >= 0 && sc__stack_triad(src, d) != triad))
-        return false;
-    s->degree = (uint8_t)d;
-    s->accidental = (uint8_t)accidental;
-    return true;
-}
-
-/* As chord-model.md 5.1 has it: the simpler name. */
-static void simpler_name(const key_info *k, int root, int triad, sc_slot *s)
-{
-    int best = 99;
-    for (int d = 0; d < 7; ++d) {
-        const int off = sc__mod12(root - k->root - (int)sc__scale[k->mode][d]);
-        if (off != 1 && off != 11)
-            continue;
-        /* a tie goes to the flat, for a diminished chord to the sharp */
-        const int cost = 2 * sc__root_accidentals(k->root, k->mode, d, root) +
-                         ((off == 11) == (triad == SC_TRIAD_DIM));
-        if (cost < best) {
-            best = cost;
-            s->degree = (uint8_t)d;
-            s->accidental = (uint8_t)(off == 1 ? SC_ACC_SHARP : SC_ACC_FLAT);
-        }
-    }
-}
-
-/* Degree and accidental of a root. Outside the key, the chord of a related mode is written as in that
- * mode, so a borrowed chord gets the borrow action's bytes and a whole chord the name its root alone
- * has. `triad` -1: one note, whose triad comes from there too. */
-static void spell_root(const key_info *k, int root, int triad, sc_slot *s)
-{
-    const int d = degree_of(k, root);
-    const int over = degree_of(k, (root + 1) % 12), under = degree_of(k, (root + 11) % 12);
-    s->accidental = SC_ACC_NATURAL;
-    if (d >= 0) {
-        s->degree = (uint8_t)d;
-        return;
-    }
-    if (triad == SC_TRIAD_SUS2 || triad == SC_TRIAD_SUS4 || triad == SC_TRIAD_POWER)
-        triad = -1; /* no third disagrees with the one there */
-    if (from_related_mode(k, over, SC_ACC_FLAT, triad, s) ||
-        from_related_mode(k, under, SC_ACC_SHARP, triad, s))
-        return;
-    simpler_name(k, root, triad < 0 ? SC_TRIAD_MAJ : triad, s); /* the auto triad there is major */
-}
-
 /* ---- One and two pitch classes ------------------------------------------------------------------ */
 
 static bool two_notes(const key_info *k, const hand *h, reading *r)
@@ -435,7 +382,7 @@ static void write_slot(const key_info *k, const reading *r, uint8_t h[4])
 {
     sc_slot s;
     memset(&s, 0, sizeof s);
-    spell_root(k, r->root, r->triad, &s);
+    sc_slot_set_root(&s, (uint8_t)k->root, (uint8_t)k->mode, r->root, r->triad);
     s.tensions = (uint8_t)r->tensions;
     s.bass_iv = (uint8_t)r->bass_iv;
     for (int form = r->seventh != SC_SEV_NONE ? 0 : 1; form < 3; ++form) {
@@ -503,7 +450,7 @@ sc_find_status sc_chord_find(uint8_t key_root, uint8_t key_mode, const uint8_t *
         sc_slot s;
         sc_resolved got;
         memset(&s, 0, sizeof s);
-        spell_root(&k, h.low % 12, -1, &s); /* the triad is auto */
+        sc_slot_set_root(&s, (uint8_t)k.root, (uint8_t)k.mode, h.low % 12, -1); /* the triad is auto */
         sc_slot_pack(out->h, &s);
         sc__chord_resolve((uint8_t)k.root, (uint8_t)k.mode, out->h, &got);
         r.root = got.root_pc;
