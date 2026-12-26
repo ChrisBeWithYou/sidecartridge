@@ -32,6 +32,7 @@ set(SC_TESTS
   test_chip
   test_chip_drums
   test_fm
+  test_fm_signature
   test_wave
   test_sid
   test_quad
@@ -92,6 +93,18 @@ else()
   add_test(NAME test_from_top COMMAND test_from_top all)
 endif()
 
+# The sampled drums. Under an emulator the whole loops are fewer and shorter; the hits are all there.
+add_executable(test_pcm test_pcm.c)
+target_link_libraries(test_pcm PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_pcm PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_pcm COMMAND test_pcm)
+else()
+  add_test(NAME test_pcm COMMAND test_pcm all)
+endif()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
 # --list marks the feel a style starts with under --drums-next where that is not feel 0.
@@ -114,6 +127,10 @@ if(NOT CMAKE_CROSSCOMPILING)
   if(Python3_Interpreter_FOUND)
     add_test(NAME samples_verify
       COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
+    if(TARGET sc_hit) # the drum samples, made again from what they are made of
+      add_test(NAME pcm_tables
+        COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/pcmgen/gen_pcm.py --check --hit $<TARGET_FILE:sc_hit>)
+    endif()
     if(TARGET sc_prog_read) # the generator of the styles' progressions, on made-up files
       add_test(NAME test_gen_style_progs
         COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/test_gen_style_progs.py $<TARGET_FILE:sc_prog_read>)

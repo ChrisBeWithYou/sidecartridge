@@ -5,6 +5,7 @@
 #define SC_VOICE_BANK 16 /* first instrument id in sc_patch.voice */
 #define SC_VOICE_KIT  64 /* first extra kit; only a drums seat plays them */
 #define SC_VOICE_BANK2 80 /* the instruments go on here */
+#define SC_KIT_BANKED 4   /* kits in the tables of every engine */
 
 /* The instrument list: one id means the same kind of instrument on every engine. Append only:
  * the numbers are stored in songs. Ids below 16 are the role voices (0..6), 64 to 79 are kits,
@@ -51,6 +52,10 @@ typedef enum {
     SC_VOICE_WHISTLE,
     SC_VOICE_GLIDE,
     SC_VOICE_OCTAVE,
+    SC_VOICE_THIN_STRINGS,
+    SC_VOICE_TWIN_SQUARE,
+    SC_VOICE_GRIT_BASS,
+    SC_VOICE_LOG_MALLET,
     SC_VOICE_BANK_END,
     SC_VOICE_SYNC_LEAD = SC_VOICE_BANK2,
     SC_VOICE_PWM_LEAD,
@@ -68,9 +73,41 @@ typedef enum {
     SC_VOICE_METAL_PLUCK,
     SC_VOICE_ZIP_BASS,
     SC_VOICE_ECHO_PULSE,
+    SC_VOICE_SNAP_BASS,
+    SC_VOICE_BOUNCE_BASS,
+    SC_VOICE_GLASS_KEYS,
+    SC_VOICE_BITE_BRASS,
+    SC_VOICE_METAL_BELL,
+    SC_VOICE_SCREAM_LEAD,
+    SC_VOICE_HOLLOW_ORGAN,
+    SC_VOICE_TWANG_PLUCK,
+    SC_VOICE_FLIP_LEAD,
+    SC_VOICE_HARD_PLUCK,
+    SC_VOICE_KICK_BASS,
+    SC_VOICE_TIN_BUZZ,
+    SC_VOICE_CHORD_BUZZ,
+    SC_VOICE_ECHO_LEAD,
+    SC_VOICE_TRILL_LEAD,
+    SC_VOICE_DIVE_STAB,
+    SC_VOICE_TRAVEL_PAD,
+    SC_VOICE_TALK_LEAD,
+    SC_VOICE_SCAN_BASS,
+    SC_VOICE_TOWER_BELL,
+    SC_VOICE_GLASS_PLUCK,
+    SC_VOICE_STEP_KEYS,
+    SC_VOICE_BLOOM_KEYS,
+    SC_VOICE_WIDE_STACK,
+    SC_VOICE_HIT_BASS,
+    SC_VOICE_FIFTH_ARP,
+    SC_VOICE_SWEEP_LEAD,
+    SC_VOICE_RING_LEAD,
+    SC_VOICE_STAIR_BASS,
+    SC_VOICE_MORPH_LEAD,
+    SC_VOICE_FLIP_PLUCK,
+    SC_VOICE_TUNED_STATIC,
     SC_VOICE_BANK2_END
 } sc_voice_id;
-#define SC_VOICE_BANK_COUNT 57 /* both ranges */
+#define SC_VOICE_BANK_COUNT 93 /* both ranges */
 
 #define SC_VOICE_IS_INSTRUMENT(id) (((id) >= SC_VOICE_BANK && (id) < SC_VOICE_BANK_END) || \
                                     ((id) >= SC_VOICE_BANK2 && (id) < SC_VOICE_BANK2_END))
@@ -81,7 +118,10 @@ typedef enum {
 #define SC_VOICE_AT(index) ((index) < SC_VOICE_BANK_END - SC_VOICE_BANK ? (index) + SC_VOICE_BANK \
                             : (index) - (SC_VOICE_BANK_END - SC_VOICE_BANK) + SC_VOICE_BANK2)
 
-typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND, SC_KIT_COUNT } sc_kit_id;
+/* The first ones are in every engine's tables. The others are samples, with one of the first behind
+ * them for the drums that have none; sc_voice_name() is NULL where an engine plays another kit instead. */
+typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND,
+               SC_KIT_SAMPLED = SC_KIT_BANKED, SC_KIT_REAL, SC_KIT_COUNT } sc_kit_id;
 
 typedef enum { SC_FAMILY_KEYS = 0, SC_FAMILY_MALLET, SC_FAMILY_PLUCK, SC_FAMILY_STRINGS, SC_FAMILY_WIND,
                SC_FAMILY_BASS, SC_FAMILY_LEAD, SC_FAMILY_COUNT } sc_voice_family;
