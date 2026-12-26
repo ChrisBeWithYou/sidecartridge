@@ -396,7 +396,12 @@ static int do_action(ui_state *u, int action)
         printf("ui: screen %s\n", screen_names[u->screen]);
         break;
     case ACT_WRITE:
-        u->screen = u->screen == SCREEN_CHORDS ? SCREEN_STAGE : SCREEN_CHORDS;
+        if (u->pick.open) { /* from the band page always to the chords, whatever it lies over */
+            toggle_picker(u);
+            u->screen = SCREEN_CHORDS;
+        } else {
+            u->screen = u->screen == SCREEN_CHORDS ? SCREEN_STAGE : SCREEN_CHORDS;
+        }
         keys_spend(u);
         printf("ui: screen %s\n", screen_names[u->screen]);
         break;

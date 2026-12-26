@@ -16,6 +16,8 @@ int  keys_draw(gfx *g, uint32_t buttons, int x, int y, int size, uint32_t on, ui
 void keys_draw_center(gfx *g, uint32_t buttons, int cx, int cy, int size, uint32_t on,
                       uint32_t off);
 
+/* One hint, hint_measure() wide. */
+void hint_draw(gfx *g, const ui_binding *b, const char *label, int x, int y);
 /* One row along the bottom edge: the context's hints in order, as many as fit. */
 void hint_bar_draw(gfx *g, int w, int h, int ctx, int playing, int band);
 /* The same for what holds while the button `with` is held. */

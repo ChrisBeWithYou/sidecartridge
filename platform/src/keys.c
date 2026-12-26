@@ -79,8 +79,7 @@ void keys_draw_center(gfx *g, uint32_t buttons, int cx, int cy, int size, uint32
 
 /* ---- Hint bar --------------------------------------------------------------------- */
 
-/* What keys_shape.c measures. */
-static void hint(gfx *g, const ui_binding *b, const char *label, int x, int y)
+void hint_draw(gfx *g, const ui_binding *b, const char *label, int x, int y)
 {
     const theme *th = &theme_dark;
     const int ty = text_y(y, KEYS_S);
@@ -111,7 +110,7 @@ void hint_bar_draw(gfx *g, int w, int h, int ctx, int playing, int band)
             x += gfx_text(g, FONT_UI_M, x, ty, theme_dark.sec, "hold") + WORD_GAP;
             x += gfx_text(g, FONT_UI_M, x, ty, theme_dark.ink, label);
         } else {
-            hint(g, b, label, x, y);
+            hint_draw(g, b, label, x, y);
             x += hint_measure(b, label);
         }
         was = b;

@@ -527,6 +527,7 @@ static void test_bindings(void)
     for (int c = CTX_STAGE; c <= CTX_EFFECTS; ++c) {
         CHECK(binding_find(c, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
         CHECK(!binding_find(c, BTN_L1, -1)); /* nothing on the press itself */
+        CHECK(binding_find(c, BTN_R1, BTN_SELECT)->action == ACT_WRITE); /* to the chords */
         for (int seat = 0; seat < SC_MAX_SEATS; ++seat)
             CHECK(binding_find(c, picker_mute_button(seat), BTN_L1)->action == ACT_MUTE);
         CHECK(binding_find(c, BTN_START, -1)->action == ACT_PLAY);

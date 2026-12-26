@@ -87,6 +87,7 @@ const ui_binding ui_bindings[] = {
     { PRINT,  -1, BTN_SOUTH, ACT_PRINT_GO, B(BTN_SOUTH), 4, "print", "Start the print", 0, NULL },
     { PRINT,  -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 6, "close", "Close this page", 0, NULL },
     { PICKER, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 7, "close", "Close this page", 0, NULL },
+    { PICKER, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 0, "chords", "Write your own chords", 0, NULL },
     { PRINT,  -1, BTN_EAST, ACT_PRINT, B(BTN_EAST), 0, "close", "Close this page", 0, NULL },
     { PICKER, -1, BTN_EAST, ACT_PICKER, B(BTN_EAST), 0, "close", "Close this page", 0, NULL },
 
