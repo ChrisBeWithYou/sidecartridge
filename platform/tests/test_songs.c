@@ -3,7 +3,9 @@
  * song; and all of it with real files: a song written, saved and opened again prints the same bytes.
  * Plain C, no SDL.
  *
- * usage: test_songs [path to sc_render]   (without it the comparison with sc_render is left out) */
+ * usage: test_songs [all | path to sc_render]
+ * With the path everything is tried and compared with sc_render, with "all" everything but that comparison.
+ * With neither, for an emulator, the prints without a lead are a sample (test_no_lead). */
 #include "band_state.h"
 #include "chord_list.h"
 #include "print_page.h"
@@ -26,6 +28,7 @@
 #endif
 
 static int checks, failures;
+static int g_all; /* 0: under an emulator */
 
 #define CHECK(c)                                                                  \
     do {                                                                          \
@@ -1587,7 +1590,9 @@ static void live_with(const sc_song *g, int seat, const char *style, char mix[PR
 }
 
 /* Nobody sits in the lead's chair, or a pad does: his notes and the effects print as with a lead seated, as
- * sc_render makes them from the song's file, and as he is heard when somebody plays the melody. */
+ * sc_render makes them from the song's file, and as he is heard when somebody plays the melody.
+ * The sample is quicker songs and each thing once: lead notes and a live print with an empty chair and an echo,
+ * the effects with a pad in the chair, chord notes in a style that has neither echo nor room. */
 static void test_no_lead(const char *render)
 {
     static const struct { const char *style; int engine, echo, room, tape, take; } k[] = {
@@ -1611,6 +1616,9 @@ static void test_no_lead(const char *render)
         const int i = turn / 2, pad = turn % 2, wet = k[i].echo || k[i].room;
         if (pad && i != 0 && i != 2) /* twice is enough */
             continue;
+        if (!g_all && i != 0 && i != 3)
+            continue;
+        const int only = i ? 1 : pad ? 2 : 0; /* of the kinds, in the sample */
         band_init(&b, k[i].engine);
         for (int st = 0; st < sc_style_count(); ++st)
             if (!strcmp(sc_style_id(st), k[i].style))
@@ -1619,6 +1627,8 @@ static void test_no_lead(const char *render)
         b.take = k[i].take;
         memset(&seated, 0, sizeof seated);
         memset(&empty, 0, sizeof empty);
+        if (!g_all)
+            seated.tempo_bpm = empty.tempo_bpm = 180.0f;
         band_build(&b, &e, 0, &seated);
         b.chair_role[SC_SEAT_LEAD] = pad ? SC_SEAT_SECTION : CHAIR_NOBODY;
         band_build(&b, &e, 0, &empty);
@@ -1640,6 +1650,8 @@ static void test_no_lead(const char *render)
         dry.seats[at].echo = dry.seats[at].room = 0;
         for (int n = 0; n < 3; ++n) {
             const int fx = kinds[n].what == WHAT_EFFECTS;
+            if (!g_all && n != only)
+                continue;
             sc_shots_plan q, bare;
             CHECK(sc_shots_plan_make(&print, kinds[n].kind, PRINT_FILE_RATE, &q));
             CHECK(sc_shots_plan_make(&dry, kinds[n].kind, PRINT_FILE_RATE, &bare));
@@ -1661,7 +1673,13 @@ static void test_no_lead(const char *render)
             CHECK(strcmp(path, other) != 0 && same_file(path, other));
             clear_prints();
         }
-        effects_heard(k[i].take ? NULL : render, &print, k[i].style);
+        if (g_all || only == 2)
+            effects_heard(k[i].take ? NULL : render, &print, k[i].style);
+
+        if (!g_all && only != 0) {
+            remove(DIR_OUT "/empty.song");
+            continue;
+        }
 
         /* played live: the line alone is that of a lead who is seated, and so is the whole when the band is the same */
         char mix[3][PRINT_PATH_MAX], line[3][PRINT_PATH_MAX];
@@ -1687,6 +1705,8 @@ static void test_no_lead(const char *render)
 
 int main(int argc, char **argv)
 {
+    g_all = argc > 1;
+    const char *render = g_all && strcmp(argv[1], "all") ? argv[1] : NULL;
     test_autosave();
     test_asking();
     test_home();
@@ -1701,8 +1721,8 @@ int main(int argc, char **argv)
     test_style_song();
     test_left_over();
     test_whole_files();
-    test_files(argc > 1 ? argv[1] : NULL);
-    test_no_lead(argc > 1 ? argv[1] : NULL);
+    test_files(render);
+    test_no_lead(render);
     printf("test_songs: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }

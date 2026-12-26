@@ -324,7 +324,8 @@ if(SC_BUILD_TESTS)
   endif()
 
   # Songs: when and where one is saved, the sheets, the band behind a song, and real files: saved,
-  # opened and printed, by this code and by sc_render (not when that was built for another machine). No SDL.
+  # opened and printed, by this code and by sc_render (not when that was built for another machine; the test
+  # then also renders less, because it runs under an emulator). No SDL.
   add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c src/chord_list.c
     src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
     src/print_page.c src/tryout.c src/font.c src/font_data.c)
@@ -336,6 +337,8 @@ if(SC_BUILD_TESTS)
   if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME test_songs COMMAND test_songs $<TARGET_FILE:sc_render>)
     add_dependencies(test_songs sc_render)
+  elseif(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME test_songs COMMAND test_songs all)
   else()
     add_test(NAME test_songs COMMAND test_songs)
   endif()
