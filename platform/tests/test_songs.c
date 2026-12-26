@@ -1075,6 +1075,20 @@ static void test_files(const char *render)
     CHECK(work(&k, 9006.0) == SAY_RESTORED && !strcmp(s.file, "long.song"));
     CHECK(song_job_last(&job) == LAST_FOUND && !strcmp(job.info.file, "long.song"));
 
+    /* another song than the open one, but the last one all the same: a new song is not one yet. The next
+     * start looks for no song that is gone; brought back, it is the last one again */
+    session_ask(&s, ASK_NEW, NULL);
+    work(&k, 9007.0);
+    session_adopt(&s, "", "", 0);
+    look(&k, 9007.0);
+    session_ask(&s, ASK_DELETE, "c-major-1.song");
+    CHECK(work(&k, 9008.0) == SAY_DELETED && song_job_last(&job) == LAST_FOUND && !strcmp(job.info.file, "long.song"));
+    session_ask(&s, ASK_DELETE, "long.song");
+    CHECK(work(&k, 9009.0) == SAY_DELETED && song_job_last(&job) != LAST_BROKEN);
+    session_ask(&s, ASK_RESTORE, NULL);
+    CHECK(work(&k, 9010.0) == SAY_RESTORED && !s.file[0]);
+    CHECK(song_job_last(&job) == LAST_FOUND && !strcmp(job.info.file, "long.song"));
+
     /* no folder can be made: told, and nothing is lost */
     session_init(&s, 1);
     work(&k, 0.0);

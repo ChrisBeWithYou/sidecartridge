@@ -101,9 +101,11 @@ static void set_aside(song_job *j)
     j->result = song_move(from, to);
     if (j->result == SONG_EXISTS && remove(to) == 0)
         j->result = song_move(from, to);
-    if (j->result == SONG_OK && j->order.current) {
+    char last[SONG_FILE_MAX];
+    if (j->result == SONG_OK && last_read(j, last) && !strcmp(last, j->order.file)) {
         path_to(to, j, "", SONG_LAST_FILE);
         remove(to);
+        memcpy(j->was_last, last, sizeof last);
     }
 }
 
@@ -124,8 +126,10 @@ static void bring_back(song_job *j)
     }
     const char *a = strrchr(to, '/');
     song_info_make(&j->info, a ? a + 1 : to, read ? &j->doc : NULL);
-    if (j->result == SONG_OK && read && j->order.current)
-        last_write(j, j->info.file);
+    char last[SONG_FILE_MAX];
+    if (j->result == SONG_OK && read &&
+        (j->order.current || (!strcmp(j->was_last, j->order.file) && !last_read(j, last))))
+        last_write(j, j->info.file); /* and no other has become it since */
 }
 
 void song_job_run(song_job *j)
