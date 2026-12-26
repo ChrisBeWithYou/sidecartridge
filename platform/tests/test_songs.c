@@ -759,7 +759,7 @@ static session_say work(desk *k, double now)
 static void forget(void)
 {
     static const char *const file[] = { "c-major-1.song", "c-major-2.song", "d-minor-1.song", "last-song.txt",
-        "broken.song", "long.song", "long-2.song", "hand.song", "slip.song.txt", "deleted/c-major-1.song", "deleted/c-major-2.song", "deleted/broken.song", "deleted/d-minor-1.song" };
+        "broken.song", "long.song", "long-2.song", "hand.song", "slip.song.txt", "tune.song", "tune-2.song", "tune-3.song", "deleted/tune.song", "deleted/c-major-1.song", "deleted/c-major-2.song", "deleted/broken.song", "deleted/d-minor-1.song" };
     char p[256];
     for (size_t i = 0; i < sizeof file / sizeof file[0]; ++i) {
         snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file[i]);
@@ -838,6 +838,68 @@ static int same_file(const char *a, const char *b)
     free(x);
     free(y);
     return same;
+}
+
+static void put_file(const char *file, const char *text)
+{
+    char p[256];
+    snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file);
+    FILE *f = fopen(p, "wb");
+    CHECK(f != NULL);
+    if (f)
+        fputs(text, f), fclose(f);
+}
+
+static int file_is(const char *file, const char *text)
+{
+    char p[256];
+    unsigned char *x;
+    snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file);
+    const size_t n = bytes(p, &x);
+    const int same = x && n == strlen(text) && !memcmp(x, text, n);
+    free(x);
+    return same;
+}
+
+/* A deleted song comes back as the file it was, whatever is in it, also when its name has been taken;
+ * and a song this build does not understand completely is never written over. */
+static void test_whole_files(void)
+{
+#define NEWER "sidecartridge song 1.0\nname = Tune\ntempo = 90\nkey = C major\nglow = 7 # not known here\n\n[chords]\nchord = 1\n\nend\n"
+#define PLAIN "sidecartridge song 1.0\nname = Tune\ntempo = 91\nkey = C major\n\n[chords]\nchord = 4\n\nend\n"
+#define SPOILT "sidecartridge song 1.0\ntempo = lots\nend\n"
+    static desk k;
+    static const char *const old[] = { NEWER, PLAIN, SPOILT };
+    forget();
+    CHECK(song_folder(DIR_SONGS));
+    snprintf(job.dir, sizeof job.dir, "%s", DIR_SONGS);
+    memset(&k, 0, sizeof k);
+    band_init(&k.band, SC_ENGINE_CHIP);
+    chord_edit_init(&k.chords);
+    band_build(&k.band, &k.chords, 0, &k.song);
+    for (int i = 0; i < 3; ++i) {
+        put_file("tune.song", old[i]);
+        session_init(&s, 1);
+        work(&k, 0.0);
+        session_ask(&s, ASK_DELETE, "tune.song");
+        CHECK(work(&k, 1.0) == SAY_DELETED);
+        put_file("tune.song", PLAIN);
+        put_file("tune-2.song", PLAIN);
+        session_ask(&s, ASK_RESTORE, NULL);
+        CHECK(work(&k, 2.0) == SAY_RESTORED && !strcmp(s.list[0].file, "tune-3.song") && s.list[0].bad == (i == 2));
+        CHECK(file_is("tune-3.song", old[i]) && file_is("tune.song", PLAIN) && file_is("tune-2.song", PLAIN));
+        CHECK(!takes_away("deleted/tune.song") && takes_away("tune-3.song") && takes_away("tune-2.song"));
+    }
+
+    /* opened and changed: it goes into a copy, and the file keeps what we do not know */
+    put_file("tune.song", NEWER);
+    session_ask(&s, ASK_OPEN, "tune.song");
+    CHECK(work(&k, 3.0) == SAY_OPENED && s.foreign);
+    k.song.tempo_bpm = 120.0f;
+    look(&k, 4.0);
+    CHECK(work(&k, 1e5) == SAY_KEPT && !strcmp(s.file, "tune-2.song") && file_is("tune.song", NEWER));
+    CHECK(takes_away("tune-2.song") && takes_away("tune.song"));
+    forget();
 }
 
 /* A file print as the Print page makes it. */
@@ -1113,6 +1175,7 @@ int main(int argc, char **argv)
     test_sheets();
     test_band();
     test_left_over();
+    test_whole_files();
     test_files(argc > 1 ? argv[1] : NULL);
     printf("test_songs: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

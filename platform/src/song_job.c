@@ -118,11 +118,16 @@ static void bring_back(song_job *j)
     if (j->result == SONG_CANNOT_OPEN)
         return;
     const int read = j->result == SONG_OK; /* one that cannot be read comes back all the same */
+    char name[SONG_FILE_MAX], file[SONG_FILE_MAX];
+    snprintf(name, sizeof name, "%s", j->order.file);
+    name[strcspn(name, ".")] = '\0';
     j->result = song_move(from, to);
-    if (j->result == SONG_EXISTS && read) { /* somebody has its name by now */
-        j->result = song_save_new(j->dir, &j->doc, to, sizeof to);
-        if (j->result == SONG_OK)
-            remove(from);
+    /* Somebody has its name by now: the next one that is free. The file itself comes back, never a new one
+     * with what we made of it, which need not be all that is in it. */
+    for (int n = 2; n < 1000 && j->result == SONG_EXISTS; ++n) {
+        song_file_name(file, name, n);
+        path_to(to, j, "", file);
+        j->result = song_move(from, to);
     }
     const char *a = strrchr(to, '/');
     song_info_make(&j->info, a ? a + 1 : to, read ? &j->doc : NULL);
