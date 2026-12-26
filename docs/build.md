@@ -41,7 +41,8 @@ MIDI keyboards are read through the kernel's sequencer, `/dev/snd/seq`, with pla
 ALSA library or package is needed. On Windows it is WinMM, on macOS nothing yet.
 
 Without a system SDL2, add `-DSC_FETCH_SDL2=ON`. For a check without a screen or sound
-card, set `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null`.
+card, set `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=self-test.raw` (some builds of SDL refuse
+`/dev/null`).
 
 `bash tools/ci/linux-local.sh` runs the hosted Linux job in a container before a push: its system and
 compiler, `-Werror`, the build and the tests. A newer compiler warns about more than the handheld's, so

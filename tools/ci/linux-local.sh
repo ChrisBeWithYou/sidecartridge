@@ -43,6 +43,6 @@ docker run --rm -v "$SRC:/src:ro" -e KEEP="$KEEP" -e JOBS="$JOBS" "$IMAGE" bash 
   cmake --build build/linux -- -k "$KEEP"
   ctest --test-dir build/linux --output-on-failure -j "$JOBS"
   # as in the job, a failure of this one is shown and does not count
-  SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null \
+  SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=build/linux/self-test.raw \
     build/linux/platform/sidecartridge --self-test-quiet || echo "WARNING: the self-test failed"
 '

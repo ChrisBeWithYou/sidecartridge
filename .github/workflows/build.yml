@@ -36,7 +36,7 @@ jobs:
         env:
           SDL_VIDEODRIVER: dummy
           SDL_AUDIODRIVER: disk
-          SDL_DISKAUDIOFILE: /dev/null
+          SDL_DISKAUDIOFILE: build/linux/self-test.raw # SDL refuses /dev/null
         run: build/linux/platform/sidecartridge --self-test-quiet
 
   windows:
