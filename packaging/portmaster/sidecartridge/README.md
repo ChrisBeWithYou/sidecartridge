@@ -146,7 +146,7 @@ On the Print page Up and Down choose a row and Left and Right change it.
 
 | Row | Choices |
 |--|--|
-| WHAT | Loop, chops, a session of takes, drum hits, chord hits |
+| WHAT | Loop, chops, a session of takes, drum hits, chord hits, lead notes, chord notes |
 | LOOPS, SLICES or TAKES | How many |
 | DRUMS | The drummer in or out of the print |
 | COUNT-IN | Four clicks before a live print. Arm the sampler in the silence after them |
@@ -154,6 +154,18 @@ On the Print page Up and Down choose a row and Left and Right change it.
 
 South prints. A live print starts with silence: arm your sampler while the screen counts down.
 Any button stops it. Players you have muted are left out. East or a tap of R1 closes the page.
+
+The last four choices of WHAT are one-shots: one hit or note per slice, always a file. The two with
+notes are for playing a melody of your own on the sampler's pads, in the sound you have on R1:
+
+- LEAD NOTES: one file of 16 slices going up. The first is the low tonic of the key, the other 15 are
+  two octaves of the scale.
+- CHORD NOTES: a file for each different chord, 8 slices each: the notes of the chord from low to high,
+  then what else goes well with it, then the chord's own again an octave higher. The name has the
+  chord and its place in the progression (`soul_112_Cmaj_8sl_02-Fadd9.wav`; sharp chords are written as
+  flats). Two files fill 16 pads.
+
+On the sampler, load the file and chop it into equal regions, as many as the name says before `sl`.
 
 A tap is a press shorter than a quarter of a second with no other button in between; set
 `tap_ms` in the settings file if that does not suit your hands.

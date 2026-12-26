@@ -69,6 +69,7 @@ typedef struct ui_band {
     unsigned       fx_set;     /* effects set by hand, a bit per fx_id */
     unsigned       melody;     /* slots of melody.h being held */
     const print_status *print;
+    const sc_song *print_song; /* what the Print page shows and prints */
 } ui_band;
 
 #define UI_REQUESTS 16

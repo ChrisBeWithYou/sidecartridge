@@ -97,15 +97,16 @@ static void summary(gfx *g, const print_page *p, const print_view *v, int x, int
 {
     const theme *th = &theme_dark;
     const print_summary *s = v->sum;
-    const int left = x + 14, right = x + w - 14, one_shot = p->what == WHAT_DRUM_SHOTS ||
-                                                            p->what == WHAT_CHORD_SHOTS;
+    const int left = x + 14, right = x + w - 14, one_shot = print_page_shots(p);
     char line[96], a[16], b[16];
     gfx_rect(g, x, y, w, h, SC_ALPHA(DARK, 226));
     int pen = left + gfx_text(g, FONT_UI_M, left, y + 8, th->focus, "YOU GET") + 14;
 
     /* how long, first of all */
     number(s->seconds, a, sizeof a);
-    if (one_shot) {
+    if (s->files > 1) {
+        snprintf(line, sizeof line, "%d files of %d slices, %s seconds", s->files, s->loops, a);
+    } else if (one_shot) {
         snprintf(line, sizeof line, "%d slices, %s seconds", s->loops, a);
     } else {
         number(s->bars, b, sizeof b);
@@ -131,7 +132,9 @@ static void summary(gfx *g, const print_page *p, const print_view *v, int x, int
     }
     players(g, v, left, y + 54, w - 28);
     if (print_page_to_file(p)) {
-        snprintf(line, sizeof line, "prints/%s.wav", s->name);
+        int n = snprintf(line, sizeof line, "prints/%s.wav", s->name);
+        if (s->files > 1)
+            snprintf(line + n, sizeof line - (size_t)n, " and %d more", s->files - 1);
         gfx_text(g, FONT_UI_M, left, y + 116, th->sec, line);
     } else {
         int you = 0, left_out = 0;
@@ -165,7 +168,8 @@ static void action(gfx *g, const print_page *p, const print_view *v, int x, int 
         plate = th->sec;
         button = 0;
     } else {
-        big = print_page_to_file(p) ? "SAVE THE FILE" : "PRINT TO THE SAMPLER";
+        big = print_page_to_file(p) ? v->sum->files > 1 ? "SAVE THE FILES" : "SAVE THE FILE"
+                                    : "PRINT TO THE SAMPLER";
     }
     gfx_rect(g, x, y, w, h, plate);
     if (st->saving) { /* the plate fills up */
@@ -210,7 +214,9 @@ void print_page_draw(gfx *g, const print_page *p, const print_view *v)
         const int good = st->how == SAVE_OK;
         char line[96];
         gfx_rect(g, EDGE, y + 112, w, 28, good ? th->ink : SC_RGB(0xFF7A66));
-        if (good)
+        if (good && st->files > 1)
+            snprintf(line, sizeof line, "SAVED  prints/%s and %d more", st->name, st->files - 1);
+        else if (good)
             snprintf(line, sizeof line, "SAVED  prints/%s", st->name);
         else
             snprintf(line, sizeof line, "%s", save_text((save_result)st->how));

@@ -54,8 +54,13 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   you hear, over three octaves. A strip on the screen shows which button is which note.
 - **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
 - **The Print page.** Print a loop, a chop-ready loop cut into equal slices, several takes in
-  one file, or one-shots of drums or chords, each hit with every effect that is on. A live print is silent first, then starts on an exact sample while your
-  sampler records. A file print saves a WAV. Muted players are left out, but one-shots of the drums or chords can still be made.
+  one file, or one-shots, one per slice and each with every effect that is on: drum hits, chord hits,
+  the notes of your scale, or the notes that fit each chord. A live print is silent first, then starts
+  on an exact sample while your sampler records. A file print saves a WAV. Muted players are left out,
+  but one-shots of them can still be made.
+- **Your melody on your pads.** LEAD NOTES is one file of 16 single notes in the sound of the melody:
+  the low tonic, then two octaves of the scale going up. CHORD NOTES is a file for each chord with
+  eight notes that fit it. Nothing in them is a tune; that part is yours.
 - **Help.** Hold Select for a page that lists every button.
 - **Prints from the command line,** with one stem per player as well.
 
@@ -149,11 +154,20 @@ build/win/tools/render/Release/sc_render.exe --style soul --print chop --regions
 
 # One file per player
 build/win/tools/render/Release/sc_render.exe --style soul --print stems --out-dir build
+
+# Notes for a melody of your own: the scale in 16 slices, and a file of 8 slices for each chord
+build/win/tools/render/Release/sc_render.exe --style soul --sounds --print lead-notes --out-dir build
+build/win/tools/render/Release/sc_render.exe --style soul --sounds --print chord-notes --out-dir build
 ```
 
 The other kinds of print are `loop`, `live`, `session`, `drum-shots` and `chord-shots`.
 Prints are 44.1 kHz, 24-bit files unless you ask for something else. `--help` lists every
 option.
+
+On the sampler, load the file and chop it into equal regions, as many as its name says before `sl`:
+16 regions for `soul_112_Cmaj_16sl_lead.wav`, one per pad. The slices are exactly equal, so there is
+nothing to nudge. Two chord-notes files of 8 fill 16 pads; the number and the chord in the name
+(`soul_112_Cmaj_8sl_02-Fadd9.wav`) say which chord of the progression to play them over.
 
 ### On a handheld
 

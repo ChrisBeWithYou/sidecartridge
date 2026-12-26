@@ -16,7 +16,8 @@ typedef struct print_status {
     double        saved;      /* 0..1 of it */
     int           result;     /* 1: the last file print is over, with save_result `how` */
     int           how;
-    const char   *name;       /* its file */
+    const char   *name;       /* its file, or the first of them */
+    int           files;      /* how many */
 } print_status;
 
 typedef struct print_view {
