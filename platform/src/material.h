@@ -47,6 +47,7 @@ typedef struct mat_scene {
  * draws it). The ground lies there already. */
 typedef struct mat_effect {
     int      which, n;       /* fx_id; its step, 0 = off */
+    int      repeats, rooms; /* of SPACE (fx_shape.h) */
     int      x, y, unit;     /* top left, and pixels to a unit */
     double   light[FX_STEPS + 1], jump, lift; /* as in fx_pose, already through `pose` */
     uint32_t ground, accent; /* of the look, the accent lifted so that it reads on the ground */

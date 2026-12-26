@@ -56,7 +56,16 @@ static void test_space(void)
         const fx_square *q = &fx_space_room[i];
         CHECK(q->x >= 0 && q->y >= 0 && q->x + q->size <= FX_UNITS && q->y + q->size <= FX_UNITS);
     }
-    CHECK(fx_space_rooms(0) == 1 && fx_space_rooms(1) == 3 && fx_space_rooms(FX_STEPS) == 3);
+    CHECK(fx_space_rooms(0, 0) == 1 && fx_space_rooms(1, 0) == 3 && fx_space_rooms(FX_STEPS, 0) == 3);
+    for (int n = 0; n <= FX_STEPS; ++n) /* hardware mode: no room, and the echo comes back once */
+        CHECK(fx_space_repeats(n, 0) == n && fx_space_repeats(n, 1) == (n > 0) && fx_space_rooms(n, 1) == 0);
+    for (int on = 0; on < 2; ++on)
+        for (int i = 0; i < 3; ++i) {
+            const fx_square *q = &fx_hard_shape[on][i];
+            CHECK(q->x >= 0 && q->x + q->size <= FX_UNITS && q->y >= 4 && q->y + q->size <= FX_FLOOR);
+            CHECK(!i || q->x >= q[-1].x + q->size); /* side by side */
+        }
+    CHECK(fx_hard_shape[1][0].x == 0 && fx_hard_shape[1][2].x + fx_hard_shape[1][2].size == FX_UNITS);
     /* the thing sounds on the beat, each repeat a sixteenth after the one before */
     CHECK(fx_space_since(0.0, 0) == 0.0 && fx_space_since(4.0, 0) == 0.0 && fx_space_since(5.5, 0) == 1.5);
     CHECK(fx_space_since(1.0, 1) == 0.0 && fx_space_since(0.5, 1) == 3.5 && fx_space_since(15.5, 6) == 1.5);
@@ -94,7 +103,7 @@ static void test_tone(void)
 
 static void test_small(void)
 {
-    for (int e = 0; e < FX_COUNT; ++e) {
+    for (int e = 0; e < FX_STOPS; ++e) {
         int part[3] = { 0, 0, 0 }, edge = 0;
         for (int y = 0; y < FX_SMALL; ++y)
             for (int x = 0; x < FX_SMALL; ++x) {
@@ -105,7 +114,7 @@ static void test_small(void)
             }
         CHECK(part[1] > 20 && part[2] > 5 && edge > 10 && edge < part[1]); /* on and off differ in shape */
     }
-    CHECK(fx_small_at(-1, 0, 0, 0) == 0 && fx_small_at(FX_COUNT, 0, 13, 0) == 0 && fx_small_at(0, 14, 0, 0) == 0);
+    CHECK(fx_small_at(-1, 0, 0, 0) == 0 && fx_small_at(FX_STOPS, 0, 13, 0) == 0 && fx_small_at(0, 14, 0, 0) == 0);
 }
 
 int main(void)

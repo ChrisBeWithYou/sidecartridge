@@ -1,0 +1,72 @@
+# The switch at the end of the EFFECTS row: off and on again on an old chip, what SPACE and TONE say
+# meanwhile, no use for it on the wavetable chip, one old chip among its players, and the song's own back.
+#   sidecartridge --screen title --songs-dir songs-hardware --script hardware_pages.txt
+1800 South
+3000 L1
+3300 Up
+3350 Up
+# START switches it on: the echo without its room, no filter
+4000 shot hw-01-space-on.bmp
+4100 South
+4600 shot hw-02-space-more.bmp
+4700 Right
+5100 South
+5400 shot hw-03-tone-refused.bmp
+5500 Right
+7600 shot hw-04-switch-on.bmp
+# on already: nothing happens; then off, before the bar line and after it
+7700 South
+7800 North
+7900 shot hw-05-switching-off.bmp
+11500 shot hw-06-switch-off.bmp
+11600 Right
+12000 shot hw-07-space-off.bmp
+12100 Right
+12500 shot hw-08-tone-off.bmp
+12600 South
+12700 South
+15500 shot hw-09-tone-set.bmp
+# on again: what was set by hand waits
+15600 Right
+15700 South
+19000 shot hw-10-on-again.bmp
+19100 Left
+19500 shot hw-11-tone-waits.bmp
+19600 Right
+20900 Down
+21000 Down
+21500 shot hw-12-strip-on.bmp
+# to the wavetable chip
+21600 Left
+21700 Left
+25500 shot hw-13-strip-wave.bmp
+25600 Up
+25700 Up
+26200 shot hw-14-not-here.bmp
+26300 North
+26500 shot hw-15-refused.bmp
+29000 Right
+29500 shot hw-16-space-wave.bmp
+29600 Right
+30000 shot hw-17-tone-wave.bmp
+30100 Right
+# one player on another chip
+30200 Up
+30300 L2+
+31100 L2-
+34500 Down
+35000 shot hw-18-one-old-chip.bmp
+35100 Right
+35500 shot hw-19-space-mixed.bmp
+35600 Left
+# and back: the song has kept it
+35700 Down
+35800 Down
+35900 Right
+36000 Right
+39500 Up
+39600 Up
+40200 shot hw-20-kept.bmp
+40300 Select+
+41100 shot hw-21-help.bmp
+41200 Select-

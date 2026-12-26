@@ -6,6 +6,11 @@
 
 /* The effects there are, in their order on the page. The row has room for FX_PLACES. */
 typedef enum { FX_SPACE = 0, FX_TONE, FX_COUNT } fx_id;
+/* After them on the row, a switch and no amount: hardware mode (sc_hardware.c). It has no pick and no
+ * style's own. Its name for the screen is written here and nowhere else, in capitals. */
+#define FX_HARD      FX_COUNT
+#define FX_STOPS     (FX_COUNT + 1)
+#define FX_HARD_NAME "HARDWARE"
 #define FX_PLACES 4
 #define FX_STEPS  6  /* an amount is off, or one to six pips */
 #define FX_UNITS  44 /* a picture is this many units each way */
@@ -34,7 +39,10 @@ int  fx_strip_x(int screen_w, int i);
 typedef struct fx_square { int x, y, size; } fx_square;
 extern const fx_square fx_space_shape[FX_STEPS + 1]; /* the thing, then its repeats 1 to 6 */
 extern const fx_square fx_space_room[3];             /* outlines, the nearest first */
-int    fx_space_rooms(int n);                        /* how many of them at step n */
+/* How many of them at step n, and how many repeats. hard: in hardware mode, where the echo comes back
+ * once and there is no room. */
+int    fx_space_rooms(int n, int hard);
+int    fx_space_repeats(int n, int hard);
 /* Sixteenths since shape k was last heard, 0 to 4, at a place in the bar: the thing sounds on
  * every beat, repeat k k sixteenths later. */
 double fx_space_since(double step, int k);
@@ -47,6 +55,11 @@ double fx_space_since(double step, int k);
  * gets teeth: that is the dirt. Returns the first column beyond the slope's shoulder, from which
  * a dashed line shows what was taken. */
 int    fx_tone_heights(int n, int lift, int out[FX_COLUMNS]);
+
+/* ---- The switch: three players on their floor, close together or as far apart as it goes ---- */
+
+extern const fx_square fx_hard_shape[2][3]; /* off and on; left, centre and right */
+#define FX_FLOOR 38 /* where they stand */
 
 /* ---- Small, for the strip ------------------------------------------------------------------ */
 

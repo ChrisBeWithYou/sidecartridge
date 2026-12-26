@@ -54,7 +54,7 @@ static int context(const ui_state *u)
     if (u->print.open)
         return CTX_PRINT;
     if (u->pick.open)
-        return CTX_SONG + u->pick.row;
+        return u->pick.row == ROW_EFFECTS && u->pick.fx == FX_HARD ? CTX_SWITCH : CTX_SONG + u->pick.row;
     return u->screen == SCREEN_STAGE ? CTX_STAGE : u->chords->detail ? CTX_DETAIL : CTX_CHORDS;
 }
 

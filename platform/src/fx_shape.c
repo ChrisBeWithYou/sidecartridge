@@ -47,9 +47,14 @@ const fx_square fx_space_shape[FX_STEPS + 1] = {
 };
 const fx_square fx_space_room[3] = { { 0, 0, 44 }, { 14, 2, 28 }, { 26, 4, 16 } };
 
-int fx_space_rooms(int n)
+int fx_space_rooms(int n, int hard)
 {
-    return n > 0 ? 3 : 1;
+    return hard ? 0 : n > 0 ? 3 : 1;
+}
+
+int fx_space_repeats(int n, int hard)
+{
+    return hard && n > 1 ? 1 : n;
 }
 
 double fx_space_since(double step, int k)
@@ -80,9 +85,15 @@ int fx_tone_heights(int n, int lift, int out[FX_COLUMNS])
     return c + 2;
 }
 
+/* ---- The switch ----------------------------------------------------------------------- */
+
+const fx_square fx_hard_shape[2][3] = {
+    { { 8, 28, 8 }, { 18, 26, 8 }, { 28, 28, 8 } }, { { 0, 28, 8 }, { 18, 26, 8 }, { 36, 28, 8 } }
+};
+
 /* ---- Small -------------------------------------------------------------------------- */
 
-static const char *const small_picture[FX_COUNT][FX_SMALL] = {
+static const char *const small_picture[FX_STOPS][FX_SMALL] = {
     [FX_SPACE] = { "..............", "...........++.", "...........++.", "..............",
                    "......++++....", "......++++....", "......++++....", "......++++....",
                    "######........", "######........", "######........", "######........",
@@ -90,12 +101,16 @@ static const char *const small_picture[FX_COUNT][FX_SMALL] = {
     [FX_TONE] = { "..............", "..............", "..............", "......++......",
                   "......++......", ".....++++.....", ".....++++.....", "#########.....",
                   "##########....", "##########....", "###########...", "############..",
-                  "############..", "##############" }
+                  "############..", "##############" },
+    [FX_HARD] = { "..............", "..............", "..............", ".....####.....",
+                  ".....####.....", "++++.####.++++", "++++.####.++++", "++++.####.++++",
+                  "++++......++++", "..............", "##############", "##############",
+                  "..............", ".............." }
 };
 
 static int small_part(int which, int x, int y)
 {
-    if (which < 0 || which >= FX_COUNT || x < 0 || y < 0 || x >= FX_SMALL || y >= FX_SMALL)
+    if (which < 0 || which >= FX_STOPS || x < 0 || y < 0 || x >= FX_SMALL || y >= FX_SMALL)
         return 0;
     const char c = small_picture[which][y][x];
     return c == '#' ? 1 : c == '+' ? 2 : 0;
