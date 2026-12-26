@@ -41,6 +41,15 @@ void band_restyle(band_state *b, int style);
  * lineup: for testing, players to fill the band up to, 0 = as it is. */
 void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_song *song);
 
+/* The player of the melody when no lead sits on the Stage. It has the style's lead sound, or the one
+ * picked for the lead's chair, and sends nothing to the echo and the room. */
+void band_lead_make(const band_state *b, sc_seat *seat);
+/* The song for a one-shot print of the lead's notes, or of the effects on his chip, when none is seated:
+ * that player on the free seat `lead`, with the echo and room the style gives an empty lead's chair, as
+ * sc_render has it from the song's file. With no seat free the song is only copied. The effects
+ * take the echo and room of the seat `lead` alone. */
+void band_lead_print(const band_state *b, const sc_song *song, int lead, bool effects, sc_song *out);
+
 /* A song as it goes into a file, and back. muted: the players muted live, a bit per seat. */
 void band_to_doc(const band_state *b, const chord_edit *chords, const sc_song *song, uint32_t muted,
                  const char *name, song_doc *d);

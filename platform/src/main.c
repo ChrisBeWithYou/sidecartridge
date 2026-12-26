@@ -240,23 +240,12 @@ static void lead_find(app *a)
     a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
 }
 
-/* The player of the melody when no lead sits on the Stage. It has the style's lead sound, or the
- * one picked for the lead's chair. */
-static void lead_make(const app *a, sc_seat *s)
-{
-    sc_seat_default(s, SC_SEAT_LEAD);
-    s->level = LIVE_LEVEL;
-    s->print = 0;
-    s->patch.macros[SC_MACRO_TONE] = LIVE_TONE;
-    sound_pick_apply(&a->band.sounds[LIVE_PART], s, a->band.engine, a->band.style);
-}
-
-/* That player is only in the engine's copy of the song. */
+/* The player of the melody when no lead sits on the Stage is only in the engine's copy of the song. */
 static void lead_hide(const app *a, sc_song *song)
 {
     sc_seat *s = &song->seats[a->lead];
     if (a->lead_hidden && !s->enabled)
-        lead_make(a, s);
+        band_lead_make(&a->band, s);
 }
 
 /* The song the Print page is about. A print of the melody's notes needs its player too, and
@@ -265,13 +254,7 @@ static const sc_song *song_to_print(app *a)
 {
     if (!a->lead_hidden || (!print_page_notes(&a->ui.print) && !print_page_effects(&a->ui.print)))
         return &a->edit;
-    a->notes_song = a->edit;
-    lead_hide(a, &a->notes_song);
-    const sc_seat *was = &a->edit.seats[a->lead]; /* the empty chair still has what the style sends from it */
-    if (print_page_effects(&a->ui.print) && !was->enabled && was->role == SC_SEAT_LEAD) {
-        a->notes_song.seats[a->lead].echo = was->echo;
-        a->notes_song.seats[a->lead].room = was->room;
-    }
+    band_lead_print(&a->band, &a->edit, a->lead, print_page_effects(&a->ui.print), &a->notes_song);
     return &a->notes_song;
 }
 
@@ -280,7 +263,7 @@ static const char *lead_sound(const app *a)
 {
     sc_seat s = a->edit.seats[a->lead];
     if (!s.enabled)
-        lead_make(a, &s);
+        band_lead_make(&a->band, &s);
     const char *name = sc_voice_name(s.patch.engine, sc_seat_voice(&s));
     return name ? name : "";
 }
