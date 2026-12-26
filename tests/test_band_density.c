@@ -1,6 +1,7 @@
 /* Density: what the drummer's two hands and two feet play in each tier of every groove. */
 #include "band_drums.h"
 #include "band_plan.h"
+#include "band_takes.h"
 #include "test_util.h"
 
 #include <string.h>
@@ -122,9 +123,9 @@ static void test_takes(void)
                     int hands = 0;
                     for (int k = i; k < n && g_n[0][k].tick == g_n[0][i].tick; ++k)
                         hands += !is_foot(g_n[0][k].pitch);
-                    CHECK_MSG(hands <= 3, "%s tier %d take %u tick %d: %d hands",
-                              sc_band_drum_grooves[g].id, t, (unsigned)take, (int)g_n[0][i].tick,
-                              hands);
+                    CHECK_MSG(hands <= (g >= FIRST_STAGE ? 2 : 3),
+                              "%s tier %d take %u tick %d: %d hands", sc_band_drum_grooves[g].id,
+                              t, (unsigned)take, (int)g_n[0][i].tick, hands);
                     if (g_n[0][i].pitch != SC_BAND_DV_KICK)
                         continue;
                     kicks = g_n[0][i].tick - last == SC_TICKS_PER_16 ? kicks + 1 : 1;
@@ -136,6 +137,40 @@ static void test_takes(void)
                               sc_band_drum_grooves[g].id, t, (unsigned)take);
                 }
             }
+}
+
+/* In loops long enough for fills the crash a fill lands on takes one of the two hands. */
+static void test_landings(void)
+{
+    static sc_band_drum_edits edits;
+    int crashes = 0;
+    for (int g = 0; g < SC_BAND_DRUM_COUNT; ++g)
+        for (int t = 0; t < SC_BAND_TIER_COUNT; ++t)
+            for (int bars = 8; bars <= 16; bars += 4)
+                for (uint32_t take = 0; take < 3; ++take) {
+                    sc_band_drummer d;
+                    memset(&d, 0, sizeof d);
+                    d.groove = (uint8_t)g;
+                    d.density = (uint8_t)(t + 1);
+                    d.loop_ticks = bars * BAR;
+                    d.seed = take * 0x9e3779b9u;
+                    d.flags = SC_BAND_DRUMS_CRASH_WRAP;
+                    sc_band_take_drums(&edits, &d);
+                    const int n = sc_band_drums_notes_edited(&d, &edits, 0, d.loop_ticks, g_n[0], CAP);
+                    CHECK(n < CAP);
+                    for (int i = 0, k; i < n; i = k) {
+                        int hands = 0;
+                        for (k = i; k < n && g_n[0][k].tick == g_n[0][i].tick; ++k) {
+                            hands += !is_foot(g_n[0][k].pitch);
+                            crashes += g >= FIRST_STAGE && g_n[0][k].pitch == SC_BAND_DV_CRASH;
+                        }
+                        CHECK_MSG(hands <= (g >= FIRST_STAGE ? 2 : 3),
+                                  "%s tier %d, %d bars, take %u tick %d: %d hands",
+                                  sc_band_drum_grooves[g].id, t, bars, (unsigned)take,
+                                  (int)g_n[0][i].tick, hands);
+                    }
+                }
+    CHECK(crashes > 0);
 }
 
 /* A drummer whose tiers differ in strokes differs less in loudness. */
@@ -171,6 +206,7 @@ int main(void)
 {
     test_every_groove();
     test_takes();
+    test_landings();
     test_levels();
     return test_finish("test_band_density");
 }

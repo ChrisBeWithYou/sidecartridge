@@ -140,7 +140,7 @@ if(SC_BUILD_TESTS)
   # material's geometry. No SDL.
   add_executable(test_stage tests/test_stage.c src/stage_model.c src/block_shape.c src/motion.c)
   target_include_directories(test_stage PRIVATE src)
-  target_link_libraries(test_stage PRIVATE sc_core sc_warnings)
+  target_link_libraries(test_stage PRIVATE sc_core sc_core_internal sc_warnings)
   if(NOT WIN32)
     target_link_libraries(test_stage PRIVATE m)
   endif()

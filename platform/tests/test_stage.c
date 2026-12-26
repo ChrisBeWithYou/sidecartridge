@@ -3,6 +3,7 @@
 #include "block_shape.h"
 #include "motion.h"
 #include "stage_model.h"
+#include "sc_internal.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -251,6 +252,46 @@ static void test_position(void)
     stage_position_at(&s, 0.0, &p);
     CHECK(p.chord == 0 && approx(p.since, 960.0, 1e-6));
 
+    /* longer than a loop can be: what begins after its end is never heard, so it is never next */
+    sc_song_demo(&s);
+    s.chords[0].length_16ths = s.chords[1].length_16ths = 16 * 16;
+    stage_position_at(&s, 20.0 * bar, &p);
+    CHECK(p.chord == 1 && p.next == 0 && p.to_next == 12.0 * bar);
+    s.chords[1].length_16ths = 20 * 16; /* and one that reaches over the end is cut there */
+    stage_position_at(&s, 31.0 * bar, &p);
+    CHECK(p.chord == 1 && p.next == 0 && p.to_next == bar);
+    stage_position_at(&s, 33.0 * bar, &p);
+    CHECK(p.chord == 0 && p.since == bar);
+    s.chords[0].length_16ths = 40 * 16;
+    stage_position_at(&s, 5.0 * bar, &p);
+    CHECK(p.chord == 0 && p.next == 0 && p.to_next == 27.0 * bar);
+
+    /* any song: the chord that the engine plays, for as long as it plays it */
+    static const uint16_t length[] = { 0, 1, 2, 8, 16, 24, 64, 200, 512 };
+    unsigned r = 1;
+    int wrong = 0;
+    for (int k = 0; k < 3000; ++k) {
+        int64_t start[SC_MAX_CHORDS], len[SC_MAX_CHORDS];
+        s.chord_count = (uint8_t)(1 + k % 7);
+        for (int i = 0; i < s.chord_count; ++i) {
+            r = r * 1103515245u + 12345u;
+            s.chords[i].length_16ths = length[(r >> 16) % 9u];
+            s.chords[i].push = (uint8_t)((r >> 24) % 4u);
+        }
+        const int64_t total = sc__song_total_ticks(&s);
+        const int n = sc__chord_windows(&s, start, len);
+        for (int i = 0; i < n; ++i) {
+            if (len[i] <= 0)
+                continue;
+            const double mid = (double)((start[i] + len[i] / 2) % total);
+            stage_position_at(&s, mid, &p);
+            wrong += p.chord != i || p.since != (double)(len[i] / 2) || p.to_next != (double)(len[i] - len[i] / 2) ||
+                     len[p.next] <= 0 || start[p.next] != (start[i] + len[i]) % total;
+        }
+    }
+    CHECK(!wrong);
+
+    sc_song_demo(&s);
     s.chord_count = 1;
     stage_position_at(&s, 100.0, &p);
     CHECK(p.chord == 0 && p.next == 0);

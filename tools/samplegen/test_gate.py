@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
-"""Tests of the licence gate, the source list loader and the credits. No network.
+"""Tests of the licence gate, the cache of originals, the source list loader, the credits
+and the verifier. No network.
 
     python -I tools/samplegen/test_gate.py
 """
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import io
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import fetch  # noqa: E402
+import sgcodec as codec  # noqa: E402
 import sgcommon as sg  # noqa: E402
 import sgcredits  # noqa: E402
+import verify  # noqa: E402
 
 CC0_TEXT = b"Creative Commons Legal Code\n\nCC0 1.0 Universal\n\nStatement of Purpose ...\n"
 BY4_TEXT = b"Attribution 4.0 International\n\nCreative Commons Corporation is not a law firm ...\n"
@@ -111,6 +117,25 @@ class Gate(unittest.TestCase):
         page = b"<html><script>var x = 'This set';</script><p>This set is <b>in the public</b> domain.</p></html>"
         self.assertTrue(fetch.gate(src, {"LICENSE": CC0_TEXT, "README": b"-", "page.html": page})["pass"])
 
+    def test_a_page_that_is_not_shipped_is_scanned_too(self):
+        src = source("cc-by-4.0", "required")
+        src["licence_file"].append({"save_as": "page.html", "require": ["CC BY 4.0"]})
+        texts = {"LICENSE": BY4_TEXT, "README": b"This set is in the public domain.\n",
+                 "page.html": b"<p>All sets are CC BY 4.0.</p>"}
+        self.assertTrue(fetch.gate(src, texts)["pass"])
+        texts["page.html"] += b"<p>Attribution-<b>NonCommercial</b></p>"
+        for shipped_only in (False, True):
+            g = fetch.gate(src, texts, shipped_only)
+            self.assertFalse(g["pass"])
+            self.assertIn(("page.html", "refused condition"), [(c["file"], c.get("role")) for c in g["checks"]])
+
+    def test_a_page_that_is_not_shipped_cannot_name_the_licence(self):
+        src = source("cc-by-4.0", "required")
+        src["licence_file"].append({"save_as": "page.html"})
+        self.assertFalse(fetch.gate(src, {"LICENSE": b"Do what you like.\n",
+                                          "README": b"This set is in the public domain.\n",
+                                          "page.html": b"<p>CC BY 4.0</p>"})["pass"])
+
 
     def test_a_checkout_has_no_web_page(self):
         src = source(quote_file="page.html")
@@ -122,6 +147,58 @@ class Gate(unittest.TestCase):
         self.assertIn("scope", g)
         texts["README"] += b"Attribution-ShareAlike\n"
         self.assertFalse(fetch.gate(src, texts, shipped_only=True)["pass"])
+
+
+class Cache(unittest.TestCase):
+    """An original already in the cache is skipped only while it has its hash."""
+    GOOD, BAD = b"RIFF good", b"RIFF evil"     # the same size
+
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.cache = Path(tmp.name) / "cache"
+        self.clone = Path(tmp.name) / "clone"
+        self.clone.mkdir()
+        (self.clone / "LICENSE").write_bytes(CC0_TEXT)
+        (self.clone / "README").write_bytes(b"This set is in the public domain.\n")
+        (self.clone / "a.wav").write_bytes(self.GOOD)
+        self.sha = hashlib.sha256(self.GOOD).hexdigest()
+        self.log = {}
+        self.assertTrue(self.take())
+        self.held = self.cache / "a-set" / "files" / "a.wav"
+
+    def take(self) -> bool:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return fetch.from_clone("a-set", source(), [self.sha], self.clone, self.cache, self.log)
+
+    def fetch(self, asked: list) -> bool:
+        def get(url):
+            asked.append(url)
+            return self.GOOD
+        place = {"base_url": "https://example.org/", "files": {self.sha: {"path": "a.wav"}}}
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch.object(fetch, "http_get", get):
+            return fetch.fetch_source("a-set", source(), place, [self.sha], self.cache, self.log)
+
+    def test_a_damaged_original_is_taken_from_the_checkout_again(self):
+        for body in (self.BAD, self.GOOD[:4]):
+            self.held.write_bytes(body)
+            self.assertTrue(self.take())
+            self.assertEqual(self.held.read_bytes(), self.GOOD)
+
+    def test_a_damaged_original_the_checkout_lacks_is_reported(self):
+        (self.clone / "a.wav").unlink()
+        self.assertTrue(self.take())            # the cached one is good
+        self.held.write_bytes(self.BAD)
+        self.assertFalse(self.take())
+
+    def test_a_damaged_original_is_fetched_again_and_a_good_one_is_not(self):
+        asked = []
+        self.assertTrue(self.fetch(asked))
+        self.assertEqual(asked, [])
+        self.held.write_bytes(self.BAD)
+        self.assertTrue(self.fetch(asked))
+        self.assertEqual(asked, ["https://example.org/a.wav"])
+        self.assertEqual(self.held.read_bytes(), self.GOOD)
 
 
 class SourceList(unittest.TestCase):
@@ -342,6 +419,48 @@ class Credits(unittest.TestCase):
         self.assertTrue(credits)
         for sid, cred in credits.items():
             self.assertNotIn("title", cred, sid)
+
+
+class Verifier(unittest.TestCase):
+    def test_a_licence_file_dropped_from_the_manifest_is_noticed(self):
+        man = sg.read_json(sg.ROOT / sg.MANIFEST_JSON)
+        rows = {r["id"]: r for r in man["samples"]}
+
+        def errors() -> list[str]:
+            rep = verify.Report()
+            with contextlib.redirect_stdout(io.StringIO()):
+                verify.check_provenance(rows, man, sg.ROOT, rep)
+            return rep.errors
+
+        self.assertEqual(errors(), [])
+        src = man["sources"]["reed-piano-set"]
+        src["license_files"] = [lf for lf in src["license_files"] if lf["name"] != "LICENSE"]
+        self.assertEqual(errors(), ["source reed-piano-set: the licence files kept are not the ones "
+                                    "the source list ships"])
+
+
+
+    def test_a_c_report_must_have_exactly_the_banks_zones(self):
+        pcm = [0] * 16
+        bank = {"zones": [{"id": "a", "loop_block": None}, {"id": "b", "loop_block": None}],
+                "arrays": {"a": b"\0" * 9, "b": b"\0" * 9}, "instruments": [{"credit": "none"}],
+                "check": {"step_q16": 65536, "frames": 4}, "credits_text": sgcredits.c_source(MAN, CREDITS)}
+        text = sgcredits.parse_c_source(bank["credits_text"])
+        hashes = f"16 {codec.fnv1a64(pcm):016x} {codec.fnv1a64([0] * 4):016x}"
+        tail = f"total 18 18 1\ncredits {len(text)} 0 {sum(map(len, text))} 0\n"
+
+        def errors(*zones: int) -> list[str]:
+            rep = verify.Report()
+            with tempfile.TemporaryDirectory() as d, contextlib.redirect_stdout(io.StringIO()):
+                p = Path(d) / "ccheck.txt"
+                p.write_text("".join(f"{i} {hashes}\n" for i in zones) + tail, encoding="ascii")
+                verify.check_c(p, bank, {"a": pcm, "b": pcm}, rep)
+            return rep.errors
+
+        self.assertEqual(errors(0, 1), [])
+        self.assertEqual(len(errors(1, 2)), 1)      # the right number of lines, zone 0 missing
+        self.assertEqual(len(errors(0)), 1)
+        self.assertEqual(len(errors(0, 1, 2)), 1)
 
 
 if __name__ == "__main__":
