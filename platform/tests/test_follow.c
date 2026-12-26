@@ -206,6 +206,46 @@ static void test_undo(void)
     CHECK(chord_redo(&e) && opens(third) && key_of(third) && tempo_of(third));
     expect_mine();
 
+    /* it stays one step when one looks around in between: cursor, detail view, key line */
+    for (int look = 0; look < 5; ++look) {
+        start();
+        style(other);
+        press();
+        switch (look) {
+        case 0: chord_move(&e, BTN_RIGHT); break;
+        case 1: chord_detail_toggle(&e); break;
+        case 2: chord_detail_toggle(&e), chord_detail_key(&e); break;
+        case 3: chord_detail_toggle(&e), chord_detail_move(&e, BTN_RIGHT); break;
+        default: chord_lock(&e); break;
+        }
+        press();
+        CHECK(style(third) && f.on && e.undos == 1);
+        CHECK(chord_undo(&e) && opens(soul) && key_of(soul) && tempo_of(third));
+        expect_mine();
+    }
+
+    /* round to the style one began with, there is nothing to undo */
+    start();
+    style(other);
+    chord_move(&e, BTN_RIGHT);
+    press();
+    CHECK(style(soul) && e.undos == 0);
+
+    /* only what styles bring: two picks with a move between them are two steps, and so are a style and
+     * what comes before it */
+    start();
+    chord_load(&e, 2);
+    chord_move(&e, BTN_RIGHT);
+    chord_load(&e, 3);
+    CHECK(e.undos == 2);
+    start();
+    chord_load(&e, 2);
+    chord_load_with_style(&e, 3, 0);
+    CHECK(e.undos == 2);
+    chord_undo(&e);
+    chord_load_with_style(&e, 4, 0); /* what was taken back is not gone on with */
+    CHECK(e.undos == 2 && e.redos == 0 && chord_undo(&e) && e.now.source == 2);
+
     /* a pick after a style is a step of its own */
     start();
     style(other);

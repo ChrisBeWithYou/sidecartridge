@@ -463,11 +463,16 @@ static chord_step *step_at(chord_edit *e, int i)
     return &e->step[(e->head + i) % CHORD_HISTORY];
 }
 
-/* Call before a change at `slot`. The same `merge` twice in a row makes one step. */
+/* Call before a change at `slot`. The same `merge` twice in a row makes one step. Moving the cursor ends
+ * that, but not for what styles bring: there is nothing to tell apart until something is changed, and that
+ * makes a step of its own. */
 static void step_begin(chord_edit *e, int slot, int merge)
 {
-    if (merge != MERGE_NONE && merge == e->merge && e->undos && !e->redos)
+    if (merge != MERGE_NONE && e->undos && !e->redos &&
+        (merge == e->merge || (merge == MERGE_STYLE && step_at(e, e->undos - 1)->style))) {
+        e->merge = merge;
         return;
+    }
     e->redos = 0;
     if (e->undos == CHORD_HISTORY) { /* the oldest one goes */
         e->head = (e->head + 1) % CHORD_HISTORY;
@@ -477,6 +482,7 @@ static void step_begin(chord_edit *e, int slot, int merge)
     s->song = e->now;
     s->slot = (int8_t)slot;
     s->whole = merge == MERGE_LOAD || merge == MERGE_STYLE;
+    s->style = merge == MERGE_STYLE;
     e->merge = merge;
 }
 

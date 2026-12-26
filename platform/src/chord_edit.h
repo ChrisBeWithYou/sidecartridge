@@ -75,6 +75,7 @@ typedef struct chord_step {
     int8_t     slot;        /* where it happened, -1 = the whole song */
     uint8_t    advance;     /* the arrow it left behind */
     uint8_t    whole;       /* another progression took the place of this one */
+    uint8_t    style;       /* and a style brought it */
 } chord_step;
 
 typedef struct chord_edit {
@@ -154,8 +155,8 @@ void chord_lock(chord_edit *e);             /* the other bank from now on; not a
 /* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
  * the mode is the progression's. Leafing through several is one step to undo. */
 void chord_load(chord_edit *e, int source);
-/* The same with a key, for what a style brings along: leafing through styles is one step to undo, and
- * not the same one as a progression that is picked afterwards. */
+/* The same with a key, for what a style brings along: leafing through styles is one step to undo, also
+ * when the cursor moves in between, and not the same one as a progression that is picked afterwards. */
 void chord_load_with_style(chord_edit *e, int source, int key_root);
 /* The same with the chords of another song: with their lengths, pushes and pinned tops, and its mode. */
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode);
