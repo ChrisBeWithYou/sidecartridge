@@ -674,7 +674,168 @@ static void test_instruments(void)
         ++count;
     }
     printf("%d instruments\n", count);
-    CHECK(count == 22);
+    CHECK(count == 26);
+}
+
+/* ---- What the instruments from 124 on claim ---- */
+
+/* One note straight from the plug interface: 0.3, 0.25, 0, 0 but for `tone`. Held throughout. */
+static void own_note(float *x, uint32_t n, uint8_t id, uint8_t pitch, uint16_t vel, float tone)
+{
+    const float macros[SC_MACROS] = { tone, 0.25f, 0.0f, 0.0f };
+    union { double align; void *p; uint8_t bytes[SC_VOICE_STATE_MAX]; } v;
+    memset(x, 0, sizeof(float) * n);
+    sc_quad_engine.voice_init(v.bytes, RATE);
+    sc_quad_engine.note_on(v.bytes, id, pitch, vel, macros);
+    (void)sc_quad_engine.render(v.bytes, x, n);
+}
+
+/* As brightness(), of one channel. */
+static double edge(const float *x, uint32_t n)
+{
+    double d = 0.0, e = 1e-30;
+    for (uint32_t i = 1; i < n; ++i) {
+        d += ((double)x[i] - x[i - 1]) * ((double)x[i] - x[i - 1]);
+        e += (double)x[i] * x[i];
+    }
+    return d / e;
+}
+
+/* Levels a low note stands still on, two samples and more. */
+static int levels_of(const float *x, uint32_t n)
+{
+    float level[64];
+    int levels = 0;
+    for (uint32_t i = 1; i < n; ++i) {
+        int k = 0;
+        while (k < levels && fabsf(level[k] - x[i]) > 1e-6f)
+            ++k;
+        if (x[i] == x[i - 1] && k == levels && levels < 64)
+            level[levels++] = x[i];
+    }
+    return levels;
+}
+
+static void test_stair_bass(void)
+{
+    static float x[RATE], y[RATE];
+    /* 32.7 Hz, 46 samples a step. Loud from 0.12 s to 0.17 s; then half, with a bit less. */
+    own_note(x, RATE, SC_VOICE_STAIR_BASS, 24, 65535u, 0.3f);
+    const int loud = levels_of(x + 5900, 2200), half = levels_of(x + 24000, 8800);
+    uint32_t between = 0; /* an edge that is raw has nothing between two levels */
+    for (uint32_t i = 24001; i < 32800; ++i)
+        between += x[i] != x[i - 1] && x[i] != x[i + 1];
+    printf("stair bass: %d levels at full, %d at half, %u samples between levels\n", loud, half, (unsigned)between);
+    CHECK(loud >= 9 && loud <= 16 && half >= 4 && half <= 8 && between == 0);
+    const float p = buf_peak(x + 5900, 2200), q = buf_peak(x + 24000, 8800);
+    CHECK_MSG(q < 0.65f * p && q > 0.35f * p, "from %f to %f", (double)p, (double)q);
+    /* It stays rough where the role's own bass has closed. */
+    own_note(x, RATE, SC_VOICE_STAIR_BASS, 36, VEL, 0.3f);
+    own_note(y, RATE, SC_SEAT_BASS, 36, VEL, 0.3f);
+    const double rough = edge(x + 24000, 12000), closed = edge(y + 24000, 12000);
+    printf("stair bass held: %.1f times the edges of the role's bass\n", rough / closed);
+    CHECK(rough > 3.0 * closed);
+    /* From key 60 on its edges are rounded: 4096 Hz of steps would sing beside the note. */
+    own_note(x, RATE, SC_VOICE_STAIR_BASS, 60, VEL, 0.3f);
+    between = 0;
+    for (uint32_t i = 24001; i < 32800; ++i)
+        between += x[i] != x[i - 1] && x[i] != x[i + 1];
+    CHECK(between > 1000);
+}
+
+static void test_morph_lead(void)
+{
+    static float x[RATE];
+    own_note(x, RATE, SC_VOICE_MORPH_LEAD, 69, VEL, 0.3f);
+    /* 50 ms a wave; 20 ms of every one, away from the change. */
+    double lo = 1e9, hi = 0.0, was = 0.0;
+    int moves = 0;
+    for (int k = 0; k < 19; ++k) {
+        const double b = edge(x + k * 2400 + 1100, 960);
+        moves += k && (b > 1.1 * was || b < was / 1.1);
+        was = b;
+        if (b < lo) lo = b;
+        if (b > hi) hi = b;
+    }
+    printf("morph lead: %d changes of tone in a second, brightest %.1f times the dullest\n", moves, hi / lo);
+    CHECK(moves >= 14 && hi > 2.5 * lo);
+}
+
+static void test_flip_pluck(void)
+{
+    static float x[RATE];
+    own_note(x, RATE, SC_VOICE_FLIP_PLUCK, 60, 65535u, 0.3f);
+    /* Time spent high: the duty, cycle by cycle (183.5 samples). Level: the swing of a cycle. */
+    static const float swing[4] = { 2.6f, 2.2f, 2.0f, 2.2f }; /* a thin pulse is played up a little */
+    int seen[4] = { 0 }, drops = 0, flips = 0, last = -1;
+    float was = 0.0f, before = 0.0f;
+    for (uint32_t c = 1; c < 60; ++c) {
+        const float *y = x + (uint32_t)((double)c * RATE / 261.6256);
+        float lo = 0.0f, hi = 0.0f;
+        int up = 0;
+        for (int i = 0; i < 183; ++i) {
+            if (y[i] > hi) hi = y[i];
+            if (y[i] < lo) lo = y[i];
+            up += y[i] > 0.0f;
+        }
+        if (hi - lo < 0.02f)
+            break;
+        static const int share[4] = { 23, 46, 92, 138 };
+        for (int d = 0; d < 4; ++d)
+            if (up > share[d] - 3 && up < share[d] + 3) {
+                seen[d]++;
+                flips += last >= 0 && last != d;
+                last = d;
+                const float level = (hi - lo) / swing[d];
+                if (fabsf(level - before) < 0.04f * level) { /* not the cycle it changes in */
+                    drops += was > 0.0f && level < 0.9f * was;
+                    was = level;
+                }
+                before = level;
+            }
+    }
+    printf("flip pluck: duties seen %d %d %d %d cycles, %d flips, %d drops before the last\n", seen[0], seen[1],
+           seen[2], seen[3], flips, drops);
+    CHECK(seen[0] && seen[1] && seen[2] && seen[3] && flips >= 6 && drops == 4);
+}
+
+/* The loop is the register's own, once round; as a note it is in tune, and it is no hiss: every
+ * cycle is the last one again. */
+static void test_tuned_static(void)
+{
+    unsigned r = 0x7FFFu;
+    for (int i = 0; i < 40; ++i)
+        r = ((r >> 1) & ~0x40u) | (((r ^ (r >> 1)) & 1u) << 14) | (((r ^ (r >> 1)) & 1u) << 6);
+    int fits = 0; /* somewhere on the way round the two agree for 127 clocks */
+    uint8_t bit[254];
+    for (int i = 0; i < 254; ++i) {
+        const unsigned in = (r ^ (r >> 1)) & 1u;
+        bit[i] = r & 1u;
+        r = ((r >> 1) & ~0x40u) | (in << 14) | (in << 6);
+    }
+    for (int at = 0; at < 127; ++at)
+        fits += !memcmp(bit + at, k_quad_round, 127);
+    CHECK(fits == 1);
+
+    static float x[RATE];
+    own_note(x, RATE, SC_VOICE_TUNED_STATIC, 55, 65535u, 0.3f); /* 196 Hz: 244.9 samples */
+    double same = 0.0, off = 0.0, e = 1e-30;
+    const uint32_t from = 2400, n = 1200;
+    for (uint32_t i = from; i < from + n; ++i) {
+        const double back = (double)i - RATE / 195.997718;
+        const uint32_t k = (uint32_t)back;
+        const double f = back - k, y = x[k] * (1.0 - f) + x[k + 1] * f;
+        same += y * x[i];
+        off += (double)x[i - 160] * x[i];
+        e += 0.5 * (y * y + (double)x[i] * x[i]);
+    }
+    printf("tuned static: like itself a cycle ago %.2f, at another distance %.2f\n", same / e, off / e);
+    CHECK(same > 0.9 * e && fabs(off) < 0.3 * e);
+    /* Tone dims it, and the level stays. */
+    static float dull[RATE], shrill[RATE];
+    own_note(dull, RATE, SC_VOICE_TUNED_STATIC, 72, VEL, 0.0f);
+    own_note(shrill, RATE, SC_VOICE_TUNED_STATIC, 72, VEL, 1.0f);
+    CHECK(edge(shrill, 9600) > 2.0 * edge(dull, 9600));
 }
 
 int main(void)
@@ -692,5 +853,9 @@ int main(void)
     test_levels();
     test_character();
     test_instruments();
+    test_stair_bass();
+    test_morph_lead();
+    test_flip_pluck();
+    test_tuned_static();
     return test_finish("test_quad");
 }
