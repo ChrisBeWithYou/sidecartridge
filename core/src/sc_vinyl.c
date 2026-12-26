@@ -175,8 +175,8 @@ static float part(uint64_t h, int shift) /* ten bits of it, 0..1 */
 }
 
 /* Adds the ticks of the slots that n frames from `pos` on touch. */
-static void crackle(const sc_vinyl *v, const float *s, int32_t pos, int32_t loop, float level,
-                    float *mid, float *side, int32_t n)
+static void crackle(const sc_vinyl *v, const float *s, int32_t pos, int32_t loop, float *mid, float *side,
+                    int32_t n)
 {
     for (int32_t j = pos / v->slot; j * v->slot < pos + n; ++j) {
         const int32_t start = j * v->slot;
@@ -200,7 +200,6 @@ static void crackle(const sc_vinyl *v, const float *s, int32_t pos, int32_t loop
         }
         if (h >> 39 & 1u)
             loud = -loud;
-        loud *= level;
         const int32_t at = start + (int32_t)(part(h, 10) * 0.5f * (float)v->slot);
         const int32_t end = at + v->shape_len[kind];
         const float *x = v->shape + (kind ? v->shape_len[0] : 0);
@@ -217,13 +216,13 @@ static void on_run(void *fx, const sc_medium *m, const float s[SC_MEDIUM_SET], i
 {
     sc_vinyl *v = fx;
     const float over = 1.0f / (float)m->len, dull = v->angle;
-    const float level = m->noise + (m->noise_to - m->noise) * over * (float)at;
+    const float fall = (m->noise_to - m->noise) * over;
     const float c1 = s[LP1] + (s[DULL1] - s[LP1]) * dull, c2 = s[LP2] + (s[DULL2] - s[LP2]) * dull;
     const float c3 = s[LP3] + (s[DULL3] - s[LP3]) * dull, gain = s[GAIN];
     float dirt[2][SC_MEDIUM_CELL];
-    const bool noisy = level > 0.0f;
+    const bool noisy = m->noise > 0.0f;
     if (noisy) {
-        const float surface = s[SURFACE] * level * (1.0f - 0.5f * dull), rumble = s[RUMBLE] * level;
+        const float surface = s[SURFACE] * (1.0f - 0.5f * dull), rumble = s[RUMBLE];
         const float r0 = v->rumble, r1 = (v->rumble_to - r0) * over;
         const uint32_t p0 = (uint32_t)(v->dust_at[0] + at), p1 = (uint32_t)(v->dust_at[1] + at);
         for (int32_t i = 0; i < n; ++i) {
@@ -231,7 +230,12 @@ static void on_run(void *fx, const sc_medium *m, const float s[SC_MEDIUM_SET], i
                          rumble * (r0 + r1 * (float)(at + i));
             dirt[1][i] = 0.7f * surface * v->noise[(p1 + (uint32_t)i) & (SC_NOISE_LEN - 1u)];
         }
-        crackle(v, s, m->pos + at, m->loop, level, dirt[0], dirt[1], n);
+        crackle(v, s, m->pos + at, m->loop, dirt[0], dirt[1], n);
+        for (int32_t i = 0; fall != 0.0f && i < n; ++i) { /* frame by frame: n is the block's business */
+            const float level = m->noise + fall * (float)(at + i);
+            dirt[0][i] *= level;
+            dirt[1][i] *= level;
+        }
     }
     for (int l = 0; l < SC_MEDIUM_LANES; ++l) {
         float *x = lane[l];

@@ -263,6 +263,20 @@ static void check_prints(uint8_t engine)
     sheet ring = file_print(&s, &p, RATE);
     CHECK(ring.n > (size_t)plan.frames && ring.n < (size_t)(plan.frames + plan.tail_max));
     CHECK(buf_peak(ring.x + 2 * (ring.n - 64), 128) < 1.0e-7f);
+    if (engine == SC_ENGINE_CHIP) { /* and live it ends in the same way, in blocks of another size */
+        const size_t pre = (size_t)plan.preroll_frames;
+        sc_cmd c;
+        memset(&c, 0, sizeof c);
+        c.type = SC_CMD_PRINT;
+        c.u.print = p;
+        test_engine t = te_make(RATE, 512u);
+        te_post_song(&t, &s);
+        CHECK(sc_engine_post(t.e, &c));
+        float *live = te_render(&t, pre + ring.n, 333);
+        CHECK_MSG(same(live + 2 * pre, ring.x, ring.n), "engine %u: a live print rings out differently", engine);
+        free(live);
+        te_free(&t);
+    }
     free(ring.x);
 }
 
@@ -387,6 +401,44 @@ static void check_stopped(uint8_t engine)
     te_free(&t);
 }
 
+/* What is heard after a stop is the same in blocks of every size: the noise alone, the noise while the
+ * amount changes under it, and the end of a band. The stop falls inside a cell. */
+static void check_tail(uint8_t engine)
+{
+    static const uint32_t block[4] = { 1024, 64, 256, 333 };
+    const size_t before = 5003, after = RATE * 3 / 10;
+    for (int how = 0; how < 3; ++how) {
+        sc_song s, other;
+        band(&s, SC_BAND_STYLE_funk, engine, false);
+        set_medium(&s, 100);
+        for (int i = 0; i < SC_MAX_SEATS && how < 2; ++i)
+            s.seats[i].muted = 1;
+        other = s;
+        set_medium(&other, 60);
+        float *first = NULL;
+        for (int k = 0; k < 4; ++k) {
+            test_engine t = te_make(RATE, 1024u);
+            te_post_song(&t, &s);
+            te_post(&t, SC_CMD_PLAY);
+            free(te_render(&t, before, block[k]));
+            te_post(&t, SC_CMD_STOP);
+            if (how == 1)
+                te_post_song(&t, &other);
+            float *b = te_render(&t, after, block[k]);
+            te_free(&t);
+            if (!first) {
+                first = b;
+                CHECK(buf_peak(b, after) > 0.0002f);
+                continue;
+            }
+            CHECK_MSG(same(first, b, after), "engine %u: in blocks of %u the end is another one (%d)", engine,
+                      block[k], how);
+            free(b);
+        }
+        free(first);
+    }
+}
+
 /* A sine through the engine's own path while the amount, the chip and the loop change: the same for
  * every block size, untouched while off, and no step a sine of its size would not make. */
 typedef void (*medium_process)(void *fx, const sc_medium_job *job);
@@ -454,6 +506,7 @@ static void check_promises(void)
         if (engine < SC_ENGINE_SID) /* the path is the same for all; these three differ most */
             check_prints(engine);
         check_stopped(engine);
+        check_tail(engine);
         check_takes(engine);
         if (engine == SHOTS_ON)
             check_shots(engine);

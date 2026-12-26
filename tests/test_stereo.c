@@ -405,7 +405,7 @@ static void check_prints(uint8_t engine)
         const float top = buf_peak(shots[1].x, 2 * shots[1].n);
         printf("one-shots %d: engine %u, a channel up to %.2f, mono sum off by %.1g\n", kind, engine, (double)top, (double)off);
         CHECK(shots[0].n == shots[1].n && same_channels(shots[0].x, shots[0].n) && off < 1.0e-6f);
-        CHECK(!same_channels(shots[1].x, shots[1].n) && top < 0.951f);
+        CHECK(!same_channels(shots[1].x, shots[1].n) && top < 0.9401f); /* the set made narrower, not the limiter at work */
         CHECK(fabsf(buf_peak(shots[0].x, 2 * shots[0].n) - 0.6f) < 0.02f);
         free(shots[0].x);
         free(shots[1].x);

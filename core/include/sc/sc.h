@@ -878,7 +878,7 @@ const char *sc_style_feel_name(int style, int feel, bool next);
 bool sc_style_feel_tempo(int style, int feel, bool next, int bpm[3]);
 /* True if sc_song.drums_next changes this feel. `next` above and below: with that switch on. */
 bool sc_style_feel_has_next(int style, int feel);
-/* The feel a style starts with. One table entry per style, 0 in all of them today. */
+/* The feel a style starts with. 0 in every style, except that a few start on another with `next`. */
 int  sc_style_default_feel(int style, bool next);
 
 /* Replaces the chords with a table progression, one bar per chord, sets its mode and

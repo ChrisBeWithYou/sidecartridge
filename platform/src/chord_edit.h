@@ -104,6 +104,9 @@ int  chord_edit_slot(const chord_edit *e);
 /* The slot the next chord goes into; CHORD_SLOTS = the loop is full. */
 int  chord_edit_target(const chord_edit *e);
 int  chord_edit_bars16(const chord_edit *e); /* length in 16ths */
+/* Where the chord sounding in the heard song, its number `slot`, is in the progression now: an edit
+ * is heard only later. -1 = it is gone, or nothing sounds. */
+int  chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot);
 
 /* Places the chord of a face button. bank: the one to take it from. `heard` gets the chord, also
  * when the loop is full. */

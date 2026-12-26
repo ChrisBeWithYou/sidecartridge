@@ -50,16 +50,38 @@ static bool onto_card(FILE *f)
 #endif
 }
 
-static bool take_place(const char *from, const char *to, bool replace)
+/* No two running programs share it, so a second one that saves the same song has a file of its own. */
+static unsigned long program_number(void)
 {
 #ifdef _WIN32
-    return MoveFileExA(from, to, MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)) != 0;
+    return (unsigned long)GetCurrentProcessId();
 #else
-    /* The cards have file systems without links, so there is no rename that refuses to replace. The
-     * caller has looked; only a second program saving the same name in between could be hit. */
-    (void)replace;
-    if (rename(from, to) != 0)
-        return false;
+    return (unsigned long)getpid();
+#endif
+}
+
+song_result song__take_place(const char *from, const char *to, bool replace)
+{
+#ifdef _WIN32
+    if (MoveFileExA(from, to, MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)))
+        return SONG_OK;
+    const DWORD why = GetLastError();
+    return !replace && (why == ERROR_ALREADY_EXISTS || why == ERROR_FILE_EXISTS) ? SONG_EXISTS : SONG_FAILED;
+#else
+    /* A second name for the file, unlike a rename, never replaces another. The cards have file systems
+     * without links; there it is a look and a rename, and only a second program that saves the same name
+     * right between the two could be hit. */
+    if (!replace && link(from, to) == 0) {
+        if (unlink(from) != 0) {
+            (void)unlink(to);
+            return SONG_FAILED;
+        }
+    } else {
+        if (!replace && (errno == EEXIST || there(to)))
+            return SONG_EXISTS;
+        if (rename(from, to) != 0)
+            return SONG_FAILED;
+    }
     char dir[PATH_ROOM];
     const char *slash = strrchr(to, '/');
     const size_t n = slash ? (size_t)(slash - to) + 1 : 0;
@@ -72,7 +94,7 @@ static bool take_place(const char *from, const char *to, bool replace)
             close(fd);
         }
     }
-    return true;
+    return SONG_OK;
 #endif
 }
 
@@ -81,7 +103,7 @@ static bool take_place(const char *from, const char *to, bool replace)
 song_result song_save(const char *path, const song_doc *d, bool replace)
 {
     char temp[PATH_ROOM];
-    const int k = snprintf(temp, sizeof temp, "%s.tmp", path);
+    const int k = snprintf(temp, sizeof temp, "%s.%lu.tmp", path, program_number());
     if (k < 0 || (size_t)k >= sizeof temp)
         return SONG_CANNOT_OPEN;
     if (!replace && there(path))
@@ -100,14 +122,10 @@ song_result song_save(const char *path, const song_doc *d, bool replace)
     bool ok = fwrite(text, 1, len, f) == len && fflush(f) == 0 && onto_card(f);
     ok = fclose(f) == 0 && ok;
     free(text);
-    if (ok && !replace && there(path)) {
+    const song_result res = ok ? song__take_place(temp, path, replace) : SONG_FAILED;
+    if (res != SONG_OK)
         remove(temp);
-        return SONG_EXISTS;
-    }
-    if (ok && take_place(temp, path, replace))
-        return SONG_OK;
-    remove(temp);
-    return SONG_FAILED;
+    return res;
 }
 
 song_result song_load(const char *path, song_doc *d, song_report *report)
@@ -212,8 +230,13 @@ int song_list(const char *dir, song_entry *out, int max)
     DIR *folder = opendir(dir);
     if (!folder)
         return 0;
-    for (const struct dirent *e = readdir(folder); e; e = readdir(folder))
-        count = insert(out, count, max, e->d_name);
+    for (const struct dirent *e = readdir(folder); e; e = readdir(folder)) {
+        char path[PATH_ROOM];
+        struct stat st;
+        const int k = snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (k > 0 && (size_t)k < sizeof path && stat(path, &st) == 0 && !S_ISDIR(st.st_mode))
+            count = insert(out, count, max, e->d_name);
+    }
     closedir(folder);
 #endif
     return count;

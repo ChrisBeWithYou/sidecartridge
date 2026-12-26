@@ -227,10 +227,13 @@ stand-in, as always.
 
 ## 7. Saving safely
 
-`song_save()` writes `NAME.song.tmp` next to the file, forces it onto the card, and renames it over
-`NAME.song`. At any moment there is either the old song or the new one under the name. If anything
-fails, the old one is untouched. It refuses to write over a file unless told to. A `.tmp` left behind
-by a crash is written over by the next save and never listed.
+`song_save()` writes `NAME.song.N.tmp` next to the file, forces it onto the card, and renames it over
+`NAME.song`. N is the number of the running process, so two programs that save the same song at once
+do not write into each other's file: the last one to finish wins, with a whole song. At any moment
+there is either the old song or the new one under the name. If anything fails, the old one is
+untouched. It refuses to write over a file unless told to. A `.tmp` left behind by a crash is never
+listed and never read; it stays until it is deleted by hand or a process with the same number saves
+that song.
 
 `song_save_new()` makes a file name from the song's name (lower-case letters, digits and `-`, so it
 is valid on every system) and adds `-2`, `-3` and so on when it is taken. `song_list()` gives the
@@ -249,6 +252,8 @@ songs in a folder.
 - Players in `muted-seats` stay silent, also with `--drums`. A plain render mutes them in the engine
   before it starts, as the Stage does, so `--live "unmute:bass@1.1.1"` can let one in. A `--print`
   leaves them out as the application's Print page does: they play on unheard and get no stem.
+  One-shots (`drum-shots`, `chord-shots`) are the exception, there as here: they are asked for by
+  instrument, so they are made whether or not its player is muted.
 - `--save-song FILE` writes the song that all other options describe. It renders only if `-o`,
   `--print` or `--session` is given as well, and it writes over a file only with `--replace`.
 

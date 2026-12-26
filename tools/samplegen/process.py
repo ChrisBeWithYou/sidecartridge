@@ -774,8 +774,14 @@ def without_dates(node):
 
 def check_against(files: dict[str, bytes], root: Path) -> int:
     """Compare a fresh build with the files under `root`. Data, tables and licence
-    texts must match byte for byte; the manifest must match apart from dates."""
+    texts must match byte for byte; the manifest must match apart from dates. A file
+    left over where the write path clears first (main) counts as a difference."""
     bad = 0
+    there = [*(root / sg.DATA_DIR).glob("sc_smp_*"), *(root / sg.LICENCES_DIR).rglob("*")]
+    for rel in sorted(p.relative_to(root).as_posix() for p in there if p.is_file()):
+        if rel not in files:
+            print(f"left over: {rel}")
+            bad += 1
     man_rel = sg.MANIFEST_JSON.as_posix()
     md_rel = sg.MANIFEST_MD.as_posix()
     dates_only = False
@@ -788,7 +794,8 @@ def check_against(files: dict[str, bytes], root: Path) -> int:
             if rel == man_rel and without_dates(json.loads(data)) == without_dates(sg.read_json(p)):
                 dates_only = True
                 continue
-            if rel == md_rel and dates_only:
+            if rel == md_rel and dates_only and \
+                    p.read_bytes() == manifest_markdown(sg.read_json(root / man_rel)).encode("utf-8"):
                 continue
             print(f"differs: {rel}")
             bad += 1
@@ -810,7 +817,7 @@ def main() -> int:
     ap.add_argument("--allow-held", action="store_true")
     args = ap.parse_args()
 
-    if args.allow_held and args.out_root.resolve() == sg.ROOT.resolve():
+    if args.allow_held and args.out_root.resolve().is_relative_to(sg.ROOT.resolve()):
         sg.die("--allow-held needs an --out-root outside the repository")
     sources = sg.load_sources(args.sources)
     recipe = sg.load_recipe(args.recipe)

@@ -560,6 +560,68 @@ static void test_voicing(void)
     }
 }
 
+/* ---- What is heard while an edit waits ---------------------------------------------------- */
+
+/* Where each chord of the heard song is in the progression now, "-" = nowhere. */
+static const char *sounding(const sc_song *heard)
+{
+    static char text[4 * CHORD_SLOTS];
+    size_t n = 0;
+    text[0] = '\0';
+    for (int i = 0; i < heard->chord_count; ++i) {
+        const int at = chord_edit_sounding(&ed, heard, i);
+        n += (size_t)(at < 0 ? snprintf(text + n, sizeof text - n, "%s-", i ? " " : "")
+                             : snprintf(text + n, sizeof text - n, "%s%d", i ? " " : "", at));
+    }
+    return text;
+}
+
+static void test_sounding(void)
+{
+    static sc_song heard;
+    chord_edit_init(&ed);
+    ed.now.count = 0;
+    put(S, 0), put(W, 0), put(E, 0);
+    SAME("C F G", loop());
+    memset(&heard, 0, sizeof heard);
+    chord_edit_apply(&ed, &heard);
+    SAME("0 1 2", sounding(&heard));
+    CHECK(chord_edit_sounding(&ed, &heard, -1) == -1 && chord_edit_sounding(&ed, &heard, 3) == -1);
+
+    put(N, 0); /* one more at the end moves nobody */
+    SAME("C F G Am", loop());
+    SAME("0 1 2", sounding(&heard));
+    chord_undo(&ed);
+
+    ed.cursor = 0, ed.advance = 0;
+    chord_delete(&ed); /* the others move up, and the first is gone */
+    SAME("F G", loop());
+    SAME("- 0 1", sounding(&heard));
+    ed.cursor = ed.now.count, ed.advance = 0;
+    put(E, 0); /* as many as before, but not the same ones */
+    SAME("F G G", loop());
+    SAME("- - 2", sounding(&heard));
+    chord_undo(&ed);
+    chord_undo(&ed);
+
+    ed.cursor = 1, ed.advance = 0;
+    put(N, 0); /* another chord in its place: the slot is still the one being played */
+    SAME("C Am G", loop());
+    SAME("0 1 2", sounding(&heard));
+    chord_undo(&ed);
+
+    ed.cursor = 1, ed.advance = 0;
+    chord_detail_copy(&ed); /* one put in between */
+    SAME("C F F G", loop());
+    SAME("0 1 3", sounding(&heard));
+
+    chord_undo(&ed);
+    ed.now.key_root = 2; /* another key has the same slots */
+    SAME("0 1 2", sounding(&heard));
+    ed.now.count = 0;
+    SAME("- - -", sounding(&heard));
+}
+
 /* ---- Presses --------------------------------------------------------------------------------- */
 
 typedef struct ev { int poll, button, down; } ev;
@@ -658,6 +720,7 @@ int main(void)
     test_load();
     test_detail();
     test_voicing();
+    test_sounding();
     test_presses();
     printf("test_chord_edit: %d checks, %d failures\n", checks, failures);
     return failures != 0;

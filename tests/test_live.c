@@ -888,10 +888,54 @@ static void check_waiting_notes(void)
     te_free(&t);
 }
 
+/* A fill that begins on the line a note waits for: the band's own notes of that frame, the
+ * landing of the fill before it and the first hit of the new one all come before the note. */
+static void check_waiting_after_fill(void)
+{
+    sc_song s;
+    band(&s, "soul", SC_ENGINE_CHIP);
+    const int64_t line = (int64_t)loop_of(&s); /* the band is on the grid there */
+    const size_t frames = (size_t)frame_of(&s, 72);
+    const move alone = note_at(line - 3000, SC_CMD_NOTE_ON, 90, SC_QUANT_BAR, 4);
+    const move m[3] = { fill_at(line - 40000, SC_FILL_TO_BAR, 1), fill_at(line - 9000, SC_FILL_ONE_BAR, 1), alone };
+    static const uint32_t block[] = { 256, 61, 1024, 1 };
+    run *first = NULL;
+    for (int with = 0; with < 3; ++with) /* no fill, one that begins there, one that also lands there */
+        for (int k = 0; k < 4; ++k) {
+            run *r = play(&s, with == 0 ? &alone : with == 1 ? m + 1 : m, with + 1, frames, block[k]);
+            int band_notes = 0, after = 0, live = 0;
+            for (int i = 0; i < r->n; ++i) {
+                const sc_ui_event *e = &r->ev[i];
+                if (e->type != SC_UI_NOTE_ON)
+                    continue;
+                if (e->flags & SC_UI_FLAG_LIVE) {
+                    CHECK_MSG(e->frame == line, "block %u: at %lld, not %lld", block[k], (long long)e->frame,
+                              (long long)line);
+                    ++live;
+                } else if (e->frame == line) {
+                    ++band_notes;
+                    after += live;
+                }
+            }
+            CHECK_MSG(live == 1 && band_notes > 0 && after == 0,
+                      "fills %d block %u: %d live, %d of %d band notes after it", with, block[k], live, after,
+                      band_notes);
+            if (k == 0)
+                first = r;
+            else {
+                CHECK(first_diff(r->x, first->x, 0, frames) == (size_t)-1);
+                drop(r);
+            }
+            if (k == 3)
+                drop(first);
+        }
+}
+
 int main(void)
 {
     check_notes();
     check_waiting_notes();
+    check_waiting_after_fill();
     check_mute_now(SC_ENGINE_CHIP);
     check_mute_now(SC_ENGINE_FM);
     check_unmute();
