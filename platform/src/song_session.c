@@ -77,15 +77,15 @@ static void touched(song_session *s, int was, double now)
 }
 
 /* It is let go as it is now. */
-static void let_go_now(song_session *s)
+static void let_go_now(const song_session *s, song_left *left)
 {
-    s->left = s->now;
-    put(s->left_name, sizeof s->left_name, s->name);
+    left->now = s->now;
+    put(left->name, sizeof left->name, s->name);
 }
 
-static int changed_since(const song_session *s)
+static int changed_since(const song_session *s, const song_left *left)
 {
-    return session_dirty(s) && (s->now != s->left || strcmp(s->name, s->left_name) != 0);
+    return session_dirty(s) && (s->now != left->now || strcmp(s->name, left->name) != 0);
 }
 
 void session_content(song_session *s, uint64_t hash, double now)
@@ -139,7 +139,7 @@ int session_ask(song_session *s, int ask, const char *file)
     s->ask = ask;
     put(s->ask_file, sizeof s->ask_file, file ? file : "");
     if (ask == ASK_NEW || ask == ASK_OPEN || ask == ASK_HOME)
-        let_go_now(s);
+        let_go_now(s, &s->left);
     return 1;
 }
 
@@ -323,11 +323,11 @@ int session_next(song_session *s, double now, int hold, int root, int mode, song
         if (session_owes(s))
             return save(s, o, 0, 0, root, mode); /* the wish stays and is carried out after it */
         s->ask = ASK_NONE;
-        if (s->loose && changed_since(s)) {
+        if (s->loose && changed_since(s, &s->left)) {
             s->let_go = 1;
             return o->task = TASK_STAY;
         }
-        let_go_now(s);
+        let_go_now(s, &s->task_left);
         if (ask == ASK_NEW)
             return o->task = TASK_NEW;
         if (ask == ASK_HOME)
@@ -398,7 +398,7 @@ static session_say stay(song_session *s, int ask)
 {
     if (s->ask == ASK_SAVE || s->ask == ASK_COPY) /* it was meant for this one */
         return SAY_STAYED;
-    if (!changed_since(s))
+    if (!changed_since(s, &s->task_left))
         return SAY_NOTHING;
     if (s->ask != ASK_NONE) /* something else is wanted by now */
         return SAY_STAYED;
