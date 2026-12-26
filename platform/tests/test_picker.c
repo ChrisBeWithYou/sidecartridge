@@ -509,6 +509,10 @@ static void test_bindings(void)
         CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_WRITE) == 1);
         CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_PICKER) && hinted_at(CTX_STAGE, 640, playing, ACT_PRINT));
         CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_HELP));
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_WRITE) == 1); /* and the ways back */
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_SLOT) && hinted_at(CTX_CHORDS, 640, playing, ACT_PART));
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_UNDO) && hinted_at(CTX_CHORDS, 640, playing, ACT_DETAIL));
+        CHECK(hinted_at(CTX_DETAIL, 640, playing, ACT_DETAIL) && hinted_at(CTX_DETAIL, 640, playing, ACT_UNDO));
         CHECK(hinted_at(CTX_SONG, 640, playing, ACT_MUTE)); /* the Stage's has no room for it */
     }
     CHECK(binding_shown(CTX_STAGE, 0)->action == ACT_WRITE); /* first on the help page */
