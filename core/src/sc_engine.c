@@ -236,15 +236,22 @@ void sc__engine_cut(sc_engine *e)
     sc_queue_clear(&e->queue);
 }
 
+/* The song the generator has taken ahead of its bar line, if any, is the song now: that line does not
+ * come any more. */
+static void settle_taken(sc_engine *e)
+{
+    if (!e->marker_pending)
+        return;
+    e->play_slot = e->gen.slot;
+    e->marker_pending = 0;
+    e->song_serial++;
+    sc__ui_song(e, e->cursor);
+    push_macros(e);
+}
+
 void sc__engine_settle_songs(sc_engine *e)
 {
-    if (e->marker_pending) { /* the adopted song never got its bar line */
-        e->play_slot = e->gen.slot;
-        e->marker_pending = 0;
-        e->song_serial++;
-        sc__ui_song(e, e->cursor);
-        push_macros(e);
-    }
+    settle_taken(e);
     if (e->pending) {
         sc_gen_adopt_now(e, e->pending);
         e->pending = NULL;
@@ -269,6 +276,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         sc__live_settle(e);
         sc__print_leave(e, SC_PRINT_OFF);
         release_voices(e, true, false);
+        settle_taken(e); /* one that still waits comes in with the first bar (sc_gen_run) */
         sc_gen_start(e, e->cursor);
         e->playing = 1;
         sc__ui_note(e, SC_UI_TRANSPORT, 0, 1, 0, e->cursor, 0);

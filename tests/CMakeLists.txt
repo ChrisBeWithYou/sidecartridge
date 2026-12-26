@@ -28,7 +28,6 @@ set(SC_TESTS
   test_band_chairs
   test_seam
   test_swap
-  test_from_top
   test_chip
   test_chip_drums
   test_fm
@@ -78,6 +77,18 @@ if(CMAKE_CROSSCOMPILING)
   add_test(NAME test_style_progs COMMAND test_style_progs)
 else()
   add_test(NAME test_style_progs COMMAND test_style_progs all)
+endif()
+
+# A song that starts from its top. Under an emulator it tries a sample of the engines and styles.
+add_executable(test_from_top test_from_top.c)
+target_link_libraries(test_from_top PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_from_top PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_from_top COMMAND test_from_top)
+else()
+  add_test(NAME test_from_top COMMAND test_from_top all)
 endif()
 
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
