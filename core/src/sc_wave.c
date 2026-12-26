@@ -8,6 +8,9 @@
  *  - The filter is a two-pole state-variable one solved per sample without a delay in its loop
  *    (trapezoidal integrators), stable at any setting. Pitched voices use its low-pass, the
  *    drum kit also its band-pass and high-pass. The sub goes around it and stays clean.
+ *  - Long tables (rows of 6 to 16 waves, k_wl) are for sounds that are the journey: such a patch
+ *    has a travel of its own on top of the position, once, back and forth or in steps, timed
+ *    from note on. Short rows and the older patches know nothing of it.
  *  - Level envelope as in the FM engine: linear attack, a fast fall to a sustain level, a slow
  *    decay, exponential release. A second envelope opens the filter and can push the table.
  *  - Envelopes, LFO, filter and table position move on a tick of WAVE_TICK samples counted from
@@ -21,7 +24,8 @@
  * Macros, each neutral at the seat's default patch value:
  *   Tone    filter cutoff
  *   Shape   table position
- *   Motion  spread of the copies and depth of the LFO
+ *   Motion  spread of the copies and depth of the LFO; on a long table also how far the sound
+ *           travels (below its neutral 0.3) and how fast (above it)
  *   Space   longer release, and a tail that stays open instead of closing
  * The drum kit reads them as the other kits do; see "Drum kit".
  *
@@ -41,7 +45,7 @@
 #define COPIES_A      5
 #define COPIES_B      2
 #define COPIES        (COPIES_A + COPIES_B)
-#define ROW_MAX       5         /* waves in one table */
+#define ROW_MAX       5         /* waves in one short table */
 #define FRAC_BITS     12        /* of the interpolation between two entries */
 #define DECLICK_S     0.002f
 #define PHASE_FIRST   0x01000000u    /* 1/256 of a cycle */
@@ -52,19 +56,33 @@
 
 /* ---- Tables: rows of waves the position moves along ------------------------------ */
 
-typedef enum { ROW_CLASSIC = 0, ROW_GLASS, ROW_GROWL, ROW_COUNT } wave_row_id;
+typedef enum { ROW_CLASSIC = 0, ROW_GLASS, ROW_GROWL,
+               ROW_SWEEP, ROW_SYNC, ROW_MOUTH, ROW_CHIME, ROW_PRISM, ROW_BLOOM, ROW_COUNT } wave_row_id;
+#define ROW_LONG ROW_SWEEP      /* the long tables from here on */
 
+/* A short row names its waves in k_wt; a long one is `count` waves of k_wl from wave[0] on. */
 typedef struct wave_row { uint8_t count; uint8_t wave[ROW_MAX]; } wave_row;
 
 static const wave_row k_row[ROW_COUNT] = {
     [ROW_CLASSIC] = { 5, { WT_TRIANGLE, WT_SAW, WT_SQUARE, WT_PULSE_25, WT_PULSE_12 } },
     [ROW_GLASS]   = { 4, { WT_SINE, WT_HOLLOW, WT_GLASS, WT_BELL } },
-    [ROW_GROWL]   = { 5, { WT_SINE, WT_GROWL, WT_VOWEL_O, WT_VOWEL_A, WT_VOWEL_E } }
+    [ROW_GROWL]   = { 5, { WT_SINE, WT_GROWL, WT_VOWEL_O, WT_VOWEL_A, WT_VOWEL_E } },
+    [ROW_SWEEP]   = { WL_SWEEP_COUNT, { WL_SWEEP } },
+    [ROW_SYNC]    = { WL_SYNC_COUNT,  { WL_SYNC } },
+    [ROW_MOUTH]   = { WL_MOUTH_COUNT, { WL_MOUTH } },
+    [ROW_CHIME]   = { WL_CHIME_COUNT, { WL_CHIME } },   /* play it CHIME_SEMI down */
+    [ROW_PRISM]   = { WL_PRISM_COUNT, { WL_PRISM } },
+    [ROW_BLOOM]   = { WL_BLOOM_COUNT, { WL_BLOOM } }
 };
+#define CHIME_SEMI (-39.863137f) /* ten times lower: the bell's pitch is its tenth harmonic */
 
 /* ---- Patches ----------------------------------------------------------------------- */
 
 typedef enum { FILT_LOW = 0, FILT_BAND, FILT_HIGH } wave_filt;
+
+/* How a long table is travelled: from an offset home, fast first; out and back, over and over; or
+ * from one wave to another in steps. */
+typedef enum { SCAN_ONCE = 0, SCAN_SWING, SCAN_STEPS } wave_scan;
 
 typedef struct wave_osc_def {
     uint8_t row;                    /* wave_row_id */
@@ -93,6 +111,9 @@ typedef struct wave_patch {
     float slide_semi, slide_ms;     /* pitch at the start, falling to the note */
     float glide_ms;                 /* bass and lead: time constant from a held note */
     float tone_mid, shape_mid;      /* the macros' neutral values */
+    float scan, scan_ms;            /* long tables: how far in table steps, and the time of the way
+                                     * home, of there and back, or of one step */
+    uint8_t scan_way;               /* wave_scan */
     uint8_t filt;                   /* wave_filt */
     uint8_t scatter;                /* 1: the copies start at different phases */
 } wave_patch;
@@ -110,7 +131,11 @@ typedef struct wave_voice {
     float    out, out_step;     /* level now, ramping */
     float    sub_out, sub_step;
     float    attack, fall, slow, fall_mul, slow_mul;
-    float    sub_fall, sub_fall_mul;
+    union {                     /* the state is full: a drum hit and a note share one place */
+        float sub_fall;         /* drum kit: the sub's own decay */
+        float scan;             /* notes: where the travel is, in ways or steps */
+    };
+    float    sub_fall_mul;      /* drum kit */
     float    env_attack, env_fall, env_mul;
     float    cut;               /* octaves above 1 kHz before anything that moves */
     float    s1, s2;            /* filter integrators */
@@ -470,6 +495,7 @@ static void wave_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
     } else {
         const wave_patch *p = v->p = patch_for(v->role);
         const bool glide = legato && p->glide_ms > 0.0f;
+        v->scan = 0.0f;
         v->slide = glide ? from : p->slide_semi;
         v->slide_mul = fall_factor((glide ? p->glide_ms : p->slide_ms) * 0.001f, v->sr);
         v->fall_mul = fall_factor(p->decay_ms * 0.001f, v->sr);
@@ -508,6 +534,35 @@ static void wave_set_macro(void *vs, uint8_t macro, float value)
         return;
     v->macros[macro] = m;
     apply_note(v);
+}
+
+/* Table steps away from the position's home, and on to the next tick. */
+static float scan_next(wave_voice *v, float motion, float shape)
+{
+    static const uint8_t order[8] = { 0, 4, 2, 6, 1, 5, 3, 7 }; /* of 7: neighbours far apart */
+    const wave_patch *p = v->p;
+    const float t = v->scan;
+    float x;
+    switch (p->scan_way) {
+    case SCAN_SWING:
+        x = t < 0.5f ? 2.0f * t : 2.0f - 2.0f * t;
+        x = x * x * (3.0f - 2.0f * x);
+        break;
+    case SCAN_STEPS:
+        x = (float)order[(int)t & 7] * (1.0f / 7.0f);
+        break;
+    case SCAN_ONCE:
+    default:
+        x = (1.0f - t) * (1.0f - t);
+        break;
+    }
+    const float speed = motion > 0.3f ? 1.0f + (motion - 0.3f) * (1.0f / 0.7f) : 1.0f;
+    const float end = p->scan_way == SCAN_STEPS ? 8.0f : 1.0f;
+    v->scan = t + speed * (1000.0f * (float)WAVE_TICK) / (p->scan_ms * v->sr);
+    if (v->scan >= end)
+        v->scan = p->scan_way == SCAN_ONCE ? 1.0f : v->scan - end;
+    const float far = motion < 0.3f ? 0.4f + 2.0f * motion : 1.0f;
+    return p->scan * x * far * (shape < p->shape_mid ? 0.5f + 0.5f * shape / p->shape_mid : 1.0f);
 }
 
 /* ---- Rendering ----------------------------------------------------------------------- */
@@ -635,6 +690,7 @@ static void wave_tick(wave_voice *v)
     /* Table position and filter. */
     const float shape = macro_get(v, SC_MACRO_SHAPE);
     const float push = p->env_pos * env + p->lfo_pos * motion * lfo;
+    const float travel = p->scan_ms > 0.0f ? scan_next(v, motion, shape) : 0.0f;
     for (int o = 0; o < 2; ++o)
         if (p->osc[o].copies) {
             const wave_osc_def *d = &p->osc[o];
@@ -642,7 +698,8 @@ static void wave_tick(wave_voice *v)
                              : macro_line(shape, p->shape_mid, d->pos_lo, d->pos, d->pos_hi);
             /* the push has its full depth at the neutral Shape and none at 0 */
             const float depth = is_drum(v) || shape >= p->shape_mid ? 1.0f : shape / p->shape_mid;
-            move_position(v, o, home + push * depth);
+            const float to_pos = home + push * depth;
+            move_position(v, o, d->row >= ROW_LONG ? to_pos + travel : to_pos);
         }
     float oct = v->cut + p->env_oct * env + p->lfo_cut * motion * lfo;
     if (v->released && !is_drum(v))
@@ -685,9 +742,18 @@ static void run_osc(wave_voice *v, int o, float *x, uint32_t n)
 {
     const wave_osc_def *d = &v->p->osc[o];
     const wave_row *row = &k_row[d->row];
-    const int level = v->table_level[o], bits = k_wt_bits[level], base = v->base[o];
-    const int16_t *lo = &k_wt[row->wave[base]][k_wt_offset[level]];
-    const int16_t *hi = &k_wt[row->wave[base + 1]][k_wt_offset[level]];
+    const int level = v->table_level[o], base = v->base[o];
+    int bits = k_wt_bits[level];
+    const int16_t *lo, *hi;
+    if (d->row >= ROW_LONG) { /* these start at the second level */
+        const int at = level > 0 ? level - 1 : 0;
+        bits = k_wl_bits[at];
+        lo = &k_wl[row->wave[0] + base][k_wl_offset[at]];
+        hi = lo + WL_LENGTH;
+    } else {
+        lo = &k_wt[row->wave[base]][k_wt_offset[level]];
+        hi = &k_wt[row->wave[base + 1]][k_wt_offset[level]];
+    }
     const float gain = v->gain[o], step = v->mix_step[o];
     float w = v->mix[o];
     int32_t sum[WAVE_TICK] = { 0 }, sum_hi[WAVE_TICK] = { 0 };

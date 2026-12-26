@@ -97,6 +97,7 @@ bool sc_song_apply_style_sounds(sc_song *song, int style)
             continue;
         const uint8_t v = (s->patch.engine == SC_ENGINE_CHIP ? k_style_sound_chip
                          : s->patch.engine == SC_ENGINE_FM ? k_style_sound_fm
+                         : s->patch.engine == SC_ENGINE_WAVE ? k_style_sound_wave
                          : s->patch.engine == SC_ENGINE_SID ? k_style_sound_sid
                          : s->patch.engine == SC_ENGINE_QUAD ? k_style_sound_quad : k_style_sound)[style][s->role];
         (void)sc_seat_set_voice(s, v); /* 0 gives the role its own voice back */
