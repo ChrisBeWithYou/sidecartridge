@@ -43,6 +43,11 @@ ALSA library or package is needed. On Windows it is WinMM, on macOS nothing yet.
 Without a system SDL2, add `-DSC_FETCH_SDL2=ON`. For a check without a screen or sound
 card, set `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null`.
 
+`bash tools/ci/linux-local.sh` runs the hosted Linux job in a container before a push: its system and
+compiler, `-Werror`, the build and the tests. A newer compiler warns about more than the handheld's, so
+a branch that builds for the handheld can still fail there. `--keep-going` shows the errors of every
+file at once, `--jobs N` runs tests side by side. The system is named in `tools/ci/linux.Dockerfile`.
+
 macOS should work with an SDL2 from a package manager or with `-DSC_FETCH_SDL2=ON`,
 but nobody has built it yet.
 
