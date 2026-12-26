@@ -42,7 +42,9 @@ repository. Do not edit generated files by hand; say in an issue what you would 
 - **Run the tests.** `ctest` must pass, and so must the app's own check,
   `sidecartridge --self-test-quiet`.
 - **No warnings.** The code is kept clean under MSVC `/W4` and under GCC with
-  `-Wall -Wextra -Wpedantic -Wshadow`. The Linux and handheld builds treat warnings as errors.
+  `-Wall -Wextra -Wpedantic -Wshadow`. The checks that run on a pull request build for Linux and
+  for the handheld with warnings as errors. A build of your own does not, unless you add
+  `-DSC_WERROR=ON` when you configure it.
 - **Run the brand check.** `python tools/brandcheck/brandcheck.py`, or set the hooks once with
   `git config core.hooksPath .githooks` and it runs on every commit.
 - **Add a test** for what you changed. Tests are plain C programs in `tests/` and
