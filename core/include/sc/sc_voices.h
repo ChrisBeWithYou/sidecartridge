@@ -5,10 +5,11 @@
 #define SC_VOICE_BANK 16 /* first instrument id in sc_patch.voice */
 #define SC_VOICE_KIT  64 /* first extra kit; only a drums seat plays them */
 #define SC_VOICE_BANK2 80 /* the instruments go on here */
+#define SC_VOICE_BANK3 120 /* and here */
 
 /* The instrument list: one id means the same kind of instrument on every engine. Append only:
  * the numbers are stored in songs. Ids below 16 are the role voices (0..6), 64 to 79 are kits,
- * and the list goes on at SC_VOICE_BANK2. New instruments go at its end. */
+ * and the list goes on at SC_VOICE_BANK2 and SC_VOICE_BANK3. New instruments go at an end. */
 typedef enum {
     SC_VOICE_PIANO = SC_VOICE_BANK,
     SC_VOICE_TINE,
@@ -68,18 +69,28 @@ typedef enum {
     SC_VOICE_METAL_PLUCK,
     SC_VOICE_ZIP_BASS,
     SC_VOICE_ECHO_PULSE,
-    SC_VOICE_BANK2_END
+    SC_VOICE_BANK2_END,
+    SC_VOICE_HIT_BASS = SC_VOICE_BANK3,
+    SC_VOICE_FIFTH_ARP,
+    SC_VOICE_SWEEP_LEAD,
+    SC_VOICE_RING_LEAD,
+    SC_VOICE_BANK3_END
 } sc_voice_id;
-#define SC_VOICE_BANK_COUNT 57 /* both ranges */
+#define SC_VOICE_BANK_COUNT 61 /* all ranges */
 
 #define SC_VOICE_IS_INSTRUMENT(id) (((id) >= SC_VOICE_BANK && (id) < SC_VOICE_BANK_END) || \
-                                    ((id) >= SC_VOICE_BANK2 && (id) < SC_VOICE_BANK2_END))
+                                    ((id) >= SC_VOICE_BANK2 && (id) < SC_VOICE_BANK2_END) || \
+                                    ((id) >= SC_VOICE_BANK3 && (id) < SC_VOICE_BANK3_END))
 #define SC_VOICE_IS_KIT(id) ((id) >= SC_VOICE_KIT && (id) < SC_VOICE_KIT + SC_KIT_COUNT)
 /* An instrument's place in a table of SC_VOICE_BANK_COUNT entries, and back. */
+#define SC_VOICE_INDEX2 (SC_VOICE_BANK_END - SC_VOICE_BANK) /* where the second range starts */
+#define SC_VOICE_INDEX3 (SC_VOICE_INDEX2 + SC_VOICE_BANK2_END - SC_VOICE_BANK2)
 #define SC_VOICE_INDEX(id) ((id) < SC_VOICE_BANK2 ? (id) - SC_VOICE_BANK \
-                            : (id) - SC_VOICE_BANK2 + (SC_VOICE_BANK_END - SC_VOICE_BANK))
-#define SC_VOICE_AT(index) ((index) < SC_VOICE_BANK_END - SC_VOICE_BANK ? (index) + SC_VOICE_BANK \
-                            : (index) - (SC_VOICE_BANK_END - SC_VOICE_BANK) + SC_VOICE_BANK2)
+                            : (id) < SC_VOICE_BANK3 ? (id) - SC_VOICE_BANK2 + SC_VOICE_INDEX2 \
+                            : (id) - SC_VOICE_BANK3 + SC_VOICE_INDEX3)
+#define SC_VOICE_AT(index) ((index) < SC_VOICE_INDEX2 ? (index) + SC_VOICE_BANK \
+                            : (index) < SC_VOICE_INDEX3 ? (index) - SC_VOICE_INDEX2 + SC_VOICE_BANK2 \
+                            : (index) - SC_VOICE_INDEX3 + SC_VOICE_BANK3)
 
 typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND, SC_KIT_COUNT } sc_kit_id;
 
