@@ -183,7 +183,7 @@ The app opens on a start screen. Any button starts the band and opens the Stage.
 | Select + Start | New take |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | The next of the style's own progressions; its name shows until you hear it |
+| Select + Down | The next stop of the CHORDS row: your own chords, those left from another style, then the style's; its name shows until you hear it |
 | Select (hold) | Help |
 | Menu + Start | Quit |
 
@@ -196,7 +196,7 @@ the app instead.
 | CHIP: Left / Right | Swap the chip for the whole band |
 | STYLE: Left / Right | Flip through the styles and their sounds; hold to keep flipping |
 | STYLE: South / North | Busier / calmer: full, groove or sparse |
-| CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop |
+| CHORDS: Left / Right | Flip through your own chords, those left from another style, then the style's own progressions, and round |
 | CHORDS: South | The list of all chords: your songs, the style's and the general ones |
 | CHORDS: North | Write your own on the Chords screen |
 | CHORDS: West | Back to the chords from before you flipped |
