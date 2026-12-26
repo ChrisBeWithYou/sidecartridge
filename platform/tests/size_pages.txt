@@ -1,0 +1,30 @@
+# The display changes while the app runs: other sizes, and the textures lost and made again.
+#   sidecartridge --screen stage --style soul --script size_pages.txt
+# Every picture must fill the screen it was taken on and show nothing left from the size before.
+100 Start
+1500 shot size-01-640x480.bmp
+1600 size 1920x1080
+2400 shot size-02-1920x1080.bmp
+2500 L1
+3100 shot size-03-band.bmp
+3200 size 720x480
+4000 shot size-04-band-720x480.bmp
+4100 L1
+4300 size 2560x1080
+5100 shot size-05-2560x1080.bmp
+5200 reset
+5800 shot size-06-reset.bmp
+5900 size 480x320
+6500 shot size-07-too-small.bmp
+6600 size 720x720
+7400 shot size-08-720x720.bmp
+7500 size 1280x720
+7600 reset
+8300 shot size-09-1280x720.bmp
+# back on the test readout, and the first size again
+8400 Select
+8900 shot size-10-readout.bmp
+9000 size 1920x1080
+9700 shot size-11-readout-1920x1080.bmp
+9800 size 640x480
+10500 shot size-12-readout-640x480.bmp

@@ -59,5 +59,12 @@
 # Stage follows at once.
 #motion = full
 
-# Force the cell size in pixels (16, 24 or 32). 0 chooses automatically.
+# For a TV that cuts off the edges of the picture: keeps it this many percent inside the screen
+# on each side (0 to 10). Try 3, then 5. Look for a setting on the TV first that shows the whole
+# picture. At 720x480 there is only room at the sides, and at 1920x1080 more than 5 makes everything
+# half as large.
+#edge_margin = 0
+
+# Force the cell size in pixels (16, 24 or 32), without enlarging the picture on big screens.
+# 0 chooses automatically.
 #cell = 0

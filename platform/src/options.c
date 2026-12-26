@@ -21,7 +21,10 @@ static void usage(FILE *f)
         "  --buffer N               requested buffer in frames (default 256)\n"
         "Display\n"
         "  --size WxH               window size on the desktop (default 640x480)\n"
-        "  --cell N                 force the cell size in pixels (8..64, multiple of 8)\n"
+        "  --cell N                 force the cell size in pixels (8..64, multiple of 8), and\n"
+        "                           do not enlarge the picture on big screens\n"
+        "  --edge-margin N          keep the picture N percent inside the screen on each side,\n"
+        "                           for a TV that cuts off the edges (0..10, default 0)\n"
         "  --fullscreen             fill the screen (used on handhelds)\n"
         "  --windowed               use a window even if the config says fullscreen\n"
         "Input\n"
@@ -51,7 +54,8 @@ static void usage(FILE *f)
         "  --lineup 4|6|8           fill the band to this many players\n"
         "  --script FILE            a muted self-test that replays buttons and takes\n"
         "                           screenshots. Each line is a time in ms and one of:\n"
-        "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp\n"
+        "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp,\n"
+        "                           size WxH (resize the window), reset (rebuild the textures)\n"
         "Screens\n"
         "  --screen NAME            start screen: title (default), stage, chords, hud, demo or\n"
         "                           bloom. hud is the test readout, and the default of self-tests\n"
@@ -76,7 +80,7 @@ static void usage(FILE *f)
         "  --version, -h, --help\n"
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
-        "sample_rate, buffer, size, cell, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
+        "sample_rate, buffer, size, cell, edge_margin, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
         "screen, debug, title_sound, theme, motion, capture_prints, bench.\n");
 }
 
@@ -145,6 +149,7 @@ static int apply(app_options *o, const char *key, const char *val)
         o->cell = c;
         return 0;
     }
+    if (!strcmp(key, "edge_margin")) return parse_int(val, 0, EDGE_MARGIN_MAX, &o->edge_margin);
     if (!strcmp(key, "fullscreen")) return parse_bool(val, &o->fullscreen);
     if (!strcmp(key, "face_swap"))  return parse_bool(val, &o->face_swap);
     if (!strcmp(key, "tap_ms"))
@@ -230,12 +235,16 @@ static void load_config(app_options *o, const char *path, int must_exist)
  * scripts, and for them Select goes there as well unless they ask for the title. */
 static void settle_screens(app_options *o)
 {
+    const int said_no = o->debug == 0; /* by name: left open it is below zero */
     if (o->start_screen == START_UNSET)
         o->start_screen = o->debug > 0 || o->self_test ? 0 : START_TITLE;
     if (o->debug < 0)
         o->debug = o->self_test && o->start_screen != START_TITLE;
-    if (o->start_screen == 0)
+    if (o->start_screen == 0) {
+        if (said_no) /* the readout is the debug screen: say that the two do not go together */
+            fprintf(stderr, "sidecartridge: the test readout needs the debug setting, so it stays on\n");
         o->debug = 1;
+    }
 }
 
 int options_parse(app_options *o, int argc, char **argv)
@@ -294,6 +303,8 @@ int options_parse(app_options *o, int argc, char **argv)
             bad = apply(o, "size", argv[++i]);
         } else if (!strcmp(a, "--cell") && next) {
             bad = apply(o, "cell", argv[++i]);
+        } else if (!strcmp(a, "--edge-margin") && next) {
+            bad = apply(o, "edge_margin", argv[++i]);
         } else if (!strcmp(a, "--fullscreen")) {
             o->fullscreen = 1;
         } else if (!strcmp(a, "--windowed")) {
@@ -385,9 +396,9 @@ int options_parse(app_options *o, int argc, char **argv)
 
 void options_print(const app_options *o, FILE *f)
 {
-    fprintf(f, "options: rate %d, buffer %d, size %dx%d, cell %s%d, %s, face_swap %d, "
+    fprintf(f, "options: rate %d, buffer %d, size %dx%d, cell %s%d, edge_margin %d, %s, face_swap %d, "
                "keyboard %d, audio_device '%s', audio_driver '%s'\n",
             o->sample_rate, o->buffer_frames, o->win_w, o->win_h,
-            o->cell ? "" : "auto/", o->cell, o->fullscreen ? "fullscreen" : "windowed",
+            o->cell ? "" : "auto/", o->cell, o->edge_margin, o->fullscreen ? "fullscreen" : "windowed",
             o->face_swap, o->keyboard, o->audio_device, o->audio_driver);
 }

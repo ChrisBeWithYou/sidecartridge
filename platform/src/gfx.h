@@ -11,7 +11,7 @@
  * environment) every primitive falls back to plain SDL rectangle and copy calls:
  * same picture, many more draw calls.
  *
- * Colours are 0xAARRGGBB (see theme.h). Coordinates are output pixels. */
+ * Colours are 0xAARRGGBB (see theme.h). Coordinates are picture pixels (layout in app.h). */
 #ifndef SC_GFX_H
 #define SC_GFX_H
 

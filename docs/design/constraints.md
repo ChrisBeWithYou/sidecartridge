@@ -31,8 +31,12 @@ Every control scheme and screen design must work within these limits.
 
 - 3.5 inch, 640x480 on the main target. Others: 720x480, 720x720.
 - The UI is drawn at the screen's native resolution, 640x480 on the main target, never
-  scaled up from a smaller image. Layout uses a 40x30 grid of 16-pixel cells.
+  scaled up from a smaller image. Layout uses a 40x30 grid of 16-pixel cells. The exception is a
+  TV or monitor of at least twice that, 1280x960 and up: everything is drawn two or four times as
+  large, in whole numbers.
 - Larger screens get more cells (45x30 at 720x480, 45x45 at 720x720), not stretching.
+  A picture is never wider than 16:9 or taller than square; bars fill the rest.
+- A TV may cut off the edges. `edge_margin` keeps the picture inside; it is off by default.
 - Text uses bitmap fonts prepared at build time in two or three sizes. No font rendering
   library on the device.
 - The pixel looks (8-bit, 16-bit, 6581-style) stay on their pixel grid: no anti-aliased vector

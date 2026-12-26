@@ -1631,11 +1631,29 @@ static void layout_update(app *a)
     int w = 0, h = 0;
     if (SDL_GetRendererOutputSize(a->ren, &w, &h) != 0 || w <= 0 || h <= 0)
         SDL_GetWindowSize(a->win, &w, &h);
-    layout_compute(&a->lay, w, h, a->opt.cell);
+    layout_compute(&a->lay, w, h, a->opt.cell, a->opt.edge_margin);
     hud_set_layout(&a->hud, &a->lay);
-    printf("display: output %dx%d, cell %d, grid %dx%d, margins %d,%d%s\n", w, h, a->lay.cell,
-           a->lay.cols, a->lay.rows, a->lay.origin_x, a->lay.origin_y,
-           a->lay.too_small ? " (below 640x480: showing the too-small message)" : "");
+    const layout *l = &a->lay;
+    printf("display: output %dx%d, picture %dx%d times %d at %d,%d, cell %d, grid %dx%d, margins %d,%d%s\n",
+           w, h, l->out_w, l->out_h, l->scale, l->view_x, l->view_y, l->cell, l->cols, l->rows,
+           l->origin_x, l->origin_y,
+           l->too_small ? " (below 640x480: showing the too-small message)" : "");
+}
+
+/* Before every frame: the size again, in case the display changed without an event, and where the
+ * picture goes. The library sets the view back by itself when a window changes size. The view is set
+ * at scale 1, in real pixels. Clearing reaches the bars too, so they take the background's colour. */
+static void layout_apply(app *a)
+{
+    int w = 0, h = 0;
+    if (SDL_GetRendererOutputSize(a->ren, &w, &h) == 0 && w > 0 && h > 0 &&
+        (w != a->lay.screen_w || h != a->lay.screen_h))
+        layout_update(a);
+    const layout *l = &a->lay;
+    const SDL_Rect view = { l->view_x, l->view_y, l->out_w * l->scale, l->out_h * l->scale };
+    SDL_RenderSetScale(a->ren, 1.0f, 1.0f);
+    SDL_RenderSetViewport(a->ren, &view);
+    SDL_RenderSetScale(a->ren, (float)l->scale, (float)l->scale);
 }
 
 static int video_open(app *a)
@@ -1675,18 +1693,26 @@ static int video_open(app *a)
     if (ui_init(&a->ui, a->ren, &a->opt, a->refresh_hz) != 0)
         return -1;
     layout_update(a);
-    if (a->pm_w && (a->pm_w != a->lay.out_w || a->pm_h != a->lay.out_h))
+    /* On a TV the launcher may still pass the built-in screen's size: only the real one counts. */
+    printf("display: --size asked for %dx%d, the real output is %dx%d\n", a->opt.win_w, a->opt.win_h,
+           a->lay.screen_w, a->lay.screen_h);
+    if (a->pm_w && (a->pm_w != a->lay.screen_w || a->pm_h != a->lay.screen_h))
         printf("display: launcher reported %dx%d but SDL reports %dx%d; using SDL's size\n",
-               a->pm_w, a->pm_h, a->lay.out_w, a->lay.out_h);
+               a->pm_w, a->pm_h, a->lay.screen_w, a->lay.screen_h);
     return 0;
 }
 
 /* Moves to a USB output when one shows up, and keeps the readout's output line fresh. */
 static void route_service(app *a, uint64_t now)
 {
-    if (!a->route_ok || now < a->route_next_us) return;
-    if (ui_title(&a->ui) && a->route_tries == 0) return; /* asking the sound server takes a while: not
-                                                            just when the first button comes */
+    if (!a->route_ok) return;
+    if (ui_title(&a->ui) && a->route_tries == 0) {
+        /* Asking the sound server takes a while: not while the title shows, and not on the frame that
+         * leaves it either, so the next look is a full interval after its last frame. */
+        a->route_next_us = now + 2000000u;
+        return;
+    }
+    if (now < a->route_next_us) return;
     a->route_next_us = now + (a->route_tries > 0 ? 700000u : 2000000u);
     if (a->route_tries > 0) {
         char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
@@ -1752,8 +1778,10 @@ static void draw_hud(app *a)
     const audio_state *au = &a->audio;
 
     hud_text(h, 0, r++, C_TITLE, "sidecartridge %s  core %s  DEBUG", SC_APP_VERSION, sc_version());
-    hud_text(h, 0, r++, C_VALUE, "screen %dx%d cell %d grid %dx%d", l->out_w, l->out_h, l->cell,
-             l->cols, l->rows);
+    char times[16] = "";
+    if (l->scale > 1) snprintf(times, sizeof times, " x%d", l->scale);
+    hud_text(h, 0, r++, C_VALUE, "screen %dx%d cell %d%s grid %dx%d", l->screen_w, l->screen_h,
+             l->cell, times, l->cols, l->rows);
     hud_text(h, 0, r++, C_LABEL, "video %s/%s vsync %s %dHz", a->video_driver, a->renderer_name,
              a->vsync ? "on" : "off", a->refresh_hz);
     if (a->audio_ok) {
@@ -1841,9 +1869,10 @@ static void draw_hud(app *a)
 
 static int save_screenshot(app *a, const char *path)
 {
-    int w = a->lay.out_w, h = a->lay.out_h;
+    int w = a->lay.screen_w, h = a->lay.screen_h;
     SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!s) return -1;
+    SDL_RenderSetViewport(a->ren, NULL); /* the whole screen, bars included; set again next frame */
     int rc = SDL_RenderReadPixels(a->ren, NULL, SDL_PIXELFORMAT_ARGB8888, s->pixels, s->pitch);
     if (rc == 0) rc = SDL_SaveBMP(s, path);
     SDL_FreeSurface(s);
@@ -1919,6 +1948,15 @@ static int script_service(app *a, script_run *s, double ms)
             memcpy(s->shot, s->what + 5, strlen(s->what + 5) + 1);
             break;
         }
+        int w, h;
+        if (sscanf(s->what, "size %dx%d", &w, &h) == 2)
+            SDL_SetWindowSize(a->win, w, h);
+        if (!strcmp(s->what, "reset")) { /* what the library says when the textures are gone */
+            SDL_Event ev;
+            memset(&ev, 0, sizeof ev);
+            ev.type = SDL_RENDER_DEVICE_RESET;
+            SDL_PushEvent(&ev);
+        }
         size_t len = strlen(s->what);
         char sign = len ? s->what[len - 1] : '\0';
         if (sign == '+' || sign == '-')
@@ -1944,8 +1982,8 @@ static int self_test_report(app *a)
     if (a->audio_ok) audio_snapshot_take(&a->audio, &s); else memset(&s, 0, sizeof s);
     printf("\n---- self-test report ----\n");
     printf("version        %s (core %s)\n", SC_APP_VERSION, sc_version());
-    printf("screen         %dx%d, cell %d, grid %dx%d\n", a->lay.out_w, a->lay.out_h, a->lay.cell,
-           a->lay.cols, a->lay.rows);
+    printf("screen         %dx%d, scale %d, cell %d, grid %dx%d\n", a->lay.screen_w, a->lay.screen_h,
+           a->lay.scale, a->lay.cell, a->lay.cols, a->lay.rows);
     printf("video          %s / %s, vsync %s, %d Hz, frames drawn %llu\n", a->video_driver,
            a->renderer_name, a->vsync ? "on" : "off", a->refresh_hz,
            (unsigned long long)a->frames_drawn);
@@ -2279,6 +2317,7 @@ int main(int argc, char **argv)
         for (int i = 0; i < MELODY_SLOTS; ++i)
             band.melody |= (unsigned)(a.melody.on[i] != 0) << i;
         band.print = &a.print;
+        layout_apply(&a);
         if (!ui_frame(&a.ui, &a.lay, &band, &a.stats, a.audio_ok))
             draw_hud(&a);
         if (script.shot[0]) {
