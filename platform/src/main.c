@@ -18,6 +18,7 @@
 #include "band_state.h"
 #include "bindings.h"
 #include "chord_edit.h"
+#include "follow.h"
 #include "sc_bench.h"
 #include "hud.h"
 #include "input.h"
@@ -125,6 +126,8 @@ typedef struct app {
     band_state    band;
     /* The progression, the key and the mode, with their history: the one place they are kept. */
     chord_edit    chords;
+    follow        follow;                    /* which of that goes along with the style */
+    float         tempo_next, tempo_played;  /* of the song posted last, and of the one the engine has */
     audition      hear;
     uint32_t      mute_want;                 /* seats asked to be muted live, a bit each. The
                                                 engine keeps the mutes, not the song */
@@ -243,6 +246,12 @@ static const char *lead_sound(const app *a)
     return name ? name : "";
 }
 
+/* The tempo the band is playing at now: another one waits for the bar line like everything else. */
+static float tempo_now(const app *a)
+{
+    return a->stats.playing && a->tempo_played > 0.0f ? a->tempo_played : a->edit.tempo_bpm;
+}
+
 /* Whether a changed song should go to the engine now. The engine holds one waiting song and
  * takes it at the bar line, so while the band plays the post waits until shortly before
  * that: everything picked during a bar lands together on the next one, the last choice
@@ -251,7 +260,7 @@ static int post_now(const app *a)
 {
     if (!a->stats.playing) return 1;
     if (clock_us() - a->dirty_us > 8000000u) return 1; /* never lose an edit to a bad clock */
-    double beat = motion_beat_ms(a->edit.tempo_bpm);
+    double beat = motion_beat_ms(tempo_now(a));
     double left = 4.0 - (double)a->stats.beat - (double)a->stats.tick_in_beat / SC_PPQ;
     return picker_post_window(left * beat);
 }
@@ -291,6 +300,7 @@ static void song_service(app *a)
         a->dirty_us = clock_us();
     if (a->song_pending && a->stats.song_serial != a->serial_at_post) {
         a->song_pending = 0;
+        a->tempo_played = a->tempo_next;
         a->next_slot ^= 1; /* the slot before the one now playing is free */
     }
     if (!a->song_dirty || a->song_pending || a->live_print || a->hush || !post_now(a)) return;
@@ -304,6 +314,7 @@ static void song_service(app *a)
     c.u.song = slot;
     if (sc_engine_post(a->audio.engine, &c)) {
         a->song_pending = 1;
+        a->tempo_next = slot->tempo_bpm;
         a->serial_at_post = a->stats.song_serial;
         a->song_dirty = 0;
         ++a->songs_posted;
@@ -364,10 +375,15 @@ static void unmute_new(app *a, uint32_t seats)
             post_mute(a, i, 0, SC_QUANT_BAR);
 }
 
-/* Another style: its own players with its own sounds, nobody muted. */
+/* Another style: its own players with its own sounds, nobody muted; and its opening progression as long
+ * as the chords are the app's. */
 static void band_set_style(app *a, int style)
 {
     band_restyle(&a->band, style);
+    const unsigned with = follow_style(&a->follow, style, a->band.feel, a->band.drums_next, &a->chords, &a->edit.tempo_bpm);
+    if (with)
+        printf("follow: with the style come:%s%s%s\n", with & FOLLOW_CHORDS ? " chords" : "", with & FOLLOW_KEY ? " key" : "",
+               with & FOLLOW_TEMPO ? " tempo" : "");
     unmute_new(a, ~0u);
     band_apply(a);
 }
@@ -474,7 +490,7 @@ static void post_fill(app *a, uint8_t length, int held)
 static void fill_service(app *a)
 {
     if (!a->fill_held || !a->stats.playing) return;
-    const double beat = motion_beat_ms(a->edit.tempo_bpm);
+    const double beat = motion_beat_ms(tempo_now(a));
     const double since = beat * ((double)a->stats.beat + (double)a->stats.tick_in_beat / SC_PPQ);
     if (picker_fill_more(&a->fill_asked, (double)(clock_us() - a->fill_us) / 1000.0, since,
                          4.0 * beat - since))
@@ -526,7 +542,7 @@ static void hear_chord(app *a, const sc_chord *c, int button)
     h->seat = (uint8_t)seat;
     h->button = button;
     h->by_itself = a->transport_playing;
-    const uint64_t beat = (uint64_t)(1000.0 * motion_beat_ms(a->edit.tempo_bpm));
+    const uint64_t beat = (uint64_t)(1000.0 * motion_beat_ms(tempo_now(a)));
     h->until_us = clock_us() + (h->by_itself ? 2 * beat : beat);
     for (int i = 0; i < h->n; ++i) {
         sc_cmd cmd;
@@ -679,6 +695,7 @@ static void song_take_over(app *a, const song_doc *d)
 {
     hear_end(a);
     band_from_doc(d, &a->band, &a->chords, &a->edit, &a->mute_want);
+    follow_mine(&a->follow);
     a->mutes_due = a->song_dirty = 1;
     lead_find(a);
     chord_notes_from_demo(a);
@@ -687,31 +704,63 @@ static void song_take_over(app *a, const song_doc *d)
            a->edit.chord_count, (double)a->edit.tempo_bpm, (unsigned)a->mute_want);
 }
 
-/* A new song: the ready band with its progression, or the same band and no chords. */
-static void song_begin(app *a, int blank, int engine)
+typedef enum {
+    BEGIN_PLAIN = 0, /* past the start screen, for tests and scripts: the demo, or what the command line says */
+    BEGIN_READY,     /* START: a band that plays the opening progression of its style */
+    BEGIN_BLANK      /* NEW: no chords */
+} begin_kind;
+
+#define READY_STYLE "soul"
+
+static int style_find(const char *id)
+{
+    for (int i = 0; i < sc_style_count(); ++i)
+        if (!strcmp(id, sc_style_id(i)))
+            return i;
+    return -1;
+}
+
+/* A new song. What the command line asks for comes before what each kind has of its own. */
+static void song_begin(app *a, begin_kind kind, int engine)
 {
     const app_options *o = &a->opt;
+    const int prog = kind != BEGIN_BLANK && o->progression[0] ? chord_source_find(o->progression) : CHORD_SOURCE_DEMO;
+    float tempo = 0.0f; /* the demo's */
+    sc_style_prog own;
     hear_end(a);
     band_init(&a->band, engine);
-    for (int i = 0; o->style[0] && i < sc_style_count(); ++i)
-        if (!strcmp(o->style, sc_style_id(i)))
-            a->band.style = i;
-    if (o->style[0] && a->band.style < 0)
-        fprintf(stderr, "band: unknown style '%s', using the demo\n", o->style);
     chord_edit_init(&a->chords);
-    if (blank)
+    follow_mine(&a->follow);
+    int style = o->style[0] ? style_find(o->style) : -1;
+    if (o->style[0] && style < 0)
+        fprintf(stderr, "band: unknown style '%s', using the %s\n", o->style, kind == BEGIN_READY ? "ready band" : "demo");
+    if (kind != BEGIN_BLANK && o->progression[0] && prog < 0)
+        fprintf(stderr, "band: unknown progression '%s', using the %s\n", o->progression,
+                kind == BEGIN_READY ? "style's" : "demo");
+    const bool styled = sc_style_prog_info(prog, &own);
+    if (style < 0 && styled)
+        style = own.style;
+    if (style < 0 && kind == BEGIN_READY)
+        style = style_find(READY_STYLE);
+    a->band.style = style;
+    if (styled) { /* as it was written: its key, a feel it suits, its tempo */
+        if (style == own.style)
+            a->band.feel = own.feels[0];
+        chord_load_with_style(&a->chords, prog, own.key_root);
+        tempo = (float)(style == own.style ? sc_style_prog_tempo(prog, a->band.feel, false) : own.tempo_bpm);
+    } else if (prog >= 0) {
+        chord_load(&a->chords, prog);
+    } else if (kind == BEGIN_BLANK) {
         chord_load(&a->chords, CHORD_SOURCE_EMPTY);
-    for (int i = 0; !blank && o->progression[0] && i < sc_progression_count(); ++i)
-        if (!strcmp(o->progression, sc_progression_id(i)))
-            chord_load(&a->chords, i);
-    if (!blank && o->progression[0] && a->chords.now.source < 0)
-        fprintf(stderr, "band: unknown progression '%s', using the demo\n", o->progression);
+    } else if (kind == BEGIN_READY) {
+        follow_start(&a->follow, style, a->band.feel, a->band.drums_next, &a->chords, &tempo);
+    }
     a->chords.undos = 0; /* that is how it begins */
-    a->edit.tempo_bpm = 0.0f;
+    a->edit.tempo_bpm = tempo;
     a->mute_want = 0;
     a->mutes_due = 1;
     session_adopt(&a->songs, "", "", 0);
-    if (!blank)
+    if (kind != BEGIN_BLANK)
         session_loose(&a->songs); /* to play with; SAVE makes a song of it */
     band_apply(a);
 }
@@ -719,7 +768,7 @@ static void song_begin(app *a, int blank, int engine)
 /* A blank song is for writing, so the Chords screen comes with it. */
 static void song_begin_blank(app *a, int engine)
 {
-    song_begin(a, 1, engine);
+    song_begin(a, BEGIN_BLANK, engine);
     ui_show(&a->ui, SCREEN_CHORDS);
 }
 
@@ -739,6 +788,8 @@ static void songs_ask(app *a, int ask, const char *file)
     case LEAVE_PRINTING: ui_say(&a->ui, "NOT WHILE A PRINT IS BEING MADE"); break;
     default:             session_ask(&a->songs, ask, file); break;
     }
+    if (ask == ASK_SAVE || ask == ASK_COPY) /* somebody wants to keep it, also when the card is full */
+        follow_mine(&a->follow);
 }
 
 static void songs_say(app *a, session_say what, const song_job *j)
@@ -793,8 +844,8 @@ static void songs_job_fill(app *a, const song_order *o)
         band_to_doc(&a->band, &a->chords, &a->edit, a->mute_want, o->name, &j->doc);
 }
 
-/* What there is when the start screen shows: the last song, or the ready band. */
-static void songs_begin(app *a, last_song last, int fresh)
+/* What there is when the app begins: the last song, or a band; the ready one under the start screen. */
+static void songs_begin(app *a, last_song last, int fresh, int title)
 {
     const song_job *j = &a->worker.job;
     a->last_open = last == LAST_FOUND && !fresh;
@@ -802,7 +853,7 @@ static void songs_begin(app *a, last_song last, int fresh)
         session_adopt(&a->songs, j->info.file, j->info.name, j->report.warnings > 0);
         song_take_over(a, &j->doc);
     } else {
-        song_begin(a, 0, a->opt.engine);
+        song_begin(a, title ? BEGIN_READY : BEGIN_PLAIN, a->opt.engine);
     }
     if (a->songs.on)
         printf("songs: in %s, last song %s\n", j->dir,
@@ -838,7 +889,7 @@ static void home(app *a)
     melody_up(a, BTN_R1);
     memset(a->chord_on, 0, sizeof a->chord_on);
     a->fill_held = a->transport_playing = a->play_due = 0;
-    songs_begin(a, last, 0);
+    songs_begin(a, last, 0, 1);
     hush(a);
     ui_home(&a->ui);
     title_begin(a, last, a->songs.on && a->worker.job.count > 0, chip);
@@ -925,7 +976,7 @@ static last_song songs_open(app *a, int *saved)
     if (a->songs.on)
         last = song_job_last(j);
     *saved = j->count;
-    songs_begin(a, last, a->opt.fresh);
+    songs_begin(a, last, a->opt.fresh, a->opt.start_screen == START_TITLE);
     return last;
 }
 
@@ -986,6 +1037,7 @@ static void sheet_choose(app *a)
         } else {
             chord_load(&a->chords, l.source);
         }
+        follow_picked(&a->follow);
         band_apply(a);
         break;
     }
@@ -1264,7 +1316,7 @@ static void title_sound(app *a)
     a->title_on = want;
 }
 
-static void on_button(app *a, const input_event *e)
+static void button_act(app *a, const input_event *e)
 {
     int act = ui_button(&a->ui, e, a->input.mask), fi = face_index(e->button);
     band_requests(a);
@@ -1342,7 +1394,7 @@ static void on_button(app *a, const input_event *e)
         case TITLE_START:
             /* the last song lies under the start screen; it stays as it is */
             if (a->last_open || a->ui.title.chip != a->band.engine)
-                song_begin(a, 0, a->ui.title.chip);
+                song_begin(a, BEGIN_READY, a->ui.title.chip);
             play_begin(a);
             break;
         default:
@@ -1407,6 +1459,7 @@ static void on_button(app *a, const input_event *e)
         break;
     case ACT_CHORDS:
         chord_load(&a->chords, chord_source_next(a->chords.now.source, a->band.style, 1));
+        follow_picked(&a->follow);
         band_apply(a);
         break;
     case ACT_TEST_PREV:
@@ -1419,6 +1472,12 @@ static void on_button(app *a, const input_event *e)
         chords_button(a, act, e->button); /* or the interface's own, or nothing */
         break;
     }
+}
+
+static void on_button(app *a, const input_event *e)
+{
+    button_act(a, e);
+    follow_look(&a->follow, &a->chords, a->edit.tempo_bpm);
 }
 
 /* ---- Measurements ------------------------------------------------------------ */
