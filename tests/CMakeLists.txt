@@ -78,7 +78,7 @@ if(NOT CMAKE_CROSSCOMPILING)
     add_test(NAME samples_verify
       COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
   else()
-    find_package(Python3 COMPONENTS Interpreter QUIET)
+    find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
   endif()
   # The checks of the table generator, on made-up data. Any Python 3.9 or later will do.
   if(Python3_Interpreter_FOUND)
