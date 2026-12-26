@@ -74,7 +74,7 @@ sentence on each, which the engine does not need. All three are committed; do no
 python tools/bandgen/gen_style_progs.py --in <folder with the text files> --reader build/win/tools/bandgen/Release/sc_prog_read.exe
 ```
 
-`sc_prog_read` comes with every build of this repository. It hands the chord lines to the song
+`sc_prog_read` comes with a build that has `SC_BUILD_TOOLS` on, which is the default. It hands the chord lines to the song
 library, so a line means here what it means in a song file, and tells the generator which styles, feels
 and tempo ranges there are. `--check` writes nothing. The generator stops at any error, among them an
 id that is in the committed table and no longer in the text files: songs store ids, so one that shipped

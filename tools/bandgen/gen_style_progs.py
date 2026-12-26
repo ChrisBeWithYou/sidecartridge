@@ -6,7 +6,7 @@
 
 The generated files are committed; the text files are private and not needed to build. This tool
 never runs as part of the build. Run it by hand when a text file changes, with a build of
-sc_prog_read at hand (any build of this repository has it):
+sc_prog_read at hand (it comes with SC_BUILD_TOOLS, which is on by default):
 
     python tools/bandgen/gen_style_progs.py --in <folder with the text files> --reader <sc_prog_read>
 
