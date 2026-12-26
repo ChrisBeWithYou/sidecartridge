@@ -279,7 +279,7 @@ static void test_rows(void)
     CHECK(p.open && p.t_open == 10.0 && p.row == ROW_CHIP);
 
     /* down through all six and round to the first, and up the other way */
-    static const int down[7] = { ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_SONG, ROW_CHIP, ROW_STYLE };
+    static const int down[7] = { ROW_STYLE, ROW_CHORDS, ROW_PLAYERS, ROW_EFFECTS, ROW_SONG, ROW_CHIP, ROW_STYLE };
     for (int i = 0; i < 7; ++i) {
         int was = p.row;
         picker_move_row(&p, 1, 20.0 + i);
@@ -310,7 +310,7 @@ static void test_rows(void)
 
     /* each row changes its own thing, in the direction pressed; the request does not move it */
     static const struct { int row, type; } want[3] = {
-        { ROW_CHIP, REQ_ENGINE }, { ROW_STYLE, REQ_STYLE }, { ROW_BUSY, REQ_DENSITY }
+        { ROW_CHIP, REQ_ENGINE }, { ROW_STYLE, REQ_STYLE }, { ROW_CHORDS, REQ_CHORDS }
     };
     for (int i = 0; i < 3; ++i)
         for (int dir = -1; dir <= 1; dir += 2) {
@@ -322,6 +322,15 @@ static void test_rows(void)
             CHECK(picker_sit(&p, dir, 50.0, &r) == 0); /* the face buttons are the players row's */
             CHECK(picker_effect(&p, dir, 50.0, &r) == 0);
             CHECK(picker_sound(&p, REQ_SOUND, 50.0, &r) == 0 && picker_sound(&p, REQ_CHIP, 50.0, &r) == 0);
+        }
+
+    /* how much the band plays is the STYLE row's too, and only there */
+    for (int row = 0; row < ROW_COUNT; ++row)
+        for (int dir = -1; dir <= 1; dir += 2) {
+            p.row = row;
+            memset(&r, 0, sizeof r);
+            CHECK(picker_busy(&p, dir, &r) == (row == ROW_STYLE));
+            CHECK(row == ROW_STYLE ? r.type == REQ_DENSITY && r.dir == dir : r.type == REQ_NONE);
         }
 
     /* on the players row Left and Right only point, round at both ends */
@@ -357,6 +366,30 @@ static void test_rows(void)
         CHECK(picker_change(&p, 1, 81.0, &r) == 0 && p.fx == (i + 1) % FX_COUNT);
     }
     CHECK(picker_change(&p, -1, 82.0, &r) == 0 && p.fx == FX_COUNT - 1);
+}
+
+/* A song without a style has no place among them, and one press leads to a real one. */
+static void test_no_style(void)
+{
+    const int n = sc_style_count();
+    char a[32] = "x", b[32];
+    place_text(-1, n, a, sizeof a);
+    CHECK(!a[0]);
+    CHECK(style_step(-1, 1) == 0 && style_step(-1, -1) == n - 1);
+    for (int i = 0; i < n; ++i) {
+        CHECK(style_step(i, 1) == (i + 1) % n && style_step(style_step(i, 1), -1) == i);
+        place_text(i, n, a, sizeof a);
+        snprintf(b, sizeof b, "%d OF %d", i + 1, n);
+        CHECK(!strcmp(a, b));
+        /* on the narrowest strip the name, the busy marks and the count stand apart (overlay.c) */
+        char name[48];
+        size_t k = 0;
+        for (const char *s = sc_style_label(i); *s && *s != '/' && k + 1 < sizeof name; ++s)
+            name[k++] = (char)(*s >= 'a' && *s <= 'z' ? *s - 32 : *s);
+        name[k] = '\0';
+        const int large = font_measure(FONT_UI_L, name) <= 280;
+        CHECK(font_measure(large ? FONT_UI_L : FONT_UI_M, name) <= 280 && font_measure(FONT_UI_M, b) <= 94);
+    }
 }
 
 static void test_reopen(void)
@@ -406,6 +439,8 @@ static void test_row_layout(void)
                 }
                 /* clear of the hint bar, or of the players where they stand below */
                 ok &= q[ROW_COUNT - 1].y + q[ROW_COUNT - 1].h <= h - (picker_shows_players(h) ? 40 + 88 : 20);
+                /* what is said for a moment stands in the bar's place, so it covers no row */
+                ok &= q[ROW_COUNT - 1].y + q[ROW_COUNT - 1].h <= h - HINT_BAR_H;
                 CHECK(ok);
                 if (t >= T_M)
                     CHECK(small == ROW_COUNT - 1); /* one row stands out */
@@ -513,6 +548,9 @@ static void test_bindings(void)
         CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_SLOT) && hinted_at(CTX_CHORDS, 640, playing, ACT_PART));
         CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_UNDO) && hinted_at(CTX_CHORDS, 640, playing, ACT_DETAIL));
         CHECK(hinted_at(CTX_DETAIL, 640, playing, ACT_DETAIL) && hinted_at(CTX_DETAIL, 640, playing, ACT_UNDO));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_PREV) && hinted_at(CTX_FLIP, 640, playing, ACT_LIST));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_WRITE) && hinted_at(CTX_FLIP, 640, playing, ACT_FLIP_BACK));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_HELP) && hinted_at(CTX_STYLE, 640, playing, ACT_BUSIER));
         CHECK(hinted_at(CTX_SONG, 640, playing, ACT_MUTE)); /* the Stage's has no room for it */
     }
     CHECK(binding_shown(CTX_STAGE, 0)->action == ACT_WRITE); /* first on the help page */
@@ -571,8 +609,13 @@ static void test_bindings(void)
         CHECK(binding_find(c, BTN_LEFT, -1)->action == ACT_PREV);
         CHECK(binding_find(c, BTN_RIGHT, -1)->action == ACT_NEXT);
         CHECK(binding_find(c, BTN_EAST, -1)->action == ACT_PICKER);
-        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c != CTX_PLAYERS && c != CTX_EFFECTS && c != CTX_SONG));
+        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c == CTX_CHIP));
     }
+    /* South is more and North is less, on the style as on the effects */
+    CHECK(binding_find(CTX_STYLE, BTN_SOUTH, -1)->action == ACT_BUSIER && binding_find(CTX_STYLE, BTN_NORTH, -1)->action == ACT_CALMER);
+    CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
+    CHECK(binding_find(CTX_FLIP, BTN_SOUTH, -1)->action == ACT_LIST && binding_find(CTX_FLIP, BTN_NORTH, -1)->action == ACT_WRITE);
+    CHECK(binding_find(CTX_FLIP, BTN_WEST, -1)->action == ACT_FLIP_BACK && binding_find(CTX_STAGE, BTN_DOWN, BTN_SELECT)->action == ACT_FLIP);
     CHECK(binding_find(CTX_EFFECTS, BTN_SOUTH, -1)->action == ACT_FX_MORE);
     CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
     CHECK(binding_find(CTX_EFFECTS, BTN_WEST, -1)->action == ACT_FX_STYLE);
@@ -1005,6 +1048,37 @@ static void test_round_trip(void)
 /* ---- Effects ----------------------------------------------------------------------------- */
 
 /* A style's song as main.c makes it. */
+/* What slides on the PLAYERS row stays between the buttons before it and what stands after it. */
+static void slides_in(slide_room r, int wide, int before, int after)
+{
+    for (int dx = -SLIDE_SPAN; dx <= SLIDE_SPAN; dx += SLIDE_SPAN / 2) {
+        int x0, x1;
+        if (!slide_shown(r, PLAYER_VALUE_X, wide, dx, &x0, &x1))
+            continue;
+        CHECK(x0 > before && x1 < after);
+        CHECK(dx || (x0 == PLAYER_VALUE_X && x1 == PLAYER_VALUE_X + wide)); /* nothing is cut at rest */
+    }
+}
+
+static void test_slide_rooms(void)
+{
+    static const int row[] = { 508, 588 }; /* the row's inside on screens 640 and 720 wide */
+    shelf sh;
+    for (size_t z = 0; z < sizeof row / sizeof row[0]; ++z) {
+        const int w = row[z];
+        slides_in(player_who_room(w), font_measure(FONT_UI_L, "NOBODY"), PLAYER_KEYS_X + 28, w - PLAYER_NEXT_W);
+        for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+            for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role) {
+                shelf_make(&sh, engine, role, 0);
+                for (int i = 0; i < sh.count; ++i) {
+                    const int f = shelf_family(&sh, i), n = sh.start[f + 1] - sh.start[f];
+                    slides_in(player_sound_room(w, n), font_measure(FONT_UI_L, sc_voice_name((uint8_t)engine, sh.voice[i])),
+                              PLAYER_KEYS_X + 28, w - 10 - 8 * n);
+                }
+            }
+    }
+}
+
 static void fx_song(sc_song *s, const uint8_t pick[FX_COUNT], int style)
 {
     sc_song_demo(s);
@@ -1103,6 +1177,7 @@ int main(void)
     test_hold_or_tap();
     test_mutes_sent();
     test_rows();
+    test_no_style();
     test_reopen();
     test_row_layout();
     test_bindings();
@@ -1117,6 +1192,7 @@ int main(void)
     test_stray();
     test_round_trip();
     test_effects();
+    test_slide_rooms();
     test_fill_hold();
     printf("test_picker: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

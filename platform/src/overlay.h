@@ -1,13 +1,14 @@
 /* The picker over the Stage: six rows on one page, all of them readable at once. The
  * highlighted row is tall and shows its thing in full: the song its name and what can be done
  * with it, the chip a label with a window, the
- * style a sleeve with its rhythm pressed into it, the busyness its three patterns, the
- * players their chairs with who sits there and which sound that player has, the effects
+ * style a sleeve with its rhythm pressed into it and how busy the band is, the chords their
+ * names with the one that sounds lit, the players their chairs with who sits there and which sound that player has, the effects
  * their pictures. Window and sleeve are cut around the living picture: the flower goes
  * on dancing inside. Every other row is a strip with its name and value. */
 #ifndef SC_OVERLAY_H
 #define SC_OVERLAY_H
 
+#include "chord_flip.h"
 #include "gfx.h"
 #include "picker.h"
 #include "song_session.h"
@@ -29,6 +30,11 @@ typedef struct overlay_view {
     int    style, style_heard;    /* -1 = none */
     int    density, density_heard;
     const song_session *songs;    /* the song's name and file */
+    const chord_edit *chords;     /* the progression that was picked, and what is said of it */
+    const flip_words *words;
+    int    chords_wait;           /* another one is heard until the next bar line */
+    int    sounding;              /* the chord that is heard, by its number in `chords`; -1 = none of them */
+    int    following;             /* they go along with the style (follow.h) */
     uint32_t fx_set;              /* effects set by hand, a bit per fx_id */
 } overlay_view;
 

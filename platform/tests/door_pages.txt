@@ -1,5 +1,5 @@
 # From the start screen to a changed chord, by what the screens say: the way to the Chords screen on the
-# Stage, on the SONG row, and the way back. With an empty folder of its own:
+# Stage, on the band page, and the way back. With an empty folder of its own:
 #   sidecartridge --screen title --songs-dir songs-door --script door_pages.txt
 1800 South
 2900 shot door-01-stage-first.bmp
@@ -22,12 +22,10 @@
 12750 R1
 12850 Select-
 13000 L1
-13200 Up
-13400 Left
-13500 Left
-13600 Left
-14200 shot door-06-song-row.bmp
+13200 Down
+13400 Down
+14200 shot door-06-chords-row.bmp
 14300 Select+
 14350 R1
 14450 Select-
-15000 shot door-07-from-the-song-row.bmp
+15000 shot door-07-from-the-band-page.bmp

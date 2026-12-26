@@ -7,11 +7,12 @@
 1600 South
 2100 shot songs-02-list-empty.bmp
 2200 East
-# CHORDS: the built-in progressions by name; South plays one, R2 takes it back
-2400 Left
-2600 Left
-2800 Left
-3100 shot songs-03-row-chords.bmp
+# the CHORDS row and its list: the built-in progressions by name; "empty" leads to the Chords screen, where
+# R2 takes it back; then one of them
+2400 Down
+2600 Down
+2800 Down
+3100 shot songs-03-chords-row.bmp
 3200 South
 3700 shot songs-04-chords.bmp
 3800 Up
@@ -19,21 +20,22 @@
 4500 shot songs-05-empty-used.bmp
 4600 R2
 5100 shot songs-06-undone.bmp
-5200 Down
-5400 Down
+5200 L1
+5400 South
 5600 Down
+5700 Down
 5800 Down
-6000 Down
+5900 Down
 6200 South
 6700 shot songs-07-progression-used.bmp
 6800 East
 # it is changed by now, and still nothing is written
+7000 Up
+7200 Up
+7400 Up
 9600 shot songs-08-still-not-saved.bmp
 # SAVE, from here on it saves itself; COPY, NAME
 9700 Right
-9900 Right
-10100 Right
-10200 Right
 10300 South
 10800 shot songs-09-saved.bmp
 10900 Right

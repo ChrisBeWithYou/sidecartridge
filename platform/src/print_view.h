@@ -27,6 +27,7 @@ typedef struct print_view {
     double step, beat_ms;     /* where in the bar, for what moves with the beat */
     const sc_song *song;
     const char *style;        /* ASCII label, may be empty */
+    const char *chords;     /* what the progression is called */
     const print_summary *sum;
     const print_status  *st;
     int    device_rate;

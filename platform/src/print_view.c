@@ -3,6 +3,7 @@
 #include "app.h"
 #include "chord_edit.h"
 #include "keys.h"
+#include "song_view.h"
 #include "motion.h"
 #include "stage.h"
 #include "theme.h"
@@ -106,16 +107,18 @@ static void summary(gfx *g, const print_page *p, const print_view *v, int x, int
     /* how long, first of all */
     number(s->seconds, a, sizeof a);
     if (one_shot) {
-        snprintf(line, sizeof line, "%d slices, %s seconds", s->loops, a);
+        snprintf(line, sizeof line, "%d slices, %s s", s->loops, a);
     } else {
         number(s->bars, b, sizeof b);
         if (p->what == WHAT_CHOPS)
-            snprintf(line, sizeof line, "%s bars, %s seconds", b, a);
+            snprintf(line, sizeof line, "%s bars, %s s", b, a);
         else
-            snprintf(line, sizeof line, "%s bars x %d %s, %s seconds", b, s->loops,
+            snprintf(line, sizeof line, "%s bars x %d %s, %s s", b, s->loops,
                      p->what == WHAT_SESSION ? "takes" : s->loops == 1 ? "loop" : "loops", a);
     }
-    gfx_text(g, FONT_UI_M, pen, y + 8, th->ink, line);
+    pen += gfx_text(g, FONT_UI_M, pen, y + 8, th->ink, line) + 24;
+    const int name_w = font_measure(FONT_UI_M, v->chords); /* which chords: they may not be heard yet */
+    text_cut(g, FONT_UI_M, right - name_w > pen ? right - name_w : pen, y + 8, right - pen, th->sec, v->chords);
 
     /* the band's own numbers, for the sampler's settings */
     number((double)s->tempo, a, sizeof a);

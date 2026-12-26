@@ -59,8 +59,6 @@ void stage_draw_players(const stage_model *m, gfx *g, const stage_view *v, doubl
  * the edge, as for a muted one. kind < 0: the dashed square of an empty chair. */
 void stage_draw_figure(gfx *g, int kind, int engine, float cx, float feet, float size,
                        int outline, double hit);
-/* A still flower as it looks at a density (0..2) in a flower_hue, scale as for the Stage's own. */
-void stage_draw_density(gfx *g, int engine, float cx, float cy, float scale, int density, int hue);
 /* A small flower in an engine's material, to stand for its cartridge. */
 void stage_draw_emblem(gfx *g, int engine, float cx, float cy, float r, float turn);
 

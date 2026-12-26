@@ -15,7 +15,7 @@
  * the song sheets, and the start screen last. */
 typedef enum {
     CTX_HUD = 0, CTX_DEMO, CTX_BLOOM, CTX_STAGE,
-    CTX_SONG, CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
+    CTX_SONG, CTX_CHIP, CTX_STYLE, CTX_FLIP, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
     CTX_CHORDS, CTX_DETAIL,
     CTX_SONGS, CTX_LIST, /* the sheets with the saved songs and with the progressions (song_sheet.h) */
     CTX_DELETE, CTX_NAME, /* and those with the question and with the name */
@@ -31,6 +31,7 @@ typedef enum {
     ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT,
     ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
     ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
+    ACT_BUSIER, ACT_CALMER,          /* how much the band plays, on the STYLE row */
     ACT_OCTAVE,                      /* works while it is held (melody.h) */
     ACT_WRITE,                       /* between the Stage and the Chords screen */
     ACT_GO_UP, ACT_GO_DOWN, ACT_GO_LEFT, ACT_GO_RIGHT, ACT_ERASE, /* on a song sheet */
@@ -41,7 +42,7 @@ typedef enum {
     ACT_PLAY = ACT_FOR_MAIN, ACT_NOTE, ACT_TEMPO_UP, ACT_TEMPO_DOWN,
     ACT_LESS, ACT_MORE,              /* how much the band plays; without a style, the tone */
     ACT_STYLE_PREV, ACT_STYLE_NEXT, ACT_OUT_PREV, ACT_OUT_NEXT,
-    ACT_TAKE, ACT_RICH_LESS, ACT_RICH_MORE, ACT_DRUMS, ACT_CHORDS, ACT_TEST_PREV, ACT_TEST_NEXT,
+    ACT_TAKE, ACT_RICH_LESS, ACT_RICH_MORE, ACT_DRUMS, ACT_FLIP, ACT_TEST_PREV, ACT_TEST_NEXT,
     ACT_MUTE, ACT_FILL, ACT_HOME, ACT_MELODY,
     /* the Chords screen; ui_state.gesture says which button and what was held with it */
     ACT_PLACE, ACT_SLOT, ACT_PART, ACT_BANK, ACT_DELETE, ACT_UNDO, ACT_REDO,
@@ -49,6 +50,7 @@ typedef enum {
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
     ACT_PRINT_STOP,                  /* any button during a live print; not in the table */
     ACT_SONG,                        /* what the SONG row points at */
+    ACT_FLIP_BACK, ACT_LIST,         /* on the CHORDS row: before the flipping, and the list of all */
     ACT_SHEET_GO,                    /* what the open sheet points at */
     ACT_UNDELETE,
     ACT_BEGIN,                       /* what the start screen points at (title_shape.h) */

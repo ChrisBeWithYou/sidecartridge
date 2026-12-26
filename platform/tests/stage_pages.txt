@@ -10,7 +10,7 @@
 4100 Right
 4190 shot picker-style-flip.bmp
 7000 Down
-7600 shot picker-busy-8bit.bmp
+7600 shot picker-chords-8bit.bmp
 7700 Down
 7900 Right
 8400 shot picker-players-8bit.bmp
@@ -24,7 +24,7 @@
 12300 Down
 12900 shot picker-style-16bit.bmp
 13000 Down
-13600 shot picker-busy-16bit.bmp
+13600 shot picker-chords-16bit.bmp
 13700 Down
 13800 Right
 13900 Right

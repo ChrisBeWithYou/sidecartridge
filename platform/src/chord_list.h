@@ -1,4 +1,4 @@
-/* The list behind CHORDS on the SONG row: everything whose chords can be put into the song that is
+/* The list of all chords, South on the band page's CHORDS row: everything whose chords can be put into the song that is
  * open. First "empty", then the player's own songs, newest first, then the progressions of the band's
  * style, then the general ones in groups. A song is a progression too, so there is no other kind of file for them. Which line is
  * which, what it is called and how one gets about; no drawing, no SDL, unit tested. */
@@ -33,7 +33,7 @@ typedef struct chord_line {
 #define CHORD_ABOUT_LINES 4
 #define CHORD_NOTE_LINES  3
 
-/* The lines in order. The song that is open is left out, and so are those that cannot be read or have
+/* The lines in order. "empty" is not a stop when flipping (chord_flip.h), only here: it leads to the Chords screen. The song that is open is left out, and so are those that cannot be read or have
  * no chords. style: whose progressions, -1 = none. Returns how many. */
 int  chord_lines(const song_session *s, int style, chord_line out[CHORD_LINES_MAX]);
 /* The line the chords there are came from, changed since or not; 0 when none of them. */

@@ -7,7 +7,6 @@
 4700 Left
 4800 Left
 4900 Left
-5000 Left
 6000 Down+
 6000 Down-
 6000 Right+

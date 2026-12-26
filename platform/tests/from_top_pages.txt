@@ -5,10 +5,8 @@
 1800 South
 # picked in the second bar: the next line is bar 1 of the new one, not bar 3
 2500 L1
-2700 Up
-2900 Left
-3000 Left
-3100 Left
+2700 Down
+2900 Down
 3300 South
 4500 Down
 4700 South
@@ -59,9 +57,10 @@
 41300 shot top-06-stepped-on-the-stage.bmp
 # saved, and opened again while it plays: from the top
 41500 L1
-41700 Left
-41800 Left
-41900 Left
+41600 Up
+41700 Up
+41800 Up
+41900 Right
 42100 South
 42700 Left
 42900 South

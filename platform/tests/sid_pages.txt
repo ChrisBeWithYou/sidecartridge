@@ -8,7 +8,7 @@
 5100 Down
 5700 shot sid-style.bmp
 5800 Down
-6400 shot sid-busy.bmp
+6400 shot sid-chords.bmp
 6500 Down
 7100 shot sid-players.bmp
 7200 East

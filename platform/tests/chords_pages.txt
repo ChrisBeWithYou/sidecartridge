@@ -1,5 +1,5 @@
 # The Chords screen and its detail view.
-#   sidecartridge --screen stage --script chords_pages.txt
+#   sidecartridge --screen stage --style soul --script chords_pages.txt
 400 Select+
 450 R1
 600 Select-

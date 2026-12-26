@@ -23,6 +23,8 @@ void hint_bar_draw(gfx *g, int w, int h, int ctx, int playing, int band);
 /* The same for what holds while the button `with` is held. */
 void hint_layer_draw(gfx *g, int w, int h, int ctx, int with, int playing, int band);
 
+/* A line in the bar's place for a moment: where a page leaves no room for a plate. */
+void note_bar_draw(gfx *g, int w, int h, const char *text);
 /* One line on a plate centred at cx: what to press while L1 is held, or why a button did
  * nothing. */
 void note_draw(gfx *g, int cx, int y, const char *text);

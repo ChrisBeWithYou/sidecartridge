@@ -1,5 +1,5 @@
 # The progressions of the styles: START plays the soul band's own, another style brings its own along until
-# anything of the song is touched, and the CHORDS list has those of the style above the general ones. With an
+# anything of the song is touched, and the list of all chords has those of the style above the general ones. With an
 # empty folder of its own:
 #   sidecartridge --screen title --songs-dir songs-styles --script style_prog_pages.txt
 1800 shot sprog-01-start-screen.bmp
@@ -55,11 +55,7 @@
 32800 shot sprog-09-all-still-there.bmp
 # the list: soul's five on
 32900 L1
-33100 Up
-33200 Up
-33400 Left
-33500 Left
-33600 Left
+33200 Down
 33800 South
 34400 shot sprog-10-list-top.bmp
 34500 Right
@@ -71,8 +67,7 @@
 35900 shot sprog-12-picked.bmp
 36000 East
 # back to blues, which has the longest names: twelve steps from soul, and the five
-36200 Down
-36300 Down
+36300 Up
 36400 Left
 36500 Left
 36600 Left
@@ -91,8 +86,7 @@
 37900 Left
 38000 Left
 38500 shot sprog-13-blues-row.bmp
-38600 Up
-38700 Up
+38700 Down
 38900 South
 39100 Right
 39200 Down
@@ -104,14 +98,12 @@
 40300 shot sprog-14-list-blues.bmp
 40400 East
 # jazz: four on, the last ones are 32 bars
-40600 Down
-40700 Down
+40700 Up
 40800 Right
 40900 Right
 41000 Right
 41100 Right
-41300 Up
-41400 Up
+41400 Down
 41600 South
 41800 Right
 41900 Right
@@ -140,24 +132,24 @@
 46400 South
 47000 shot sprog-18-picked-there.bmp
 47100 East
+47200 Up
+47300 Up
+47400 Up
 47600 shot sprog-19-song-row.bmp
 47700 L1
 48300 shot sprog-20-key-kept.bmp
 # saved, opened again with LOAD: the list opens at where its chords are from
 48400 L1
 48600 Right
-48700 Right
-48800 Right
-48900 Right
 49100 South
 50000 shot sprog-21-saved.bmp
 50100 Left
 50300 South
 50900 South
 54700 L1
-55000 Left
-55100 Left
-55200 Left
+55000 Down
+55100 Down
+55200 Down
 55400 South
 56000 shot sprog-22-list-after-loading.bmp
 56100 Select+

@@ -45,8 +45,8 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   look; on the wavetable one the landscape is a table of waves that moves with the chords and
   the bass, and on the 6581-style one raster bars swing with the beats in a palette of 16
   colours.
-- **The band page.** Chip, style, how busy the band is, who plays and the sound each player
-  has, all on one page. Every style brings its own instruments, and each player has a shelf of
+- **The band page.** Chip, style and how busy it is, chords, who plays and the sound each player
+  has, all on one page. Flip through a style's own progressions as you flip through the styles. Every style brings its own instruments, and each player has a shelf of
   others to pick from, sorted into families; a drummer has five kits.
 - **Two effects for the whole band.** SPACE is echo and a room, TONE closes a filter and adds
   dirt. Every style sets its own amounts; turn them up or down, or leave them to the style.
@@ -61,11 +61,11 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
 
 | Pick a chip | Each chip has its own look |
 |---|---|
-| ![The band page with the CHIP row open on 16-bit FM, and rows for style, busy, players and effects below it](docs/images/picker-chip-16bit.png) | ![The band page with the CHIP row open on the 6581-style chip: its flower in a lavender frame in front of raster bars, and the name 6581 SYNTH in wide pixel letters](docs/images/picker-chip-6581.png) |
+| ![The band page with the CHIP row open on 16-bit FM, and rows for style, chords, players and effects below it](docs/images/picker-chip-16bit.png) | ![The band page with the CHIP row open on the 6581-style chip: its flower in a lavender frame in front of raster bars, and the name 6581 SYNTH in wide pixel letters](docs/images/picker-chip-6581.png) |
 
 | Pick a style | Play a melody |
 |---|---|
-| ![The band page with the STYLE row open on soul, showing its drum pattern as a ring of kick, snare and hats](docs/images/picker-style-8bit.png) | ![The Stage with the melody strip: eight notes, four on the D-pad and four on the face buttons, two of them lit](docs/images/melody-8bit.png) |
+| ![The band page with the STYLE row open on soul, showing its drum pattern as a ring of kick, snare and hats, and how busy the band is](docs/images/picker-style-8bit.png) | ![The Stage with the melody strip: eight notes, four on the D-pad and four on the face buttons, two of them lit](docs/images/melody-8bit.png) |
 
 | Print it |
 |---|
@@ -183,7 +183,7 @@ The app opens on a start screen. Any button starts the band and opens the Stage.
 | Select + Start | New take |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | Other chords |
+| Select + Down | The next stop of the CHORDS row: your own chords, those left from another style, then the style's; its name shows until you hear it |
 | Select (hold) | Help |
 | Menu + Start | Quit |
 
@@ -195,7 +195,11 @@ the app instead.
 | Up / Down | Go to another row |
 | CHIP: Left / Right | Swap the chip for the whole band |
 | STYLE: Left / Right | Flip through the styles and their sounds; hold to keep flipping |
-| BUSY: Left / Right | Sparse, groove or full |
+| STYLE: South / North | Busier / calmer: full, groove or sparse |
+| CHORDS: Left / Right | Flip through your own chords, those left from another style, then the style's own progressions, and round |
+| CHORDS: South | The list of all chords: your songs, the style's and the general ones |
+| CHORDS: North | Write your own on the Chords screen |
+| CHORDS: West | Back to the chords from before you flipped |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | The next sound of the family for that player; hold to go through them |

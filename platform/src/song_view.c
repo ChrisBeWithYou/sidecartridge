@@ -165,7 +165,7 @@ static void chords_list(gfx *g, const song_sheet *s, const song_view *v, int y)
     const theme *th = &theme_dark;
     const int count = v->line_count, rows = song_sheet_rows(SHEET_CHORDS, v->h), x = EDGE + 6, w = v->w - 2 * EDGE - 12;
     const int top = sheet_top(chord_lines_row(v->lines, count, s->chords), chord_lines_row(v->lines, count, count), rows);
-    heading_of(g, FONT_UI_L, "CHORDS", s->chords, count, v->w - EDGE - PAD, y);
+    heading_of(g, FONT_UI_L, "ALL CHORDS", s->chords, count, v->w - EDGE - PAD, y);
     y += HEAD;
     for (int i = 0; i < count; ++i) {
         const chord_line *l = &v->lines[i];

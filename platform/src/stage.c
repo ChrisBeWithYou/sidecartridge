@@ -465,20 +465,6 @@ void stage_draw_figure(gfx *g, int kind, int engine, float cx, float feet, float
         p.mat->fill(g, &s);
 }
 
-void stage_draw_density(gfx *g, int engine, float cx, float cy, float scale, int density,
-                        int hue)
-{
-    flower_spec f = { 4, 1, HUE_HOME, 1, { 0, 4, 7, 11 }, { 2 }, 0 };
-    stage_view v;
-    painter p;
-    memset(&v, 0, sizeof v);
-    painter_init(&p, g, &v, engine, 0.0);
-    f.density = density;
-    f.hue = hue;
-    draw_flower(&p, NULL, &f, cx, cy, scale, 0.2f, -1.0, 1.0);
-    draw_disc(&p, cx, cy, DISC_R * scale, player_colour[PLAYER_BASS], 0.0);
-}
-
 void stage_draw_emblem(gfx *g, int engine, float cx, float cy, float r, float turn)
 {
     static const flower_spec four = { 4, 0, HUE_HOME, 1, { 0, 4, 7, 11 }, { 0 }, 0 };

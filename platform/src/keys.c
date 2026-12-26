@@ -2,6 +2,7 @@
 #include "keys.h"
 #include "bindings.h"
 #include "melody.h"
+#include "song_view.h"
 #include "theme.h"
 
 #include <stdio.h>
@@ -139,6 +140,15 @@ void hint_layer_draw(gfx *g, int w, int h, int ctx, int with, int playing, int b
             x = (w - width) / 2;
         }
     }
+}
+
+void note_bar_draw(gfx *g, int w, int h, const char *text)
+{
+    const int y = h - HINT_BAR_H, room = w - 24, wide = font_measure(FONT_UI_M, text);
+    const int half = (wide < room ? wide : room) / 2 + 12;
+    gfx_rect(g, 0, y, w, HINT_BAR_H, SC_ALPHA(0x08090C, 224));
+    gfx_rect(g, w / 2 - half, h - 2, 2 * half, 2, theme_dark.focus);
+    text_cut(g, FONT_UI_M, w / 2 - half + 12, text_y(y, HINT_BAR_H - 2), room, theme_dark.ink, text);
 }
 
 void note_draw(gfx *g, int cx, int y, const char *text)
