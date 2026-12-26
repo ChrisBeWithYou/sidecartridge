@@ -4,7 +4,7 @@
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
  *             [--feel N] [--drums-next] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N]
  *             [--drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
- *             [--tape N] [--vinyl N] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
+ *             [--tape N] [--vinyl N] [--hardware 0|1] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
  *   sc_render --song FILE [the options above that change a song]
@@ -35,7 +35,7 @@ static void usage(void)
             "                 [--engine chip|fm|wave|sid|quad] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
             "                 [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N]\n"
             "                 [--space N] [--tape N] [--vinyl N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
-            "                 [--feel N] [--drums-next]\n"
+            "                 [--feel N] [--drums-next] [--hardware 0|1]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --song FILE [options]\n"
             "       sc_render --save-song FILE [--replace] [the options above]\n"
@@ -85,6 +85,9 @@ static void usage(void)
             "  --tape N, --vinyl N  0 to 100, whole numbers. The whole band as if it came off a cassette or a\n"
             "              record, or first one and then the other; 0 = off, the default. The app's six\n"
             "              steps are 17 33 50 67 83 100. One-shots too; every take has noise of its own\n"
+            "  --hardware N  1 = the old chips as they were heard: chords left, section and arp right, the\n"
+            "              rest in the centre, one bright repeat for an echo, no ensemble, tone filter or\n"
+            "              room. Nothing on the wave engine. 0 = off (default: what the song says, 0 without --song)\n"
             "  --sounds    give every seat the instrument the style asks for; needs --style\n"
             "  --voice SEAT=SOUND  one seat plays this instrument or kit (after --sounds; repeat for more).\n"
             "              SOUND is a number or a name from --list, 'own' for the role's own. The seat joins\n"
@@ -107,7 +110,7 @@ static void usage(void)
             "saved songs:\n"
             "  --song FILE  render this song instead of the demo. Options given with it change it, whatever\n"
             "              their order: --engine --bpm --prog --style-prog --comp --richness --echo --ensemble --width\n"
-            "              --tone --sweep --room --song-tone --space --voice --drums --take. Those that would\n"
+            "              --tone --sweep --room --song-tone --space --hardware --voice --drums --take. Those that would\n"
             "              put another band in its place do not go with it: --style --tier --feel\n"
             "              --drums-next --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
@@ -803,7 +806,7 @@ static uint8_t percent(double share) { return (uint8_t)(share * 100.0 + 0.5); }
 int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1, sweep = -1;
-    long tape = -1, vinyl = -1; /* -1: as the song has it */
+    long tape = -1, vinyl = -1, hardware = -1; /* -1: as the song has it */
     int kit_only = 0, drums = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
@@ -936,6 +939,8 @@ int main(int argc, char **argv)
             if (!parse_whole(argv[++i], "tape", 100, "", &tape)) return 2;
         } else if (!strcmp(argv[i], "--vinyl") && i + 1 < argc) {
             if (!parse_whole(argv[++i], "vinyl", 100, "", &vinyl)) return 2;
+        } else if (!strcmp(argv[i], "--hardware") && i + 1 < argc) {
+            if (!parse_whole(argv[++i], "hardware", 1, "", &hardware)) return 2;
         } else if (!strcmp(argv[i], "--comp") && i + 1 < argc) {
             comp = strtol(argv[++i], NULL, 10);
             if (comp < 0 || comp > 255) {
@@ -1106,6 +1111,8 @@ int main(int argc, char **argv)
         if (room >= 0.0 && demo.seats[i].role != SC_SEAT_BASS)
             demo.seats[i].room = percent(room);
     }
+    if (hardware >= 0) /* before the next two: it decides what there is to scale */
+        demo.hardware = (uint8_t)hardware;
     if (song_tone >= 0.0)
         sc_song_set_tone(&demo, percent(song_tone));
     if (space >= 0.0)

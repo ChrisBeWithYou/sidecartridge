@@ -73,10 +73,15 @@ uint8_t sc__ens_voicing(const sc_seat *st)
     }
 }
 
-void sc__ens_want(const sc_seat *st, int64_t loop, int64_t origin, sc_ens_want *out)
+void sc__ens_none(sc_ens_want *out)
 {
     memset(out, 0, sizeof *out);
     out->dry = 1.0f;
+}
+
+void sc__ens_want(const sc_seat *st, int64_t loop, int64_t origin, sc_ens_want *out)
+{
+    sc__ens_none(out);
     out->voicing = sc__ens_voicing(st);
     if (out->voicing == V_NONE)
         return;

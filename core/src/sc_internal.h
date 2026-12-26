@@ -11,6 +11,7 @@
 #include "sc_amounts.h"
 #include "sc_echo.h"
 #include "sc_ensemble.h"
+#include "sc_hardware.h"
 #include "sc_harmony.h"
 #include "sc_ring.h"
 #include "sc_rng.h"
@@ -81,6 +82,7 @@ typedef struct sc_voice {
     uint8_t  seat;          /* index into sc_song.seats: which buffer it mixes into */
     uint8_t  pitch;
     uint8_t  engine;
+    uint8_t  hardware;      /* the note began in hardware mode */
     uint32_t fade_len;      /* 0, or fading to silence over this many frames on top of the
                                engine's own release */
     uint32_t fade_left;
@@ -107,6 +109,8 @@ void      sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate);
 sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, uint8_t role,
                          uint8_t voice_cap, uint8_t pitch, uint16_t velocity,
                          int64_t off_frame, bool live, int8_t place);
+/* Right after sc_voice_start(): whether the note is played in hardware mode. */
+void      sc_voice_set_hardware(sc_voice *v, bool on);
 void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
 /* Releases the voice and ends it `frames` later. A fade already running goes on. */
 void      sc_voice_fade(sc_voice_pool *p, sc_voice *v, uint32_t frames);
@@ -195,12 +199,15 @@ typedef struct sc_seat_mix {
     float   send;           /* to the echo, 0..1, smoothed */
     float   room;           /* to the room, the same */
     float   pan, spread;    /* smoothed; only followed while the mix is wide */
+    float   hard;           /* the same: wired to one side (sc_hardware.h) */
+    float   answer;         /* smoothed: the side its repeat comes from in the hardware echo */
     uint8_t character;      /* resolved character currently initialised */
     union {
         uint8_t bytes[SC_CHAR_STATE_MAX];
         double  align_d;
     } cstate, sstate;       /* the character's state for the seat, and for its side */
     uint8_t side_on;        /* sstate is in use */
+    uint8_t hardware;       /* what the character has been told */
     const sc_character_api *capi;
 } sc_seat_mix;
 
@@ -283,6 +290,7 @@ struct sc_engine {
     float    side_buf[SC_MAX_SEATS][SC_CHUNK]; /* the seats' own width, before spread and pan */
     float    kit_buf[SC_CHUNK]; /* the drums again, each piece as loud as the room gets it */
     float    mid_out[2][SC_CHUNK], side_out[2][SC_CHUNK]; /* the mix, the stem */
+    float    hard_out[2][SC_CHUNK]; /* the part of the side that goes around the low cut */
     /* A one-shot slice (sc_print_file.c): a loop of its own for tape and vinyl, and the start of the
      * song's loop for whatever else moves with it. `keep` is how much of
      * the song's width there is room for. len 0 = none. */

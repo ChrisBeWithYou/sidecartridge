@@ -900,7 +900,8 @@ const sc_engine_api sc_quad_engine = {
     quad_note_on,
     quad_note_off,
     quad_set_macro,
-    quad_render
+    quad_render,
+    NULL /* set_hardware */
 };
 
 /* ---- Native character: the way out ----------------------------------------------------
@@ -954,5 +955,6 @@ const sc_character_api sc_quad_character = {
     "quad native",
     sizeof(quad_char),
     quad_char_init,
-    quad_char_process
+    quad_char_process,
+    NULL /* set_hardware */
 };

@@ -394,6 +394,15 @@ typedef struct sc_song {
                                 sc_song_seat_player(), which read it. 0 = as always */
     uint8_t  swing_ease;     /* 1 = a swing of 67 on 8ths evens out from 140 BPM on, down to 60 at
                                 220, for everybody. Set by sc_song_apply_style() */
+    uint8_t  hardware;       /* 1 = hardware mode: seats on the old chips (sc_engine_has_hardware) as such
+                                a chip was heard. Places of its own, all the way at any width but 0:
+                                bass, drums and lead in the centre, the first chords seat left, section
+                                and arp right, whoever is left to the emptier side; no spread, no
+                                ensemble, tone filter or room; the echo is one bright repeat from the
+                                other side. Amounts and places stay in the song and come back with 0.
+                                Tape and vinyl are as they are set. No function here sets it, not even
+                                sc_song_apply_style(): a new song is the application's to decide.
+                                0 = as always (sc_hardware.c) */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];
@@ -787,7 +796,8 @@ uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
  * and vinyl (each slice has noise of its own). A spare slice is silent. Every slice starts from rest
  * on its hit and has faded to true zeros by its end. The chords are voiced as the song's take has
  * them. One gain for the whole set brings the loudest sample of its mono sum to about -4.4 dBFS;
- * without width both channels are that sum. So it is rendered twice, the first time to measure
+ * without width both channels are that sum. If a channel would clip then, the set is made narrower, or
+ * in hardware mode, where a chord is in one speaker, quieter. So it is rendered twice, the first time to measure
  * (three times with tape or vinyl). */
 typedef enum {
     SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
@@ -935,6 +945,9 @@ bool sc_song_apply_style_prog(sc_song *song, int prog, bool key_and_tempo);
 /* Puts every seat where its role usually stands (pan and spread, one table in sc_stereo.c). The
  * width stays, so a mono song stays mono. Nothing to recompile. Control thread. */
 void sc_song_set_stage(sc_song *song);
+/* sc_song.hardware does something for seats on this engine. False for one that copies no old chip, and
+ * for an unknown one: a band on such an engine only has no use for the switch. */
+bool sc_engine_has_hardware(uint8_t engine);
 
 /* TONE and SPACE as one number each, for a control: 0 = none, 100 = all. The home is where the
  * seats' own settings stand on that scale, 0 for a song without any; setting that amount gives
