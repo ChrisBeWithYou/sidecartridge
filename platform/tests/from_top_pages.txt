@@ -1,0 +1,76 @@
+# New chords start from their first one, written chords do not move the loop. The log says at which bar each
+# song was posted and at which it came in; the pictures are taken just after that line. A bar is 2.3 seconds
+# at 104 bpm. With an empty folder of its own:
+#   sidecartridge --screen title --songs-dir songs-top --script from_top_pages.txt
+1800 South
+# picked in the second bar: the next line is bar 1 of the new one, not bar 3
+2500 L1
+2700 Up
+2900 Left
+3000 Left
+3100 Left
+3300 South
+4500 Down
+4700 South
+4900 East
+5100 L1
+5200 Select+
+5250 R1
+5350 Select-
+6700 shot top-01-picked.bmp
+# a chord written in its second bar: the next line is bar 3
+9100 South
+11300 shot top-02-written.bmp
+# picked, and a chord of it written before the line: one song, from the top
+12000 Select+
+12050 R1
+12150 Select-
+12300 L1
+12600 South
+18100 Down
+18300 South
+18500 East
+18700 L1
+18800 Select+
+18850 R1
+18950 Select-
+19300 North
+20600 shot top-03-picked-and-written.bmp
+# both taken back on the Chords screen: the loop keeps its place
+22800 R2
+23000 R2
+25200 shot top-04-back-while-writing.bmp
+# picked again, and taken back in the list: from the top
+25400 Select+
+25450 R1
+25550 Select-
+25700 L1
+26000 South
+29800 Down
+30000 South
+34400 R2
+36700 shot top-05-back-in-the-list.bmp
+36800 East
+37000 L1
+# the next progression on the Stage: from the top
+39000 Select+
+39050 Down
+39150 Select-
+41300 shot top-06-stepped-on-the-stage.bmp
+# saved, and opened again while it plays: from the top
+41500 L1
+41700 Left
+41800 Left
+41900 Left
+42100 South
+42700 Left
+42900 South
+43900 South
+45950 shot top-07-opened.bmp
+# another style for a song that is the player's: the loop keeps its place
+46200 L1
+46400 Down
+46500 Down
+48700 Right
+50600 L1
+51100 shot top-08-another-style.bmp

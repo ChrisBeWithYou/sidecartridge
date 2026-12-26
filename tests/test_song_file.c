@@ -1030,6 +1030,52 @@ static void test_program(const char *program)
     empty_dir();
 }
 
+/* --style-prog keeps the progression's tempo where the feel that is played allows it and takes the feel's
+ * own where not, in its style's band and in another's. --bpm goes before both. */
+static void test_program_tempo(const char *program)
+{
+    static const struct { const char *style, *id; int feel; bool next; } how[] = {
+        { "jazz", "jazz_turnaround_home_then_iii", -1, false },  { "jazz", "jazz_turnaround_home_then_iii", 2, false },
+        { "blues", "jazz_turnaround_home_then_iii", -1, false }, { "blues", "jazz_turnaround_home_then_iii", 0, false },
+        { "blues", "jazz_turnaround_home_then_iii", 1, false },  { "blues", "jazz_turnaround_home_then_iii", 1, true },
+        { "blues", "jazz_turnaround_home_then_iii", 2, false },  { "blues", "jazz_backdoor_home", -1, false },
+        { "blues", "jazz_backdoor_home", 1, false },             { "metal", "jazz_backdoor_home", 0, true }
+    };
+    int kept[2] = { 0, 0 }, moved[2] = { 0, 0 };
+    char args[512];
+    song_doc d;
+    empty_dir();
+    make_dir(DIR_NAME);
+    for (size_t i = 0; i < sizeof how / sizeof how[0]; ++i) {
+        const int prog = sc_style_prog_find(how[i].id);
+        int style = 0, bpm[3];
+        sc_style_prog p;
+        while (style < sc_style_count() && strcmp(sc_style_id(style), how[i].style))
+            ++style;
+        CHECK(sc_style_prog_info(prog, &p));
+        const bool other = style != p.style;
+        const int feel = how[i].feel >= 0 ? how[i].feel : other ? sc_style_default_feel(style, how[i].next) : p.feels[0];
+        CHECK(sc_style_feel_tempo(style, feel, how[i].next, bpm));
+        const bool suits = p.tempo_bpm >= bpm[0] && p.tempo_bpm <= bpm[2];
+        ++(suits ? kept : moved)[other];
+        for (int given = 0; given < 2; ++given) {
+            char pick[32] = "";
+            if (how[i].feel >= 0)
+                snprintf(pick, sizeof pick, " --feel %d", how[i].feel);
+            snprintf(args, sizeof args, "--style %s --style-prog %s%s%s%s --save-song %s --replace", how[i].style, how[i].id,
+                     pick, how[i].next ? " --drums-next" : "", given ? " --bpm 91" : "", DIR_NAME "/a.song");
+            CHECK_MSG(run(program, args) == 0, "%s", args);
+            CHECK(song_load(DIR_NAME "/a.song", &d, NULL) == SONG_OK);
+            CHECK_MSG(d.song.tempo_bpm == (float)(given ? 91 : suits ? p.tempo_bpm : bpm[1]), "%s: %.1f BPM", args,
+                      (double)d.song.tempo_bpm);
+            CHECK_MSG(d.song.feel == feel && d.band.style == style && d.song.chord_count == p.chord_count &&
+                          d.song.key_root == p.key_root && d.song.key_mode == p.key_mode, "%s", args);
+        }
+    }
+    CHECK(kept[0] && moved[0] && kept[1] && moved[1]);
+    empty_dir();
+}
+
 int main(int argc, char **argv)
 {
     const bool native = argc > 1;
@@ -1047,8 +1093,10 @@ int main(int argc, char **argv)
     test_fuzz(&t, native ? 6000 : 3000);
     test_files();
     test_example();
-    if (native)
+    if (native) {
         test_program(argv[1]);
+        test_program_tempo(argv[1]);
+    }
     te_free(&t);
     return test_finish("test_song_file");
 }

@@ -71,6 +71,27 @@ else()
   add_test(NAME test_song_file COMMAND test_song_file)
 endif()
 
+# The progressions of the styles, through song files too. Under an emulator it renders every fourth style.
+add_executable(test_style_progs test_style_progs.c)
+target_link_libraries(test_style_progs PRIVATE sc_song_file sc_style_notes sc_core sc_core_internal sc_warnings)
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_style_progs COMMAND test_style_progs)
+else()
+  add_test(NAME test_style_progs COMMAND test_style_progs all)
+endif()
+
+# A song that starts from its top. Under an emulator it tries a sample of the engines and styles.
+add_executable(test_from_top test_from_top.c)
+target_link_libraries(test_from_top PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_from_top PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_from_top COMMAND test_from_top)
+else()
+  add_test(NAME test_from_top COMMAND test_from_top all)
+endif()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
 # --list marks the feel a style starts with under --drums-next where that is not feel 0.
@@ -93,6 +114,10 @@ if(NOT CMAKE_CROSSCOMPILING)
   if(Python3_Interpreter_FOUND)
     add_test(NAME samples_verify
       COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
+    if(TARGET sc_prog_read) # the generator of the styles' progressions, on made-up files
+      add_test(NAME test_gen_style_progs
+        COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/test_gen_style_progs.py $<TARGET_FILE:sc_prog_read>)
+    endif()
   else()
     find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
   endif()

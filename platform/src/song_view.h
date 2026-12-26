@@ -15,6 +15,7 @@ typedef struct song_view {
     const char *folder;      /* where the songs are */
     const chord_line *lines; /* SHEET_CHORDS */
     int    line_count;
+    int    style;            /* the band's, for the heading of its progressions */
     chord_key key;           /* the chords are named in it */
     int    source;           /* the progression the song has (chord_edit.h) */
 } song_view;

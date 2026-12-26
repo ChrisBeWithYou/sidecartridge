@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum { PART_SUS = 1, PART_POWER = 2, PART_NINTH = 4, PART_LEAD = 8 };
-enum { MERGE_NONE = 0, MERGE_LOAD, MERGE_KEY, MERGE_MODE, MERGE_HALF, MERGE_CELL = 0x100 };
+enum { MERGE_NONE = 0, MERGE_LOAD, MERGE_STYLE, MERGE_KEY, MERGE_MODE, MERGE_HALF, MERGE_CELL = 0x100 };
 
 /* ---- What a slot sounds like --------------------------------------------------------------- */
 
@@ -417,8 +417,8 @@ static void take_source(chord_song *s, int source)
     }
     memset(&song, 0, sizeof song);
     sc_song_demo(&song);
-    if (source >= 0 && sc_song_apply_progression(&song, source))
-        s->source = (int8_t)source;
+    if (source >= 0 && (sc_song_apply_progression(&song, source) || sc_song_apply_style_prog(&song, source, false)))
+        s->source = (int16_t)source;
     else
         s->source = CHORD_SOURCE_DEMO;
     memset(s->was, 0, sizeof s->was);
@@ -444,7 +444,7 @@ void chord_edit_open(chord_edit *e, const sc_song *song, int source)
     memcpy(e->now.chord, song->chords, e->now.count * sizeof e->now.chord[0]);
     e->now.key_root = song->key_root;
     e->now.key_mode = song->key_mode;
-    e->now.source = (int8_t)(source >= 0 ? source : e->now.count ? CHORD_SOURCE_DEMO : CHORD_SOURCE_EMPTY);
+    e->now.source = (int16_t)(source >= 0 ? source : e->now.count ? CHORD_SOURCE_DEMO : CHORD_SOURCE_EMPTY);
 }
 
 void chord_edit_apply(const chord_edit *e, sc_song *song)
@@ -463,11 +463,16 @@ static chord_step *step_at(chord_edit *e, int i)
     return &e->step[(e->head + i) % CHORD_HISTORY];
 }
 
-/* Call before a change at `slot`. The same `merge` twice in a row makes one step. */
+/* Call before a change at `slot`. The same `merge` twice in a row makes one step. Moving the cursor ends
+ * that, but not for what styles bring: there is nothing to tell apart until something is changed, and that
+ * makes a step of its own. */
 static void step_begin(chord_edit *e, int slot, int merge)
 {
-    if (merge != MERGE_NONE && merge == e->merge && e->undos && !e->redos)
+    if (merge != MERGE_NONE && e->undos && !e->redos &&
+        (merge == e->merge || (merge == MERGE_STYLE && step_at(e, e->undos - 1)->style))) {
+        e->merge = merge;
         return;
+    }
     e->redos = 0;
     if (e->undos == CHORD_HISTORY) { /* the oldest one goes */
         e->head = (e->head + 1) % CHORD_HISTORY;
@@ -476,6 +481,8 @@ static void step_begin(chord_edit *e, int slot, int merge)
     chord_step *s = step_at(e, e->undos++);
     s->song = e->now;
     s->slot = (int8_t)slot;
+    s->whole = merge == MERGE_LOAD || merge == MERGE_STYLE;
+    s->style = merge == MERGE_STYLE;
     e->merge = merge;
 }
 
@@ -547,6 +554,13 @@ int chord_redo(chord_edit *e)
     e->undos++;
     step_swap(e, step_at(e, e->undos - 1), 1);
     return 1;
+}
+
+int chord_step_whole(const chord_edit *e, int redo)
+{
+    if (redo ? !e->redos : !e->undos)
+        return 0;
+    return e->step[(e->head + e->undos - (redo ? 0 : 1)) % CHORD_HISTORY].whole;
 }
 
 /* ---- Placing ---------------------------------------------------------------------------------------- */
@@ -817,15 +831,31 @@ int chord_edit_as_loaded(const chord_edit *e)
     return s.count == e->now.count && !memcmp(s.chord, e->now.chord, s.count * sizeof s.chord[0]);
 }
 
-int chord_source_next(int source, int dir)
+int chord_source_next(int source, int style, int dir)
 {
-    const int first = CHORD_SOURCE_EMPTY, n = sc_progression_count() - first;
-    return ((source - first + (dir < 0 ? n - 1 : 1)) % n + n) % n + first;
+    const int first = CHORD_SOURCE_EMPTY, last = sc_progression_count() - 1;
+    const int step = dir < 0 ? -1 : 1;
+    sc_style_prog p, q;
+    if (sc_style_prog_info(source, &p)) /* its neighbour, while that is the same style's */
+        return sc_style_prog_info(source + step, &q) && q.style == p.style ? source + step : dir < 0 ? last : first;
+    if (source + step >= first && source + step <= last)
+        return source + step;
+    const int own = sc_style_prog_at(style, dir < 0 ? sc_style_prog_count(style) - 1 : 0);
+    return own >= 0 ? own : dir < 0 ? last : first;
+}
+
+int chord_source_find(const char *id)
+{
+    for (int i = 0; i < sc_progression_count(); ++i)
+        if (!strcmp(id, sc_progression_id(i)))
+            return i;
+    return sc_style_prog_find(id); /* -1 as well when there is none */
 }
 
 const char *chord_source_name(int source)
 {
-    const char *id = source >= 0 ? sc_progression_id(source) : NULL;
+    sc_style_prog p;
+    const char *id = source < 0 ? NULL : sc_style_prog_info(source, &p) ? p.id : sc_progression_id(source);
     return source == CHORD_SOURCE_EMPTY ? "empty" : id ? id : "starter";
 }
 
@@ -846,6 +876,14 @@ int chord_source_16ths(int source)
     return chord_loop_16ths(s.chord, s.count);
 }
 
+int chord_source_mode(int source)
+{
+    chord_song s;
+    memset(&s, 0, sizeof s);
+    take_source(&s, source);
+    return s.key_mode;
+}
+
 void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, size_t cap)
 {
     size_t n = 0;
@@ -859,15 +897,20 @@ void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, 
     }
 }
 
-void chord_load(chord_edit *e, int source)
+static void load(chord_edit *e, int source, int key_root, int merge)
 {
-    step_begin(e, -1, MERGE_LOAD);
+    step_begin(e, -1, merge);
     take_source(&e->now, source);
+    e->now.key_root = (uint8_t)key_root;
     e->cursor = 0;
     e->advance = 0;
     step_end(e);
     cursor_keep(e);
 }
+
+void chord_load(chord_edit *e, int source) { load(e, source, e->now.key_root, MERGE_LOAD); }
+
+void chord_load_with_style(chord_edit *e, int source, int key_root) { load(e, source, key_root, MERGE_STYLE); }
 
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode)
 {
@@ -878,7 +921,7 @@ void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode)
     memcpy(e->now.chord, chords, (size_t)count * sizeof chords[0]);
     e->now.count = (uint8_t)count;
     e->now.key_mode = (uint8_t)mode;
-    e->now.source = (int8_t)(count ? CHORD_SOURCE_DEMO : CHORD_SOURCE_EMPTY);
+    e->now.source = (int16_t)(count ? CHORD_SOURCE_DEMO : CHORD_SOURCE_EMPTY);
     e->cursor = 0;
     e->advance = 0;
     step_end(e);

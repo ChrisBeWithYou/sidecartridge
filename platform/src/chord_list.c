@@ -1,6 +1,7 @@
 /* The list of chords to take over. See chord_list.h. No SDL. */
 #include "chord_list.h"
 
+#include <stdio.h>
 #include <string.h>
 
 /* Every built-in progression is here once. Where the id is no name it has one; roman numerals stay. */
@@ -68,12 +69,17 @@ static int entry(int source)
 
 const char *chord_source_title(int source)
 {
+    sc_style_prog p;
+    if (sc_style_prog_info(source, &p))
+        return p.name;
     const int i = entry(source);
     return i >= 0 && named[i].title ? named[i].title : chord_source_name(source);
 }
 
 int chord_source_group(int source)
 {
+    if (source >= SC_STYLE_PROG_FIRST)
+        return GROUP_STYLE;
     const int i = entry(source);
     return source == CHORD_SOURCE_EMPTY ? GROUP_EMPTY : i >= 0 ? named[i].group : GROUP_OTHER;
 }
@@ -90,20 +96,55 @@ int chord_names_faults(void)
     return faults;
 }
 
-const char *chord_group_name(int group)
+const chord_look *chord_source_look(chord_key key, int source)
 {
-    static const char *const name[GROUP_COUNT] = { "", "YOUR SONGS", "FOUR-CHORD LOOPS", "BLUES", "JAZZ", "MINOR",
+    enum { KEPT = 32 };
+    static chord_look kept[KEPT];
+    static int have, at;
+    for (int i = 0; i < have; ++i)
+        if (kept[i].source == source && kept[i].key.root == key.root && kept[i].key.mode == key.mode)
+            return &kept[i];
+    chord_look *o = &kept[at];
+    at = (at + 1) % KEPT;
+    have += have < KEPT;
+    o->source = source;
+    o->key = key;
+    o->sixteenths = chord_source_16ths(source);
+    chord_source_text(key, source, o->chords, sizeof o->chords);
+    return o;
+}
+
+int chord_source_home(int source, char key[32], char tempo[16])
+{
+    sc_style_prog p;
+    char root[SC_SYMBOL_MAX];
+    key[0] = tempo[0] = '\0';
+    if (!sc_style_prog_info(source, &p))
+        return 0;
+    chord_key_name((chord_key){ p.key_root, p.key_mode }, root);
+    snprintf(key, 32, "%.8s %s", root, chord_mode_name(p.key_mode));
+    snprintf(tempo, 16, "%u BPM", (unsigned)p.tempo_bpm);
+    return 1;
+}
+
+const char *chord_group_name(int group, int style)
+{
+    static const char *const name[GROUP_COUNT] = { "", "YOUR SONGS", "", "FOUR-CHORD LOOPS", "BLUES", "JAZZ", "MINOR",
                                                    "MODAL AND ONE CHORD", "OTHERS", "THE SCALE" };
+    if (group == GROUP_STYLE)
+        return sc_style_label(style) ? sc_style_label(style) : "";
     return group >= 0 && group < GROUP_COUNT ? name[group] : "";
 }
 
-int chord_lines(const song_session *s, chord_line out[CHORD_LINES_MAX])
+int chord_lines(const song_session *s, int style, chord_line out[CHORD_LINES_MAX])
 {
     int n = 0;
     out[n++] = (chord_line){ GROUP_EMPTY, CHORD_SOURCE_EMPTY, -1 };
     for (int i = 0; s->on && i < s->count; ++i)
         if (!s->list[i].bad && s->list[i].chords && strcmp(s->list[i].file, s->file) != 0)
             out[n++] = (chord_line){ GROUP_YOURS, CHORD_SOURCE_DEMO, (int16_t)i };
+    for (int i = 0; i < sc_style_prog_count(style) && n < CHORD_LINES_MAX; ++i)
+        out[n++] = (chord_line){ GROUP_STYLE, (int16_t)sc_style_prog_at(style, i), -1 };
     for (int i = 0; i < NAMED; ++i) /* the table has them in their groups and in a good order */
         for (int source = CHORD_SOURCE_DEMO; source < sc_progression_count() && n < CHORD_LINES_MAX; ++source)
             if (!strcmp(chord_source_name(source), named[i].id))
@@ -112,6 +153,17 @@ int chord_lines(const song_session *s, chord_line out[CHORD_LINES_MAX])
         if (entry(source) < 0)
             out[n++] = (chord_line){ GROUP_OTHER, (int16_t)source, -1 };
     return n;
+}
+
+int chord_lines_at(const chord_line *l, int count, const chord_edit *e)
+{
+    /* the demo's number stands for the player's own chords too */
+    if (e->now.source < 0 && !chord_edit_as_loaded(e))
+        return 0;
+    for (int i = 0; i < count; ++i)
+        if (l[i].song < 0 && l[i].source == e->now.source)
+            return i;
+    return 0;
 }
 
 static int group_start(const chord_line *l, int at)

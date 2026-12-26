@@ -113,6 +113,11 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    stop? With the D-pad go to START and press Start: does the band play on that chip? (CONTINUE would bring
    your last song's own chip.) Quit, start again, go to another chip and
    choose CONTINUE: does the song's own cartridge going in look intended?
+   Choose START again and flip through a few styles on the band page (L1): each brings its own chords,
+   key and tempo. Do the new chords come in well at the bar line? They should start
+   from their first one there; a chord you write must not move the loop. Change one chord (Select + R1): from
+   then on chords, key and tempo stay whatever the style. START once more and change only the tempo (Up on
+   the Stage): the same. Does that feel right?
    Result: ____________________
 
 1. **Sound plays.** Press Start: the demo loop plays from the speaker and from

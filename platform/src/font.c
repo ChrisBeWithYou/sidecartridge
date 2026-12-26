@@ -54,14 +54,33 @@ int font_fit(int face, const char *s, int max_w)
     return i;
 }
 
-int font_line(int face, const char *s, int max_w)
+/* Of the n bytes that fit, those before the last space, unless the text ends there. */
+static int line_end(const char *s, int n)
 {
-    const int n = font_fit(face, s, max_w);
-    if (s[n]) /* back to the last space */
+    if (s[n])
         for (int k = n; k > 0; --k)
             if (s[k] == ' ')
                 return k;
     return n;
+}
+
+int font_line(int face, const char *s, int max_w)
+{
+    return line_end(s, font_fit(face, s, max_w));
+}
+
+const char *font_line_take(int face, const char *s, int max_w, char *out, size_t cap)
+{
+    int n = font_fit(face, s, max_w);
+    if (n >= (int)cap)
+        n = (int)cap - 1;
+    n = line_end(s, n);
+    if (n <= 0)
+        return NULL;
+    memcpy(out, s, (size_t)n);
+    out[n] = '\0';
+    for (s += n; *s == ' '; ++s) {}
+    return s;
 }
 
 /* ---- PIX ---------------------------------------------------------------------- */

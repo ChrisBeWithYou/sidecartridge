@@ -10,6 +10,8 @@
  *   sc_render --song FILE [the options above that change a song]
  *   sc_render --save-song FILE [--replace] ...
  *   sc_render --list
+ *   sc_render --list-progs STYLE
+ *   sc_render --style-prog ID [--style ID] ...
  *
  * Uses only the public engine API, exactly as the application does, so a print
  * made here matches live playback sample for sample.
@@ -17,6 +19,7 @@
 #include "print_file.h"
 #include "sc/sc.h"
 #include "song_file.h"
+#include "style_prog_notes.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -36,12 +39,15 @@ static void usage(void)
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --song FILE [options]\n"
             "       sc_render --save-song FILE [--replace] [the options above]\n"
-            "       sc_render --list\n"
+            "       sc_render --list | --list-progs STYLE\n"
             "  --live LIST performance moves, comma separated, each MOVE@bar.beat.16th counted from\n"
             "              1.1.1 through all loops. MOVE is mute:SEAT, unmute:SEAT, fill or reset.\n"
             "              SEAT: chords bass arp lead section drums, or a seat index 0 to 7.\n"
             "              Options: mute:SEAT:16th, :beat or :bar wait for the next such line;\n"
-            "              fill:bar (default), fill:beat or fill:onebar, then :0 to :2 for energy\n"
+            "              fill:bar (default), fill:beat or fill:onebar, then :0 to :2 for energy;\n"
+            "              prog:ID brings other chords (either kind of progression, in the song's key) at the\n"
+            "              next bar line, from their first bar; prog:ID:keep at the bar the loop has reached.\n"
+            "              Positions go on counting in loops of the song it began with\n"
             "  --bars N    render N bars of 4/4 (default: 2 loops of the demo)\n"
             "  --loops N   render N complete loops\n"
             "  --session N render N passes of the loop, each a different take (1 to 16)\n"
@@ -88,15 +94,26 @@ static void usage(void)
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
             "  -o PATH     output file (default: sc_demo.wav)\n");
     fprintf(stderr,
+            "progressions of a style:\n"
+            "  --list-progs STYLE  print the style's own: id, name, key, tempo, bars, feels, chords and what\n"
+            "              each is about; * is the one it starts with\n"
+            "  --style-prog ID  play this one, in its key, with its style's band in the first feel it lists.\n"
+            "              With another --style that band plays these chords, in its own first feel;\n"
+            "              --feel picks another one either way. The tempo is the progression's where the\n"
+            "              feel that is played allows it, else the feel's own; --bpm goes before both.\n"
+            "              ID 'start' with --style is the one the style opens with in the feel. With\n"
+            "              --song only the chords change\n");
+    fprintf(stderr,
             "saved songs:\n"
             "  --song FILE  render this song instead of the demo. Options given with it change it, whatever\n"
-            "              their order: --engine --bpm --prog --comp --richness --echo --ensemble --width\n"
+            "              their order: --engine --bpm --prog --style-prog --comp --richness --echo --ensemble --width\n"
             "              --tone --sweep --room --song-tone --space --voice --drums --take. Those that would\n"
             "              put another band in its place do not go with it: --style --tier --feel\n"
             "              --drums-next --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
             "              prints, but for one-shots, which are made all the same; without --print,\n"
-            "              --live \"unmute:SEAT@1.1.1\" lets one in\n"
+            "              --live \"unmute:SEAT@1.1.1\" lets one in (the drummer needs --drums as well,\n"
+            "              if the song was saved with him left out of prints)\n"
             "  --save-song FILE  write the song all other options describe. Nothing is rendered unless -o,\n"
             "              --print or --session is there too\n"
             "  --replace   let --save-song write over a file that is there\n");
@@ -343,6 +360,39 @@ static void list_ids(void)
         printf("  %s\n", sc_progression_id(i));
 }
 
+static int list_progs(const char *id)
+{
+    const int style = find_id(id, sc_style_count(), sc_style_id);
+    if (style < 0)
+        return 2;
+    printf("%s, %d progressions:\n", sc_style_label(style), sc_style_prog_count(style));
+    for (int i = 0; i < sc_style_prog_count(style); ++i) {
+        const int prog = sc_style_prog_at(style, i);
+        sc_style_prog p;
+        sc_song s;
+        sc_song_demo(&s);
+        if (!sc_style_prog_info(prog, &p) || !sc_song_apply_style_prog(&s, prog, true))
+            return 1;
+        const sc_chord home = { { 0, 0, 0, 0 }, 0, -1, 4, 0, 16 };
+        char symbol[SC_SYMBOL_MAX];
+        sc_chord_symbol(&home, p.key_root, SC_MODE_MAJOR, SC_SYMBOL_FULL, symbol, NULL);
+        printf("%c %s\n    %s; %s %s, %d BPM, %d bar%s, feels", p.start ? '*' : ' ', p.id, p.name, symbol,
+               song_mode_ids[p.key_mode], p.tempo_bpm, p.bars, p.bars == 1 ? "" : "s");
+        for (int k = 0; k < p.feel_count; ++k)
+            printf("%s %d %s", k ? "," : "", p.feels[k], sc_style_feel_name(style, p.feels[k], false));
+        printf("\n   ");
+        for (int k = 0; k < s.chord_count; ++k) {
+            sc_chord_symbol(&s.chords[k], s.key_root, s.key_mode, SC_SYMBOL_FULL, symbol, NULL);
+            printf(" %s%s", s.chords[k].push ? "<" : "", symbol);
+            if (s.chords[k].length_16ths != 16)
+                printf("(%d)", s.chords[k].length_16ths);
+        }
+        printf("\n    %s\n", style_prog_note(prog));
+    }
+    printf("chords last a bar, or as many 16ths as it says in brackets; < comes early\n");
+    return 0;
+}
+
 /* ---- Sounds ---------------------------------------------------------------------- */
 
 typedef struct seat_voice { int role, seat; const char *sound; } seat_voice; /* role or seat, -1 */
@@ -429,6 +479,32 @@ static bool seat_sound(sc_song *song, const seat_voice *v, int style, int tier)
 
 typedef struct live_move { uint64_t frame; sc_cmd cmd; } live_move;
 
+/* "prog:ID" or "prog:ID:keep": the song with other chords, posted while it plays. */
+static bool parse_new_chords(const char **s, const sc_song *song, live_move *m)
+{
+    static sc_song posted[LIVE_MAX]; /* the engine reads them when they are due */
+    static int count;
+    char id[64];
+    const size_t n = strcspn(*s, ":@,"), skip = strncmp(*s + n, ":keep", 5) ? n : n + 5;
+    if (n >= sizeof id || count == LIVE_MAX || (*s)[skip] != '@')
+        return false;
+    memcpy(id, *s, n);
+    id[n] = 0;
+    sc_song *next = &posted[count++];
+    *next = *song;
+    int prog = 0;
+    while (prog < sc_progression_count() && strcmp(id, sc_progression_id(prog)))
+        ++prog;
+    if (!sc_song_apply_progression(next, prog) &&
+        !sc_song_apply_style_prog(next, sc_style_prog_find(id), false))
+        return false;
+    m->cmd.type = SC_CMD_SONG;
+    m->cmd.from_top = skip == n;
+    m->cmd.u.song = next;
+    *s += skip + 1;
+    return true;
+}
+
 /* The next field of `*s` up to one of `stop`, copied to `out`; returns the character after it. */
 static char field(const char **s, const char *stop, char out[16])
 {
@@ -454,12 +530,12 @@ static int pick(const char *id, const char *const *ids, int count)
  * within a loop rounded once. */
 static bool parse_move(const char **s, const sc_song *song, unsigned rate, live_move *m)
 {
-    static const char *const kinds[] = { "mute", "unmute", "fill", "reset" };
+    static const char *const kinds[] = { "mute", "unmute", "fill", "reset", "prog" };
     static const char *const quants[] = { "now", "16th", "beat", "bar" };
     static const char *const lengths[] = { "bar", "beat", "onebar" };
     char f[16];
     char c = field(s, ":@,", f);
-    const int kind = pick(f, kinds, 4);
+    const int kind = pick(f, kinds, 5);
     memset(m, 0, sizeof *m);
     if (kind < 0)
         return false;
@@ -496,6 +572,10 @@ static bool parse_move(const char **s, const sc_song *song, unsigned rate, live_
         m->cmd.type = SC_CMD_FILL;
         m->cmd.u.fill.length = (uint8_t)length;
         m->cmd.u.fill.energy = (uint8_t)energy;
+    } else if (kind == 4) {
+        if (c != ':' || !parse_new_chords(s, song, m))
+            return false;
+        c = '@';
     } else {
         m->cmd.type = SC_CMD_LIVE_RESET;
     }
@@ -728,7 +808,7 @@ int main(int argc, char **argv)
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
     unsigned rate = 0;
-    const char *path = NULL, *live_list = NULL, *song_path = NULL, *save_path = NULL;
+    const char *path = NULL, *live_list = NULL, *song_path = NULL, *save_path = NULL, *own_id = NULL;
     bool replace = false, take_given = false;
     seat_voice voice[SC_MAX_SEATS];
     render_job job;
@@ -799,6 +879,10 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--list")) {
             list_ids();
             return 0;
+        } else if (!strcmp(argv[i], "--list-progs") && i + 1 < argc) {
+            return list_progs(argv[++i]);
+        } else if (!strcmp(argv[i], "--style-prog") && i + 1 < argc) {
+            own_id = argv[++i];
         } else if (!strcmp(argv[i], "--style") && i + 1 < argc) {
             style = find_id(argv[++i], sc_style_count(), sc_style_id);
             if (style < 0) return 2;
@@ -898,6 +982,25 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: --save-song takes no --kit, and takes up to 999999999\n");
         return 2;
     }
+    sc_style_prog own;
+    memset(&own, 0, sizeof own);
+    if (own_id) { /* a style's own progression brings the style along, and the feel it is best in */
+        const bool start = !strcmp(own_id, "start");
+        if (prog >= 0 || (start && style < 0)) {
+            fprintf(stderr, "sc_render: --style-prog takes no --prog with it, and 'start' needs --style\n");
+            return 2;
+        }
+        prog = start ? sc_style_prog_opening(style, feel >= 0 ? (int)feel : sc_style_default_feel(style, next != 0))
+                     : sc_style_prog_find(own_id);
+        if (!sc_style_prog_info(prog, &own)) {
+            fprintf(stderr, "sc_render: no progression '%s' (see --list-progs STYLE)\n", own_id);
+            return 2;
+        }
+        if (!song_path && style < 0)
+            style = own.style;
+        if (feel < 0 && !start && style == own.style)
+            feel = own.feels[0];
+    }
     if (style < 0 && !song_path && (tier >= 0 || feel >= 0 || drums || sounds || next)) {
         fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next and --sounds need --style\n");
         return 2;
@@ -948,14 +1051,20 @@ int main(int argc, char **argv)
             engine = SC_ENGINE_CHIP;
     }
     const int band_style = doc.band.style, band_tier = doc.band.tier; /* asked for, or the song's */
-    if (prog >= 0)
+    if (own.id)
+        sc_song_apply_style_prog(&demo, prog, !song_path);
+    else if (prog >= 0)
         sc_song_apply_progression(&demo, prog);
     if (style >= 0) {
         int tempo[3];
         demo.drums_next = (uint8_t)next;
         sc_song_apply_style(&demo, style, (int)feel, tier < 0 ? 1 : tier, false);
-        if ((demo.feel > 0 || next) && sc_style_feel_tempo(style, demo.feel, next != 0, tempo))
-            demo.tempo_bpm = (float)tempo[1];
+        if (sc_style_feel_tempo(style, demo.feel, next != 0, tempo)) {
+            /* a style's progression keeps its tempo where the feel allows it, whoever's band this is */
+            const bool suits = own.tempo_bpm >= tempo[0] && own.tempo_bpm <= tempo[2];
+            if (own.id ? !suits : demo.feel > 0 || next)
+                demo.tempo_bpm = (float)tempo[1];
+        }
         /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
         demo.seats[SC_SEAT_ARP].enabled = 0;
     }
