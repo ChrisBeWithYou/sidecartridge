@@ -136,6 +136,7 @@ typedef struct app {
     int           fill_held, fill_asked;     /* the fill button is down; a further bar is ordered */
     int           fill_bars;                 /* ordered since it went down */
     uint64_t      fill_us;
+    unsigned      title_on;                  /* chord notes the start screen holds, a bit each */
     float         band_tone;                 /* Tone of the chords seat, below 0 = the demo's */
 
     /* Prints. A live one takes the output over: its song goes in a slot of its own and the
@@ -916,6 +917,17 @@ static void print_service(app *a)
     a->print.name = w->job.name;
 }
 
+/* title_sound: the first chord's tones, one after another, when the cartridge sits. */
+static void title_sound(app *a)
+{
+    const unsigned want = a->opt.title_sound ? ui_title_notes(&a->ui) : 0u;
+    const int seat = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
+    for (int i = 0; i < 4 && want != a->title_on && seat >= 0; ++i)
+        if (((want ^ a->title_on) >> i) & 1u)
+            post_live(a, (want >> i) & 1u ? SC_CMD_NOTE_ON : SC_CMD_NOTE_OFF, (uint8_t)seat, a->chord_notes[i]);
+    a->title_on = want;
+}
+
 static void on_button(app *a, const input_event *e)
 {
     int act = ui_button(&a->ui, e, a->input.mask), fi = face_index(e->button);
@@ -969,6 +981,15 @@ static void on_button(app *a, const input_event *e)
         a->transport_playing = !a->transport_playing;
         hear_end(a);
         post_simple(a, a->transport_playing ? SC_CMD_PLAY : SC_CMD_STOP);
+        break;
+    case ACT_BEGIN: /* any button of the start screen */
+        title_sound(a); /* its notes end first */
+        if (a->guide_held && e->button == BTN_START) {
+            a->running = 0;
+            break;
+        }
+        a->transport_playing = 1;
+        post_simple(a, SC_CMD_PLAY);
         break;
     case ACT_TEMPO_UP:
     case ACT_TEMPO_DOWN: {
@@ -1140,6 +1161,8 @@ static int video_open(app *a)
 static void route_service(app *a, uint64_t now)
 {
     if (!a->route_ok || now < a->route_next_us) return;
+    if (ui_title(&a->ui) && a->route_tries == 0) return; /* asking the sound server takes a while: not
+                                                            just when the first button comes */
     a->route_next_us = now + (a->route_tries > 0 ? 700000u : 2000000u);
     if (a->route_tries > 0) {
         char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
@@ -1623,6 +1646,7 @@ int main(int argc, char **argv)
     clock_init();
 
     a.band_style = -1;
+    a.band_engine = a.opt.engine;
     a.band_tier = 1;
     a.band_drums = 1;
     a.band_rich = -1; /* the style's own fullness until changed */
@@ -1722,6 +1746,7 @@ int main(int argc, char **argv)
         song_service(&a);
         fill_service(&a);
         hear_service(&a);
+        title_sound(&a);
         print_service(&a);
         ui_band band;
         memset(&band, 0, sizeof band);

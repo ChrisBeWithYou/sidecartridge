@@ -1,7 +1,8 @@
-/* Interface screens on top of the drawing layer: the Stage, the graphics demo
- * (cartridges, type, the swap) and BLOOM, alongside the debug HUD that main.c still
- * draws, and the Chords screen, where the progression is written. Select switches the HUD and the
- * Stage, Select with R1 the Stage and the chords; the other two only open by option.
+/* Interface screens on top of the drawing layer: the Stage with the title over it at the start,
+ * the Chords screen, where the progression is written, the graphics demo (cartridges, type, the
+ * swap) and BLOOM, alongside the debug HUD that main.c still draws. Select with R1 switches the Stage
+ * and the chords. With the debug setting Select switches the HUD and the Stage; the other two only
+ * open by option, and there a Select tap leads to the Stage.
  *
  * The interface never touches engine state. It reads sc_stats snapshots and the
  * audio-to-interface event ring, delays events to when they are heard, and
@@ -24,6 +25,7 @@
 #include "print_page.h"
 #include "print_view.h"
 #include "stage_model.h"
+#include "title_shape.h"
 #include "sc/sc.h"
 #include "sc/sc_events.h"
 
@@ -87,6 +89,7 @@ typedef struct ui_state {
     const chord_edit *chords; /* main.c's; it makes every change */
     chord_keys keys;
     chord_press gesture;     /* the last press that meant something there */
+    title_state title;       /* the start screen over the Stage */
 
     /* the help page lies over any screen; any button closes it */
     int        help;
@@ -139,6 +142,7 @@ typedef struct ui_state {
     /* timing */
     ui_timing  tm[SCREEN_COUNT];   /* current log window */
     ui_timing  tot[SCREEN_COUNT];  /* whole run */
+    ui_timing  title_tm;           /* the frames of the title */
     uint64_t   last_frame_us, log_us;
     int        over_budget_run, degrade;
     double     frame_budget_ms;
@@ -170,6 +174,10 @@ int  ui_take_request(ui_state *u, picker_request *out);
 /* Feeds a button event. Returns the binding_action that is left for main.c to carry out
  * (ACT_FOR_MAIN and up), or ACT_NONE. held = input_state.mask after the event. */
 int  ui_button(ui_state *u, const input_event *e, uint32_t held);
+/* 1 while the start screen waits for a button. */
+int  ui_title(const ui_state *u);
+/* The notes of the first chord it plays now, a bit each from the lowest (title_sound). */
+unsigned ui_title_notes(const ui_state *u);
 /* Runs every frame. Processes heard events, then draws the active screen.
  * Returns 0 when the debug HUD is the active screen (main.c draws it). */
 int  ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *st,

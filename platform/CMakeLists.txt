@@ -92,6 +92,8 @@ add_executable(sidecartridge
   src/print_view.c
   src/printer.c
   src/overlay.c
+  src/title_shape.c
+  src/title.c
   src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
@@ -157,6 +159,15 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_fx PRIVATE m)
   endif()
   add_test(NAME test_fx COMMAND test_fx)
+
+  # The start screen: places, letters, timeline, what a press does. No SDL.
+  add_executable(test_title tests/test_title.c src/title_shape.c src/stage_model.c src/motion.c)
+  target_include_directories(test_title PRIVATE src)
+  target_link_libraries(test_title PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_title PRIVATE m)
+  endif()
+  add_test(NAME test_title COMMAND test_title)
 
   # The press grammar (tap or hold), the band picker's state, the binding table behind the
   # hints and the help page, and which sound output is put back at exit. No SDL.

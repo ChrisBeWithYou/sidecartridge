@@ -324,8 +324,9 @@ static void test_versions(void)
 
     /* an earlier file without the newest settings plays as songs did before there were any */
     CHECK(reads(&d, HEAD CHORDS "end\n") && g_rep.warnings == 0);
-    CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 && d.song.tape == 0 && d.song.vinyl == 0 &&
-          d.band.muted == 0 && d.song.swing_pct == 50 && d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
+    CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 &&
+          d.song.tape == 0 && d.song.vinyl == 0 && d.band.muted == 0 && d.song.swing_pct == 50 &&
+          d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
 }
 
 /* ---- Numbers with a point --------------------------------------------------------------------- */

@@ -11,7 +11,7 @@
     "porter": [
       "sidecartridge contributors"
     ],
-    "desc": "A chords-first music instrument: pick a style and a band plays the chords on 8-bit, 16-bit FM and wavetable sound chips, made to be recorded into a hardware sampler. Early build. Select switches between the Stage and a test readout; hold Select for help.",
+    "desc": "A chords-first music instrument: pick a style and a band plays the chords on 8-bit, 16-bit FM and wavetable sound chips, made to be recorded into a hardware sampler. Early build. Press any button on the start screen and the band plays; hold Select for help.",
     "desc_md": null,
     "inst": "Ready to run. The log is written to log.txt in the port folder.",
     "inst_md": null,

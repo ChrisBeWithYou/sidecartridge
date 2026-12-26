@@ -113,10 +113,10 @@ for you.
 ```sh
 cmake -S . -B build/win -G "Visual Studio 17 2022" -A x64 -DSC_FETCH_SDL2=ON
 cmake --build build/win --config Release
-build/win/platform/Release/sidecartridge.exe --screen stage --style soul
+build/win/platform/Release/sidecartridge.exe --style soul
 ```
 
-Press Enter to start the band. A game controller works, and so does the keyboard:
+Press any button on the start screen and the band plays; Enter stops and starts it. A game controller works, and so does the keyboard:
 
 | Handheld | Keyboard |
 |---|---|
@@ -161,6 +161,8 @@ option.
 
 Face buttons are named by position, because the printed letters differ between devices.
 
+The app opens on a start screen. Any button starts the band and opens the Stage.
+
 | On the Stage | What it does |
 |---|---|
 | Start | Play or stop |
@@ -178,7 +180,6 @@ Face buttons are named by position, because the printed letters differ between d
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
 | Select + Down | Other chords |
-| Select (tap) | Switch between the Stage and a debug readout |
 | Select (hold) | Help |
 | Menu + Start | Quit |
 

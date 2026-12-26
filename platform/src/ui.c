@@ -9,6 +9,7 @@
 #include "overlay.h"
 #include "stage.h"
 #include "theme.h"
+#include "title.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -38,6 +39,8 @@ static int writing(const ui_state *u)
 /* Which part of the binding table holds now. */
 static int context(const ui_state *u)
 {
+    if (ui_title(u))
+        return CTX_TITLE;
     if (!with_band(u->screen))
         return u->screen;
     if (u->print.open)
@@ -52,6 +55,16 @@ static const char *const screen_names[SCREEN_COUNT] = { "HUD", "DEMO", "BLOOM", 
 static double now_ms(const ui_state *u)
 {
     return (double)(clock_us() - u->t0_us) / 1000.0;
+}
+
+int ui_title(const ui_state *u)
+{
+    return u->title.phase == TITLE_SHOWN;
+}
+
+unsigned ui_title_notes(const ui_state *u)
+{
+    return title_notes(&u->title, now_ms(u));
 }
 
 /* ---- Chords: names and position, from the song through the public API ---------- */
@@ -95,6 +108,10 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
     memset(u, 0, sizeof *u);
     u->t0_us = clock_us();
     u->screen = o->start_screen >= 0 && o->start_screen < SCREEN_COUNT ? o->start_screen : 0;
+    title_init(&u->title, o->start_screen == START_TITLE, o->motion);
+    if (o->start_screen == START_TITLE)
+        u->screen = SCREEN_STAGE; /* it lies under the title */
+    bindings_debug(o->debug);
     u->dark = o->dark;
     u->swap_t0 = -1.0;
     u->family = u->from_family = FAMILY_CHIP;
@@ -104,7 +121,7 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
         return -1;
     if (cart_build(&u->art, &u->g) != 0)
         return -1;
-    if (material_build(&u->g) != 0 || fx_art_build(&u->g) != 0)
+    if (material_build(&u->g) != 0 || fx_art_build(&u->g) != 0 || title_build(&u->g) != 0)
         return -1;
     if (gfx_upload(&u->g) != 0)
         return -1;
@@ -119,8 +136,8 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
     u->heard.style_i = -1;
     u->engine_dir = u->style_dir = 1;
     u->ok = 1;
-    printf("ui: start screen %s, theme %s; Select tap switches HUD and STAGE\n",
-           screen_names[u->screen], u->dark ? "dark" : "light");
+    printf("ui: start screen %s, theme %s%s\n", u->title.phase ? "TITLE" : screen_names[u->screen],
+           u->dark ? "dark" : "light", o->debug ? "; Select tap switches HUD and STAGE" : "");
     return 0;
 }
 
@@ -145,14 +162,14 @@ void ui_attach(ui_state *u, sc_engine *e, int sample_rate, int buffer_frames)
            1000.0 * u->latency_frames / u->sample_rate);
 }
 
-static void timing_print(const char *what, int screen, const ui_timing *t)
+static void timing_print(const char *what, const char *screen, const ui_timing *t)
 {
     if (!t->frames)
         return;
     printf("gfx: %s %s: %u frames, draw avg %.2f ms worst %.2f ms, frame gap avg %.2f ms "
            "worst %.2f ms, draw calls avg %.1f max %u, quads avg %.0f max %u, tris avg %.0f "
            "max %u, all triangles max %u\n",
-           what, screen_names[screen], t->frames, t->draw_sum / t->frames, t->draw_max,
+           what, screen, t->frames, t->draw_sum / t->frames, t->draw_max,
            t->gap_sum / t->frames, t->gap_max, (double)t->calls_sum / t->frames, t->calls_max,
            (double)t->quads_sum / t->frames, t->quads_max, (double)t->tris_sum / t->frames,
            t->tris_max, t->all_max);
@@ -161,7 +178,8 @@ static void timing_print(const char *what, int screen, const ui_timing *t)
 void ui_destroy(ui_state *u)
 {
     for (int s = 1; s < SCREEN_COUNT; ++s)
-        timing_print("run total", s, &u->tot[s]);
+        timing_print("run total", screen_names[s], &u->tot[s]);
+    timing_print("run total", "TITLE", &u->title_tm);
     if (u->pend_dropped)
         printf("ui: %u heard events dropped (pending queue full)\n", u->pend_dropped);
     if (u->ring && sc_ui_ring_dropped(u->ring))
@@ -267,12 +285,16 @@ static int do_action(ui_state *u, int action)
     switch (action) {
     case ACT_SCREEN:
         /* The cartridge demo is on hold and BLOOM has made way for the Stage: Select skips
-         * both, --screen still opens them. */
+         * both, --screen still opens them and ACT_STAGE leaves them. */
         if (u->pick.open)
             toggle_picker(u);
         if (u->print.open)
             toggle_print(u);
         u->screen = u->screen == SCREEN_HUD ? SCREEN_STAGE : SCREEN_HUD;
+        printf("ui: screen %s\n", screen_names[u->screen]);
+        break;
+    case ACT_STAGE:
+        u->screen = SCREEN_STAGE;
         printf("ui: screen %s\n", screen_names[u->screen]);
         break;
     case ACT_WRITE:
@@ -406,6 +428,9 @@ static int button_up(ui_state *u, int button, int tap, uint64_t t_us)
 int ui_button(ui_state *u, const input_event *e, uint32_t held)
 {
     press p[2];
+    const title_press t = title_button(&u->title, e->button, e->down, (double)(e->t_us - u->t0_us) / 1000.0, &held);
+    if (t != TITLE_PASS)
+        return t == TITLE_BEGIN ? binding_find(CTX_TITLE, KEY_ANY, -1)->action : ACT_NONE;
     int n = u->ok ? press_feed(&u->press, e->button, e->down, e->t_us, p) : 0;
     if (!n)
         return ACT_NONE;
@@ -529,6 +554,7 @@ static void events_pump(ui_state *u, const sc_stats *st, double tnow)
         }
         bloom_event(&u->bl, e, tnow);
         stage_event(&u->stage, e, u->heard.serial ? &u->heard.song : NULL, at);
+        title_event(&u->title, e, at);
         u->pend_head = (u->pend_head + 1) % UI_PENDING;
         u->pend_count--;
     }
@@ -870,6 +896,33 @@ static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, 
     chords_draw(&u->g, &v);
 }
 
+/* What the Stage shows under the title, and the cartridge's own part of the picture. */
+static void title_under(ui_state *u, stage_view *v, double now, title_layout *tl, title_pose *q, int *look)
+{
+    int looks[TITLE_LOOKS];
+    stage_layout sl;
+    u->title.looks = title_looks(v->engine, looks);
+    if (title_tick(&u->title, now)) /* the window opens: the band walks on behind it */
+        stage_walk_on(&u->stage, seats_on(v->song), u->title.t_go);
+    title_layout_compute(tl, v->w, v->h);
+    title_pose_at(&u->title, tl, now, q);
+    *look = v->engine = looks[q->look];
+    if (u->title.t_go < 0.0)
+        v->show = STAGE_SHOW_FLOWER | STAGE_SHOW_WAVES;
+    if (!q->flower)
+        v->show &= ~STAGE_SHOW_FLOWER;
+    u->stage.old.petals = 0;
+    u->stage.t_change = u->title.flower_at;
+    if (q->wave_at >= 0.0)
+        u->stage.t_skin = q->wave_at;
+    if (q->grow < 1.0f) {
+        stage_layout_compute(&sl, v->w, v->h, v->chairs);
+        v->flower_cx = sl.cx;
+        v->flower_cy = sl.cy;
+        v->flower_scale = sl.scale * q->grow;
+    }
+}
+
 static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const stage_pose *pose)
 {
     const sc_song *edit = band->song, *song = u->heard.serial ? &u->heard.song : edit;
@@ -977,11 +1030,19 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         v.show = STAGE_SHOW_FLOWER;
     if (u->printing) /* the words belong to the print now, the band dances on behind it */
         v.show = STAGE_SHOW_FLOWER | STAGE_SHOW_PLAYERS | STAGE_SHOW_WAVES;
+    title_layout tl;
+    title_pose tq;
+    const int title = u->title.phase != TITLE_GONE, loaded = v.engine;
+    int look = 0;
     const int chords = writing(u) && !u->printing && !pose->stopped;
+    if (title)
+        title_under(u, &v, tnow, &tl, &tq, &look);
     if (chords)
         draw_chords(u, band, &v, tick);
     else
         stage_draw(model, &u->g, &v, tnow);
+    if (title)
+        title_draw(&u->g, &tl, &tq, look, sc_engine_label((uint8_t)loaded), u->title.slow || u->degrade);
     if (!chords && overlay_visible(pk, &o)) {
         overlay_window win;
         overlay_draw_back(&u->g, pk, &o);
@@ -1219,6 +1280,7 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
         u->last_frame_us = 0;
         return 0;
     }
+    const int title = u->title.phase != TITLE_GONE && u->screen == SCREEN_STAGE;
     draw_screen(u, u->screen, l, band, u->dark, -1.0);
     gfx_end(&u->g);
 
@@ -1226,8 +1288,13 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
     double draw = (double)(t_end - t_start) / 1000.0;
     double gap = u->last_frame_us ? (double)(t_start - u->last_frame_us) / 1000.0 : 0.0;
     u->last_frame_us = t_start;
-    timing_add(&u->tm[u->screen], draw, gap, &u->g.last);
-    timing_add(&u->tot[u->screen], draw, gap, &u->g.last);
+    if (title) {
+        timing_add(&u->title_tm, draw, gap, &u->g.last);
+        title_cost(&u->title, draw, BUDGET_MS);
+    } else {
+        timing_add(&u->tm[u->screen], draw, gap, &u->g.last);
+        timing_add(&u->tot[u->screen], draw, gap, &u->g.last);
+    }
 
     if (draw > BUDGET_MS) {
         if (++u->over_budget_run >= 30 && !u->degrade) {
@@ -1239,7 +1306,7 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
     }
     if (t_end - u->log_us >= LOG_EVERY_US) {
         for (int s = 1; s < SCREEN_COUNT; ++s) {
-            timing_print("last 5 s", s, &u->tm[s]);
+            timing_print("last 5 s", screen_names[s], &u->tm[s]);
             memset(&u->tm[s], 0, sizeof u->tm[s]);
         }
         u->log_us = t_end;

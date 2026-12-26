@@ -34,5 +34,24 @@
 # never replaced. A long print takes a lot of memory while it runs.
 #capture_prints = 0
 
+# 1 opens the app on the test readout (audio driver, buffer, timing, output levels, button
+# timing), and a Select tap then switches between it and the Stage. Without it no button leads
+# there.
+#debug = 0
+
+# The screen the app opens on: title, or stage to go straight to the Stage.
+#screen = title
+
+# The chip to start with: chip (8-bit), fm (16-bit FM), wave (wavetable), sid (6581 style) or
+# quad (4-bit waves).
+#engine = chip
+
+# 1 lets the start screen play the first chord, one note after another, when it appears.
+#title_sound = 0
+
+# How much the picture moves: full, calm or off. With off the start screen stands still and the
+# Stage follows at once.
+#motion = full
+
 # Force the cell size in pixels (16, 24 or 32). 0 chooses automatically.
 #cell = 0

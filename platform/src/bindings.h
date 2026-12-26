@@ -9,18 +9,20 @@
 #include <stddef.h>
 
 /* Where a binding holds: the screens in the order of ui_screen, then the rows of the picker
- * in the order of picker_row, then the Print page, then the Chords screen and its detail view. */
+ * in the order of picker_row, then the Print page, then the Chords screen and its detail view, and
+ * the start screen last. */
 typedef enum {
     CTX_HUD = 0, CTX_DEMO, CTX_BLOOM, CTX_STAGE,
     CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
     CTX_CHORDS, CTX_DETAIL,
+    CTX_TITLE,
     CTX_COUNT
 } binding_context;
 
 typedef enum {
     ACT_NONE = 0,
     /* the interface's own */
-    ACT_SCREEN, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
+    ACT_SCREEN, ACT_STAGE, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
     ACT_PICKER, ACT_PRINT,           /* opens this page over the Stage, or closes it */
     ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT,
     ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
@@ -39,6 +41,7 @@ typedef enum {
     ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
     ACT_PRINT_STOP,                  /* any button during a live print; not in the table */
+    ACT_BEGIN,                       /* leaves the start screen: the band plays */
     ACT_QUIT                         /* shown only: main.c watches the function button itself */
 } binding_action;
 
@@ -46,6 +49,9 @@ typedef enum {
 #define KEY_TAP  0x40 /* let go soon, with nothing else pressed (press.h) */
 #define KEY_LONG 0x80 /* held alone for PRESS_LONG_US */
 #define KEY_BUTTON(k) ((k) & 0x3F)
+
+/* Any button at all: the start screen. */
+#define KEY_ANY 0x3F
 
 /* The function button, only ever shown. */
 #define BTN_MENU BTN_COUNT
@@ -69,6 +75,8 @@ typedef struct ui_binding {
 
 extern const ui_binding ui_bindings[];
 int binding_count(void);
+/* The way to the test readout is only in the table with the debug setting; off until then. */
+void bindings_debug(int on);
 
 /* The binding of a key in a context, pressed inside the hold of `with` (-1 = none). First
  * match wins; NULL when nothing is bound. */

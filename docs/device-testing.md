@@ -50,9 +50,13 @@ The installed files end up in `roms/ports/sidecartridge/`, next to a script call
 
 ## 3. Run it
 
-Select **sidecartridge** in Ports. The app opens on a test readout: audio driver, buffer size
-and timing, output levels and button timing. Tap Select to switch to the Stage, and press
-Start to play.
+Select **sidecartridge** in Ports. The app opens on the start screen. Press any button: the
+band starts and the window opens up to the Stage. Start stops and starts the band from there.
+
+Several checks below read the test readout: audio driver, buffer size and timing, output levels
+and button timing. It is hidden in normal use. To see it, put `debug = 1` in
+`conf/sidecartridge.cfg` (copy `sidecartridge.cfg.example` there first). The app then opens on
+the readout, and a Select tap switches between it and the Stage.
 
 Hold Select for half a second on any screen for a list of every button. The same list is in
 the port's `sidecartridge.md`, next to the app.
@@ -97,6 +101,14 @@ the `log.txt` and `input-log.csv` files.
 Handheld model and firmware version: ____________________
 
 Exit shortcut that worked (Menu + Start, Select + Start, other): ____________________
+
+Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
+
+0. **Start screen.** Without `debug`, start the app. Does the cartridge drop in smoothly? Press
+   a button once it stands still, and in another run while it still falls: does the band start
+   at once, and does the window open without a stutter? The log line starting `title:` says how
+   long the first note took, the one starting `gfx: run total TITLE` what the frames cost.
+   Result: ____________________
 
 1. **Sound plays.** Press Start: the demo loop plays from the speaker and from
    headphones.
