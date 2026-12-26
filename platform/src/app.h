@@ -68,6 +68,17 @@ void options_print(const app_options *o, FILE *f);
 void     clock_init(void);
 uint64_t clock_us(void); /* monotonic microseconds since clock_init */
 
+/* For scripts without a sound device. SDL's stand-in for one is only about as fast as a real one, by how long
+ * the machine sleeps, so a press at a time of the wall clock would meet another place in the song on
+ * every machine. Here clock_us() is the sound that was rendered, and no more is rendered while a thread that
+ * plays the script has something to do: a press is always at the same frame. */
+enum { CLOCK_MAIN = 0, CLOCK_MIDI, CLOCK_HOLDERS };
+void clock_by_sound(int rate);                /* from now on; before the sound starts, which it then holds */
+void clock_hold_at(int who, uint64_t t_us);   /* this thread is done with everything before t_us */
+void clock_let_go(int who);                   /* and does not hold the sound any more */
+int  clock_held(void);                        /* the time has come for somebody: no sound until he moves on */
+void clock_rendered(uint32_t frames);         /* the audio callback only; nothing unless clock_by_sound() */
+
 /* ---- Layout: the picture on the screen, and the cell grid on the picture ------- */
 
 #define LAYOUT_MIN_W    640

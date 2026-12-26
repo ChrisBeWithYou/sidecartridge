@@ -79,7 +79,9 @@ but nobody has built it yet.
   `midi_chords.txt` another that holds chords, also in a
   live print; the tests `midi_script` and `midi_chords` run them. The lines that start with `play:` say
   what was made of the keys: the chord, how long after its first key it was posted, and when it was
-  heard; for a note the frame it was posted for and the one it sounded at.
+  heard; for a note the frame it was posted for and the one it sounded at. With
+  `SDL_AUDIODRIVER=dummy` the times of a script count the sound that was rendered, not the wall clock,
+  and the sound waits for the script: every press is at the same frame on every machine, however slow.
 - `--capture-prints`: also keeps every live print as a WAV file in `captures/` beside the
   program (`--captures-dir DIR` for another folder): what was sent to the sound output,
   silence included. Config key `capture_prints`.

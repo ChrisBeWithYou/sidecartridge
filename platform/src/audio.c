@@ -105,6 +105,11 @@ static void SDLCALL audio_callback(void *userdata, Uint8 *stream, int len)
     float *out = (float *)(void *)stream;
     uint32_t frames = (uint32_t)len / (uint32_t)(sizeof(float) * SC_CHANNELS);
 
+    if (clock_held()) { /* a script without a sound device: time stands still until it has caught up */
+        memset(stream, 0, (size_t)len);
+        a->last_start = 0;
+        return;
+    }
     clock_follow(a, clock_us());
     a->frames += frames;
 
@@ -177,6 +182,7 @@ static void SDLCALL audio_callback(void *userdata, Uint8 *stream, int len)
             SDL_AtomicAdd(&a->late, 1);
     }
     a->last_start = t0;
+    clock_rendered(frames);
 }
 
 /* SDL_InitSubSystem rather than SDL_AudioInit: older SDL2 releases refuse to open
