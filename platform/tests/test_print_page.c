@@ -144,6 +144,10 @@ static void test_summary(void)
     CHECK(s.seats[SC_SEAT_BASS].print); /* the band itself is not touched */
     print_page_summary(&p, &s, 0xFFu, "soul", 48000, &m);
     CHECK(!m.ok && m.why[0]);
+    for (p.what = WHAT_DRUM_SHOTS; p.what <= WHAT_CHORD_SHOTS; ++p.what) { /* one-shots are made all the same */
+        print_page_summary(&p, &s, 0xFFu, "soul", 48000, &m);
+        CHECK(m.ok && m.seat[p.what == WHAT_DRUM_SHOTS ? DRUMMER : SC_SEAT_CHORDS] == IN_PRINT);
+    }
 
     /* a tempo at which 32 slices are not whole frames moves, and says so */
     p.what = WHAT_CHOPS;

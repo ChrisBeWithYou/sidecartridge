@@ -112,6 +112,11 @@ void song_file_name(char out[SONG_FILE_MAX], const char *name, int n);
  * whole path. */
 song_result song_save_new(const char *dir, const song_doc *d, char *path, size_t cap);
 
+/* The last step of a save, here for its test: `from` becomes `to`. Without `replace` a file that is
+ * there stays as it is and the answer is SONG_EXISTS; whatever else goes wrong is SONG_FAILED. `from` is
+ * still there then. */
+song_result song__take_place(const char *from, const char *to, bool replace);
+
 typedef struct song_entry { char file[SONG_FILE_MAX]; } song_entry;
 /* The song files in a folder in alphabetical order, at most `max` of them. 0 if there is none or
  * no folder. */

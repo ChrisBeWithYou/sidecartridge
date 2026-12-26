@@ -217,6 +217,49 @@ static bool voice_known(int v)
     return v <= SC_SEAT_ROLE_COUNT || SC_VOICE_IS_INSTRUMENT(v) || SC_VOICE_IS_KIT(v);
 }
 
+/* ---- Numbers with a point ---------------------------------------------------------------- */
+
+/* The C library reads and writes them to the last bit, but with the decimal point of the caller's locale,
+ * which is the caller's business. In a file it is always '.', so it is exchanged on the way. */
+
+static bool in_number(char c) { return (c >= '0' && c <= '9') || c == '-' || c == '+' || c == 'e'; }
+
+/* What the library wrote, for the file. */
+static void to_file(char *s)
+{
+    char *to = s;
+    while (*s) {
+        if (in_number(*s)) {
+            *to++ = *s++;
+        } else { /* the only other thing in it */
+            *to++ = '.';
+            while (*s && !in_number(*s)) ++s;
+        }
+    }
+    *to = 0;
+}
+
+/* `n` characters of a file for the library. False if they do not fit or cannot be a number: no
+ * hexadecimal, no "nan", no "inf". */
+static bool from_file(const char *p, size_t n, char *out, size_t cap)
+{
+    char point[16]; /* "0,0" */
+    const int len = snprintf(point, sizeof point, "%.1f", 0.0) - 2;
+    size_t k = 0;
+    if (len < 1 || (size_t)len + 2 >= sizeof point)
+        return false;
+    for (size_t i = 0; i < n; ++i) {
+        const bool is_point = p[i] == '.';
+        const size_t more = is_point ? (size_t)len : 1u;
+        if ((!is_point && !in_number(p[i])) || k + more >= cap)
+            return false;
+        memcpy(out + k, is_point ? point + 1 : p + i, more);
+        k += more;
+    }
+    out[k] = 0;
+    return k > 0;
+}
+
 /* ---- Writing --------------------------------------------------------------------------- */
 
 typedef struct writer { char *out; size_t cap, n; bool full; } writer;
@@ -248,6 +291,7 @@ static void put_float(writer *w, float v)
         if (strtof(s, NULL) == v)
             break;
     }
+    to_file(s);
     put(w, "%s", s);
 }
 
@@ -576,14 +620,9 @@ static bool hex(span s, size_t digits, uint64_t *out)
 
 static bool real(span s, int lo, int hi, float *out)
 {
-    char b[32], *end;
-    if (s.n == 0 || s.n >= sizeof b)
+    char b[64], *end;
+    if (s.n >= 32 || !from_file(s.p, s.n, b, sizeof b))
         return false;
-    for (size_t i = 0; i < s.n; ++i)
-        if (!(s.p[i] >= '0' && s.p[i] <= '9') && s.p[i] != '.' && s.p[i] != '-' && s.p[i] != '+' && s.p[i] != 'e')
-            return false; /* no hexadecimal, no "nan", no "inf" */
-    memcpy(b, s.p, s.n);
-    b[s.n] = 0;
     *out = strtof(b, &end);
     return *end == 0 && end != b && *out >= (float)lo && *out <= (float)hi;
 }
@@ -986,7 +1025,7 @@ static bool read_line(reader *r, span s)
         return read_section(r, s);
     if (r->section == IN_UNKNOWN)
         return true;
-    if (!split(s, '=', &key, &val))
+    if (!split(s, '=', &key, &val) || trim(key).n == 0)
         return fail(r, "'%s' is not a setting", shown(s, b));
     key = trim(key);
     val = trim(val);

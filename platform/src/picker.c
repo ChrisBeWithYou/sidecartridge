@@ -368,7 +368,8 @@ static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int styl
     p->chip = (uint8_t)(next == engine ? PICK_NONE : next);
     if (p->chip == PICK_NONE && p->voice != PICK_NONE) { /* on the way it may have become the style's */
         const sound_pick none = { PICK_NONE, 0, PICK_NONE, PICK_NONE };
-        sc_seat own = *seat, now = *seat;
+        sc_seat own, now = *seat;
+        sc_seat_default(&own, seat->role); /* without a style nothing would take the pick off a copy */
         sound_pick_apply(&none, &own, engine, style);
         sound_pick_apply(p, &now, engine, style);
         if (sc_seat_voice(&own) == sc_seat_voice(&now))

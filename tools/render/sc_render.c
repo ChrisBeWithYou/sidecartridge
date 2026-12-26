@@ -49,9 +49,12 @@ static void usage(void)
             "  --kit       render the drum kit instead: every hit, then a short pattern\n"
             "  --style ID  let a band play in this style (the demo's arp sits out)\n"
             "  --tier T    bare, sparse, groove (default) or full; needs --style\n"
-            "  --feel N    another feel of the style for the whole band, 0 up; see --list. Without it the\n"
-            "              style's own first feel; from 1 on at that feel's tempo unless --bpm says another\n"
-            "  --drums-next  give a feel its newer grooves and parts where it has some (marked + in --list)\n"
+            "  --feel N    another feel of the style for the whole band, 0 up; see --list. Without it feel\n"
+            "              0; with --drums-next the feel marked * in --list, in the styles that have one.\n"
+            "              From 1 on, and from 0 on with --drums-next, at that feel's tempo unless --bpm\n"
+            "              says another\n"
+            "  --drums-next  give a feel its newer grooves and parts where it has some (marked + in --list,\n"
+            "              with the newer tempo range where it differs)\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
             "  --engine E  sound engine for every seat: chip (default), fm, wave, sid or quad\n"
             "  --bpm N     tempo, 20 to 400\n"
@@ -92,7 +95,8 @@ static void usage(void)
             "              put another band in its place do not go with it: --style --tier --feel\n"
             "              --drums-next --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
-            "              prints; without --print, --live \"unmute:SEAT@1.1.1\" lets one in\n"
+            "              prints, but for one-shots, which are made all the same; without --print,\n"
+            "              --live \"unmute:SEAT@1.1.1\" lets one in\n"
             "  --save-song FILE  write the song all other options describe. Nothing is rendered unless -o,\n"
             "              --print or --session is there too\n"
             "  --replace   let --save-song write over a file that is there\n");
@@ -322,10 +326,14 @@ static void list_ids(void)
         }
         printf(" (width %.2f; feels:", s.width / 100.0);
         for (int k = 0; k < sc_style_feel_count(i); ++k) {
-            int bpm[3];
+            int bpm[3], newer[3];
             sc_style_feel_tempo(i, k, false, bpm);
-            printf("%s %d%s %s %d-%d", k ? "," : "", k, sc_style_feel_has_next(i, k) ? "+" : "",
+            sc_style_feel_tempo(i, k, true, newer);
+            printf("%s %d%s%s %s %d-%d", k ? "," : "", k, sc_style_feel_has_next(i, k) ? "+" : "",
+                   k && k == sc_style_default_feel(i, true) ? "*" : "", /* where --drums-next starts */
                    sc_style_feel_name(i, k, false), bpm[0], bpm[2]);
+            if (newer[0] != bpm[0] || newer[2] != bpm[2])
+                printf(" (+ %d-%d)", newer[0], newer[2]);
         }
         printf(")\n");
     }

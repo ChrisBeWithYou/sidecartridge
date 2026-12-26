@@ -128,25 +128,39 @@ int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_
             max_iv = step[i].iv;
     int root = sc_band_bass_root(seg->root_pc, max_iv);
 
+    /* How far the steps after the first move. */
+    const int32_t shift = fig->div == 3 ? sc_band_on_triplet(seg->grid) - seg->grid : 0;
+    /* Steps that move earlier can move in from past the end, so they are judged where they land. Steps
+     * that move later are judged where they were: the last of them may still be the bar's lead-in. */
+    const int32_t early = shift < 0 ? shift : 0;
     int n = 0;
-    for (int k = 0; n < max && seg->grid + k * dur < seg->end; ++k) {
+    for (int k = 0; n < max && seg->grid + k * dur + early < seg->end; ++k) {
         const sc_band_bass_step *st = &step[(first_step + k) % steps];
         if (!st->flags)
             continue;
-        int32_t until = k * dur + dur * 9 / 10;
+        int32_t at = k == 0 ? 0 : k * dur + shift;
+        if (k > 1 && seg->grid + at >= seg->end && (first_step + k + 1) % (fig->div * 4) == 0 &&
+            !step[(first_step + k - 1) % steps].flags) {
+            at -= dur;
+            if (n > 0 && out[n - 1].tick + out[n - 1].length > seg->grid + at) /* it rang on */
+                out[n - 1].length = (uint16_t)(seg->grid + at - out[n - 1].tick);
+        }
+        int32_t until = at + dur * 9 / 10;
         const uint8_t tenths = sc_band_bass_lens[fig->offset + (first_step + k) % steps];
         if (tenths) {
-            until = k * dur + dur * tenths / 10;
+            until = at + dur * tenths / 10;
         } else if (st->flags & SC_BAND_B_HOLD) {
             /* To the next strike; the grid repeats, so it is at most `steps` away. */
             int j = 1;
             while (j < steps && !step[(first_step + k + j) % steps].flags)
                 ++j;
-            until = (k + j) * dur;
+            until = (k + j) * dur + shift;
         }
+        if (k == 0 && shift < 0 && until > dur + shift && step[(first_step + 1) % steps].flags)
+            until = dur + shift; /* the second step has come closer */
         int tier = (st->flags & SC_BAND_B_ACCENT) ? ACCENT
                  : (st->flags & SC_BAND_B_GHOST) ? GHOST : NORMAL;
-        n = put(seg, k * dur, until, root + st->iv, tier, out, n, max);
+        n = put(seg, at, until, root + st->iv, tier, out, n, max);
     }
     return n;
 }
