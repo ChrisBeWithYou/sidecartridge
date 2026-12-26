@@ -1399,9 +1399,13 @@ static void stage_shots(ui_state *u, const layout *l, const ui_band *band)
             continue;
         char name[96];
         stage_chair chairs[STAGE_MAX_CHAIRS];
-        /* named by the size of the file, as shot() saves it: two scales of one picture differ */
-        snprintf(name, sizeof name, "stage-%dx%d-%dch-%s.bmp", l->out_w * l->scale, l->out_h * l->scale,
-                 stage_seat_players(song, chairs), S[i].name);
+        /* Named by the size of the file, as shot() saves it, and by the scale when there is one:
+         * a picture of half the size drawn twice as large fills the same file as a whole one. */
+        char times[16] = "";
+        if (l->scale > 1)
+            snprintf(times, sizeof times, "-%dx", l->scale);
+        snprintf(name, sizeof name, "stage-%dx%d%s-%dch-%s.bmp", l->out_w * l->scale, l->out_h * l->scale,
+                 times, stage_seat_players(song, chairs), S[i].name);
         draw_stage(u, l, band, &S[i].pose);
         shot(u, l, name);
         u->stage_shots |= 1u << i;

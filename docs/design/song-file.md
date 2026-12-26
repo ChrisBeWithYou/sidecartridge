@@ -282,7 +282,8 @@ with the reason, and names ending in `.song.txt`, which it does not load.
 - The drummer is in the file as he was when the song was saved, and as always he is rendered only if
   his seat's `print` is yes. `--drums` lets him in.
   The same holds for any other seat saved with `print = no`: it is not in a render at all, so
-  `unmute` cannot name it, and no option brings it back.
+  `unmute` does not bring it in. `--voice SEAT=SOUND` brings it back, as it brings in any seat, and it
+  then plays that sound.
 - Players in `muted-seats` stay silent, also with `--drums`. A plain render mutes them in the engine
   before it starts, as the Stage does, so `--live "unmute:bass@1.1.1"` can let one in. A `--print`
   leaves them out as the application's Print page does: they play on unheard and get no stem.
