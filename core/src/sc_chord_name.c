@@ -125,6 +125,15 @@ static void spell_note(char *out, size_t cap, int pc, int letter, bool sharp_key
     copy(out, cap, s);
 }
 
+int sc__root_accidentals(int key_root, int mode, int degree, int pc)
+{
+    key_spell ks;
+    char name[4];
+    key_spelling(key_root, mode, &ks);
+    spell_note(name, sizeof name, pc, (ks.tonic_letter + degree) % 7, ks.sharp_key);
+    return (int)strlen(name) - 1;
+}
+
 /* ---- Symbol pieces (6.4, 6.5) ----------------------------------------------- */
 
 typedef struct name_in {

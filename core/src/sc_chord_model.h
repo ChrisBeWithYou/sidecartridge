@@ -47,5 +47,7 @@ int  sc__source_mode(int mode, int d, int acc);
 int  sc__legalize_seventh(int triad, int stacked_iv);
 void sc__chord_resolve(uint8_t key_root, uint8_t key_mode, const uint8_t h[4],
                        sc_resolved *r);
+/* Accidentals (0 or 1) in the name of pitch class `pc` as the root on this degree (6.2). */
+int  sc__root_accidentals(int key_root, int mode, int degree, int pc);
 
 #endif /* SC_CHORD_MODEL_H */
