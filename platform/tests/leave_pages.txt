@@ -1,0 +1,20 @@
+# A change and NEW within one frame: the band has not been looked at in between, and the warning comes
+# all the same. The two pictures show the same band, on the 4-bit chip, and what is said about it:
+#   sidecartridge --screen title --songs-dir songs-leave --script leave_pages.txt
+1800 South
+4000 L1
+4500 Up
+4700 Left
+4800 Left
+4900 Left
+5000 Left
+6000 Down+
+6000 Down-
+6000 Right+
+6000 Right-
+6000 Up+
+6000 Up-
+6000 South+
+6000 South-
+6400 shot leave-01-said.bmp
+9500 shot leave-02-still-there.bmp

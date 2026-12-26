@@ -350,6 +350,7 @@ static void keys_spend(ui_state *u)
 void ui_show(ui_state *u, int screen)
 {
     u->sheet.kind = SHEET_NONE;
+    u->help = 0;
     if (u->pick.open)
         toggle_picker(u);
     if (u->print.open)

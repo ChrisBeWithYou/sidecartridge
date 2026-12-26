@@ -8,6 +8,8 @@
  *  - A song that has never been saved gets a file with its first change; the untouched starter does not.
  *  - What is played on START's ready band is not a song until somebody saves it: until then it is
  *    never written, whatever is changed. From then on it is a song like any other.
+ *  - What is changed while another song is being read belongs to the one still there: that is saved, and
+ *    the other is read again. The ready band stays instead, and that is said.
  *  - A song that has been saved goes into the same file again. A new file never takes the place of
  *    another one.
  *  - A file this build did not understand completely is left as it is: the song goes into a copy.
@@ -48,7 +50,8 @@ typedef enum {
     TASK_DELETE,   /* put aside, so that it can come back */
     TASK_RESTORE,
     TASK_NEW,      /* no file: begin a new song now, then call session_adopt */
-    TASK_HOME      /* back to the start screen: look for the last song, as when the app starts */
+    TASK_HOME,     /* back to the start screen: look for the last song, as when the app starts */
+    TASK_STAY      /* no file: the ready band has been changed since it was let go; say SAY_CHANGED */
 } song_task;
 
 typedef struct song_order {
@@ -61,10 +64,17 @@ typedef struct song_order {
 /* What there is to tell after a task. */
 typedef enum {
     SAY_NOTHING = 0, SAY_SAVED, SAY_COPIED, SAY_KEPT, SAY_OPENED, SAY_DELETED, SAY_RESTORED,
-    SAY_NOT_SAVED, SAY_NOT_LEFT, SAY_NOT_OPENED, SAY_NOT_DELETED, SAY_NOT_RESTORED, SAY_OFF
+    SAY_NOT_SAVED, SAY_NOT_LEFT, SAY_NOT_OPENED, SAY_NOT_DELETED, SAY_NOT_RESTORED, SAY_OFF,
+    SAY_STAYED,    /* not another song yet: this one has something to be saved first */
+    SAY_CHANGED    /* the ready band stays: it has been changed since it was let go */
 } session_say;
 
 typedef enum { FILE_OFF = 0, FILE_NEVER, FILE_CHANGED, FILE_SAVING, FILE_SAVED, FILE_FAILED, FILE_LOOSE } file_state;
+
+typedef struct song_left {
+    uint64_t now;
+    char     name[SONG_NAME_MAX];
+} song_left;
 
 typedef struct song_session {
     int      on;                  /* 0: no songs are read or written */
@@ -80,6 +90,8 @@ typedef struct song_session {
     char     ask_file[SONG_FILE_MAX];
     int      let_go;              /* saving failed: the next time it may be left as it is */
     int      failed;
+    song_left left;               /* what the song was when `ask` came, */
+    song_left task_left;          /* and when the task under way began: another wish may come meanwhile */
 
     int      task;                /* under way */
     int      told;                /* somebody asked for it */
@@ -123,7 +135,8 @@ void session_rename(song_session *s, const char *name, double now_ms);
 int  session_next(song_session *s, double now_ms, int hold, int root, int mode, song_order *out);
 /* Before the app ends, with nothing under way: the last save if one is needed. */
 int  session_last(song_session *s, int root, int mode, song_order *out);
-/* info: of the song saved, loaded or restored. warnings: of a loaded one. */
+/* info: of the song saved, loaded or restored. warnings: of a loaded one. Tell session_content first what
+ * the song is by now. After TASK_HOME only SAY_NOTHING means that it may be left. */
 session_say session_done(song_session *s, song_result result, const song_info *info, int warnings, double now_ms);
 void session_listed(song_session *s, const song_info *list, int count);
 /* The folder is read again: somebody is about to look at the list. */

@@ -1,0 +1,65 @@
+name: Problem report
+description: Something sounds wrong, looks wrong, or does not work.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. Please do not name commercial products here: say "an H700-based handheld" or "my sampler". The contributing page explains why.
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: Step by step, from starting the app. Include the chip, the style and the tempo if sound is involved.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: got
+    attributes:
+      label: What happened instead?
+      description: What you heard or saw. Does it happen every time?
+    validations:
+      required: true
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where did it run?
+      options:
+        - A handheld
+        - Windows desktop build
+        - Linux desktop build
+        - The command-line renderer (sc_render)
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Handheld chip and firmware
+      description: For example "H700, muOS" with the firmware's version. Leave empty for a desktop.
+  - type: dropdown
+    id: output
+    attributes:
+      label: How did the sound leave the device?
+      options:
+        - Built-in speaker
+        - Headphones
+        - USB audio
+        - A file print (WAV)
+        - Not about sound
+  - type: input
+    id: version
+    attributes:
+      label: Which build?
+      description: A release name, or the commit you built from.
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: On a handheld, the log.txt beside the app (docs/device-testing.md says where). On a desktop, what the program printed. Attach the song file if the problem is with one song.
+      render: text

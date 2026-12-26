@@ -76,6 +76,18 @@ static void touched(song_session *s, int was, double now)
         s->t_first = now;
 }
 
+/* It is let go as it is now. */
+static void let_go_now(const song_session *s, song_left *left)
+{
+    left->now = s->now;
+    put(left->name, sizeof left->name, s->name);
+}
+
+static int changed_since(const song_session *s, const song_left *left)
+{
+    return session_dirty(s) && (s->now != left->now || strcmp(s->name, left->name) != 0);
+}
+
 void session_content(song_session *s, uint64_t hash, double now)
 {
     if (s->adopt) {
@@ -126,6 +138,8 @@ int session_ask(song_session *s, int ask, const char *file)
         return 0;
     s->ask = ask;
     put(s->ask_file, sizeof s->ask_file, file ? file : "");
+    if (ask == ASK_NEW || ask == ASK_OPEN || ask == ASK_HOME)
+        let_go_now(s, &s->left);
     return 1;
 }
 
@@ -309,6 +323,11 @@ int session_next(song_session *s, double now, int hold, int root, int mode, song
         if (session_owes(s))
             return save(s, o, 0, 0, root, mode); /* the wish stays and is carried out after it */
         s->ask = ASK_NONE;
+        if (s->loose && changed_since(s, &s->left)) {
+            s->let_go = 1;
+            return o->task = TASK_STAY;
+        }
+        let_go_now(s, &s->task_left);
         if (ask == ASK_NEW)
             return o->task = TASK_NEW;
         if (ask == ASK_HOME)
@@ -374,9 +393,27 @@ static session_say save_done(song_session *s, song_result result, const song_inf
     return kept ? SAY_KEPT : !s->told ? SAY_NOTHING : fresh && had ? SAY_COPIED : SAY_SAVED;
 }
 
+/* The other song is there, but this one may not go yet. */
+static session_say stay(song_session *s, int ask)
+{
+    if (s->ask == ASK_SAVE || s->ask == ASK_COPY) /* it was meant for this one */
+        return SAY_STAYED;
+    if (!changed_since(s, &s->task_left))
+        return SAY_NOTHING;
+    if (s->ask != ASK_NONE) /* something else is wanted by now */
+        return SAY_STAYED;
+    if (s->loose) {
+        s->let_go = 1;
+        return SAY_CHANGED;
+    }
+    session_ask(s, ask, s->task_file);
+    return SAY_STAYED;
+}
+
 session_say session_done(song_session *s, song_result result, const song_info *info, int warnings, double now)
 {
     const int task = s->task, good = result == SONG_OK;
+    session_say what;
     s->task = TASK_NONE;
     switch (task) {
     case TASK_SAVE:
@@ -388,6 +425,8 @@ session_say session_done(song_session *s, song_result result, const song_info *i
                 s->list[i].bad |= !strcmp(s->list[i].file, s->task_file);
             return SAY_NOT_OPENED;
         }
+        if ((what = stay(s, ASK_OPEN)) != SAY_NOTHING)
+            return what;
         session_adopt(s, info->file, info->name, warnings > 0);
         list_renew(s, info);
         return SAY_OPENED;
@@ -417,6 +456,8 @@ session_say session_done(song_session *s, song_result result, const song_info *i
         }
         s->orphan = 0;
         return SAY_RESTORED;
+    case TASK_HOME:
+        return stay(s, ASK_HOME);
     default:
         return SAY_NOTHING;
     }

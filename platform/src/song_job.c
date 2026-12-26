@@ -101,9 +101,11 @@ static void set_aside(song_job *j)
     j->result = song_move(from, to);
     if (j->result == SONG_EXISTS && remove(to) == 0)
         j->result = song_move(from, to);
-    if (j->result == SONG_OK && j->order.current) {
+    char last[SONG_FILE_MAX];
+    if (j->result == SONG_OK && last_read(j, last) && !strcmp(last, j->order.file)) {
         path_to(to, j, "", SONG_LAST_FILE);
         remove(to);
+        memcpy(j->was_last, last, sizeof last);
     }
 }
 
@@ -116,16 +118,23 @@ static void bring_back(song_job *j)
     if (j->result == SONG_CANNOT_OPEN)
         return;
     const int read = j->result == SONG_OK; /* one that cannot be read comes back all the same */
+    char name[SONG_FILE_MAX], file[SONG_FILE_MAX];
+    snprintf(name, sizeof name, "%s", j->order.file);
+    name[strcspn(name, ".")] = '\0';
     j->result = song_move(from, to);
-    if (j->result == SONG_EXISTS && read) { /* somebody has its name by now */
-        j->result = song_save_new(j->dir, &j->doc, to, sizeof to);
-        if (j->result == SONG_OK)
-            remove(from);
+    /* Somebody has its name by now: the next one that is free. The file itself comes back, never a new one
+     * with what we made of it, which need not be all that is in it. */
+    for (int n = 2; n < 1000 && j->result == SONG_EXISTS; ++n) {
+        song_file_name(file, name, n);
+        path_to(to, j, "", file);
+        j->result = song_move(from, to);
     }
     const char *a = strrchr(to, '/');
     song_info_make(&j->info, a ? a + 1 : to, read ? &j->doc : NULL);
-    if (j->result == SONG_OK && read && j->order.current)
-        last_write(j, j->info.file);
+    char last[SONG_FILE_MAX];
+    if (j->result == SONG_OK && read &&
+        (j->order.current || (!strcmp(j->was_last, j->order.file) && !last_read(j, last))))
+        last_write(j, j->info.file); /* and no other has become it since */
 }
 
 void song_job_run(song_job *j)
