@@ -210,7 +210,7 @@ if(SC_BUILD_TESTS)
 
   # Flipping through chords: the stops and their order, what is kept, the way back, and that the open row
   # has room for every progression. No SDL.
-  add_executable(test_chord_flip tests/test_chord_flip.c src/chord_flip.c src/chord_edit.c src/chord_list.c src/from_top.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
+  add_executable(test_chord_flip tests/test_chord_flip.c src/chord_flip.c src/band_state.c src/chord_edit.c src/chord_list.c src/from_top.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
     src/follow.c src/font.c src/font_data.c)
   target_include_directories(test_chord_flip PRIVATE src)
   target_link_libraries(test_chord_flip PRIVATE sc_song_file sc_style_notes sc_core sc_warnings)

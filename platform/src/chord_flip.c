@@ -56,6 +56,20 @@ void flip_look(chord_flip *f, const chord_edit *e, int style)
     f->guest = -1;
 }
 
+void flip_taken(chord_flip *f, const chord_edit *e, const char *name)
+{
+    f->taken = e->now;
+    memset(f->taken_from, 0, sizeof f->taken_from);
+    if (e->now.count)
+        snprintf(f->taken_from, sizeof f->taken_from, "%s", name);
+}
+
+/* A progression that has the same chords keeps its own name. */
+static int is_taken(const chord_flip *f, const chord_song *s)
+{
+    return f->taken_from[0] && s->source < 0 && same_chords(&f->taken, s);
+}
+
 /* A guest that is at home now is one of the style's own. */
 static int guest(const chord_flip *f, int style)
 {
@@ -93,10 +107,56 @@ int flip_go(const chord_flip *f, chord_edit *e, int style, int dir)
     return 1;
 }
 
-const char *flip_name(const chord_edit *e)
+void flip_to_doc(const chord_flip *f, const chord_edit *e, int style, song_doc *d)
+{
+    song_kept *k = &d->kept;
+    if (guest(f, style))
+        k->other_style = (int16_t)f->guest;
+    if (is_taken(f, f->has_own ? &f->own : &e->now))
+        memcpy(k->song, f->taken_from, sizeof k->song);
+    if (!f->has_own || same_chords(&f->own, &e->now))
+        return; /* they are in the file as it is */
+    chord_song s;
+    if (f->own.source >= 0) {
+        chord_song_of(&s, f->own.source);
+        if (same_chords(&s, &f->own)) { /* built in: only which one */
+            k->progression = f->own.source;
+            return;
+        }
+    }
+    k->count = f->own.count;
+    k->key_mode = f->own.key_mode;
+    memcpy(k->chord, f->own.chord, f->own.count * sizeof k->chord[0]);
+}
+
+void flip_from_doc(chord_flip *f, const chord_edit *e, const song_doc *d)
+{
+    const song_kept *k = &d->kept;
+    sc_style_prog p;
+    flip_new(f);
+    if (sc_style_prog_info(k->other_style, &p))
+        f->guest = k->other_style;
+    if (k->count) {
+        f->own.count = k->count > CHORD_SLOTS ? CHORD_SLOTS : k->count;
+        f->own.key_mode = k->key_mode;
+        f->own.source = CHORD_SOURCE_DEMO;
+        memcpy(f->own.chord, k->chord, f->own.count * sizeof k->chord[0]);
+    } else if (k->progression >= 0 && !sc_style_prog_info(k->progression, &p)) {
+        chord_song_of(&f->own, k->progression);
+    }
+    f->has_own = f->own.count > 0;
+    if (k->song[0]) {
+        f->taken = f->has_own ? f->own : e->now;
+        memcpy(f->taken_from, k->song, sizeof f->taken_from);
+    }
+}
+
+const char *flip_name(const chord_flip *f, const chord_edit *e)
 {
     if (!e->now.count)
         return "NO CHORDS YET";
+    if (is_taken(f, &e->now))
+        return f->taken_from;
     return chord_edit_as_loaded(e) ? chord_source_title(e->now.source) : "YOUR OWN";
 }
 
@@ -111,9 +171,9 @@ void flip_count(const chord_edit *e, int style, char *out, size_t cap)
         snprintf(out, cap, e->now.count ? "%d MORE" : "%d TO PICK", n);
 }
 
-void flip_words_make(flip_words *w, const chord_edit *e, int style)
+void flip_words_make(flip_words *w, const chord_flip *f, const chord_edit *e, int style)
 {
-    w->name = flip_name(e);
+    w->name = flip_name(f, e);
     w->source = e->now.count && chord_edit_as_loaded(e) ? e->now.source : CHORD_SOURCE_EMPTY;
     flip_count(e, style, w->count, sizeof w->count);
 }

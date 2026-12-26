@@ -191,7 +191,8 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     Right. Does each progression start from its first chord at the next bar line, and do quick presses
     end on the last one asked for? Write a chord of your own (North), come back and flip on: is YOUR OWN
     still there with Left, and with one press of West? On the Stage, does Select + Down show the name of
-    the next one until you hear it? On the STYLE row South makes the band busier and North calmer, as South
+    the next one until you hear it? Save the song, flip to another stop, wait until the SONG row says SAVED,
+    quit and open it again: is YOUR OWN still there? On the STYLE row South makes the band busier and North calmer, as South
     is more on the EFFECTS row: does that feel the right way round?
     Result: ____________________
 

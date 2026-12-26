@@ -414,7 +414,7 @@ static int chords_flip(app *a, int dir)
     from_top_new(&a->top);
     band_apply(a);
     printf("flip: stop %d of %d, '%s'\n", flip_place(&a->flip, &a->chords, a->band.style) + 1,
-           flip_stops(&a->flip, a->band.style), flip_name(&a->chords));
+           flip_stops(&a->flip, a->band.style), flip_name(&a->flip, &a->chords));
     return 1;
 }
 
@@ -735,7 +735,7 @@ static void song_take_over(app *a, const song_doc *d)
     hear_end(a);
     band_from_doc(d, &a->band, &a->chords, &a->edit, &a->mute_want);
     follow_mine(&a->follow);
-    flip_new(&a->flip);
+    flip_from_doc(&a->flip, &a->chords, d);
     flip_look(&a->flip, &a->chords, a->band.style);
     from_top_new(&a->top);
     a->mutes_due = a->song_dirty = 1;
@@ -872,13 +872,20 @@ static void songs_say(app *a, session_say what, const song_job *j)
 
 static double songs_now(void) { return (double)clock_us() / 1000.0; }
 
+/* The song as it goes into a file. */
+static void song_to_doc(const app *a, const char *name, song_doc *d)
+{
+    band_to_doc(&a->band, &a->chords, &a->edit, a->mute_want, name, d);
+    flip_to_doc(&a->flip, &a->chords, a->band.style, d);
+}
+
 /* Tells the session what the song is now, when it is not what it was. */
 static void songs_watch(app *a)
 {
     static char text[SONG_TEXT_MAX];
     if (!a->songs.on)
         return;
-    band_to_doc(&a->band, &a->chords, &a->edit, a->mute_want, "", &a->doc);
+    song_to_doc(a, "", &a->doc);
     if (!a->songs.adopt && !memcmp(&a->doc, &a->seen, sizeof a->doc))
         return;
     a->seen = a->doc;
@@ -895,7 +902,7 @@ static void songs_job_fill(app *a, const song_order *o)
     j->order = *o;
     a->worker_us = clock_us();
     if (o->task == TASK_SAVE || o->task == TASK_SAVE_NEW)
-        band_to_doc(&a->band, &a->chords, &a->edit, a->mute_want, o->name, &j->doc);
+        song_to_doc(a, o->name, &j->doc);
 }
 
 /* What there is when the app begins: the last song, or a band; the ready one under the start screen. */
@@ -1087,6 +1094,7 @@ static void sheet_choose(app *a)
         if (l.song >= 0) {
             const song_info *i = &a->songs.list[l.song];
             chord_take(&a->chords, i->chord, i->chords, i->mode);
+            flip_taken(&a->flip, &a->chords, i->name);
         } else {
             chord_load(&a->chords, l.source);
         }
@@ -1529,8 +1537,11 @@ static void button_act(app *a, const input_event *e)
         band_apply(a);
         break;
     case ACT_FLIP:
-        if (chords_flip(a, 1)) /* until it is heard the Stage says NEXT before it */
-            ui_say(&a->ui, flip_name(&a->chords));
+        if (chords_flip(a, 1)) { /* until it is heard the Stage says NEXT before it */
+            char line[48];
+            snprintf(line, sizeof line, "%.40s", flip_name(&a->flip, &a->chords));
+            ui_say(&a->ui, line);
+        }
         break;
     case ACT_FLIP_BACK:
         if (!chord_flip_back(&a->chords)) {
@@ -2186,6 +2197,7 @@ int main(int argc, char **argv)
     a.ui.chords = &a.chords;
     a.ui.songs = &a.songs;
     a.ui.style = &a.band.style;
+    a.ui.flip = &a.flip;
     a.ui.following = &a.follow.on;
     a.ui.songs_dir = a.opt.songs_dir;
     title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */

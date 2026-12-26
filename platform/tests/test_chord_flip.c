@@ -1,5 +1,6 @@
 /* The CHORDS row's stops (chord_flip.h): their order, what is the player's own and is never lost, the way
  * back, and the room the chords have on the open row. */
+#include "band_state.h"
 #include "chord_flip.h"
 #include "chord_list.h"
 #include "follow.h"
@@ -71,7 +72,7 @@ static void test_round(void)
             CHECK(flip_place(&f, &e, style) == i % n && flip_in_style(&e, style) == i % n && !f.has_own);
             flip_count(&e, style, text, sizeof text);
             snprintf(want, sizeof want, "%d OF %d", i % n + 1, n);
-            CHECK(!strcmp(text, want) && !strcmp(flip_name(&e), chord_source_title(e.now.source)));
+            CHECK(!strcmp(text, want) && !strcmp(flip_name(&f, &e), chord_source_title(e.now.source)));
         }
         for (int i = n - 1; i >= 0; --i)
             CHECK(go(style, -1) == (n > 1) && flip_place(&f, &e, style) == i);
@@ -89,7 +90,7 @@ static void test_own(void)
     const chord_song own = e.now;
     CHECK(f.has_own && flip_stops(&f, soul) == n + 1 && flip_place(&f, &e, soul) == 0 && flip_in_style(&e, soul) < 0);
     flip_count(&e, soul, text, sizeof text);
-    CHECK(!strcmp(flip_name(&e), "YOUR OWN") && strstr(text, " MORE"));
+    CHECK(!strcmp(flip_name(&f, &e), "YOUR OWN") && strstr(text, " MORE"));
     CHECK(!chord_flipped(&e) && !chord_flip_back(&e));
     const int undos = e.undos;
     for (int run = 1; run <= n; ++run) { /* however far, also with the cursor moved in between */
@@ -120,7 +121,7 @@ static void test_own(void)
     const int source = e.now.source;
     CHECK(chord_delete(&e) == CHORD_DONE && !chord_flipped(&e));
     flip_look(&f, &e, soul);
-    CHECK(flip_place(&f, &e, soul) == 0 && !same(&f.own, &own) && !strcmp(flip_name(&e), "YOUR OWN"));
+    CHECK(flip_place(&f, &e, soul) == 0 && !same(&f.own, &own) && !strcmp(flip_name(&f, &e), "YOUR OWN"));
     const chord_song mine = e.now;
     CHECK(go(soul, 1) && e.now.source == sc_style_prog_at(soul, 0) && go(soul, -1) && same(&e.now, &mine));
     CHECK(chord_undo(&e) && e.now.source == source && chord_edit_as_loaded(&e));
@@ -134,7 +135,7 @@ static void test_own(void)
     CHECK(same(&f.own, &own) && flip_place(&f, &e, soul) == 3 && !chord_flipped(&e));
     chord_load(&e, chord_source_find("I-V-vi-IV"));
     flip_look(&f, &e, soul);
-    CHECK(flip_place(&f, &e, soul) == 0 && f.own.source == e.now.source && !strcmp(flip_name(&e), "I-V-vi-IV"));
+    CHECK(flip_place(&f, &e, soul) == 0 && f.own.source == e.now.source && !strcmp(flip_name(&f, &e), "I-V-vi-IV"));
 }
 
 /* Another style: chords that are not its own stay, before its own, and so does what the player wrote. */
@@ -145,7 +146,7 @@ static void test_guest(void)
     flip_look(&f, &e, funk);
     const int was = e.now.source;
     CHECK(flip_stops(&f, funk) == n + 1 && flip_place(&f, &e, funk) == 0 && !f.has_own);
-    CHECK(!strcmp(flip_name(&e), chord_source_title(was)));
+    CHECK(!strcmp(flip_name(&f, &e), chord_source_title(was)));
     CHECK(go(funk, 1) && e.now.source == sc_style_prog_at(funk, 0) && go(funk, -1) && e.now.source == was);
     CHECK(go(funk, -1) && flip_place(&f, &e, funk) == n && go(funk, 1) && e.now.source == was);
     flip_look(&f, &e, soul); /* at home again it is one of the set */
@@ -187,7 +188,7 @@ static void test_nothing(void)
         flip_new(&f);
         chord_load(&e, CHORD_SOURCE_EMPTY);
         flip_look(&f, &e, -1);
-        CHECK(!flip_stops(&f, -1) && !go(-1, dir) && !e.now.count && !strcmp(flip_name(&e), "NO CHORDS YET"));
+        CHECK(!flip_stops(&f, -1) && !go(-1, dir) && !e.now.count && !strcmp(flip_name(&f, &e), "NO CHORDS YET"));
         flip_count(&e, -1, text, sizeof text);
         CHECK(!text[0]);
         flip_look(&f, &e, soul);
@@ -231,6 +232,126 @@ static void test_heard(void)
     CHECK(!flip_waits(&heard, &want));
 }
 
+/* Saves what there is and opens it again, as main.c does: the words of the file stay for a look. */
+static char saved[SONG_TEXT_MAX];
+static void again(int style)
+{
+    static song_doc d, d2;
+    static sc_song song;
+    song_report r;
+    band_state b;
+    uint32_t muted;
+    band_init(&b, 0);
+    band_restyle(&b, style);
+    memset(&song, 0, sizeof song);
+    song.tempo_bpm = 100.0f;
+    band_build(&b, &e, 0, &song);
+    band_to_doc(&b, &e, &song, 0, "Porch", &d);
+    flip_to_doc(&f, &e, style, &d);
+    const size_t n = song_write(&d, saved, sizeof saved);
+    CHECK(n > 0 && song_read(&d2, saved, n, &r) && !r.warnings);
+    memset(&f, 0x5A, sizeof f); /* nothing is left of before */
+    memset(&e, 0x5A, sizeof e);
+    band_from_doc(&d2, &b, &e, &song, &muted);
+    flip_from_doc(&f, &e, &d2);
+    flip_look(&f, &e, b.style);
+    CHECK(b.style == style);
+}
+
+static void test_kept(void)
+{
+    const int soul = style_of("soul"), funk = style_of("funk"), n = sc_style_prog_count(soul);
+    on_style(soul, 0); /* nothing of the player's: nothing is kept, and no chord of a style ever is */
+    again(soul);
+    CHECK(!strstr(saved, "[kept-chords]") && !f.has_own && flip_place(&f, &e, soul) == 0 && flip_stops(&f, soul) == n);
+
+    write_own();
+    flip_look(&f, &e, soul);
+    const chord_song own = e.now;
+    again(soul); /* they are what plays */
+    CHECK(!strstr(saved, "[kept-chords]") && same(&e.now, &own) && flip_place(&f, &e, soul) == 0 && flip_stops(&f, soul) == n + 1);
+    for (int i = 0; i < n; ++i) { /* on every other stop they are kept, however often it is saved */
+        CHECK(go(soul, 1));
+        again(soul);
+        again(soul);
+        CHECK(strstr(saved, "[kept-chords]\nmode = "));
+        CHECK(flip_in_style(&e, soul) == i && flip_place(&f, &e, soul) == i + 1 && f.has_own && same(&f.own, &own));
+        chord_song s; /* and the style's are what they always were */
+        chord_song_of(&s, sc_style_prog_at(soul, i));
+        CHECK(same(&s, &e.now) && !strcmp(flip_name(&f, &e), chord_source_title(e.now.source)));
+    }
+    CHECK(go(soul, 1) && same(&e.now, &own) && !strcmp(flip_name(&f, &e), "YOUR OWN"));
+
+    /* those of another style, too, and in their own mode under another key */
+    go(soul, 1);
+    e.now.key_root = 7;
+    const int left = e.now.source;
+    flip_look(&f, &e, funk);
+    go(funk, 1);
+    again(funk);
+    CHECK(strstr(saved, "other-style = ") && f.guest == left && flip_place(&f, &e, funk) == 2);
+    CHECK(go(funk, -1) && e.now.source == left && go(funk, -1) && same(&e.now, &own) && e.now.key_root == 7);
+
+    /* a general progression is the player's stop, and is kept only as which one it is */
+    on_style(soul, 0);
+    chord_load(&e, chord_source_find("I-V-vi-IV"));
+    flip_look(&f, &e, soul);
+    go(soul, 1);
+    again(soul);
+    CHECK(strstr(saved, "[kept-chords]\nprogression = I-V-vi-IV\n\nend") && go(soul, -1) && !strcmp(flip_name(&f, &e), "I-V-vi-IV"));
+}
+
+/* Chords of another song have its name while they are those, and nothing else gets it. */
+static void test_taken(void)
+{
+    const int soul = style_of("soul");
+    const char *name = "Harbour #2 # lights";
+    on_style(soul, 0);
+    write_own();
+    const chord_song theirs = e.now;
+    chord_load(&e, sc_style_prog_at(soul, 0));
+    chord_take(&e, theirs.chord, theirs.count, theirs.key_mode);
+    flip_taken(&f, &e, name);
+    flip_look(&f, &e, soul);
+    CHECK(flip_place(&f, &e, soul) == 0 && !strcmp(flip_name(&f, &e), name));
+    again(soul); /* playing */
+    CHECK(!strcmp(flip_name(&f, &e), name) && strstr(saved, "[kept-chords]\nsong = Harbour #2 # lights\n\nend"));
+    CHECK(go(soul, 1) && !strcmp(flip_name(&f, &e), chord_source_title(e.now.source)));
+    again(soul); /* and on another stop */
+    CHECK(!strcmp(flip_name(&f, &e), chord_source_title(e.now.source)));
+    CHECK(go(soul, -1) && !strcmp(flip_name(&f, &e), name));
+    e.now.key_root = 4;
+    CHECK(!strcmp(flip_name(&f, &e), name));
+    CHECK(chord_delete(&e) == CHORD_DONE);
+    flip_look(&f, &e, soul);
+    CHECK(!strcmp(flip_name(&f, &e), "YOUR OWN"));
+    go(soul, 1);
+    again(soul);
+    CHECK(!strstr(saved, "song = Harb"));
+    CHECK(go(soul, -1) && !strcmp(flip_name(&f, &e), "YOUR OWN"));
+
+    on_style(soul, 0); /* undone to them again */
+    chord_take(&e, theirs.chord, theirs.count, theirs.key_mode);
+    flip_taken(&f, &e, name);
+    flip_look(&f, &e, soul);
+    CHECK(chord_delete(&e) == CHORD_DONE);
+    flip_look(&f, &e, soul);
+    CHECK(chord_undo(&e) && !strcmp(flip_name(&f, &e), name));
+
+    /* a song that is the style's opening to the note does not give the style's own its name */
+    chord_song s;
+    chord_song_of(&s, sc_style_prog_at(soul, 0));
+    chord_take(&e, s.chord, s.count, s.key_mode);
+    flip_taken(&f, &e, name);
+    flip_look(&f, &e, soul);
+    CHECK(!strcmp(flip_name(&f, &e), name) && go(soul, 1));
+    CHECK(e.now.source == sc_style_prog_at(soul, 0) && !strcmp(flip_name(&f, &e), chord_source_title(e.now.source)));
+    chord_take(&e, theirs.chord, 0, 0); /* a song without chords */
+    flip_taken(&f, &e, name);
+    flip_look(&f, &e, soul);
+    CHECK(!strcmp(flip_name(&f, &e), "NO CHORDS YET"));
+}
+
 /* Every progression in every key on the open row, by the row's own measures: all of them, readable, the
  * sentence whole, and the names beside what stands at the right. */
 static void test_room(void)
@@ -253,12 +374,12 @@ static void test_room(void)
                     for (note += font_line(FONT_UI_M, note, w); *note == ' '; ++note) {}
                 CHECK(notes <= FLIP_NOTE_LINES);
                 on_style(style, i);
-                CHECK(font_measure(FONT_UI_M, flip_name(&e)) + 14 + font_measure(FONT_UI_M, "FROM THE NEXT BAR") <= w);
+                CHECK(font_measure(FONT_UI_M, flip_name(&f, &e)) + 14 + font_measure(FONT_UI_M, "FROM THE NEXT BAR") <= w);
                 for (int root = 0; root < 12; ++root) {
                     e.now.key_root = (uint8_t)root;
                     const int fits = flip_spots_make(&s, &e, w, flip_chords_h(h, notes));
                     if (!fits || s.face == FONT_UI_S)
-                        printf("%d wide: %s in %d: %d chords, %s\n", size[z][0], flip_name(&e), root, s.count, fits ? "small" : "cut");
+                        printf("%d wide: %s in %d: %d chords, %s\n", size[z][0], flip_name(&f, &e), root, s.count, fits ? "small" : "cut");
                     CHECK(fits && s.face != FONT_UI_S);
                     large += s.face == FONT_UI_L;
                     ++all;
@@ -278,6 +399,8 @@ int main(void)
     test_guest();
     test_nothing();
     test_heard();
+    test_kept();
+    test_taken();
     test_room();
     printf("test_chord_flip: %d checks, %d failures\n", checks, failures);
     return failures != 0;

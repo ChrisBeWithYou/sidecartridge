@@ -821,11 +821,16 @@ void chord_lock(chord_edit *e)
     e->last_written = 0;
 }
 
+void chord_song_of(chord_song *s, int source)
+{
+    memset(s, 0, sizeof *s);
+    take_source(s, source);
+}
+
 int chord_edit_as_loaded(const chord_edit *e)
 {
     chord_song s;
-    memset(&s, 0, sizeof s);
-    take_source(&s, e->now.source);
+    chord_song_of(&s, e->now.source);
     if (s.count && s.key_mode != e->now.key_mode) /* the same degrees, other chords */
         return 0;
     return s.count == e->now.count && !memcmp(s.chord, e->now.chord, s.count * sizeof s.chord[0]);

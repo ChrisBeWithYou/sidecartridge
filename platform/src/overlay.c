@@ -592,7 +592,7 @@ static void tall_chords(gfx *g, const picker *p, const overlay_view *v, const SD
         gfx_text_right(g, FONT_UI_M, right, in->y + FLIP_NAME_Y, wait ? th->focus : th->ink, wait ? "FROM THE NEXT BAR" : bars);
     }
     int x = in->x + b;
-    x += gfx_text(g, FONT_UI_M, x, in->y + FLIP_NAME_Y, th->ink, f->name) + 10;
+    x += text_cut(g, FONT_UI_M, x, in->y + FLIP_NAME_Y, in->w - font_measure(FONT_UI_M, "FROM THE NEXT BAR") - 14, th->ink, f->name) + 10;
     if (sc_style_prog_info(f->source, &own) && own.style != v->style) {
         style_name(own.style, style, sizeof style);
         snprintf(from, sizeof from, "from %s", style);

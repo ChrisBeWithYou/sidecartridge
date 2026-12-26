@@ -69,7 +69,7 @@ static song_doc round_trip(const song_doc *d, const char *what)
     static song_doc back;
     memset(&back, 0xA5, sizeof back);
     const size_t n = song_write(d, g_text, sizeof g_text);
-    CHECK_MSG(n > 0 && n < SONG_TEXT_MAX / 3, "%s: %d bytes", what, (int)n);
+    CHECK_MSG(n > 0 && n < SONG_TEXT_MAX / 2, "%s: %d bytes", what, (int)n);
     CHECK_MSG(song_read(&back, g_text, n, &g_rep), "%s: line %d: %s", what, g_rep.error.line, g_rep.error.text);
     CHECK_MSG(g_rep.warnings == 0, "%s: line %d: %s", what, g_rep.warning[0].line, g_rep.warning[0].text);
     CHECK_MSG(same_song(&d->song, &back.song), "%s: the song is not the same", what);
@@ -302,6 +302,11 @@ static void test_full(test_engine *t)
     }
     d.band.muted = 0xFF;
     d.band.take = 999999999;
+    d.kept.count = SC_MAX_CHORDS;
+    d.kept.key_mode = SC_MODE_HARMONIC_MINOR;
+    d.kept.other_style = (int16_t)sc_style_prog_at(0, 0);
+    memset(d.kept.song, 'k', sizeof d.kept.song - 1);
+    memcpy(d.kept.chord, d.song.chords, sizeof d.kept.chord);
     sc_song_compile(&d.song);
     const song_doc back = round_trip(&d, "a full song");
     CHECK(back.song.chord_count == SC_MAX_CHORDS && back.song.chords[31].length_16ths == 512);
@@ -312,6 +317,43 @@ static void test_full(test_engine *t)
             line = strcspn(p, "\n");
     printf("a full song: %d bytes, longest line %d\n", (int)strlen(g_text), (int)line);
     CHECK(strlen(g_text) < SONG_TEXT_MAX / 2 && line < SONG_LINE_MAX);
+}
+
+/* The chords one can go back to: as they are, and nothing where there are none. */
+static void test_kept(void)
+{
+    static song_doc d, back;
+    song_doc_init(&d);
+    d.song.key_root = 2;
+    sc_song_compile(&d.song);
+    round_trip(&d, "nothing kept");
+    CHECK(!strstr(g_text, "kept"));
+    d.kept.count = 2;
+    d.kept.key_mode = SC_MODE_DORIAN;
+    d.kept.other_style = (int16_t)sc_style_prog_at(1, 0);
+    snprintf(d.kept.song, sizeof d.kept.song, "One # two");
+    const sc_slot f = { 1, SC_ACC_NATURAL, 1, 0, SC_TRIAD_MIN, SC_SEV_B7, 0, 0 };
+    for (int i = 0; i < 2; ++i) {
+        sc_slot_pack(d.kept.chord[i].h, &f);
+        d.kept.chord[i].top_tone = -1;
+        d.kept.chord[i].top_octave = 4;
+        d.kept.chord[i].length_16ths = (uint16_t)(8 + 8 * i);
+    }
+    back = round_trip(&d, "kept chords");
+    CHECK(back.kept.count == 2 && back.kept.key_mode == SC_MODE_DORIAN && back.kept.progression == -1);
+    CHECK(back.kept.other_style == d.kept.other_style && !strcmp(back.kept.song, "One # two"));
+    CHECK(!memcmp(back.kept.chord, d.kept.chord, sizeof d.kept.chord) && back.song.chord_count == 0);
+    d.kept.count = 0;
+    d.kept.progression = 5;
+    back = round_trip(&d, "a kept progression");
+    CHECK(back.kept.progression == 5 && !back.kept.count && strstr(g_text, "\nprogression = none\n"));
+
+#define KEPT(lines) "sidecartridge song 1.0\ntempo = 100\nkey = C minor\n[chords]\n[kept-chords]\n" lines "end\n"
+    CHECK(reads(&back, KEPT("chord = 1\n")) && !g_rep.warnings && back.kept.count == 1 && back.kept.key_mode == SC_MODE_MINOR);
+    CHECK(reads(&back, KEPT("progression = I-V-vi-IV\nchord = 1\n")) && back.kept.progression == -1 && back.kept.count == 1);
+    CHECK(reads(&back, KEPT("later = 1\nmode = blue\nother-style = gone\n")) && g_rep.warnings == 3 && back.kept.other_style == -1);
+    CHECK(!reads(&back, KEPT("mode = major\nmode = major\n")) && !reads(&back, KEPT("chord = 9\n")));
+#undef KEPT
 }
 
 /* Numbers as somebody would write them, and still the same numbers. */
@@ -574,6 +616,9 @@ static void test_fuzz(test_engine *t, int cases)
     for (int i = 0; i < 4; ++i) {
         song_doc d;
         style_doc(&d, 7 * i, i, 0, i);
+        d.kept.count = (uint8_t)(3 * (i & 1)); /* some with chords to go back to */
+        d.kept.other_style = (int16_t)sc_style_prog_at(i, 0);
+        memcpy(d.kept.chord, d.song.chords, sizeof d.kept.chord);
         len[i] = song_write(&d, base[i], SONG_TEXT_MAX);
     }
     for (int k = 0; k < cases; ++k) {
@@ -899,6 +944,7 @@ int main(int argc, char **argv)
     test_every_field(&t);
     test_chords();
     test_full(&t);
+    test_kept();
     test_numbers();
     test_by_hand();
     test_versions();

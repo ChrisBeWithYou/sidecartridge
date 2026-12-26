@@ -167,6 +167,8 @@ int  chord_flip_back(chord_edit *e);
 int  chord_flipped(const chord_edit *e); /* whether that would do anything */
 /* The same with the chords of another song: with their lengths, pushes and pinned tops, and its mode. */
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode);
+/* The chords of a progression, or of one of the two CHORD_SOURCEs, on their own. */
+void chord_song_of(chord_song *s, int source);
 /* 1 while the chords are still those they began as. */
 int  chord_edit_as_loaded(const chord_edit *e);
 /* The number of an id, of either list; CHORD_SOURCE_DEMO = there is none. */
