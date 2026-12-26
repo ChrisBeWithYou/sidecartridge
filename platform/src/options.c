@@ -230,12 +230,16 @@ static void load_config(app_options *o, const char *path, int must_exist)
  * scripts, and for them Select goes there as well unless they ask for the title. */
 static void settle_screens(app_options *o)
 {
+    const int said_no = o->debug == 0; /* by name: left open it is below zero */
     if (o->start_screen == START_UNSET)
         o->start_screen = o->debug > 0 || o->self_test ? 0 : START_TITLE;
     if (o->debug < 0)
         o->debug = o->self_test && o->start_screen != START_TITLE;
-    if (o->start_screen == 0)
+    if (o->start_screen == 0) {
+        if (said_no) /* the readout is the debug screen: say that the two do not go together */
+            fprintf(stderr, "sidecartridge: the test readout needs the debug setting, so it stays on\n");
         o->debug = 1;
+    }
 }
 
 int options_parse(app_options *o, int argc, char **argv)
