@@ -20,6 +20,7 @@
 #define LOW_LINE  28
 #define FOOT      22 /* where the songs are, below their list */
 #define ABOUT_LINE 20
+#define TEXT_MAX  400 /* the longest there is: 32 chords with their key in front (chords_about) */
 #define ABOUT     (CHORD_ABOUT_LINES * ABOUT_LINE + 6) /* about the chosen chords, below theirs */
 
 static int line_h(int kind) { return kind == SHEET_CHORDS ? LOW_LINE : TALL_LINE; }
@@ -31,7 +32,7 @@ int song_sheet_rows(int kind, int h)
 
 int text_cut(gfx *g, int face, int x, int y, int max_w, uint32_t c, const char *s)
 {
-    char part[96];
+    char part[TEXT_MAX];
     if (font_measure(face, s) <= max_w)
         return gfx_text(g, face, x, y, c, s);
     const int dots = font_measure(face, "...");
@@ -74,7 +75,7 @@ static void chords_line(gfx *g, const song_view *v, const chord_line *l, int x, 
 {
     const int side = x + CHORD_SIDE_X, end = x + w - CHORD_END;
     const char *name, *chords;
-    char own[96], bars[32], key[32], tempo[16];
+    char own[320], bars[32], key[32], tempo[16];
     if (l->song >= 0) {
         const song_info *i = &v->songs->list[l->song];
         chord_symbols((chord_key){ v->key.root, i->mode }, i->chord, i->chords, own, sizeof own);
@@ -109,15 +110,14 @@ static int wrapped(gfx *g, int x, int y, int max_w, int lines, uint32_t c, const
 {
     int n = 0;
     while (*s && n < lines) {
-        const int fits = font_line(FONT_UI_M, s, max_w);
-        char part[96];
-        if (n == lines - 1 || fits <= 0) { /* the last one ends where the room does */
+        char part[TEXT_MAX];
+        const char *next = font_line_take(FONT_UI_M, s, max_w, part, sizeof part);
+        if (n == lines - 1 || !next) { /* the last one ends where the room does */
             text_cut(g, FONT_UI_M, x, y + n * ABOUT_LINE, max_w, c, s);
             return n + 1;
         }
-        snprintf(part, sizeof part, "%.*s", fits, s);
         gfx_text(g, FONT_UI_M, x, y + n++ * ABOUT_LINE, c, part);
-        for (s += fits; *s == ' '; ++s) {}
+        s = next;
     }
     return n;
 }
@@ -127,7 +127,7 @@ static void chords_about(gfx *g, const song_view *v, const chord_line *l, int y)
 {
     const int x = EDGE + PAD, w = v->w - 2 * x;
     const char *note = l->song < 0 ? style_prog_note(l->source) : NULL;
-    char line[400], root[SC_SYMBOL_MAX], own[320];
+    char line[TEXT_MAX], root[SC_SYMBOL_MAX], own[320];
     int mode = v->key.mode, notes = 0;
     if (l->group == GROUP_EMPTY)
         return;

@@ -138,6 +138,48 @@ static void test_list(void)
     CHECK(!style_prog_note(0) && !style_prog_note(CHORD_SOURCE_EMPTY));
 }
 
+/* Wrapped text has every word once and in order, however wide the window and however short the buffer a line
+ * is copied to. */
+static void wraps(const char *s, int w, size_t cap)
+{
+    char part[400], all[400] = "", want[400] = "";
+    size_t n = 0, m = 0;
+    for (const char *p = s; *p; ++p)
+        if (*p != ' ')
+            want[m++] = *p;
+    while (s && *s) {
+        s = font_line_take(FONT_UI_M, s, w, part, cap);
+        CHECK(s && strlen(part) < cap && font_measure(FONT_UI_M, part) <= w);
+        for (const char *p = part; s && *p; ++p)
+            if (*p != ' ')
+                all[n++] = *p;
+    }
+    CHECK(!strcmp(all, want));
+}
+
+static void test_wrap(void)
+{
+    static const int wide[] = { 640, 720, 960, 1280, 1920 };
+    static const size_t caps[] = { 400, 96, 24 };
+    char line[400], out[16];
+    int longest = 0;
+    for (size_t i = 0; i < sizeof wide / sizeof wide[0]; ++i)
+        for (size_t c = 0; c < sizeof caps / sizeof caps[0]; ++c)
+            for (int style = 0; style < sc_style_count(); ++style)
+                for (int k = 0; k < sc_style_prog_count(style); ++k) {
+                    const int source = sc_style_prog_at(style, k);
+                    snprintf(line, sizeof line, "IN F# MIXOLYDIAN:  %s",
+                             chord_source_look((chord_key){ 6, (uint8_t)chord_source_mode(source) }, source)->chords);
+                    const int n = font_line(FONT_UI_M, line, wide[i] - 60);
+                    longest = n > longest ? n : longest;
+                    wraps(line, wide[i] - 60, caps[c]);
+                    wraps(style_prog_note(source), wide[i] - 60, caps[c]);
+                }
+    CHECK(longest > 96); /* or the wide ones prove nothing */
+    CHECK(!font_line_take(FONT_UI_M, "C", 1, out, sizeof out));
+    wraps("Abcdefghijklmnopqrstuvwxyzabcdefghijkl", 580, 16); /* a word longer than the buffer */
+}
+
 int main(void)
 {
     static const int size[][2] = { { 640, 480 }, { 720, 480 }, { 720, 720 } };
@@ -149,6 +191,7 @@ int main(void)
         test_texts(&p);
     }
     test_list();
+    test_wrap();
     printf("test_chords_shape: %d checks, %d failures\n", checks, failures);
     return failures != 0;
 }
