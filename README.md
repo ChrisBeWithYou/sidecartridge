@@ -50,6 +50,8 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   others to pick from, sorted into families; a drummer has five kits.
 - **Two effects for the whole band.** SPACE is echo and a room, TONE closes a filter and adds
   dirt. Every style sets its own amounts; turn them up or down, or leave them to the style.
+- **The sound of the old hardware.** The HARDWARE switch beside the effects, on in a new song, plays
+  the old chips without a room or a filter, with one echo and with players far left and right.
 - **Melody.** Hold R1 and the D-pad and the face buttons play eight notes that fit the chord
   you hear, over three octaves. A strip on the screen shows which button is which note.
 - **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
@@ -220,8 +222,8 @@ the app instead.
 | PLAYERS: L2 (tap) | The next family of sounds |
 | PLAYERS: L2 (hold) | The next chip, for that player alone |
 | PLAYERS: Select + West | Back to the sound the style gives that player, on the band's chip |
-| EFFECTS: Left / Right | Pick SPACE or TONE |
-| EFFECTS: South / North | More / less of it |
+| EFFECTS: Left / Right | Pick SPACE, TONE or HARDWARE |
+| EFFECTS: South / North | More / less of it; HARDWARE on / off |
 | EFFECTS: West | Back to the amount the style gives it |
 | East, or L1 (tap) | Close the page |
 
