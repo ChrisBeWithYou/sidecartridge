@@ -207,6 +207,22 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     South and press Up and Down: does the band change at the next bar line, in time?
     Result: ____________________
 
+15. **On a TV over HDMI.** Connect the TV before switching the handheld on, and start the app after
+    that. Restart the app after plugging or unplugging the cable: on some firmwares a running app
+    is not told that the screen has changed.
+    - Size: does the picture fill the TV, and can you read the bottom line from where you sit? In
+      `log.txt` the `display:` lines show the size that was asked for and the real one. Send both.
+    - Edges: is anything cut off at the top left (the chord) or on the bottom line? If so, look on
+      the TV for a setting that shows the whole picture. If there is none, set `edge_margin = 3` in
+      `conf/sidecartridge.cfg`, then 5, and start again. At 720x480 this moves only the sides.
+    - Shape: is the chip's round player round, or wide?
+    - Sound: where does it come out, at the TV, the headphone jack or a USB device? Is that where
+      you expected it? Does it still come out of the handheld after unplugging and a restart?
+    - Speed: does the Stage move as smoothly as on the built-in screen? Try the 16-bit FM and the
+      wavetable chip too.
+
+    TV size and refresh rate, edges, sound output: ____________________
+
 ## What has and has not been tested
 
 - **Tested on one device:** an H700-based handheld running Knulli at 640x480. The package
@@ -214,6 +230,6 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
   USB audio device, and the Stage runs smoothly on the 8-bit chip's look.
 - **Tested off the device:** the desktop build on Windows, and the aarch64 build with every
   test run under emulation.
-- **Not tested:** saved songs on a device, how long its card takes, and switching it off while a song
+- **Not tested:** a TV or monitor over HDMI; saved songs on a device, how long its card takes, and switching it off while a song
   is being saved; other firmwares, other screen sizes on a device, and the frame rate of the
   16-bit look on a device.

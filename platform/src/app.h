@@ -22,6 +22,7 @@ typedef struct app_options {
     int    buffer_frames;              /* requested callback size */
     int    win_w, win_h;               /* desktop window size */
     int    cell;                       /* 0 = choose automatically */
+    int    edge_margin;                /* percent of the screen left free on each side, 0..10 */
     int    fullscreen;
     int    face_swap;                  /* 1 = swap South/East and West/North */
     int    tap_ms;                     /* a shoulder let go sooner than this is a tap */
@@ -65,24 +66,36 @@ void options_print(const app_options *o, FILE *f);
 void     clock_init(void);
 uint64_t clock_us(void); /* monotonic microseconds since clock_init */
 
-/* ---- Layout: the cell grid on the real output size -------------------------- */
+/* ---- Layout: the picture on the screen, and the cell grid on the picture ------- */
 
 #define LAYOUT_MIN_W    640
 #define LAYOUT_MIN_H    480
 #define LAYOUT_MIN_COLS 40
 #define LAYOUT_MIN_ROWS 30
+#define LAYOUT_WIDE_W   16 /* the widest picture is 16:9, the tallest is square */
+#define LAYOUT_WIDE_H   9
+#define EDGE_MARGIN_MAX 10
 
+/* Everything is drawn in picture pixels, 0..out_w and 0..out_h. The renderer places them:
+ * a picture pixel is scale x scale screen pixels, and (0, 0) is at (view_x, view_y). */
 typedef struct layout {
-    int out_w, out_h;       /* real output pixels */
-    int cell;               /* cell size in pixels */
+    int screen_w, screen_h; /* real output pixels */
+    int scale;              /* screen pixels to a picture pixel, a whole number */
+    int view_x, view_y;     /* top-left of the picture on the screen; the rest is bars */
+    int out_w, out_h;       /* the picture, in picture pixels */
+    int cell;               /* cell size in picture pixels */
     int cols, rows;         /* grid size in cells */
-    int origin_x, origin_y; /* top-left of the grid; the rest is margin */
+    int origin_x, origin_y; /* top-left of the grid in the picture; the rest is margin */
     int too_small;          /* output below 640x480 */
 } layout;
 
-/* Picks the largest cell in {32, 24, 16} that still fits a 40x30 grid, or uses
- * cell_override when it is non-zero. Never stretches: leftover pixels are margins. */
-void layout_compute(layout *l, int out_w, int out_h, int cell_override);
+/* 1. The scale doubles for as long as a screen of half the size would still hold 640x480.
+ * 2. edge_margin percent of the screen stays free on each side, but 640x480 always remains. Where
+ *    that leaves no room for the scale, it is the next smaller whole number that fits.
+ * 3. The picture is at most 16:9 wide and at most square in height, in the middle of the screen.
+ * 4. The cell is the largest in {32, 24, 16} that still fits a 40x30 grid.
+ * A cell_override is that many real pixels: it also keeps the scale at 1. Never stretches. */
+void layout_compute(layout *l, int screen_w, int screen_h, int cell_override, int edge_margin);
 
 /* ---- Logical buttons ------------------------------------------------------- */
 
