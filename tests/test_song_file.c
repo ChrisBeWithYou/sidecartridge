@@ -262,14 +262,90 @@ static void test_chords(void)
         c->length_16ths = (uint16_t)(k % 513);
         ++chords;
         if (d.song.chord_count == SC_MAX_CHORDS) {
-            d.song.key_mode = (uint8_t)(k / 16 % SC_MODE_COUNT);
-            d.song.key_root = (uint8_t)(k / 16 % 12);
+            d.song.key_mode = (uint8_t)(k / SC_MAX_CHORDS % SC_MODE_COUNT);
+            d.song.key_root = (uint8_t)(k / SC_MAX_CHORDS % 12);
             sc_song_compile(&d.song);
             (void)round_trip(&d, "all chords");
             d.song.chord_count = 0;
         }
     }
     printf("chords: %d kinds\n", chords);
+}
+
+/* The longest file there can be: as many chords as a song holds, every part of them stated, on eight
+ * seats, with the longest numbers. */
+static void test_full(test_engine *t)
+{
+    static song_doc d;
+    style_doc(&d, 7, SC_ENGINE_SID, 0, SC_TIER_FULL);
+    memset(d.name, 'n', sizeof d.name - 1);
+    d.name[sizeof d.name - 1] = 0;
+    d.song.tempo_bpm = 123.456789f;
+    d.song.seed = ~(uint64_t)0;
+    d.song.chord_count = SC_MAX_CHORDS;
+    for (int i = 0; i < SC_MAX_CHORDS; ++i) {
+        const sc_slot f = { (uint8_t)(i % 7), SC_ACC_FLAT, 1, 0, SC_TRIAD_POWER, SC_SEV_MAJ7, 0xFF, (uint8_t)(1 + i % 2 * 2) };
+        sc_chord *c = &d.song.chords[i];
+        sc_slot_pack(c->h, &f);
+        c->push = SC_PUSH_QUARTER;
+        c->top_tone = (int8_t)(i % 6);
+        c->top_octave = -1;
+        c->length_16ths = (uint16_t)(i == 31 ? 512 : 16);
+    }
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        d.song.seats[i].level = 0.123456789f;
+        d.song.seats[i].feel.timing_ms = d.song.seats[i].feel.ghost_ms = d.song.seats[i].feel.hat_ms = -128;
+        d.song.seats[i].pan = -100;
+        for (int m = 0; m < SC_MACROS; ++m)
+            d.song.seats[i].patch.macros[m] = 1.23456789e-5f * (float)(m + 1);
+        d.band.chair[i].pick_role = SC_SEAT_SECTION;
+        d.band.chair[i].pick_style = 7;
+        d.band.chair[i].pick_voice = SC_VOICE_SAX;
+        d.band.chair[i].pick_engine = SC_ENGINE_WAVE;
+    }
+    d.band.muted = 0xFF;
+    d.band.take = 999999999;
+    sc_song_compile(&d.song);
+    const song_doc back = round_trip(&d, "a full song");
+    CHECK(back.song.chord_count == SC_MAX_CHORDS && back.song.chords[31].length_16ths == 512);
+    CHECK(sound_of(t, &d.song, RATE / 2) == sound_of(t, &back.song, RATE / 2));
+    size_t line = 0;
+    for (const char *p = g_text; *p; p = strchr(p, '\n') + 1)
+        if (strcspn(p, "\n") > line)
+            line = strcspn(p, "\n");
+    printf("a full song: %d bytes, longest line %d\n", (int)strlen(g_text), (int)line);
+    CHECK(strlen(g_text) < SONG_TEXT_MAX / 2 && line < SONG_LINE_MAX);
+}
+
+/* Numbers as somebody would write them, and still the same numbers. */
+static void test_numbers(void)
+{
+    static const struct { float v; const char *text; } tempo[] = {
+        { 100.0f, "100" }, { 200.0f, "200" }, { 400.0f, "400" }, { 20.0f, "20" }, { 90.0f, "90" }, { 112.5f, "112.5" },
+        { 112.0f, "112" }, { 123.4f, "123.4" }, { 99.99999f, "99.99999" }, { 100.00001f, "100.00001" }
+    }, level[] = { { 0.0f, "0" }, { 1.0f, "1" }, { 4.0f, "4" }, { 0.5f, "0.5" }, { 0.19f, "0.19" }, { 0.001f, "0.001" } };
+    song_doc d, back;
+    char want[48];
+    song_doc_init(&d);
+    for (size_t i = 0; i < sizeof tempo / sizeof tempo[0]; ++i) {
+        d.song.tempo_bpm = tempo[i].v;
+        back = round_trip(&d, tempo[i].text);
+        snprintf(want, sizeof want, "\ntempo = %s\n", tempo[i].text);
+        CHECK_MSG(back.song.tempo_bpm == tempo[i].v && strstr(g_text, want), "not written as %s", tempo[i].text);
+    }
+    for (size_t i = 0; i < sizeof level / sizeof level[0]; ++i) {
+        d.song.seats[0].level = level[i].v;
+        (void)round_trip(&d, level[i].text);
+        snprintf(want, sizeof want, "\nlevel = %s\n", level[i].text);
+        CHECK_MSG(strstr(g_text, want) != NULL, "not written as %s", level[i].text);
+    }
+    for (int k = 0; k < 4000; ++k) { /* no tempo has an exponent */
+        const uint32_t r = rnd(31, (uint32_t)k);
+        d.song.tempo_bpm = k < 381 ? (float)(20 + k) : 20.0f + (float)(r % 380000u) / 1000.0f;
+        CHECK(song_write(&d, g_text, sizeof g_text) && reads(&back, g_text) && back.song.tempo_bpm == d.song.tempo_bpm);
+        const char *p = strstr(g_text, "\ntempo = ") + 9;
+        CHECK_MSG(strcspn(p, "e") > strcspn(p, "\n"), "%.20s", p);
+    }
 }
 
 /* As somebody would type it. */
@@ -617,7 +693,7 @@ static void test_random_songs(test_engine *t, int count, int heard)
         s->tempo_bpm = 60.0f + (float)(k * 7 % 120);
         s->key_mode = (uint8_t)(s->key_mode % SC_MODE_COUNT);
         s->key_root = (uint8_t)(s->key_root % 12);
-        s->chord_count = (uint8_t)(1 + s->chord_count % 24);
+        s->chord_count = (uint8_t)(1 + s->chord_count % 48);
         for (int i = 0; i < SC_MAX_SEATS; ++i) {
             sc_seat *st = &s->seats[i];
             st->role = (uint8_t)(st->role % SC_SEAT_ROLE_COUNT);
@@ -961,6 +1037,8 @@ int main(int argc, char **argv)
     test_styles(&t, native);
     test_every_field(&t);
     test_chords();
+    test_full(&t);
+    test_numbers();
     test_points(native ? 20000 : 1000);
     test_by_hand();
     test_versions();

@@ -247,7 +247,7 @@ static void turn_voicings(sc_band_plan *plan, const sc_song *song, int seat)
     const bool pad = sp->play == SC_BAND_PLAY_PAD;
     if (!pad && song->seats[seat].feel.voicing != 0)
         return;
-    uint16_t turns = sc_band_take_turns(seed, (uint8_t)seat, slots);
+    const uint32_t turns = sc_band_take_turns(seed, (uint8_t)seat, slots);
     for (int i = 0; i < slots; ++i) {
         const sc_harmony_frame *f = &song->frames[i];
         sc_band_voicing *v = &sp->voicing[i], comp;

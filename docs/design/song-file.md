@@ -46,10 +46,12 @@ end
   both sides, except in the name. Comments are not kept: the chord symbols and the instrument names
   are written anew each time and never read.
 - Blanks around keys and values do not count. Empty lines are allowed anywhere after the first line.
-- Limits: 32768 bytes per file (a full one takes about 5000), 255 bytes per line, 16 chords.
+- Limits: 32768 bytes per file, 255 bytes per line, 32 chords. A usual song takes about 5000
+  bytes, the longest there can be about 10000 with lines of up to 130.
 
 Saving the same song always gives the same bytes. Decimal numbers are written with the fewest
-digits that give the same 32-bit number back.
+digits that give the same 32-bit number back, and plainly: `100`, not `1e+02`. Only an amount below
+0.0001 has an exponent.
 
 ## 2. What happens with files that are not as expected
 
@@ -80,6 +82,8 @@ The major version goes up when the meaning of something that is there changes, o
 hold something it could not. The reader then has to translate files of the older major version. There
 is no such version yet, so there is no translation in the code either; `read_version()` is where the
 version is known and `finish()` where the whole file has been read.
+
+The number of chords went from 16 to 32 before any file was given out, so the version stayed 1.0.
 
 ## 4. Every field
 
@@ -232,12 +236,23 @@ stand-in, as always.
 do not write into each other's file: the last one to finish wins, with a whole song. At any moment
 there is either the old song or the new one under the name. If anything fails, the old one is
 untouched. It refuses to write over a file unless told to. A `.tmp` left behind by a crash is never
-listed and never read; it stays until it is deleted by hand or a process with the same number saves
-that song.
+listed and never read. `song_sweep()` removes those of other processes; the app calls it once after it
+starts, before it lists the songs, because nothing else writes to its songs folder.
 
 `song_save_new()` makes a file name from the song's name (lower-case letters, digits and `-`, so it
 is valid on every system) and adds `-2`, `-3` and so on when it is taken. `song_list()` gives the
 songs in a folder.
+
+In the application (`song_session.h` has the rules) the songs are in `songs/` beside the program.
+`songs/last-song.txt` holds the file name of the last one saved or opened, and `songs/deleted/` the
+ones that were deleted. A file with anything in it that this build did not understand is not written
+over: the song goes on in a copy.
+
+What is played on the start screen's ready band is not written until somebody saves it. A file with
+nobody on any seat, one that has only `tempo`, `key` and `[chords]`, gets the ready band when the
+application opens it, and is written with that band once it is changed. `sc_render --song` plays it as
+it is, which is silent. The list in the application (`song_list_newest()`) also shows what it cannot read,
+with the reason, and names ending in `.song.txt`, which it does not load.
 
 ## 8. sc_render
 

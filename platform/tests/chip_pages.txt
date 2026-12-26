@@ -1,0 +1,18 @@
+# The CHIP row through all five chips and round to the first.
+#   sidecartridge --screen stage --script chip_pages.txt
+100 Start
+400 L1
+1500 shot chip-row-1-8bit.bmp
+1600 Right
+1690 shot chip-row-2-moving.bmp
+4600 shot chip-row-3-4bit.bmp
+4700 Right
+7700 shot chip-row-4-16bit.bmp
+7800 Right
+10800 shot chip-row-5-wave.bmp
+10900 Right
+13900 shot chip-row-6-6581.bmp
+14000 Right
+17000 shot chip-row-7-8bit-again.bmp
+17100 Down
+17700 shot chip-row-8-closed.bmp

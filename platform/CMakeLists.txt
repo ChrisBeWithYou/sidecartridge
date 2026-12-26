@@ -82,12 +82,21 @@ add_executable(sidecartridge
   src/bindings.c
   src/keys.c
   src/picker.c
+  src/chip_order.c
+  src/chord_list.c
   src/fx_shape.c
   src/fx_art.c
   src/melody.c
   src/chord_edit.c
   src/chord_keys.c
+  src/chords_shape.c
   src/chords_view.c
+  src/band_state.c
+  src/song_session.c
+  src/song_job.c
+  src/song_worker.c
+  src/song_sheet.c
+  src/song_view.c
   src/print_page.c
   src/print_view.c
   src/printer.c
@@ -97,7 +106,7 @@ add_executable(sidecartridge
   src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
-target_link_libraries(sidecartridge PRIVATE sc_print_file sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
+target_link_libraries(sidecartridge PRIVATE sc_print_file sc_song_file sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
 if(NOT WIN32)
   target_link_libraries(sidecartridge PRIVATE m)
 endif()
@@ -127,7 +136,7 @@ if(SC_BUILD_TESTS)
   # material's geometry. No SDL.
   add_executable(test_stage tests/test_stage.c src/stage_model.c src/block_shape.c src/motion.c)
   target_include_directories(test_stage PRIVATE src)
-  target_link_libraries(test_stage PRIVATE sc_core sc_warnings)
+  target_link_libraries(test_stage PRIVATE sc_core sc_core_internal sc_warnings)
   if(NOT WIN32)
     target_link_libraries(test_stage PRIVATE m)
   endif()
@@ -161,7 +170,7 @@ if(SC_BUILD_TESTS)
   add_test(NAME test_fx COMMAND test_fx)
 
   # The start screen: places, letters, timeline, what a press does. No SDL.
-  add_executable(test_title tests/test_title.c src/title_shape.c src/stage_model.c src/motion.c)
+  add_executable(test_title tests/test_title.c src/title_shape.c src/chip_order.c src/stage_model.c src/motion.c)
   target_include_directories(test_title PRIVATE src)
   target_link_libraries(test_title PRIVATE sc_core sc_warnings)
   if(NOT WIN32)
@@ -171,7 +180,7 @@ if(SC_BUILD_TESTS)
 
   # The press grammar (tap or hold), the band picker's state, the binding table behind the
   # hints and the help page, and which sound output is put back at exit. No SDL.
-  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/bindings.c
+  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/chip_order.c src/bindings.c
     src/route.c src/stage_model.c src/motion.c src/font.c src/font_data.c)
   target_include_directories(test_picker PRIVATE src)
   target_link_libraries(test_picker PRIVATE sc_core sc_warnings)
@@ -195,10 +204,20 @@ if(SC_BUILD_TESTS)
   endif()
   add_test(NAME test_chord_edit COMMAND test_chord_edit)
 
+  # Where things are on its screen, and that every text fits. No SDL.
+  add_executable(test_chords_shape tests/test_chords_shape.c src/chords_shape.c src/chord_edit.c src/chord_list.c
+    src/font.c src/font_data.c)
+  target_include_directories(test_chords_shape PRIVATE src)
+  target_link_libraries(test_chords_shape PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_chords_shape PRIVATE m)
+  endif()
+  add_test(NAME test_chords_shape COMMAND test_chords_shape)
+
   # The Print page: rows, summary, progress, and files compared with those of sc_render, with
   # sounds picked as on the band page. That one is run as a program, so not when it was built for another machine. No SDL.
-  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/picker.c
-    src/stage_model.c src/motion.c src/chord_edit.c)
+  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/picker.c src/chip_order.c
+    src/stage_model.c src/motion.c src/chord_edit.c src/font.c src/font_data.c)
   target_include_directories(test_print_page PRIVATE src)
   target_link_libraries(test_print_page PRIVATE sc_print_file sc_warnings)
   if(NOT WIN32)
@@ -209,5 +228,22 @@ if(SC_BUILD_TESTS)
     add_dependencies(test_print_page sc_render)
   else()
     add_test(NAME test_print_page COMMAND test_print_page)
+  endif()
+
+  # Songs: when and where one is saved, the sheets, the band behind a song, and real files: saved,
+  # opened and printed, by this code and by sc_render (not when that was built for another machine). No SDL.
+  add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c src/chord_list.c
+    src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
+    src/print_page.c src/font.c src/font_data.c)
+  target_include_directories(test_songs PRIVATE src)
+  target_link_libraries(test_songs PRIVATE sc_song_file sc_print_file sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_songs PRIVATE m)
+  endif()
+  if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME test_songs COMMAND test_songs $<TARGET_FILE:sc_render>)
+    add_dependencies(test_songs sc_render)
+  else()
+    add_test(NAME test_songs COMMAND test_songs)
   endif()
 endif()

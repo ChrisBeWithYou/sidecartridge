@@ -1,7 +1,8 @@
-/* The band picker's state: one page over the Stage with five rows, which row is highlighted,
+/* The band picker's state: one page over the Stage with six rows, which row is highlighted,
  * and where its sliding labels are. No drawing, no SDL, unit tested.
  *
  * Up and Down move between the rows, Left and Right change the highlighted one:
+ *   SONG     the song and its file: Left and Right pick what to do with it, South does it
  *   CHIP     the sound of the whole band
  *   STYLE    what kind of band it is
  *   BUSY     how much it plays
@@ -20,7 +21,18 @@
 #include "fx_shape.h"
 #include "sc/sc.h"
 
-typedef enum { ROW_CHIP = 0, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
+typedef enum { ROW_SONG = 0, ROW_CHIP, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
+
+/* What the SONG row offers. */
+typedef enum { SONG_OPEN = 0, SONG_SAVE, SONG_COPY, SONG_NEW, SONG_CHORDS, SONG_RENAME, SONG_HOME, SONG_ACTS } song_act;
+const char *song_act_name(int act);
+const char *song_act_about(int act);
+/* Where it stands on a row w wide: each has its word and the same air around it. */
+void song_act_place(int act, int w, int *x, int *wide);
+
+/* Tells the engine about every seat marked in *left: muted or not, as `want` has it. A seat stays marked
+ * when `send` cannot (it returns 0: the queue is full), for the next time. */
+void mutes_send(uint32_t *left, uint32_t want, int (*send)(void *to, int seat, int on), void *to);
 
 /* ---- Requests to the band ------------------------------------------------------ */
 
@@ -71,6 +83,7 @@ typedef struct picker {
     double      t_nudge;
     label_slide cart, crate;  /* of engine numbers and of style numbers */
     label_slide who, sound;   /* the chosen chair's two lines */
+    int         act;          /* song_act the SONG row points at */
     int         fx;           /* fx_id the EFFECTS row points at */
     label_slide amount;       /* its word */
     double      t_amount;     /* when its amount was changed, and whether up (1) or down (-1) */
@@ -79,7 +92,7 @@ typedef struct picker {
 } picker;
 
 void picker_init(picker *p);
-/* Opens on the row that was last highlighted, or closes. */
+/* Opens on the row that was last highlighted, at first the chip, or closes. */
 void picker_toggle(picker *p, double now_ms);
 /* dir < 0: the row above. Goes round. */
 void picker_move_row(picker *p, int dir, double now_ms);

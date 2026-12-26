@@ -4,6 +4,7 @@
 #include "font.h"
 #include "motion.h"
 #include "picker.h"
+#include "chip_order.h"
 #include "press.h"
 #include "route.h"
 #include "stage_model.h"
@@ -234,6 +235,37 @@ static void test_hold_or_tap(void)
     CHECK(!press_long(&s, BTN_L2, 17000000u) && press_feed(&s, BTN_L2, 0, 17000000u, out) == 1);
 }
 
+/* ---- Mutes ----------------------------------------------------------------------- */
+
+typedef struct ring { int room, sent; uint32_t on; } ring;
+
+static int into(void *to, int seat, int on)
+{
+    ring *r = to;
+    if (r->room == 0)
+        return 0;
+    --r->room;
+    ++r->sent;
+    r->on = (r->on & ~(1u << seat)) | ((uint32_t)on << seat);
+    return 1;
+}
+
+/* A song's mutes arrive, off as well as on, also when the queue has no room for all of them at once. */
+static void test_mutes_sent(void)
+{
+    for (int room = 0; room <= SC_MAX_SEATS; ++room) {
+        ring r = { room, 0, 0xFFu };
+        uint32_t left = 0xFFu;
+        mutes_send(&left, 0x25u, into, &r);
+        CHECK(r.sent == room && left == (0xFFu & ~((1u << room) - 1u)));
+        r.room = 100;
+        mutes_send(&left, 0x25u, into, &r);
+        CHECK(!left && r.sent == SC_MAX_SEATS && r.on == 0x25u);
+        mutes_send(&left, 0u, into, &r);
+        CHECK(r.sent == SC_MAX_SEATS); /* nothing twice */
+    }
+}
+
 /* ---- Picker ---------------------------------------------------------------------- */
 
 static void test_rows(void)
@@ -245,15 +277,34 @@ static void test_rows(void)
     picker_toggle(&p, 10.0);
     CHECK(p.open && p.t_open == 10.0 && p.row == ROW_CHIP);
 
-    /* down through all five and round to the first, and up the other way */
-    static const int down[6] = { ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_CHIP, ROW_STYLE };
-    for (int i = 0; i < 6; ++i) {
+    /* down through all six and round to the first, and up the other way */
+    static const int down[7] = { ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_SONG, ROW_CHIP, ROW_STYLE };
+    for (int i = 0; i < 7; ++i) {
         int was = p.row;
         picker_move_row(&p, 1, 20.0 + i);
         CHECK(p.row == down[i] && p.from == was && p.t_row == 20.0 + i);
     }
     picker_move_row(&p, -1, 30.0);
     picker_move_row(&p, -1, 31.0);
+    CHECK(p.row == ROW_SONG); /* the song on top of the chip */
+    /* there Left and Right only choose what South would do */
+    r.type = REQ_NONE;
+    CHECK(p.act == SONG_OPEN && picker_change(&p, -1, 32.0, &r) == 0 && p.act == SONG_ACTS - 1);
+    for (int i = 0; i < SONG_ACTS; ++i) {
+        CHECK(picker_change(&p, 1, 33.0, &r) == 0 && p.act == i && r.type == REQ_NONE);
+        CHECK(song_act_about(i)[0]);
+        /* side by side on the narrowest page, the words well apart, and all of it on wider ones */
+        for (int w = 640 - 132; w <= 720 - 132; w += 80) {
+            int x, wide, before = 0, was = 0;
+            song_act_place(i, w, &x, &wide);
+            if (i)
+                song_act_place(i - 1, w, &before, &was);
+            CHECK(i ? x == before + was : x >= 0 && x < SONG_ACTS);
+            CHECK(x + wide <= w && wide >= font_measure(FONT_UI_M, song_act_name(i)) + 18);
+        }
+    }
+    CHECK(!strcmp(song_act_name(SONG_ACTS - 1), "TITLE")); /* the last one, a step to the left of the first */
+    picker_move_row(&p, -1, 34.0);
     CHECK(p.row == ROW_EFFECTS); /* one step up from the top */
 
     /* each row changes its own thing, in the direction pressed; the request does not move it */
@@ -348,7 +399,7 @@ static void test_row_layout(void)
                 picker_layout(&p, w, h, t, 0, q);
                 int ok = q[0].y >= 8, small = 0;
                 for (int i = 0; i < ROW_COUNT; ++i) {
-                    ok &= q[i].x == 16 && q[i].w == w - 32 && q[i].h >= 44; /* always readable */
+                    ok &= q[i].x == 16 && q[i].w == w - 32 && q[i].h >= 36; /* a line of the large face */
                     ok &= i == 0 || q[i].y >= q[i - 1].y + q[i - 1].h + 4;
                     small += i != row && 3 * q[i].h < q[row].h;
                 }
@@ -359,6 +410,7 @@ static void test_row_layout(void)
                     CHECK(small == ROW_COUNT - 1); /* one row stands out */
                 picker_box s[ROW_COUNT];
                 picker_layout(&p, w, h, t, 1, s);
+                CHECK(s[row].h >= 248); /* all eight chairs with their words */
                 CHECK(s[row].h > 200); /* without motion it is there at once */
             }
 }
@@ -384,12 +436,14 @@ static void test_bindings(void)
     CHECK(binding_find(CTX_STAGE, KEY_TAP | BTN_SELECT, -1)->action == ACT_SCREEN);
     CHECK(binding_find(CTX_HUD, KEY_TAP | BTN_SELECT, -1)->action == ACT_SCREEN);
 
-    /* the start screen: any button begins, and there is nothing else but the way out */
+    /* the start screen: the D-pad chooses, any other button goes, and the way out */
     CHECK(binding_find(CTX_TITLE, KEY_ANY, -1)->action == ACT_BEGIN && binding_place(CTX_TITLE)[0]);
-    CHECK(binding_hint(CTX_TITLE, 1)->action == ACT_BEGIN && !binding_hint(CTX_TITLE, 2));
+    CHECK(binding_hint(CTX_TITLE, 1)->action == ACT_CHOOSE && binding_hint(CTX_TITLE, 3)->action == ACT_BEGIN);
+    CHECK(binding_hint(CTX_TITLE, 2)->action == ACT_PLUG_PREV && !binding_hint(CTX_TITLE, 4));
+    CHECK(binding_find(CTX_TITLE, BTN_R1, -1)->action == ACT_PLUG_NEXT);
     CHECK(binding_find(CTX_TITLE, BTN_START, BTN_MENU)->action == ACT_QUIT);
     for (int b = 0; b < BTN_COUNT; ++b)
-        CHECK(!binding_find(CTX_TITLE, b, -1) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
+        CHECK(!binding_find(CTX_TITLE, b, -1) == (b > BTN_RIGHT && b != BTN_L1 && b != BTN_R1) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
 
     for (int c = 0; c < CTX_TITLE; ++c) {
         /* whatever does something is on the help page: with its own picture, or with that of
@@ -481,13 +535,13 @@ static void test_bindings(void)
     CHECK(binding_find(CTX_PRINT, KEY_TAP | BTN_R1, -1)->action == ACT_PRINT);
     CHECK(binding_find(CTX_PRINT, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
     CHECK(!binding_find(CTX_PRINT, BTN_SOUTH, BTN_R1) && !binding_find(CTX_PRINT, BTN_SOUTH, BTN_L1));
-    for (int c = CTX_CHIP; c <= CTX_EFFECTS; ++c) {
+    for (int c = CTX_SONG; c <= CTX_EFFECTS; ++c) {
         CHECK(binding_find(c, BTN_UP, -1)->action == ACT_ROW_PREV);
         CHECK(binding_find(c, BTN_DOWN, -1)->action == ACT_ROW_NEXT);
         CHECK(binding_find(c, BTN_LEFT, -1)->action == ACT_PREV);
         CHECK(binding_find(c, BTN_RIGHT, -1)->action == ACT_NEXT);
         CHECK(binding_find(c, BTN_EAST, -1)->action == ACT_PICKER);
-        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c != CTX_PLAYERS && c != CTX_EFFECTS));
+        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c != CTX_PLAYERS && c != CTX_EFFECTS && c != CTX_SONG));
     }
     CHECK(binding_find(CTX_EFFECTS, BTN_SOUTH, -1)->action == ACT_FX_MORE);
     CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
@@ -772,6 +826,27 @@ static void test_picks(void)
     CHECK(s.patch.macros[SC_MACRO_TONE] == 0.66f && s.patch.voice == 0);
 }
 
+/* The order of the chips in every list. An engine nobody gave a place would be missing from them. */
+static void test_chip_order(void)
+{
+    static const int want[] = { SC_ENGINE_SID, SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_FM, SC_ENGINE_WAVE };
+    int seen[SC_ENGINE_COUNT] = { 0 };
+    for (int i = 0; i < SC_ENGINE_COUNT; ++i) {
+        const int e = chip_at(i);
+        CHECK(e >= 0 && e < SC_ENGINE_COUNT && !seen[e]);
+        seen[e] = 1;
+        CHECK(chip_place(e) == i);
+        CHECK(chip_step(e, 1) == chip_at(i + 1) && chip_step(e, -1) == chip_at(i - 1) && chip_step(e, 0) == e);
+        CHECK(chip_at(i + SC_ENGINE_COUNT) == e && chip_at(i - 3 * SC_ENGINE_COUNT) == e);
+    }
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e)
+        CHECK(seen[e]);
+    CHECK(chip_at(-1) == SC_ENGINE_WAVE); /* always last */
+    for (int i = 0; i < (int)(sizeof want / sizeof want[0]); ++i)
+        CHECK(chip_at(i) == want[i]);
+    CHECK(chip_place(-1) == 0 && chip_place(99) == 0);
+}
+
 /* L2 held: one player on another chip, from every chip, player and style. */
 static void test_stray(void)
 {
@@ -782,10 +857,10 @@ static void test_stray(void)
                 const sc_seat own = dressed(&p, role, e, style);
                 sc_seat s = own;
                 int bad = 0;
-                for (int k = 1; k <= SC_ENGINE_COUNT; ++k) { /* in the order of their ids, and round */
+                for (int k = 1; k <= SC_ENGINE_COUNT; ++k) { /* in the order of the lists, and round */
                     CHECK(sound_pick_change(&p, &s, e, style, REQ_CHIP) == 1);
                     s = dressed(&p, role, e, style);
-                    bad += s.patch.engine != (e + k) % SC_ENGINE_COUNT;
+                    bad += s.patch.engine != chip_step(e, k);
                     bad += s.patch.voice != own.patch.voice; /* the instrument goes along */
                     bad += !sc_voice_name(s.patch.engine, sc_seat_voice(&s));
                     bad += (p.role == PICK_NONE) != (k == SC_ENGINE_COUNT); /* the band's is no pick */
@@ -840,7 +915,7 @@ static void test_stray(void)
     s = dressed(&kit, SC_SEAT_DRUMS, SC_ENGINE_CHIP, soul);
     CHECK(sound_pick_change(&kit, &s, SC_ENGINE_CHIP, soul, REQ_CHIP) == 1);
     s = dressed(&kit, SC_SEAT_DRUMS, SC_ENGINE_CHIP, soul);
-    CHECK(s.patch.engine == SC_ENGINE_FM && sc_seat_voice(&s) == SC_VOICE_KIT + SC_KIT_HAND);
+    CHECK(s.patch.engine == SC_ENGINE_QUAD && sc_seat_voice(&s) == SC_VOICE_KIT + SC_KIT_HAND);
 
     /* another chip for the band takes everybody along, those of other styles too; sounds stay */
     sound_pick all[3] = { p, kit, { SC_SEAT_BASS, (int8_t)jazz, PICK_NONE, SC_ENGINE_SID } };
@@ -996,6 +1071,7 @@ int main(void)
     test_layer_and_repeat();
     test_long_press();
     test_hold_or_tap();
+    test_mutes_sent();
     test_rows();
     test_reopen();
     test_row_layout();
@@ -1007,6 +1083,7 @@ int main(void)
     test_shelf();
     test_shelf_steps();
     test_picks();
+    test_chip_order();
     test_stray();
     test_round_trip();
     test_effects();

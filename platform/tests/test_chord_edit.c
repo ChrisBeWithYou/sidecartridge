@@ -35,7 +35,7 @@ static chord_edit ed;
 /* The whole progression in words. */
 static const char *loop(void)
 {
-    static char text[16 * SC_SYMBOL_MAX];
+    static char text[CHORD_SLOTS * (SC_SYMBOL_MAX + 1)];
     size_t n = 0;
     text[0] = '\0';
     for (int i = 0; i < ed.now.count; ++i) {
@@ -299,19 +299,33 @@ static void test_cursor(void)
     sc_chord heard;
     CHECK(chord_place(&ed, N, 0, 0, 0, &heard) == CHORD_FULL && heard.h[0] == 5);
     CHECK(chord_recolour(&ed, COLOUR_SEVENTH, &heard) == CHORD_FULL && sc_slot_seventh_auto(heard.h));
-    CHECK(!memcmp(&was, &ed.now, sizeof was) && ed.undos == undos && ed.cursor == 15);
+    CHECK(!memcmp(&was, &ed.now, sizeof was) && ed.undos == undos && ed.cursor == 31);
+    CHECK(chord_edit_room(&ed) == CHORD_FULL);
     chord_move(&ed, BTN_RIGHT);
-    CHECK(ed.cursor == 15 && put(N, 0) == CHORD_DONE && ed.now.count == 16);
-    chord_move(&ed, BTN_UP);
-    CHECK(ed.cursor == 7);
-    chord_move(&ed, BTN_DOWN);
+    CHECK(ed.cursor == 31 && put(N, 0) == CHORD_DONE && ed.now.count == 32);
+    /* up through the four rows, over the page's edge, and down again */
+    static const int rows[] = { 23, 15, 7, 7 }, back[] = { 15, 23, 31, 31 };
+    for (int i = 0; i < 4; ++i) {
+        chord_move(&ed, BTN_UP);
+        CHECK(ed.cursor == rows[i]);
+    }
+    for (int i = 0; i < 4; ++i) {
+        chord_move(&ed, BTN_DOWN);
+        CHECK(ed.cursor == back[i]);
+    }
+    ed.cursor = 15;
+    chord_move(&ed, BTN_RIGHT);
+    CHECK(ed.cursor == 16);
+    chord_move(&ed, BTN_LEFT);
     CHECK(ed.cursor == 15);
-    chord_move(&ed, BTN_UP), chord_move(&ed, BTN_UP);
-    CHECK(ed.cursor == 7);
-    chord_delete(&ed), chord_delete(&ed), chord_delete(&ed), chord_delete(&ed), chord_delete(&ed);
-    CHECK(ed.now.count == 11 && ed.cursor == 7);
-    chord_move(&ed, BTN_DOWN); /* the other row is shorter: to its end */
-    CHECK(ed.cursor == 11);
+    ed.cursor = 14;
+    for (int i = 0; i < 13; ++i)
+        chord_delete(&ed);
+    CHECK(ed.now.count == 19 && ed.cursor == 14);
+    chord_move(&ed, BTN_DOWN); /* the next row is shorter: to its end, the empty slot */
+    CHECK(ed.cursor == 19 && chord_edit_slot(&ed) == -1);
+    chord_move(&ed, BTN_DOWN);
+    CHECK(ed.cursor == 19);
     CHECK(chord_delete(&ed) == CHORD_NO_SLOT);
 }
 
@@ -477,7 +491,7 @@ static void test_detail(void)
         chord_detail_change(&ed, -1);
     SAME("A E/G# E/G#", loop());
     CHECK(ed.undos == before + 1);
-    chord_detail_move(&ed, BTN_LEFT);
+    chord_detail_move(&ed, BTN_RIGHT);
     chord_detail_change(&ed, 1);
     SAME("Am Em/G# Em/G#", loop()); /* the bass is stored as so many half steps */
     CHECK(ed.undos == before + 2 && ed.now.key_mode == SC_MODE_MINOR);
@@ -534,6 +548,204 @@ static void test_detail(void)
                 CHECK(b.root_pc == (a.root_pc + i) % 12 && b.stated_mask == a.stated_mask);
             }
         }
+}
+
+/* ---- Lengths and limits ---------------------------------------------------------------------- */
+
+static const char *said(void (*f)(int, char *, size_t), int n)
+{
+    static char text[32];
+    f(n, text, sizeof text);
+    return text;
+}
+
+static void lengths(int count, const int *l)
+{
+    static sc_song none;
+    chord_edit_open(&ed, &none, -1);
+    ed.now.count = (uint8_t)count;
+    for (int i = 0; i < count; ++i) {
+        const sc_slot f = { 0 };
+        ed.now.chord[i] = chord_make(&f);
+        ed.now.chord[i].length_16ths = (uint16_t)l[i];
+    }
+}
+
+/* What the screen says of a loop is what the engine plays: at 120 a 16th is 6000 frames. */
+static void as_played(void)
+{
+    static sc_song s;
+    sc_song_demo(&s);
+    s.tempo_bpm = 120.0f;
+    chord_edit_apply(&ed, &s);
+    sc_song_compile(&s);
+    CHECK(sc_song_loop_frames(&s, 48000) == (uint64_t)chord_edit_bars16(&ed) * 6000u);
+}
+
+static void test_lengths(void)
+{
+    printf("the undo history: %u bytes, a step %u\n", (unsigned)sizeof ed.step, (unsigned)sizeof ed.step[0]);
+    SAME("0 bars", said(bars_text, 0));
+    SAME("1 bar", said(bars_text, 16));
+    SAME("32 bars", said(bars_text, 512));
+    SAME("1 beat", said(bars_text, 4));
+    SAME("1 bar 2 beats", said(bars_text, 24));
+    SAME("2 bars 3/8", said(bars_text, 38));
+    SAME("7/16", said(bars_text, 7));
+    SAME("1/16", said(length_text, 1));
+    SAME("1/8", said(length_text, 2));
+    SAME("1/2 bar", said(length_text, 8));
+    SAME("6 beats", said(length_text, 24));
+    SAME("19/16", said(length_text, 19));
+    SAME("32 bars", said(length_text, 512));
+    SAME("", said(length_mark, 16));
+    SAME("3/4", said(length_mark, 12));
+    SAME("x4", said(length_mark, 64));
+    SAME("5/4", said(length_mark, 20));
+    static char seen[513][16];
+    for (int n = 0; n <= 512; ++n) { /* exact: no two lengths look the same */
+        length_text(n, seen[n], sizeof seen[n]);
+        for (int k = 0; k < n; ++k)
+            CHECK(strcmp(seen[k], seen[n]) != 0);
+    }
+
+    /* every built-in, and odd ones */
+    for (int p = -1; p < sc_progression_count(); ++p) {
+        chord_load(&ed, p);
+        as_played();
+        CHECK(chord_source_16ths(p) == chord_edit_bars16(&ed));
+    }
+    lengths(3, (const int[]){ 7, 24, 3 });
+    as_played();
+    lengths(3, (const int[]){ 400, 400, 1 }); /* a file may say so; the engine cuts it */
+    as_played();
+    CHECK(chord_edit_bars16(&ed) == 512);
+    lengths(2, (const int[]){ 0, 0 });
+    as_played();
+
+    /* a new chord is as long as the one before it, the first a bar; one that is replaced keeps its own */
+    empty(0, 0);
+    put(S, 0);
+    CHECK(ed.now.chord[0].length_16ths == 16);
+    ed.now.chord[0].length_16ths = 6;
+    put(W, 0), put(E, 0);
+    CHECK(ed.now.chord[1].length_16ths == 6 && ed.now.chord[2].length_16ths == 6);
+    ed.now.chord[1].length_16ths = 20;
+    ed.cursor = 1, ed.advance = 0;
+    put(N, 0);
+    CHECK(ed.now.chord[1].length_16ths == 20);
+
+    /* 32 bars: no chord, no copy, no longer length; less is always possible */
+    sc_chord heard;
+    lengths(4, (const int[]){ 128, 128, 128, 127 });
+    ed.cursor = 4;
+    chord_song was = ed.now;
+    CHECK(chord_edit_room(&ed) == CHORD_LONG && chord_place(&ed, S, 0, 0, 0, &heard) == CHORD_LONG && heard.h[0] == 0);
+    CHECK(chord_recolour(&ed, COLOUR_SEVENTH, &heard) == CHORD_LONG);
+    ed.cursor = 3;
+    CHECK(chord_edit_room(&ed) == CHORD_DONE); /* it would replace this one */
+    chord_detail_toggle(&ed);
+    ed.column = COL_LENGTH;
+    CHECK(chord_detail_copy(&ed) == CHORD_LONG && !memcmp(&was, &ed.now, sizeof was) && !ed.undos);
+    CHECK(chord_detail_change(&ed, 1) == CHORD_DONE && ed.now.chord[3].length_16ths == 128 && chord_edit_bars16(&ed) == 512);
+    was = ed.now;
+    CHECK(chord_detail_change(&ed, 1) == CHORD_LONG && !memcmp(&was, &ed.now, sizeof was));
+    CHECK(chord_detail_change(&ed, -1) == CHORD_DONE && ed.now.chord[3].length_16ths == 127); /* its own is a stop */
+    CHECK(chord_detail_change(&ed, -1) == CHORD_DONE && ed.now.chord[3].length_16ths == 64);
+    CHECK(chord_detail_copy(&ed) == CHORD_DONE && ed.now.chord[4].length_16ths == 64);
+    CHECK(chord_detail_copy(&ed) == CHORD_LONG);
+    lengths(2, (const int[]){ 500, 100 });
+    chord_detail_toggle(&ed);
+    ed.column = COL_LENGTH;
+    CHECK(chord_detail_change(&ed, -1) == CHORD_DONE && chord_detail_reset(&ed) == CHORD_DONE);
+
+    /* the steps of a length: from any there can be, both ways, and home again */
+    for (int n = 0; n <= 512; ++n) {
+        lengths(1, &n);
+        chord_detail_toggle(&ed);
+        ed.column = COL_LENGTH;
+        int at = n, stops = 0;
+        while (chord_detail_change(&ed, 1) == CHORD_DONE) {
+            CHECK(ed.now.chord[0].length_16ths > at);
+            at = ed.now.chord[0].length_16ths;
+            ++stops;
+        }
+        CHECK(at == 512 && stops <= 10);
+        int home = n == 512;
+        while (chord_detail_change(&ed, -1) == CHORD_DONE) {
+            CHECK(ed.now.chord[0].length_16ths < at);
+            at = ed.now.chord[0].length_16ths;
+            home |= at == n;
+        }
+        CHECK(home && at == (n ? 1 : 0));
+        while (ed.now.chord[0].length_16ths != n && chord_detail_change(&ed, 1) == CHORD_DONE)
+            ;
+        CHECK(ed.now.chord[0].length_16ths == n && !ed.undos); /* and it is as if nothing had been */
+    }
+}
+
+static void test_double(void)
+{
+    /* any loop with room comes back exactly, pushes and all; the undo knows each press */
+    lengths(4, (const int[]){ 16, 7, 24, 0 });
+    ed.now.chord[1].push = SC_PUSH_8TH;
+    ed.now.chord[2].push = SC_PUSH_QUARTER;
+    ed.now.chord[2].top_tone = 1;
+    chord_song first = ed.now;
+    chord_detail_toggle(&ed);
+    chord_detail_key(&ed);
+    chord_detail_move(&ed, BTN_LEFT);
+    CHECK(ed.on_key && ed.column == KEY_BARS);
+    SAME("BARS", chord_column_name(-1, KEY_BARS));
+    SAME("2 + 15/16", cell(-1, KEY_BARS));
+    CHECK(chord_detail_change(&ed, -1) == CHORD_ODD && chord_edit_odd(&ed) == 1); /* the second has no half */
+    CHECK(!memcmp(&first, &ed.now, sizeof first) && !ed.undos);
+    CHECK(chord_detail_reset(&ed) == CHORD_NOTHING);
+    CHECK(chord_detail_change(&ed, 1) == CHORD_DONE && chord_edit_bars16(&ed) == 94);
+    SAME("7/8", cell(1, COL_LENGTH));
+    SAME("3 bars", cell(2, COL_LENGTH));
+    CHECK(ed.now.chord[1].push == SC_PUSH_8TH && ed.now.chord[3].length_16ths == 0);
+    const chord_song twice = ed.now;
+    CHECK(chord_detail_change(&ed, 1) == CHORD_DONE && ed.undos == 2);
+    CHECK(chord_detail_change(&ed, -1) == CHORD_DONE && !memcmp(&twice, &ed.now, sizeof twice));
+    CHECK(chord_detail_change(&ed, -1) == CHORD_DONE && !memcmp(&first, &ed.now, sizeof first));
+    CHECK(ed.undos == 4 && chord_undo(&ed) && !memcmp(&twice, &ed.now, sizeof twice));
+    CHECK(chord_undo(&ed) && chord_undo(&ed) && chord_undo(&ed) && !memcmp(&first, &ed.now, sizeof first));
+    CHECK(chord_redo(&ed) && !memcmp(&twice, &ed.now, sizeof twice) && ed.on_key && ed.column == KEY_BARS);
+
+    /* up to 32 bars exactly, and no further */
+    chord_edit_init(&ed);
+    chord_detail_toggle(&ed), chord_detail_key(&ed);
+    ed.column = KEY_BARS;
+    int doubled = 0;
+    while (chord_detail_change(&ed, 1) == CHORD_DONE)
+        ++doubled;
+    CHECK(doubled == 3 && chord_edit_bars16(&ed) == 512);
+    const chord_song full = ed.now;
+    CHECK(chord_detail_change(&ed, 1) == CHORD_LONG && !memcmp(&full, &ed.now, sizeof full));
+    SAME("32", cell(-1, KEY_BARS));
+    int halved = 0;
+    while (chord_detail_change(&ed, -1) == CHORD_DONE)
+        ++halved;
+    CHECK(halved == 7 && chord_edit_bars16(&ed) == 4 && chord_edit_odd(&ed) == 0);
+    SAME("0 + 1 beat", cell(-1, KEY_BARS));
+
+    /* after a half, the next chord is a half too */
+    empty(0, 0);
+    put(S, 0), put(W, 0);
+    chord_detail_toggle(&ed), chord_detail_key(&ed);
+    ed.column = KEY_BARS;
+    chord_detail_change(&ed, -1);
+    chord_detail_toggle(&ed);
+    ed.cursor = 2, ed.advance = 0;
+    put(E, 0);
+    CHECK(ed.now.chord[2].length_16ths == 8 && chord_edit_bars16(&ed) == 24);
+
+    empty(0, 0);
+    chord_detail_toggle(&ed);
+    ed.column = KEY_BARS;
+    SAME("0", cell(-1, KEY_BARS));
+    CHECK(ed.on_key && chord_detail_change(&ed, 1) == CHORD_NO_SLOT && !ed.undos);
 }
 
 static void test_voicing(void)
@@ -719,6 +931,8 @@ int main(void)
     test_undo();
     test_load();
     test_detail();
+    test_lengths();
+    test_double();
     test_voicing();
     test_sounding();
     test_presses();

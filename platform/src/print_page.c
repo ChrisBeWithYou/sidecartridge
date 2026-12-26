@@ -122,7 +122,7 @@ const char *print_row_note(const print_page *p, int row)
 {
     static const char *const what[WHAT_COUNT] = { "bar-exact, ready to loop", "one loop in equal slices",
                                                   "one take after another", "one drum per slice",
-                                                  "held, then as stabs" };
+                                                  "held; up to 8 also as stabs" };
     switch (row) {
     case PROW_WHAT:     return what[p->what];
     case PROW_AMOUNT:   return shots(p) ? "one hit per slice" : p->what == WHAT_CHOPS ? "one per pad"
@@ -373,9 +373,30 @@ save_result save_job_run(save_job *s)
         const uint64_t got = print_job_render(&s->job, e, &s->song, save_put, &k);
         const int bad = wav_close(&k.w) != 0;
         s->result = k.stopped ? SAVE_STOPPED : bad || got < k.total ? SAVE_CANNOT_WRITE : SAVE_OK;
-        if (s->result != SAVE_OK)
+        if (s->result != SAVE_OK) {
             (void)remove(path);
+        } else {
+            char line[PRINT_NOTE_MAX];
+            print_job_note(line, sizeof line, &s->job, &s->song, PRINT_FILE_RATE, NULL, s->name);
+            s->no_note = !print_note_add(s->dir, line, true);
+        }
     }
     free(mem);
     return s->result;
+}
+
+/* ---- Silence --------------------------------------------------------------------- */
+
+void hush_begin(sc_cmd *c)
+{
+    memset(c, 0, sizeof *c);
+    c->type = SC_CMD_PRINT;
+    c->u.print.loops = 1;
+    c->u.print.preroll_ms = 60000; /* never reached */
+    c->u.print.start = SC_PRINT_START_CLEAN;
+}
+
+int hush_done(const sc_stats *st)
+{
+    return st->print_phase == SC_PRINT_PREROLL && st->print_end != 0; /* 0 while it fades */
 }

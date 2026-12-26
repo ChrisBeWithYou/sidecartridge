@@ -1,0 +1,67 @@
+# The CHORDS list with songs in it, and files that came from a computer. With the folder song_pages.txt
+# left, and in it the three files of songs-from-outside, copied just now and with one and the same date
+# (touch -r one of them on the others), so that they are the first three, in the order of their names:
+#   sidecartridge --screen stage --songs-dir songs-test --script chord_list_pages.txt
+800 L1
+1000 Up
+# OPEN: the newest first, two that cannot be read with the reason, the folder below
+1200 South
+1800 shot list-01-songs.bmp
+1900 Up
+2000 South
+2300 shot list-02-first.bmp
+2400 East
+# CHORDS: your songs above the others
+2600 Left
+2700 Left
+2800 Left
+2900 South
+3500 shot list-03-chords-top.bmp
+3600 Left
+3700 Left
+3800 Left
+3900 Right
+4300 shot list-04-your-songs.bmp
+4400 Right
+4500 Right
+4900 shot list-05-blues.bmp
+5000 Right
+5400 shot list-06-jazz.bmp
+5500 Right
+5600 Right
+6000 shot list-07-modal.bmp
+6100 Right
+6200 Right
+6600 shot list-08-last.bmp
+# one of your songs: its chords and mode, this key, tempo and band
+6700 Left
+6720 Left
+6740 Left
+6760 Left
+6780 Left
+6800 Left
+6820 Left
+7000 South
+7500 shot list-09-taken.bmp
+7600 East
+8000 shot list-10-row-after.bmp
+8100 South
+8300 R2
+8700 shot list-11-undone.bmp
+8800 Select+
+9600 shot list-12-help.bmp
+9700 Select-
+9800 East
+9900 East
+# the one typed on a computer has only chords: the ready band sits down to it
+10000 Left
+10100 Left
+10200 Left
+10300 Left
+10500 South
+10900 Up
+11000 Up
+11100 Up
+11300 South
+12200 shot list-13-typed-song.bmp
+12300 Start

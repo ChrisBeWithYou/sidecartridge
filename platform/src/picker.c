@@ -1,5 +1,7 @@
 /* The band picker's state. See picker.h. No SDL. */
 #include "picker.h"
+#include "font.h"
+#include "chip_order.h"
 #include "motion.h"
 #include "stage_model.h"
 
@@ -39,6 +41,7 @@ int label_slide_at(const label_slide *s, double now, double span, double *old_dx
 void picker_init(picker *p)
 {
     memset(p, 0, sizeof *p);
+    p->row = p->from = ROW_CHIP;
     p->t_open = p->t_row = p->t_nudge = -1e9;
     label_slide_reset(&p->cart, 0);
     label_slide_reset(&p->crate, 0);
@@ -74,10 +77,14 @@ static void ask(picker_request *out, int type, int dir, int seat)
 
 int picker_change(picker *p, int dir, double now, picker_request *out)
 {
-    static const uint8_t type[ROW_COUNT] = { REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE, REQ_NONE };
+    static const uint8_t type[ROW_COUNT] = { REQ_NONE, REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE, REQ_NONE };
     dir = dir < 0 ? -1 : 1;
     p->nudge = dir;
     p->t_nudge = now;
+    if (p->row == ROW_SONG) {
+        p->act = (p->act + SONG_ACTS + dir) % SONG_ACTS;
+        return 0;
+    }
     if (p->row == ROW_PLAYERS) {
         p->chair = (p->chair + SC_MAX_SEATS + dir) % SC_MAX_SEATS;
         label_slide_reset(&p->who, 0);
@@ -137,15 +144,46 @@ void picker_effect_refused(picker *p)
     label_slide_reset(&p->amount, 0);
 }
 
+/* ---- The song --------------------------------------------------------------------- */
+
+const char *song_act_name(int act)
+{
+    static const char *const name[SONG_ACTS] = { "OPEN", "SAVE", "COPY", "NEW", "CHORDS", "NAME", "TITLE" };
+    return name[act < 0 || act >= SONG_ACTS ? 0 : act];
+}
+
+const char *song_act_about(int act)
+{
+    static const char *const about[SONG_ACTS] = {
+        "another song you have saved", "into this song's file, now", "go on in a copy, keep this one",
+        "a blank song, to write chords in", "swap the chords, keep the band", "give this song another name",
+        "stop here, back to the start screen"
+    };
+    return about[act < 0 || act >= SONG_ACTS ? 0 : act];
+}
+
+void song_act_place(int act, int w, int *x, int *wide)
+{
+    int words = 0, before = 0;
+    for (int i = 0; i < SONG_ACTS; ++i) {
+        const int n = font_measure(FONT_UI_M, song_act_name(i));
+        words += n;
+        before += i < act ? n : 0;
+    }
+    const int air = (w - words) / SONG_ACTS;
+    *x = (w - words - air * SONG_ACTS) / 2 + before + act * air;
+    *wide = font_measure(FONT_UI_M, song_act_name(act)) + air;
+}
+
 /* ---- Layout --------------------------------------------------------------------- */
 
 #define EDGE    16  /* to the sides of the screen */
 #define TOP     8
-#define GAP     6
+#define GAP     4
 #define BAR     24  /* the hint bar and a gap */
 #define TALL    720 /* from here on the players stand below the rows */
 #define ROOM    140 /* for them, numbers and hint bar included */
-#define STRIP   44
+#define STRIP   36  /* a line of the large face and no more: six rows, and the tall one needs 248 */
 
 int picker_shows_players(int h)
 {
@@ -155,7 +193,7 @@ int picker_shows_players(int h)
 void picker_layout(const picker *p, int w, int h, double now, int still, picker_box out[ROW_COUNT])
 {
     int bottom = h - (picker_shows_players(h) ? ROOM : BAR);
-    int strip = picker_shows_players(h) ? STRIP + 6 : STRIP;
+    int strip = picker_shows_players(h) ? STRIP + 8 : STRIP;
     int spare = bottom - TOP - (ROW_COUNT - 1) * GAP - ROW_COUNT * strip; /* the tall row's */
     double u = still ? 1.0 : ease_out(motion_progress(now, p->t_row, T_M));
     int grown = p->row == p->from ? spare : (int)((double)spare * u);
@@ -187,6 +225,13 @@ int picker_mute_seat(int button)
         if (mute_button[i] == button)
             return i;
     return -1;
+}
+
+void mutes_send(uint32_t *left, uint32_t want, int (*send)(void *to, int seat, int on), void *to)
+{
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (((*left >> i) & 1u) && send(to, i, (int)((want >> i) & 1u)))
+            *left &= ~(1u << i);
 }
 
 int picker_home_role(int seat)
@@ -314,7 +359,7 @@ static int holds(const sound_pick *p, const sc_seat *seat, int style)
  * hand is left. */
 static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int style)
 {
-    const int next = (seat->patch.engine + 1) % SC_ENGINE_COUNT;
+    const int next = chip_step(seat->patch.engine, 1);
     if (!holds(p, seat, style)) {
         p->role = seat->role;
         p->style = (int8_t)style;

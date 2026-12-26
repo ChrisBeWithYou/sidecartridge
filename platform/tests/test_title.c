@@ -1,9 +1,11 @@
 /* The start screen: places, letters, timeline and what buttons do on it. Plain C, no SDL. */
 #include "title_shape.h"
+#include "chip_order.h"
 #include "app.h"
 #include "stage_model.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 static int checks, failures;
@@ -47,6 +49,20 @@ static void test_layout(void)
         CHECK(inside(&l.plate, &screen) && inside(&l.window, &l.plate) && inside(&name, &l.plate) && inside(&row, &l.plate));
         CHECK(l.window.y + l.window.h + TITLE_FRAME <= name.y && name.y + name.h <= row.y);
         CHECK(l.chip_y + 14 <= l.window.y - TITLE_FRAME);
+        /* the choices side by side in the middle, under the plate, with room for a hint on each side */
+        title_state t;
+        title_init(&t, 1, MOTION_FULL);
+        for (int k = 0; k < 4; ++k) {
+            title_offer(&t, k & 1, k >> 1);
+            const int n = 3 + (k & 1) + (k >> 1);
+            const title_rect a = title_menu_place(&t, &l, 0), b = title_menu_place(&t, &l, n - 1);
+            CHECK(a.y >= l.plate.y + l.plate.h && a.y + a.h <= h && a.x >= TITLE_HINT_W && b.x + b.w <= w - TITLE_HINT_W);
+            CHECK(a.x + b.x + b.w == w);
+            for (int i = 1; i < n; ++i) {
+                const title_rect c = title_menu_place(&t, &l, i - 1), d = title_menu_place(&t, &l, i);
+                CHECK(d.x == c.x + c.w && d.w > 0);
+            }
+        }
         /* the window is around the Stage's flower, and all of it fits, seeds included */
         CHECK(2 * l.window.x + l.window.w == (int)(2.0f * s.cx) && 2 * l.window.y + l.window.h == (int)(2.0f * s.cy));
         CHECK(0.9f * s.scale * 1.03f * 152.0f <= 0.5f * (float)l.window.w);
@@ -257,7 +273,7 @@ static void test_press(void)
 
     /* no motion: a cut; no start screen: nothing is taken */
     s = begun(MOTION_OFF, 1);
-    CHECK(title_button(&s, BTN_UP, 1, 1500.0, &held) == TITLE_BEGIN && s.phase == TITLE_GONE);
+    CHECK(title_button(&s, BTN_SOUTH, 1, 1500.0, &held) == TITLE_BEGIN && s.phase == TITLE_GONE);
     title_init(&s, 0, MOTION_FULL);
     CHECK(title_button(&s, BTN_UP, 1, 1500.0, &held) == TITLE_PASS && !title_tick(&s, 1500.0));
 
@@ -269,13 +285,254 @@ static void test_press(void)
     CHECK(title_button(&s, BTN_START, 1, 2550.0, &held) == TITLE_PASS && held == 1u << BTN_START);
 }
 
+/* What stands there and what is pointed at, for every state of the card; who may press what. */
+static void test_choices(void)
+{
+    static const struct { int last, saved, offers, first; } k[] = {
+        { 0, 0, 1 << TITLE_START | 1 << TITLE_NEW | 1 << TITLE_EXIT, TITLE_START },    /* the first time */
+        { 0, 1, 1 << TITLE_START | 1 << TITLE_LOAD | 1 << TITLE_NEW | 1 << TITLE_EXIT, TITLE_START }, /* the last one is lost */
+        { 1, 1, (1 << TITLE_CHOICES) - 1, TITLE_CONTINUE },
+        { 1, 0, 1 << TITLE_START | 1 << TITLE_CONTINUE | 1 << TITLE_NEW | 1 << TITLE_EXIT, TITLE_CONTINUE },
+    };
+    uint32_t held;
+    for (int m = MOTION_OFF; m <= MOTION_FULL; ++m)
+        for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
+            title_state s = begun(m, 1);
+            CHECK(s.choice == TITLE_START && s.offers == (1u << TITLE_START | 1u << TITLE_NEW | 1u << TITLE_EXIT)); /* until told */
+            title_offer(&s, k[i].last, k[i].saved);
+            CHECK((int)s.offers == k[i].offers && s.choice == k[i].first);
+            /* any button but the D-pad takes what is pointed at, from the first frame on */
+            for (int b = BTN_NORTH; b < BTN_COUNT; ++b) {
+                if (b == BTN_L1 || b == BTN_R1)
+                    continue; /* they plug in another chip */
+                title_state c = s;
+                held = 1u << b;
+                CHECK(title_button(&c, b, 1, 1001.0, &held) == TITLE_BEGIN && c.choice == k[i].first && !held);
+                CHECK(c.phase == (m == MOTION_OFF ? TITLE_GONE : TITLE_LEAVING));
+                CHECK(title_button(&c, b, 0, 1050.0, &held) == TITLE_ATE); /* its release is this screen's too */
+                CHECK(title_button(&c, b, 1, 1100.0, &held) == TITLE_PASS);
+            }
+            /* the D-pad goes round what is offered, in order, and stays on the screen */
+            int seen = 0;
+            for (int step = 0; step < TITLE_CHOICES; ++step) {
+                const int was = s.choice;
+                held = 1u << BTN_RIGHT;
+                CHECK(title_button(&s, BTN_RIGHT, 1, 2000.0, &held) == TITLE_ATE && !held && s.phase == TITLE_SHOWN);
+                CHECK(title_button(&s, BTN_RIGHT, 0, 2010.0, &held) == TITLE_ATE && (s.offers >> s.choice) & 1u);
+                title_button(&s, BTN_LEFT, 1, 2020.0, &held);
+                title_button(&s, BTN_LEFT, 0, 2030.0, &held);
+                CHECK(s.choice == was);
+                title_button(&s, step & 1 ? BTN_DOWN : BTN_RIGHT, 1, 2040.0, &held);
+                title_button(&s, step & 1 ? BTN_DOWN : BTN_RIGHT, 0, 2050.0, &held);
+                seen |= 1 << s.choice;
+            }
+            CHECK(seen == k[i].offers);
+            /* EXIT stands last, a step to the left of the first, and the window does not open for it */
+            s.choice = TITLE_START;
+            title_button(&s, BTN_LEFT, 1, 2100.0, &held);
+            title_button(&s, BTN_LEFT, 0, 2110.0, &held);
+            CHECK(s.choice == TITLE_EXIT);
+            CHECK(title_button(&s, BTN_EAST, 1, 2200.0, &held) == TITLE_ASK && s.phase == TITLE_SHOWN && s.choice == TITLE_EXIT);
+            CHECK(title_button(&s, BTN_EAST, 0, 2250.0, &held) == TITLE_ATE && !title_tick(&s, 2300.0));
+            /* LOAD opens the list and the screen waits behind it; a song picked there opens the window */
+            if (!k[i].saved)
+                continue;
+            s.choice = TITLE_LOAD;
+            CHECK(title_button(&s, BTN_SOUTH, 1, 3000.0, &held) == TITLE_ASK && s.phase == TITLE_SHOWN);
+            CHECK(title_button(&s, BTN_SOUTH, 0, 3050.0, &held) == TITLE_ATE && !title_tick(&s, 3100.0));
+            title_leave(&s, 4000.0, -1);
+            CHECK(s.phase == (m == MOTION_OFF ? TITLE_GONE : TITLE_LEAVING) && s.t_press == 4000.0 && !s.early);
+            title_leave(&s, 5000.0, -1);
+            CHECK(s.t_press == 4000.0);
+        }
+}
+
+/* A start screen with five chips that has been up for a while. */
+static title_state with_chips(int motion, int first, int last)
+{
+    title_state s;
+    title_init(&s, 1, motion);
+    title_chips(&s, first, first);
+    title_offer(&s, last, last);
+    title_tick(&s, 1000.0);
+    return s;
+}
+
+static void step(title_state *s, int button, double at)
+{
+    uint32_t held = 1u << button;
+    CHECK(title_button(s, button, 1, at, &held) == TITLE_ATE && !held && s->phase == TITLE_SHOWN);
+    CHECK(title_button(s, button, 0, at + 30.0, &held) == TITLE_ATE);
+}
+
+/* Left, gone, and back again: nothing of the last time is left, and it arrives as the first time. */
+static void test_again(void)
+{
+    uint32_t held = 0;
+    for (int m = MOTION_OFF; m <= MOTION_FULL; ++m) {
+        title_state s = with_chips(m, 1, 1), first;
+        for (int k = 0; k < 10; ++k) {
+            const double t = 1000.0 + 20000.0 * k;
+            title_init(&s, 1, m);
+            title_chips(&s, 1, 1);
+            title_offer(&s, 1, 1);
+            CHECK(s.phase == TITLE_SHOWN && s.choice == TITLE_CONTINUE && s.t0 < 0.0 && !title_tick(&s, t));
+            for (double d = 0.0; d < 2.5 * TITLE_CYCLE_MS; d += 250.0) { /* the picture and the timer */
+                title_pose a, b;
+                title_layout l;
+                title_layout_compute(&l, 640, 480);
+                if (!k)
+                    first = s;
+                title_pose_at(&first, &l, 1000.0 + d, &a);
+                title_pose_at(&s, &l, t + d, &b);
+                CHECK(a.plate.y == b.plate.y && a.chip == b.chip && a.contacts == b.contacts && a.flower == b.flower &&
+                      a.look == b.look && a.letter[TITLE_LETTERS - 1] == b.letter[TITLE_LETTERS - 1]);
+            }
+            step(&s, BTN_R1, t + 14000.0);
+            CHECK(title_button(&s, BTN_SOUTH, 1, t + 15000.0, &held) == TITLE_BEGIN && s.chip == 1);
+            for (double d = 15000.0; d < 17000.0; d += 16.0)
+                title_tick(&s, t + d);
+            CHECK(s.phase == TITLE_GONE);
+        }
+    }
+}
+
+/* The cartridges: by themselves, by hand, and which one the band gets. */
+static void test_chips(void)
+{
+    uint32_t held = 0;
+    for (int m = MOTION_OFF; m <= MOTION_FULL; ++m) {
+        const double begin = 1000.0 + (m == MOTION_FULL ? TITLE_DONE_MS : 0.0);
+        for (int first = 0; first < 5; ++first) {
+            title_state s = with_chips(m, first, 0);
+            for (int k = 0; k < 12; ++k) { /* round and round, whatever happened between */
+                CHECK(title_chip(&s, begin + k * TITLE_CYCLE_MS + 1.0) == chip_step(first, k));
+                CHECK(title_chip(&s, begin + (k + 1) * TITLE_CYCLE_MS - 1.0) == chip_step(first, k));
+            }
+            /* by hand: at once, both ways round, and then it stays */
+            const double t = begin + 1.5 * TITLE_CYCLE_MS;
+            step(&s, BTN_R1, t);
+            CHECK(title_chip(&s, t) == chip_step(first, 2) && title_chip(&s, t + 1e6) == chip_step(first, 2));
+            for (int k = 0; k < 6; ++k)
+                step(&s, BTN_L1, t + 1000.0 * (k + 1));
+            CHECK(title_chip(&s, t + 1e6) == chip_step(first, 2 - 6) && s.stopped);
+        }
+        for (int pick = TITLE_START; pick < TITLE_CHOICES; ++pick) {
+            if (pick == TITLE_LOAD || pick == TITLE_EXIT)
+                continue;
+            /* START and NEW take what is shown, by hand or by the timer; CONTINUE the song's own */
+            title_state s = with_chips(m, 1, 1);
+            s.choice = pick;
+            CHECK(title_button(&s, BTN_SOUTH, 1, begin + 2.2 * TITLE_CYCLE_MS, &held) == TITLE_BEGIN);
+            CHECK(s.chip == (pick == TITLE_CONTINUE ? 1 : chip_step(1, 2)) && title_chip(&s, 1e7) == s.chip);
+            s = with_chips(m, 1, 1);
+            s.choice = pick;
+            step(&s, BTN_L1, begin + 100.0);
+            CHECK(title_button(&s, BTN_START, 1, begin + 900.0, &held) == TITLE_BEGIN);
+            CHECK(s.chip == (pick == TITLE_CONTINUE ? 1 : chip_step(1, -1)));
+        }
+        /* the timer is just pulling one out: the band gets the one that is still seen, not the next. After R1
+         * it gets the one that was asked for */
+        for (int by_hand = 0; m == MOTION_FULL && by_hand < 2; ++by_hand)
+            for (double t = 0.0; t < 2.0 * TITLE_OUT_MS; t += 10.0) {
+                title_state o = with_chips(m, 1, 0);
+                title_layout l;
+                title_pose q;
+                const double now = begin + TITLE_CYCLE_MS + t;
+                if (by_hand)
+                    step(&o, BTN_R1, now - t + 1.0);
+                title_layout_compute(&l, 640, 480);
+                title_pose_at(&o, &l, now, &q);
+                CHECK(title_button(&o, BTN_SOUTH, 1, now + 1.0, &held) == TITLE_BEGIN);
+                CHECK(o.chip == (by_hand ? chip_step(1, 2) : t + 1.0 < TITLE_OUT_MS ? q.chip : chip_step(1, 1)));
+                CHECK(title_chip(&o, now + 1000.0) == o.chip);
+            }
+        title_state s = with_chips(m, 2, 1); /* back from a band that is not kept: CONTINUE is another song */
+        title_chips(&s, 2, 4);
+        CHECK(title_chip(&s, begin + 1.0) == 2);
+        CHECK(title_button(&s, BTN_SOUTH, 1, begin + 10.0, &held) == TITLE_BEGIN && s.chip == 4);
+        s = with_chips(m, 2, 1); /* a song from the list brings its own */
+        title_leave(&s, begin + 3.3 * TITLE_CYCLE_MS, 4);
+        CHECK(s.chip == 4);
+    }
+
+    /* the swap: out at the top, another in, and it sits; the wave sets out from there */
+    const int next = chip_step(0, 1);
+    const double at0 = TITLE_DONE_MS + TITLE_CYCLE_MS;
+    title_state s = with_chips(MOTION_FULL, 0, 0);
+    for (int z = 0; z < SIZES; ++z) {
+        title_layout l;
+        title_layout_compute(&l, sizes[z][0], sizes[z][1]);
+        CHECK(!memcmp(&l.plate, &(title_rect){ at(&s, z, at0 - 1.0).plate.x, at(&s, z, at0 - 1.0).plate.y, l.plate.w, l.plate.h }, sizeof l.plate));
+        int was = l.plate.y;
+        for (double t = 0.0; t < TITLE_OUT_MS; t += 10.0) {
+            const title_pose q = at(&s, z, at0 + t);
+            CHECK(q.chip == 0 && q.plate.y <= was && q.cover && !q.contacts && !q.lights);
+            was = q.plate.y;
+        }
+        CHECK(at(&s, z, at0 + TITLE_OUT_MS).plate.y == -l.plate.h);
+        for (double t = TITLE_OUT_MS; t < TITLE_OUT_MS + TITLE_IN_MS; t += 10.0) {
+            const title_pose q = at(&s, z, at0 + t);
+            CHECK(q.chip == next && q.plate.y >= was - l.h && q.window.y - q.plate.y == l.window.y - l.plate.y);
+        }
+        CHECK(at(&s, z, at0 + 210.0).plate.y == l.plate.y + 4 && at(&s, z, at0 + TITLE_SWAP_MS).plate.y == l.plate.y);
+        const title_pose q = at(&s, z, at0 + 400.0);
+        CHECK(complete(&q) && q.chip == next && q.wave_at == 1000.0 + at0 + TITLE_SWAP_MS); /* over in 0.4 s */
+    }
+
+    /* a rhythm on R1 faster than the swap: every press counts and the cartridge never jumps */
+    s = with_chips(MOTION_FULL, 0, 0);
+    for (int k = 0; k < 9; ++k) {
+        const double t = 3000.0 + 60.0 * k + 17.0 * (k & 1);
+        const title_pose before = at(&s, 0, t);
+        step(&s, BTN_R1, 1000.0 + t);
+        const title_pose after = at(&s, 0, t);
+        CHECK(abs(after.plate.y - before.plate.y) <= 1 && title_chip(&s, 1000.0 + t) == chip_step(0, k + 1));
+    }
+
+    /* CONTINUE from another chip: the song's cartridge goes in first, then the window opens */
+    s = with_chips(MOTION_FULL, 1, 1);
+    const double go = 1000.0 + TITLE_DONE_MS + 1.5 * TITLE_CYCLE_MS;
+    title_button(&s, BTN_SOUTH, 1, go, &held);
+    title_beat(&s, go + 20.0);
+    CHECK(s.t_go == go + TITLE_SWAP_MS && at(&s, 0, go - 1000.0 + 50.0).chip == chip_step(1, 1) && at(&s, 0, go - 1000.0 + 150.0).chip == 1);
+    CHECK(title_tick(&s, go + 21.0) && !title_tick(&s, go + TITLE_SWAP_MS + TITLE_OPEN_MS - 1.0) && s.phase == TITLE_LEAVING);
+    title_tick(&s, go + TITLE_SWAP_MS + TITLE_OPEN_MS);
+    CHECK(s.phase == TITLE_GONE);
+    /* on its own chip nothing is swapped and nothing waits */
+    s = with_chips(MOTION_FULL, 1, 1);
+    title_button(&s, BTN_SOUTH, 1, 4000.0, &held);
+    title_beat(&s, 4020.0);
+    CHECK(s.t_go == 4020.0 && s.t_swap < 0.0);
+
+    /* while it still falls there is nothing to pull out: another one falls */
+    s = with_chips(MOTION_FULL, 1, 0);
+    step(&s, BTN_R1, 1100.0);
+    CHECK(at(&s, 0, 101.0).chip == chip_step(1, 1) && s.t_swap < 0.0 && at(&s, 0, 101.0).plate.y < 32);
+    /* no motion: it is there on the next frame */
+    s = with_chips(MOTION_OFF, 1, 0);
+    step(&s, BTN_R1, 2000.0);
+    const title_pose cut = at(&s, 0, 1000.0);
+    CHECK(complete(&cut) && cut.chip == chip_step(1, 1) && cut.wave_at < 0.0);
+    /* nonsense from outside */
+    title_chips(&s, 99, 99);
+    CHECK(s.chip == chip_at(0) && s.own == s.chip);
+
+    /* a first launch: from the 8-bit chip through the newer ones, and round to the oldest */
+    static const int first_time[6] = { SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_SID,
+                                       SC_ENGINE_CHIP };
+    s = with_chips(MOTION_FULL, SC_ENGINE_CHIP, 0);
+    for (int k = 0; k < 6; ++k)
+        CHECK(title_chip(&s, 1000.0 + TITLE_DONE_MS + (k + 0.5) * TITLE_CYCLE_MS) == first_time[k]);
+}
+
 static void test_rest(void)
 {
     title_state s = begun(MOTION_FULL, 3);
     uint32_t held = 0;
     CHECK(title_notes(&s, 1281.0) == 0 && title_notes(&s, 1282.0) == 1 && title_notes(&s, 1350.0) == 3);
     CHECK(title_notes(&s, 1470.0) == 12 && title_notes(&s, 1583.0) == 0);
-    title_button(&s, BTN_UP, 1, 1350.0, &held);
+    title_button(&s, BTN_SOUTH, 1, 1350.0, &held);
     CHECK(title_notes(&s, 1350.0) == 0);
 
     s = begun(MOTION_FULL, 3);
@@ -293,6 +550,9 @@ int main(void)
     test_letters();
     test_arrival();
     test_press();
+    test_choices();
+    test_again();
+    test_chips();
     test_rest();
     printf("test_title: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

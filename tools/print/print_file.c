@@ -131,6 +131,12 @@ bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate
     return sc_shots_plan_make(&take, kind, rate, out);
 }
 
+/* How long the whole file is, a ringing end not counted. */
+static uint32_t file_16ths(const print_job *j, const sc_print_plan *plan)
+{
+    return plan->loop_16ths * plan->loops * (j->kind == PRINT_SESSION ? j->takes : 1u);
+}
+
 void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song,
                     uint32_t rate, const char *seat)
 {
@@ -152,8 +158,8 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
         if (kind == SC_SHOTS_DRUMS && !song->tape && !song->vinyl)
             name.take = -1; /* every take has the same drums */
     } else {
-        if (sc_print_plan_make(song, &j->p, rate, &plan))
-            name.bars = plan.loop_16ths % 16u == 0 ? plan.loop_16ths / 16u : 0;
+        const uint32_t bars16 = sc_print_plan_make(song, &j->p, rate, &plan) ? file_16ths(j, &plan) : 0;
+        name.bars = bars16 % 16u == 0 && bars16 < 16u * 1000u ? bars16 / 16u : 0; /* three digits fit */
         if (j->kind == PRINT_CHOP)
             name.slices = j->p.regions;
         if (j->kind == PRINT_SESSION) {
@@ -188,4 +194,118 @@ uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
     }
     return sc_print_session(e, song, &j->p, j->take, j->kind == PRINT_SESSION ? j->takes : 1u, sink,
                             user);
+}
+
+/* ---- Notes --------------------------------------------------------------------------- */
+
+typedef struct note_text { char *s; size_t n, cap; } note_text;
+
+static void add(note_text *t, const char *s)
+{
+    const size_t k = strlen(s);
+    if (t->n + k >= t->cap)
+        return;
+    memcpy(t->s + t->n, s, k + 1);
+    t->n += k;
+}
+
+static void add_count(note_text *t, unsigned n, const char *one, const char *more)
+{
+    char s[64];
+    snprintf(s, sizeof s, " | %u %s", n, n == 1 ? one : more);
+    add(t, s);
+}
+
+size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *song, uint32_t rate,
+                      const char *seat, const char *file)
+{
+    static const char *const mode[SC_MODE_COUNT] = { "major", "minor", "dorian", "mixolydian", "phrygian", "lydian",
+                                                     "harmonic minor", "melodic minor", "locrian" };
+    note_text t = { out, 0, cap };
+    char sym[SC_SYMBOL_MAX], line[80];
+    sc_print_plan plan;
+    sc_shots_plan shots;
+    sc_slot root;
+    sc_chord tonic;
+    uint8_t kind = 0;
+    const bool one_shots = print_job_shots(j->kind, &kind) != 0;
+    memset(&plan, 0, sizeof plan);
+    const bool planned = !one_shots && sc_print_plan_make(song, &j->p, rate, &plan);
+    if (cap)
+        out[0] = 0;
+    add(&t, file);
+    add(&t, " |");
+    for (int i = 0; i < song->chord_count; ++i) {
+        sc_chord_symbol(&song->chords[i], song->key_root, song->key_mode, SC_SYMBOL_GRID, sym, NULL);
+        add(&t, " ");
+        add(&t, sym);
+    }
+    if (!song->chord_count)
+        add(&t, " no chords");
+
+    memset(&root, 0, sizeof root); /* the name of a major chord is that of its root */
+    memset(&tonic, 0, sizeof tonic);
+    root.triad_explicit = 1;
+    root.triad = SC_TRIAD_MAJ;
+    sc_slot_pack(tonic.h, &root);
+    sc_chord_symbol(&tonic, song->key_root, song->key_mode, SC_SYMBOL_FULL, sym, NULL);
+    snprintf(line, sizeof line, " | %s %s | %.7g BPM", sym, mode[song->key_mode < SC_MODE_COUNT ? song->key_mode : 0],
+             (double)(planned ? plan.tempo_bpm : song->tempo_bpm));
+    add(&t, line);
+    if (one_shots) {
+        const unsigned n = print_job_shots_plan(j, song, rate, &shots) ? (unsigned)shots.slices : 0;
+        if (kind == SC_SHOTS_DRUMS)
+            add_count(&t, n, "slice, drum hits", "slices, drum hits");
+        else
+            add_count(&t, n, "slice, chord hits", "slices, chord hits");
+    } else if (planned) {
+        const uint32_t n16 = file_16ths(j, &plan);
+        snprintf(line, sizeof line, " | %.6g %s", n16 / 16.0, n16 == 16 ? "bar" : "bars");
+        add(&t, line);
+        if (j->kind == PRINT_SESSION)
+            add_count(&t, j->takes, "take", "takes");
+        else
+            add_count(&t, plan.loops, "loop", "loops");
+        if (j->p.regions > 1)
+            add_count(&t, j->p.regions, "slice", "slices");
+    }
+    if (j->take > 0) {
+        snprintf(line, sizeof line, " | take %u", (unsigned)j->take);
+        add(&t, line);
+    }
+    if (seat) {
+        snprintf(line, sizeof line, " | only %s", seat);
+        add(&t, line);
+    }
+    return t.n;
+}
+
+bool print_note_add(const char *dir, const char *line, bool create)
+{
+    char path[1024], text[PRINT_NOTE_MAX + 2];
+    const int k = snprintf(path, sizeof path, "%s/%s", dir, PRINT_NOTES);
+    if (k < 0 || (size_t)k >= sizeof path)
+        return false;
+    int last = 0x0A;
+    FILE *f = fopen(path, "rb");
+    if (f) {
+        if (fseek(f, -1, SEEK_END) == 0)
+            last = fgetc(f);
+        fclose(f);
+    } else if (errno != ENOENT) { /* it is there and cannot be read: how its last line ends is not known */
+        return false;
+    } else if (!create) {
+        return true;
+    }
+    const int n = snprintf(text, sizeof text, "%s%s\n", last == 0x0A ? "" : "\n", line);
+    if (n < 0 || (size_t)n >= sizeof text)
+        return false;
+    f = fopen(path, "ab");
+    if (!f)
+        return false;
+    bool ok = fwrite(text, 1, (size_t)n, f) == (size_t)n && fflush(f) == 0;
+#ifndef _WIN32
+    ok = ok && (fsync(fileno(f)) == 0 || errno == EINVAL);
+#endif
+    return fclose(f) == 0 && ok;
 }

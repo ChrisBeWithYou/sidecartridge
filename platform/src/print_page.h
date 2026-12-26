@@ -122,6 +122,7 @@ typedef struct save_job {
 
     /* result */
     save_result result;
+    int       no_note;       /* the file is there, but its line could not be written */
     char      name[SC_PRINT_NAME_MAX + 16]; /* with counter and extension */
 } save_job;
 
@@ -129,7 +130,13 @@ void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_
                   const char *style, const char *dir);
 /* Renders and writes the file; takes as long as it takes, so call it from a worker. Makes the
  * folder, never replaces a file (a counter is added: name-2.wav), and leaves no half-written
- * file behind. */
+ * file behind. A file that is complete gets its line in PRINT_NOTES (print_file.h). */
 save_result save_job_run(save_job *s);
+
+/* Silence at once: a print that never gets past its silent beginning. The engine fades what sounds in 5
+ * ms and clears everything that would ring on; SC_CMD_STOP once hush_done ends it. The band does not
+ * play afterwards. */
+void hush_begin(sc_cmd *c);
+int  hush_done(const sc_stats *st);
 
 #endif /* SC_PRINT_PAGE_H */

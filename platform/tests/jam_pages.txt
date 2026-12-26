@@ -1,0 +1,23 @@
+# START is only to play with: the band jams, is muted and changed, and nothing is written, not even as
+# the app quits. With an empty folder of its own, which must not be there afterwards:
+#   sidecartridge --screen title --songs-dir songs-jam --script jam_pages.txt
+1800 South
+4000 L1+
+4300 Left
+4600 L1-
+4800 Select+
+4900 Start
+5000 Select-
+5200 L1
+5400 Right
+6500 Up
+9000 shot jam-01-not-saved.bmp
+# NEW would lose it: said once
+9100 Left
+9200 Left
+9300 Left
+9400 Left
+9500 South
+9900 shot jam-02-said-once.bmp
+10000 Down
+10500 shot jam-03-row-closed.bmp

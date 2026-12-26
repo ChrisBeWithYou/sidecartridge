@@ -278,11 +278,15 @@ static void put(writer *w, const char *fmt, ...)
         w->n += (size_t)k;
 }
 
-/* With as few digits as bring the same number back. */
+/* With as few digits as bring the same number back, but never fewer than stand before the point:
+ * those would come out as "1e+02". */
 static void put_float(writer *w, float v)
 {
     char s[32];
-    for (int digits = 1; digits <= 9; ++digits) {
+    int digits = 1;
+    for (float ten = 10.0f; v >= ten && digits < 9; ten *= 10.0f)
+        ++digits;
+    for (; digits <= 9; ++digits) {
         snprintf(s, sizeof s, "%.*g", digits, (double)v);
         if (strtof(s, NULL) == v)
             break;

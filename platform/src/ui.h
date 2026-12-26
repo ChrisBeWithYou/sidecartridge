@@ -24,6 +24,9 @@
 #include "press.h"
 #include "print_page.h"
 #include "print_view.h"
+#include "song_session.h"
+#include "song_sheet.h"
+#include "chord_list.h"
 #include "stage_model.h"
 #include "title_shape.h"
 #include "sc/sc.h"
@@ -89,6 +92,9 @@ typedef struct ui_state {
     const chord_edit *chords; /* main.c's; it makes every change */
     chord_keys keys;
     chord_press gesture;     /* the last press that meant something there */
+    const song_session *songs; /* main.c's as well */
+    const char *songs_dir;   /* where they are, to show */
+    song_sheet sheet;        /* a song sheet, from the SONG row or over the start screen */
     title_state title;       /* the start screen over the Stage */
 
     /* the help page lies over any screen; any button closes it */
@@ -174,8 +180,22 @@ int  ui_take_request(ui_state *u, picker_request *out);
 /* Feeds a button event. Returns the binding_action that is left for main.c to carry out
  * (ACT_FOR_MAIN and up), or ACT_NONE. held = input_state.mask after the event. */
 int  ui_button(ui_state *u, const input_event *e, uint32_t held);
+/* Opens a song sheet, its list at the song or the progression that is there. */
+void ui_sheet(ui_state *u, int kind);
+/* What the CHORDS list points at. */
+chord_line ui_chord_line(const ui_state *u);
+/* The lists' chosen lines by what they are, for when the lists change under them: mark before, find
+ * after. */
+typedef struct sheet_mark { char song[SONG_FILE_MAX], chords[SONG_FILE_MAX]; int source; } sheet_mark;
+void ui_mark(const ui_state *u, sheet_mark *m);
+void ui_find(ui_state *u, const sheet_mark *m);
+/* Closes every page and sheet and shows this screen. */
+void ui_show(ui_state *u, int screen);
 /* 1 while the start screen waits for a button. */
 int  ui_title(const ui_state *u);
+/* Back to it: every page closes and the cartridge arrives as it does when the app starts. Then
+ * title_chips and title_offer. */
+void ui_home(ui_state *u);
 /* The notes of the first chord it plays now, a bit each from the lowest (title_sound). */
 unsigned ui_title_notes(const ui_state *u);
 /* Runs every frame. Processes heard events, then draws the active screen.

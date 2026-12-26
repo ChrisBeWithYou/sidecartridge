@@ -21,7 +21,7 @@ extern "C" {
 #define SC_CHANNELS     2
 #define SC_MAX_SEATS    8     /* lineup slots in a song; six is the usual lineup */
 #define SC_MAX_VOICES   32
-#define SC_MAX_CHORDS   16
+#define SC_MAX_CHORDS   32    /* one chord a bar over the longest loop; masks of chords are 32 bits */
 #define SC_MAX_CHORD_NOTES 6
 #define SC_MACROS       4     /* Tone, Shape, Motion, Space */
 #define SC_LOOKAHEAD_MS 80    /* scheduler sees at least this far ahead */
@@ -786,7 +786,7 @@ typedef enum {
     SC_SHOTS_CHORDS,    /* the song's different chords, as the first enabled chords seat voices
                            them: a bank of held chords, then the same as short stabs. Banks
                            are 4 or 8 slices, spare slices are silent; with more than 8 chords
-                           there are 16 slices, all held */
+                           there are 16 slices, with more than 16 there are 32, all held */
     SC_SHOTS_COUNT
 } sc_shots_kind;
 

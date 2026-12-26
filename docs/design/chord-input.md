@@ -17,7 +17,7 @@ The one exception is the face-first window in section 3.
 | Input | Chords screen |
 |---|---|
 | South / West / East / North (tap) | Place a chord from the active bank (section 2). Sounds at once when stopped. |
-| D-pad tap (released alone in under 250 ms) | Move the cursor. Left/Right: one slot. Up/Down: jump 8 slots (to the other row). |
+| D-pad tap (released alone in under 250 ms) | Move the cursor. Left/Right: one slot. Up/Down: jump 8 slots (one row), over the edge of the page to the other one. |
 | D-pad held alone (250 ms or more) | Preview only: the hint bar shows the four coloured results. Releasing does nothing. |
 | Direction + face | Place the chord with that direction's first colour. |
 | L2 tap | Lock or unlock bank B. |
@@ -93,14 +93,20 @@ chord and shows an advance arrow. L2 + direction now edits that chord, and the n
 in the following slot, overwriting whatever is there. If you move the cursor yourself, the
 arrow goes away and the next chord replaces the one under the cursor. The cursor can go at
 most one slot past the last chord, so a loop never has gaps. The loop length is the last
-filled slot.
+filled slot. A new chord is as long as the one before it, the first one is a bar; a chord that is
+replaced keeps its length.
+
+**Pages.** A loop has up to 32 slots, shown sixteen at a time in two rows of eight. The page is the
+one the cursor is on: moving over its edge or placing chord 17 turns it, the chord that plays never
+does. The second row of a page appears when its first is full. Above 16 chords two tabs, 1-16 and
+17-32, stand over the slot's number; the one with the chord that sounds has a beating line.
 
 **Telling a tap from a held colour.** Inputs may be read only once every 16 ms (one poll), so
 every window below is a whole number of polls.
 
 - The D-pad acts on release. If the direction is released alone within 250 ms (16 polls),
   the cursor moves. If it is held for 250 ms or more, it only previews, and releasing does
-  nothing. There is no auto-repeat: 16 slots and the row jump make it unnecessary.
+  nothing. There is no auto-repeat: the row jump reaches any of the 32 slots in a few presses.
 - If a face button is pressed while a direction is down, that is a coloured placement. The
   direction is used up and never moves the cursor.
 - Face-first window: if the direction arrives in the same poll as the face button or up to
@@ -145,7 +151,13 @@ part's richness adds notes.
   moved by the root distance, instead of voice leading. West + Up/Down moves the step's root
   a half step and sets the flag, which is planing in one press. The symbol follows the root,
   for example Cm7 becomes Dbm7.
-- Insert, duplicate, and slot length.
+- Insert, duplicate, and slot length: a 16th, an 8th, a beat, half a bar, 1, 2, 4, 8, 16 and 32
+  bars. Any other length, from a file or a halved loop, is shown exactly (3/16, 6 beats) and is one
+  more stop while it is being changed. The steps end at both ends.
+- **BARS**, the third field of the KEY and MODE line: the length of the whole loop. South + Up
+  makes every chord twice as long, South + Down half. It is exact or it is not done: a chord with an
+  odd number of 16ths refuses the half and is named. Pushes stay as they are, so the other way always
+  gives back what there was. One press is one undo step.
 
 Open the detail view by tapping Select. It opens on the cursor slot. Tap Select again to leave,
 with the cursor on the last edited slot. Inside it, the D-pad moves between rows (slots) and
@@ -188,7 +200,9 @@ work the same as on the Chords screen.
   on the main thread. Redo is lost when a new edit is made.
 - Empty slot (the one past the end): faces place there. L2 + direction and L2 + R2 do
   nothing, and the hint says "nothing to edit". Undo with no history says "nothing to undo".
-- Full loop (slot 16 with the advance arrow): the chord is auditioned but not written, and
+- The loop is 32 bars at most. A chord, a copy, a longer length or a doubling that would pass that is
+  refused with "32 BARS IS THE MOST", and nothing changes. Replacing a chord is always possible.
+- Full loop (slot 32 with the advance arrow): the chord is auditioned but not written, and
   the hint says "loop full: move the cursor to replace". Nothing is lost.
 - Stopped: a placed chord sounds at once on the chord part, at the part's richness, for as
   long as the button is held (at least one beat).

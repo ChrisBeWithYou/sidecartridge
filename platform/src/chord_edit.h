@@ -10,8 +10,10 @@
 #include "app.h"
 #include "sc/sc.h"
 
-#define CHORD_SLOTS   SC_MAX_CHORDS
+#define CHORD_SLOTS   SC_MAX_CHORDS /* all a song can hold */
 #define CHORD_ROW     8     /* slots in a row on the screen */
+#define CHORD_PAGE    16    /* slots on the screen at a time; the page is the one the cursor is on */
+#define CHORD_LOOP_MAX (SC_MAX_LOOP_BARS * 16) /* 16ths in the longest loop there can be */
 #define CHORD_HISTORY 64    /* steps that can be undone */
 #define CHORD_VOICES  8     /* most notes of an audition */
 
@@ -48,20 +50,25 @@ typedef struct chord_memory {
     uint8_t has;            /* a bit per part */
 } chord_memory;
 
+/* Where chords can come from besides the built-in progressions 0, 1, 2...: the demo's, and none at
+ * all, to write one's own. */
+enum { CHORD_SOURCE_EMPTY = -2, CHORD_SOURCE_DEMO = -1 };
+
 /* What undo puts back, and all that a saved song would have to hold of it (without `was`). */
 typedef struct chord_song {
     sc_chord     chord[CHORD_SLOTS];
     chord_memory was[CHORD_SLOTS];
     uint8_t      count;     /* the loop ends with the last filled slot; 0 = nothing yet */
     uint8_t      key_root, key_mode;
-    int8_t       source;    /* built-in progression it began as, -1 = the demo's chords */
+    int8_t       source;    /* built-in progression it began as, or one of the two above */
 } chord_song;
 
 /* Columns of the detail view. */
 typedef enum {
     COL_ROOT = 0, COL_TRIAD, COL_SEVENTH, COL_TENSION, COL_FIFTH, COL_BASS, COL_LENGTH, COL_COUNT
 } chord_column;
-#define CHORD_KEY_COLS 2    /* on the key line: the key, the mode */
+/* And of the key line above it. BARS is the length of the whole loop: a step doubles or halves it. */
+typedef enum { KEY_ROOT = 0, KEY_MODE, KEY_BARS, CHORD_KEY_COLS } chord_key_column;
 
 typedef struct chord_step {
     chord_song song;        /* before the edit; once undone, after it */
@@ -91,11 +98,15 @@ typedef enum {
     CHORD_NOTHING = 0,      /* no change here: dimmed on the screen */
     CHORD_DONE,
     CHORD_FULL,             /* the loop is full; a placed chord is still given out, to be heard */
-    CHORD_NO_SLOT           /* the cursor is on the empty slot */
+    CHORD_NO_SLOT,          /* the cursor is on the empty slot */
+    CHORD_LONG,             /* the loop would get longer than 32 bars; as with CHORD_FULL */
+    CHORD_ODD               /* a chord has no exact half: chord_edit_odd() says which */
 } chord_result;
 
 /* Starts with the demo's chords and nothing to undo. */
 void chord_edit_init(chord_edit *e);
+/* Takes over a song's chords, key and mode, for one that was opened: nothing to undo. */
+void chord_edit_open(chord_edit *e, const sc_song *song, int source);
 chord_key chord_edit_key(const chord_edit *e);
 /* Puts the chords, their number, the key and the mode into a song. Compile it afterwards. */
 void chord_edit_apply(const chord_edit *e, sc_song *song);
@@ -103,7 +114,20 @@ void chord_edit_apply(const chord_edit *e, sc_song *song);
 int  chord_edit_slot(const chord_edit *e);
 /* The slot the next chord goes into; CHORD_SLOTS = the loop is full. */
 int  chord_edit_target(const chord_edit *e);
-int  chord_edit_bars16(const chord_edit *e); /* length in 16ths */
+int  chord_edit_bars16(const chord_edit *e); /* length of the loop in 16ths, 0 = nothing yet */
+/* Whether another chord can be placed: CHORD_DONE, CHORD_FULL or CHORD_LONG. A new one is as long as
+ * the one before it, the first is a bar. */
+chord_result chord_edit_room(const chord_edit *e);
+int  chord_edit_odd(const chord_edit *e);    /* the first chord with an odd number of 16ths, or -1 */
+/* The length of a loop as the engine plays it: at most 32 bars, and a bar when no chord has any. */
+int  chord_loop_16ths(const sc_chord *chords, int count);
+/* Exact, however odd: "4 bars", "1 bar 2 beats", "3 beats", "2 bars 3/8" (of a bar). */
+void bars_text(int sixteenths, char *out, size_t cap);
+/* The same for one chord, short: "1/16", "1 beat", "1/2 bar", "6 beats", "2 bars", "19/16". */
+void length_text(int sixteenths, char *out, size_t cap);
+/* And for a corner: "" for a bar, else as a part of one or a multiple: "1/4", "3/8", "x2". */
+void length_mark(int sixteenths, char *out, size_t cap);
+void text_caps(char *s);
 /* Where the chord sounding in the heard song, its number `slot`, is in the progression now: an edit
  * is heard only later. -1 = it is gone, or nothing sounds. */
 int  chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot);
@@ -114,7 +138,7 @@ chord_result chord_place(chord_edit *e, int button, int bank, int borrowed, int 
 /* A direction that came a moment after the button: the chord just placed takes its colour, as part
  * of the same step. */
 chord_result chord_recolour(chord_edit *e, int colour, sc_chord *heard);
-/* Moves the cursor by a direction: a slot, or to the other row. */
+/* Moves the cursor by a direction: a slot, or a row up or down, on to the other page too. */
 void chord_move(chord_edit *e, int button);
 /* The next choice of one part of the chord under the cursor. */
 chord_result chord_part(chord_edit *e, int colour);
@@ -124,16 +148,27 @@ chord_result chord_delete(chord_edit *e);
 int  chord_undo(chord_edit *e);             /* 0 = nothing to undo */
 int  chord_redo(chord_edit *e);
 void chord_lock(chord_edit *e);             /* the other bank from now on; not an edit */
-/* A built-in progression (-1: the demo's chords) in place of what is there. The key stays, the
- * mode is the progression's. Leafing through several is one step to undo. */
+/* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
+ * the mode is the progression's. Leafing through several is one step to undo. */
 void chord_load(chord_edit *e, int source);
+/* The same with the chords of another song: with their lengths, pushes and pinned tops, and its mode. */
+void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode);
+/* 1 while the chords are still those they began as. */
+int  chord_edit_as_loaded(const chord_edit *e);
+int  chord_source_next(int source, int dir); /* all of them round: empty, the demo's, 0, 1... */
+const char *chord_source_name(int source);
+/* Its chords as symbols in a key, "C Am F G"; those that do not fit are left out. */
+void chord_source_text(chord_key key, int source, char *out, size_t cap);
+int  chord_source_16ths(int source); /* how long it is */
+/* The same for any chords. */
+void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, size_t cap);
 
 /* The detail view. */
 void chord_detail_toggle(chord_edit *e);
 void chord_detail_move(chord_edit *e, int button);
 void chord_detail_key(chord_edit *e);       /* to the key line and back */
 chord_result chord_detail_change(chord_edit *e, int dir);
-chord_result chord_detail_reset(chord_edit *e);
+chord_result chord_detail_reset(chord_edit *e); /* the key line has nothing to go back to */
 chord_result chord_detail_half(chord_edit *e, int dir); /* the whole chord a half step up or down */
 chord_result chord_detail_copy(chord_edit *e);
 /* The text of a cell. row < 0: the key line. */

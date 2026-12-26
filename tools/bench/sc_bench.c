@@ -82,6 +82,12 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
     song->width = 100;
     song->tape = song->vinyl = 100;
     song->tempo_bpm = BENCH_TEMPO;
+    /* The longest loop with as many chords as a song holds: the same ones over and over, a bar each. */
+    for (int i = song->chord_count; i < SC_MAX_CHORDS; ++i)
+        song->chords[i] = song->chords[i % song->chord_count];
+    for (int i = 0; i < SC_MAX_CHORDS; ++i)
+        song->chords[i].length_16ths = 16;
+    song->chord_count = SC_MAX_CHORDS;
     sc_song_compile(song);
 }
 

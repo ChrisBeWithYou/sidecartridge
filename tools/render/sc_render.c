@@ -110,9 +110,12 @@ static void usage(void)
             "  drum-shots  16 drum hits in equal slices of 2 s, longer by the tail if there is a room\n"
             "  chord-shots the song's chords, held and as stabs, in equal slices of a bar, longer by whole\n"
             "              beats if there is echo, a room or ensemble (--space 0 --ensemble 0 for none).\n"
+            "              Up to 4 chords make 8 slices, 5 to 8 make 16; 9 to 16 make 16 slices\n"
+            "              and 17 to 32 make 32, all held, without the stabs\n"
             "              One-shots have every effect that is on; a sweep stands still in them\n"
             "print options:\n"
-            "  --out-dir D    folder for the named files (default: the current one)\n"
+            "  --out-dir D    folder for the named files (default: the current one). If it has a\n"
+            "                 prints.txt, a line about each file is added there, as the application does\n"
             "  --bits B       16 or 24\n"
             "  --regions N    chop regions, 1 to 64 (default 16)\n"
             "  --takes N      takes in a session, 1 to 16 (default 8)\n"
@@ -649,8 +652,14 @@ static int run_print(const render_job *r, const sc_song *song)
         } else {
             print_job_render(&job, e, song, wav_put, &w);
         }
-        if (close_wav(&w, path) != 0)
+        if (close_wav(&w, path) != 0) {
             status = 1;
+        } else if (!r->path && job.kind != PRINT_LIVE) { /* where the application keeps notes, so do we */
+            char line[PRINT_NOTE_MAX];
+            print_job_note(line, sizeof line, &job, song, r->rate, stem, strrchr(made, '/') + 1);
+            if (!print_note_add(r->dir, line, false))
+                fprintf(stderr, "sc_render: no line written to %s/%s\n", r->dir, PRINT_NOTES);
+        }
     }
     free(mem);
     return status;

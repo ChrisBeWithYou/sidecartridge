@@ -42,12 +42,14 @@ typedef struct app_options {
     int    motion;                     /* 0 off, 1 calm, 2 full (motion_level) */
     char   progression[48];            /* chord progression id to start with; empty = demo */
     int    lineup;                     /* testing: players to fill the band to, 0 = as is */
-    int    dark;                       /* 1 = dark theme on editing screens */
+    int    dark;                       /* 1 = dark theme on the graphics demo; the others are always dark */
     char   gfx_shots[APP_PATH_MAX];    /* folder for --gfx-shots screenshots */
     char   prints_dir[APP_PATH_MAX];   /* for file prints; empty = prints/ beside the program */
     int    bench;                      /* 1 = run the kitchen-sink benchmark and exit */
     int    capture_prints;             /* 1 = also keep every live print as a WAV file */
     char   captures_dir[APP_PATH_MAX]; /* for those; empty = captures/ beside the program */
+    char   songs_dir[APP_PATH_MAX];    /* for songs; empty = songs/ beside the program, and none in tests */
+    int    fresh;                      /* the command line says what to begin with: not the last song */
     char   script[APP_PATH_MAX];       /* button and screenshot script for --script */
 } app_options;
 

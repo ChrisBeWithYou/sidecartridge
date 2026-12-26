@@ -6,6 +6,7 @@ set(SC_TESTS
   test_demo
   test_determinism
   test_loop
+  test_many_chords
   test_live
   test_ring
   test_chords

@@ -1,5 +1,6 @@
-/* The picker over the Stage: five rows on one page, all of them readable at once. The
- * highlighted row is tall and shows its thing in full: the chip a label with a window, the
+/* The picker over the Stage: six rows on one page, all of them readable at once. The
+ * highlighted row is tall and shows its thing in full: the song its name and what can be done
+ * with it, the chip a label with a window, the
  * style a sleeve with its rhythm pressed into it, the busyness its three patterns, the
  * players their chairs with who sits there and which sound that player has, the effects
  * their pictures. Window and sleeve are cut around the living picture: the flower goes
@@ -9,6 +10,7 @@
 
 #include "gfx.h"
 #include "picker.h"
+#include "song_session.h"
 #include "stage_model.h"
 
 typedef struct overlay_view {
@@ -26,6 +28,7 @@ typedef struct overlay_view {
     uint32_t muted;               /* seats muted live */
     int    style, style_heard;    /* -1 = none */
     int    density, density_heard;
+    const song_session *songs;    /* the song's name and file */
     uint32_t fx_set;              /* effects set by hand, a bit per fx_id */
 } overlay_view;
 

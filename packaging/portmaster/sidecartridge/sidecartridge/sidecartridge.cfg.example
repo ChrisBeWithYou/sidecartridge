@@ -39,12 +39,18 @@
 # there.
 #debug = 0
 
-# The screen the app opens on: title, or stage to go straight to the Stage.
+# The screen the app opens on: title, or stage to go straight to the Stage with your last song.
 #screen = title
 
-# The chip to start with: chip (8-bit), fm (16-bit FM), wave (wavetable), sid (6581 style) or
-# quad (4-bit waves).
+# Songs are kept in the songs folder in the port folder. There is nothing to set for them.
+
+# The chip the start screen shows first when there is no last song: sid (6581 style), chip (8-bit),
+# quad (4-bit waves), fm (16-bit FM) or wave (wavetable). It changes by itself and with L1 and
+# R1; START and NEW take the one you see.
 #engine = chip
+
+# The style a new song starts with, by its id: soul, funk, blues... Without one there is no style.
+#style = soul
 
 # 1 lets the start screen play the first chord, one note after another, when it appears.
 #title_sound = 0

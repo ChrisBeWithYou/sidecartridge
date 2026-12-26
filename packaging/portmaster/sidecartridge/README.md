@@ -3,10 +3,13 @@
 sidecartridge is an open-source, chords-first music instrument with chip-style sound
 engines, made to be recorded into a hardware sampler.
 
-This is an early build. A band plays built-in chord progressions in the style you pick, on
-an 8-bit, a 16-bit FM or a modern wavetable sound chip. The app opens on a
-start screen; press any button and the band plays on the Stage, which shows the chord and the
-players. Hold Select there for a list of buttons.
+This is an early build. A band plays your chords, or built-in progressions, in the style you
+pick, on the sound chip you pick. The app opens on a start screen: START plays a ready band,
+CONTINUE your last song as you left it, LOAD shows your saved songs, NEW is a blank song on the
+Chords screen, EXIT closes the app. TITLE on the SONG row brings you back here. The cartridge changes to the next chip every few seconds, or with L1 and R1, and then
+it stays; START and NEW play on the chip you see, a saved song on its own. The D-pad chooses, any
+other button goes. CONTINUE and LOAD are only there once
+there are songs. Hold Select on the Stage for a list of buttons.
 
 Thanks to the sidecartridge contributors for creating it, and to the PortMaster team for
 the launcher, controller mapping and packaging tools it relies on.
@@ -16,6 +19,49 @@ with a microsecond timestamp in `conf/input-log.csv`.
 
 File prints are saved as WAV files in the `prints` folder in the port folder. An older file is
 never replaced.
+
+Songs are kept in the `songs` folder in the port folder, one small text file each. What you play
+after START is not kept until you choose SAVE on the SONG row. From then on, and with every other
+song, it saves itself a moment after a change, before you go to another one and when you quit. A song you
+delete moves to `songs/deleted`; delete it there to be rid of it. To keep your songs safe, copy
+the `songs` folder; files copied into it are in the list the next time you open it.
+
+On the Chords screen the face buttons put in chords, up to 32 of them and 32 bars. It shows sixteen
+at a time and turns the page as you go on. A new chord is as long as the one before it. A Select tap
+opens the chord detail: every part of a chord and its LENGTH, and on the top line KEY, MODE and BARS.
+Hold South and press Up or Down to change what is lit; on BARS that makes the whole loop twice as
+long or half, every chord with it. R2 undoes anything.
+
+Every song is a progression too: CHORDS on the SONG row takes the chords of another song and keeps
+your band. To bring in chords from a computer, type them into a text file, name it something like
+`harbour.song` and put it into the `songs` folder:
+
+```
+sidecartridge song 1.0
+# lines like this one are notes for yourself
+name = Harbour lights
+tempo = 92
+key = D minor
+
+[chords]
+# the step of the scale, then whatever is not a plain chord of the key
+chord = 1 seventh=key                    # Dm7, one bar
+chord = 6 seventh=maj7                   # Bbmaj7
+chord = 4 length=8                       # Gm, half a bar: 16 is a whole one
+chord = 5 triad=maj seventh=b7 length=8  # A7
+chord = 1
+
+end
+```
+
+Open it and the ready band plays it. A file that cannot be read stays in the list with the reason
+and the line. If it says "rename to .song", the computer has hidden a second ending: the file is
+really called `harbour.song.txt`. All that can stand in a file is in `docs/design/song-file.md` in the
+source repository.
+
+Every print saved as a file also gets a line in `prints/prints.txt`: its name, the chords, key, tempo,
+bars, and how many loops, takes or slices. The bars in a file's name are those of the whole file: two
+loops of four bars are `8bar`.
 
 With `capture_prints = 1` in the config file, every live print is also kept as a WAV file in
 the `captures` folder: what was sent to the sound output, the silence before the downbeat
@@ -32,7 +78,9 @@ for that; without the setting no button leads there.
 
 | Button | Action |
 |--|--|
-| Any button on the start screen | Go to the Stage, and the band starts |
+| Start screen: D-pad | Choose START, CONTINUE, LOAD, NEW or EXIT |
+| Start screen: L1 / R1 | Plug in another chip; START and NEW play on the one shown |
+| Start screen: any other button | Do it |
 | Start | Play / stop |
 | South, West, North, East | Play one note of the first chord while held |
 | D-pad Up / Down | Tempo up / down (takes effect at the next bar) |
@@ -44,16 +92,17 @@ for that; without the setting no button leads there.
 | Select + Start | New take: the band plays the same chords differently |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | Other chords |
+| Select + Down | Other chords: the built-in progressions one after another, and "empty" |
+| Select + R1 | The Chords screen, to write your own; and back |
 | Select + L1 / R1 (test readout) | Test tone, silence or the band |
 | Select (hold) | Help: every button of the current screen |
 
 The Stage shows its main buttons along the bottom, also while it plays. Hold Select for half
 a second on any screen after the start screen for a help page with every button of that screen;
-any button closes it. On the start screen every button starts the band.
+any button closes it. The start screen names its buttons along the bottom.
 
-On the Stage, tapping L1 opens the band: one page with four rows, CHIP, STYLE, BUSY and
-PLAYERS. The music keeps playing and every change is heard from the next bar on. The page
+On the Stage, tapping L1 opens the band: one page with six rows, SONG, CHIP, STYLE,
+BUSY, PLAYERS and EFFECTS. The music keeps playing and every change is heard from the next bar on. The page
 opens on the row used last.
 
 | Button | Action |
@@ -66,13 +115,29 @@ opens on the row used last.
 | R2 | Drum fill to the next bar; keep holding for more |
 | Select + L1 | Everyone back in, no fill |
 | Band page: Up / Down | Go to another row |
-| CHIP: Left / Right | Swap the chip: another sound engine for the whole band |
+| SONG: Left / Right, then South | Choose what to do with the song, then do it (below) |
+| CHIP: Left / Right | Swap the chip for the whole band. From old to new: 6581 style, 8-bit, 4-bit wave, 16-bit FM, wavetable |
 | STYLE: Left / Right | Flip through the styles; hold to keep flipping |
 | BUSY: Left / Right | How much the band plays: sparse, groove, full |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | Another sound for that player; hold to go through them |
+| EFFECTS: Left / Right | Pick an effect: SPACE or TONE |
+| EFFECTS: South / North | More / less of it |
+| EFFECTS: West | As much as the style has |
 | Band page: East | Close it |
+
+On the SONG row:
+
+| Choice | What it does |
+|--|--|
+| OPEN | The list of saved songs, the newest first. South opens one, West deletes one (it asks first), R2 brings the last deleted one back, East goes back |
+| SAVE | Saves now, into the song's own file |
+| COPY | Saves a copy and goes on in the copy |
+| NEW | A blank song on the Chords screen; the one you had is saved first. A band you never saved is lost: you are told once |
+| CHORDS | Other chords for the same band: "empty", your songs, then the built-in progressions in groups. Left and Right go from group to group, South takes the chords, R2 undoes that. Key and tempo stay |
+| NAME | Another name: Up and Down change a letter, Left and Right go along, West takes a letter out, South keeps it, East leaves it as it was |
+| TITLE | The band stops at once and the start screen comes back; your song is saved first and CONTINUE goes on with it. A band you never saved is lost: you are told once. Not while a print is being made |
 
 The melody has the sound of the player in the lead's chair (number 4 at the start): pick that
 chair and press West to change it.

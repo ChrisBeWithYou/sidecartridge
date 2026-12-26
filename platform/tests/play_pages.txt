@@ -1,3 +1,5 @@
+# Melody, fill, mutes, the Print page and its prints, and the PLAYERS row.
+#   sidecartridge --screen stage --script play_pages.txt
 100 Start
 1500 R1+
 1900 shot melody-8bit.bmp
@@ -64,6 +66,8 @@
 51200 shot all-in.bmp
 51300 Start
 51500 L1
+51900 Up
+51950 Up
 52000 Up
 52200 Right
 52400 Right

@@ -1,6 +1,8 @@
 /* The cartridge of the start screen. See title.h. */
 #include "title.h"
+#include "bindings.h"
 #include "cell_shape.h"
+#include "keys.h"
 #include "material.h"
 #include "theme.h"
 
@@ -310,4 +312,34 @@ void title_draw(gfx *g, const title_layout *l, const title_pose *p, int look, co
         material_name(g, mat, 2, p->chip_x, p->chip_y, theme_dark.ink, chip);
     contacts(g, l, p, plate, accent);
     name(g, l, p, plate, plain);
+}
+
+void title_draw_menu(gfx *g, const title_state *s, const title_layout *l, const title_pose *p, const char *about)
+{
+    static const char *const word[TITLE_CHOICES] = { "START", "CONTINUE", "LOAD", "NEW", "EXIT" };
+    const theme *th = &theme_dark;
+    const ui_binding *go = binding_find(CTX_TITLE, KEY_ANY, -1);
+    const int y = l->h - TITLE_MENU_H - 1;
+    int n = 0;
+    gfx_rect(g, 0, y - 1, l->w, TITLE_MENU_H + 2, SC_RGB(0x08090C));
+    for (int i = 0; i < TITLE_CHOICES; ++i) {
+        if (!((s->offers >> i) & 1u))
+            continue;
+        const title_rect q = title_menu_place(s, l, n++);
+        const int on = i == s->choice;
+        if (on)
+            gfx_rect(g, q.x, q.y, q.w, q.h, th->focus);
+        gfx_text_center(g, FONT_UI_M, q.x + q.w / 2, q.y + 2, on ? th->label_ink : th->ink, word[i]);
+    }
+    for (int k = 1, x = 4; k <= 2; ++k) { /* what the other two do */
+        const ui_binding *b = binding_hint(CTX_TITLE, k);
+        if (!b)
+            break;
+        x += keys_draw(g, b->show, x, y + 3, KEYS_S, th->ink, th->sec) + 4;
+        x += gfx_text(g, FONT_UI_S, x, y + 4, th->ink, b->label) + 6;
+    }
+    if (go)
+        gfx_text_right(g, FONT_UI_S, l->w - 4, y + 4, th->ink, go->label);
+    if (about && p->plate.y == l->plate.y) /* not while the plate still falls past it */
+        gfx_text_center(g, FONT_UI_M, l->w / 2, l->plate.y / 2 - 8, th->ink, about);
 }

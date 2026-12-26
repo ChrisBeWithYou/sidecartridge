@@ -176,19 +176,29 @@ void stage_position_at(const sc_song *song, double tick, stage_position *out)
     out->since = out->to_next = 0.0;
     if (!song)
         return;
-    int n = song->chord_count > SC_MAX_CHORDS ? SC_MAX_CHORDS : (int)song->chord_count;
-    int32_t start[SC_MAX_CHORDS], total = 0;
-    for (int i = 0; i < n; ++i) {
-        start[i] = total;
-        total += (int32_t)song->chords[i].length_16ths * SC_TICKS_PER_16;
+    /* The slots that sound: not one without a length, nor one that begins after the end of the longest
+     * loop. The engine cuts there too (sc__chord_windows). */
+    const int count = song->chord_count > SC_MAX_CHORDS ? SC_MAX_CHORDS : (int)song->chord_count;
+    const int32_t most = SC_MAX_LOOP_BARS * 4 * SC_PPQ;
+    int32_t start[SC_MAX_CHORDS], length[SC_MAX_CHORDS], total = 0;
+    int slot[SC_MAX_CHORDS], n = 0;
+    for (int i = 0; i < count && total < most; ++i) {
+        int32_t l = (int32_t)song->chords[i].length_16ths * SC_TICKS_PER_16;
+        if (l > most - total)
+            l = most - total;
+        if (l <= 0)
+            continue;
+        slot[n] = i;
+        start[n] = total;
+        length[n++] = l;
+        total += l;
     }
-    if (n <= 0 || total <= 0)
+    if (!n)
         return;
     for (int i = 0; i < n; ++i) {
         /* the longest push that leaves the chord before it at least a 16th */
-        int32_t before = (int32_t)song->chords[(i + n - 1) % n].length_16ths * SC_TICKS_PER_16;
-        int32_t push = sc_push_ticks(song->chords[i].push);
-        while (push > before - SC_TICKS_PER_16)
+        int32_t push = sc_push_ticks(song->chords[slot[i]].push);
+        while (push > length[(i + n - 1) % n] - SC_TICKS_PER_16)
             push = push > SC_TICKS_PER_16 ? push / 2 : 0;
         start[i] -= push;
     }
@@ -201,8 +211,8 @@ void stage_position_at(const sc_song *song, double tick, stage_position *out)
     for (int i = 0; i < n; ++i)
         if (tick >= (double)start[i])
             cur = i;
-    out->chord = cur;
-    out->next = (cur + 1) % n;
+    out->chord = slot[cur];
+    out->next = slot[(cur + 1) % n];
     out->since = tick - (double)start[cur];
     out->to_next = (cur + 1 < n ? (double)start[cur + 1] : (double)(total + start[0])) - tick;
 }

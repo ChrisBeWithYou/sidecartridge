@@ -1,0 +1,123 @@
+/* The Chords screen's places: which slots are shown, the pages and their tabs, and that everything
+ * fits at each size. Plain C, no SDL. */
+#include "bindings.h"
+#include "chord_list.h"
+#include "chords_shape.h"
+#include "font.h"
+
+#include <stdio.h>
+#include <string.h>
+
+static int checks, failures;
+
+#define CHECK(c)                                                                  \
+    do {                                                                          \
+        ++checks;                                                                 \
+        if (!(c)) {                                                               \
+            ++failures;                                                           \
+            printf("%s:%d: CHECK failed: %s\n", __FILE__, __LINE__, #c);          \
+        }                                                                         \
+    } while (0)
+
+static int apart(const chords_box *a, const chords_box *b)
+{
+    return a->x + a->w <= b->x || b->x + b->w <= a->x || a->y + a->h <= b->y || b->y + b->h <= a->y;
+}
+
+static void test_slots(const chords_places *p)
+{
+    static const int counts[] = { 0, 1, 4, 7, 8, 9, 15, 16, 17, 23, 24, 25, 31, 32 };
+    for (size_t k = 0; k < sizeof counts / sizeof counts[0]; ++k) {
+        const int n = counts[k], last = n < CHORD_SLOTS ? n : CHORD_SLOTS - 1;
+        for (int cursor = 0; cursor <= last; ++cursor) {
+            chords_box box[CHORD_SLOTS], tab[2];
+            int shown = 0;
+            const int page = cursor / 16, here = n - 16 * page; /* filled slots of this page and later */
+            CHECK(chords_page(cursor) == page);
+            for (int i = 0; i < CHORD_SLOTS; ++i) {
+                if (!chords_slot_box(p, n, cursor, i, &box[shown]))
+                    continue;
+                const chords_box *b = &box[shown++];
+                CHECK(i / 16 == page && b->x >= 0 && b->x + b->w <= p->w && b->y >= p->head_h && b->y + b->h <= p->big_y);
+                for (int j = 0; j < shown - 1; ++j)
+                    CHECK(apart(b, &box[j]));
+            }
+            CHECK(shown == (here >= 8 ? 16 : 8)); /* the second row comes when the first is full */
+            CHECK(chords_slot_box(p, n, cursor, cursor, &box[0])); /* the cursor is always to be seen */
+
+            const int tabs = chords_tab_box(p, n, 0, &tab[0]) + chords_tab_box(p, n, 1, &tab[1]);
+            CHECK(tabs == (n > 16 ? 2 : 0) && !chords_tab_box(p, n, 2, &box[0]));
+            for (int t = 0; t < tabs; ++t) {
+                CHECK(tab[t].x >= p->w / 2 && tab[t].x + tab[t].w <= p->w - 8);
+                CHECK(tab[t].y >= p->big_y && tab[t].y + tab[t].h <= p->big_y + p->big_h / 2 - 18); /* over SLOT */
+                CHECK(font_measure(FONT_UI_S, chords_tab_text(t)) <= tab[t].w - 4);
+            }
+            CHECK(tabs == 0 || apart(&tab[0], &tab[1]));
+        }
+    }
+}
+
+static void test_texts(const chords_places *p)
+{
+    static chord_edit ed;
+    char s[64];
+    int x0, x;
+    chords_box b, before = { 0, 0, 0, 0 };
+    const int cw = chords_cell_w(p, &x0);
+    CHECK(x0 + COL_COUNT * cw <= p->w - 8);
+    for (int n = 0; n <= 512; ++n) {
+        length_text(n, s, sizeof s);
+        CHECK(font_measure(FONT_UI_S, s) <= cw - 2);
+        if (n <= 64 || n % 16 == 0)
+            CHECK(font_measure(FONT_UI_M, s) <= cw - 4 || font_measure(FONT_UI_S, s) <= cw - 4);
+        length_mark(n, s, sizeof s);
+        CHECK(font_measure(FONT_UI_S, s) <= p->slot_w - 10);
+    }
+    chord_edit_init(&ed);
+    for (int c = 0; c < CHORD_KEY_COLS; ++c) {
+        chords_key_field(p, c, &x, &b);
+        CHECK(x >= before.x + before.w && b.x > x && b.x + b.w <= p->w - 8);
+        before = b;
+        const int most = c == KEY_ROOT ? 12 : c == KEY_MODE ? SC_MODE_COUNT : 513;
+        for (int i = 0; i < most; ++i) {
+            if (c == KEY_ROOT)
+                ed.now.key_root = (uint8_t)i;
+            else if (c == KEY_MODE)
+                ed.now.key_mode = (uint8_t)i;
+            else
+                ed.now.count = 1, ed.now.chord[0].length_16ths = (uint16_t)i;
+            chord_detail_text(&ed, -1, c, s, sizeof s);
+            const int face = chords_face(s, b.w - 6);
+            if (font_measure(face, s) > b.w - 2)
+                printf("too wide at %d: %s\n", p->w, s);
+            CHECK(font_measure(face, s) <= b.w - 2);
+            if (c != KEY_BARS || i % 16 == 0) /* what one sees every day is large */
+                CHECK(face == FONT_UI_L);
+        }
+    }
+
+    /* the head: the longest key and mode against the longest loop */
+    for (int m = 0; m < SC_MODE_COUNT; ++m)
+        for (int n = 0; n <= 512; ++n) {
+            char bars[32], line[64];
+            bars_text(n, bars, sizeof bars);
+            text_caps(bars);
+            snprintf(line, sizeof line, "%s   %d BPM", bars, 240);
+            snprintf(s, sizeof s, "F# %s", chord_mode_name(m));
+            CHECK(12 + font_measure(FONT_UI_L, s) + 12 + font_measure(FONT_UI_M, line) + 12 <= p->w);
+        }
+}
+
+int main(void)
+{
+    static const int size[][2] = { { 640, 480 }, { 720, 480 }, { 720, 720 } };
+    for (size_t i = 0; i < sizeof size / sizeof size[0]; ++i) {
+        chords_places p;
+        chords_places_make(&p, size[i][0], size[i][1]);
+        CHECK(p.tile_y + 3 * p.tile_h <= p.line_y + 6);
+        test_slots(&p);
+        test_texts(&p);
+    }
+    printf("test_chords_shape: %d checks, %d failures\n", checks, failures);
+    return failures != 0;
+}

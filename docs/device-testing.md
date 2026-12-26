@@ -104,10 +104,15 @@ Exit shortcut that worked (Menu + Start, Select + Start, other): _______________
 
 Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
 
-0. **Start screen.** Without `debug`, start the app. Does the cartridge drop in smoothly? Press
-   a button once it stands still, and in another run while it still falls: does the band start
+0. **Start screen.** Without `debug`, start the app. Does the cartridge drop in smoothly, and
+   can you read the choices along the bottom? Press a button once it stands still, and in another run while it still falls: does the band start
    at once, and does the window open without a stutter? The log line starting `title:` says how
    long the first note took, the one starting `gfx: run total TITLE` what the frames cost.
+   Leave it alone for half a minute: do all five cartridges come round smoothly, at a good pace?
+   Then tap R1 in a rhythm: does each tap change the cartridge at once, and does it stay when you
+   stop? With the D-pad go to START and press Start: does the band play on that chip? (CONTINUE would bring
+   your last song's own chip.) Quit, start again, go to another chip and
+   choose CONTINUE: does the song's own cartridge going in look intended?
    Result: ____________________
 
 1. **Sound plays.** Press Start: the demo loop plays from the speaker and from
@@ -167,6 +172,36 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     and does the handheld return to the menu?
     Result: ____________________
 
+12. **Songs come back.** On the start screen choose NEW, put in four chords, go to the Stage
+    (Select + R1) and press Start, pick a chip and a style (tap L1), mute a player. Wait until the
+    SONG row says SAVED, quit, and start again: is CONTINUE chosen, and is everything as you left
+    it, the muted player too? Then choose LOAD: is the song in the list? Does the picture or
+    the sound ever stutter when a song saves itself (about two seconds after a change)? The log lines
+    starting `songs:` say how long the card took. Then choose START, mute somebody and quit: nothing
+    of that may be in the list, and CONTINUE must still have your song. On the SONG row look at CHORDS:
+    are your songs there, the newest first? (A handheld without a clock may get that order wrong.)
+    Result: ____________________
+
+12b. **Back to the start screen.** While the band plays with some SPACE on, tap L1, go to the SONG row
+    and choose TITLE (the last one, one step to the left of OPEN). Does the sound stop at once, without
+    a click and with no echo left over? Is the cartridge the chip you had, and is CONTINUE chosen? Press
+    a button: does your song start from its beginning? Go back and forth a few times. Then choose EXIT:
+    does the handheld return to the menu, as with Menu + Start?
+    Result: ____________________
+
+13. **Pulling the power.** Change something, count to ten, and switch the handheld off the hard way
+    (hold the power button). Start it again: the song must be there with the change. Do it once more
+    without waiting: the change may be lost, but the song must open as it was before. A song that
+    says "cannot be read" is a fault: keep the `songs` folder and send it. Try this with songs you
+    can miss.
+    Result: ____________________
+
+14. **Long progressions.** On the Chords screen put in more than 16 chords: does the page turn when you
+    expect it, and do you always know which half you are in? While it plays, is the beating line on
+    the tab of the other page enough to follow the band? Then Select, tap L2, go right to BARS, hold
+    South and press Up and Down: does the band change at the next bar line, in time?
+    Result: ____________________
+
 ## What has and has not been tested
 
 - **Tested on one device:** an H700-based handheld running Knulli at 640x480. The package
@@ -174,5 +209,6 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
   USB audio device, and the Stage runs smoothly on the 8-bit chip's look.
 - **Tested off the device:** the desktop build on Windows, and the aarch64 build with every
   test run under emulation.
-- **Not tested:** other firmwares, other screen sizes on a device, and the frame rate of the
+- **Not tested:** saved songs on a device, how long its card takes, and switching it off while a song
+  is being saved; other firmwares, other screen sizes on a device, and the frame rate of the
   16-bit look on a device.

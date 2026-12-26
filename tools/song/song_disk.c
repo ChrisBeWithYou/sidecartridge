@@ -100,7 +100,7 @@ song_result song__take_place(const char *from, const char *to, bool replace)
 
 /* ---- One song -------------------------------------------------------------------------- */
 
-song_result song_save(const char *path, const song_doc *d, bool replace)
+song_result song_put(const char *path, const char *text, size_t len, bool replace)
 {
     char temp[PATH_ROOM];
     const int k = snprintf(temp, sizeof temp, "%s.%lu.tmp", path, program_number());
@@ -108,23 +108,25 @@ song_result song_save(const char *path, const song_doc *d, bool replace)
         return SONG_CANNOT_OPEN;
     if (!replace && there(path))
         return SONG_EXISTS;
-    char *text = malloc(SONG_TEXT_MAX);
-    const size_t len = text ? song_write(d, text, SONG_TEXT_MAX) : 0;
-    if (len == 0) {
-        free(text);
-        return SONG_FAILED;
-    }
     FILE *f = fopen(temp, "wb"); /* one left behind by a crash is of no use to anybody */
-    if (!f) {
-        free(text);
+    if (!f)
         return SONG_CANNOT_OPEN;
-    }
     bool ok = fwrite(text, 1, len, f) == len && fflush(f) == 0 && onto_card(f);
     ok = fclose(f) == 0 && ok;
-    free(text);
     const song_result res = ok ? song__take_place(temp, path, replace) : SONG_FAILED;
     if (res != SONG_OK)
         remove(temp);
+    return res;
+}
+
+song_result song_save(const char *path, const song_doc *d, bool replace)
+{
+    if (!replace && there(path))
+        return SONG_EXISTS;
+    char *text = malloc(SONG_TEXT_MAX);
+    const size_t len = text ? song_write(d, text, SONG_TEXT_MAX) : 0;
+    const song_result res = len ? song_put(path, text, len, replace) : SONG_FAILED;
+    free(text);
     return res;
 }
 
@@ -142,6 +144,11 @@ song_result song_load(const char *path, song_doc *d, song_report *report)
     const bool good = whole && song_read(d, text, len, report);
     free(text);
     return good ? SONG_OK : whole ? SONG_BAD : SONG_CANNOT_OPEN;
+}
+
+song_result song_move(const char *from, const char *to)
+{
+    return !there(from) ? SONG_CANNOT_OPEN : song__take_place(from, to, false);
 }
 
 /* ---- A folder of songs ------------------------------------------------------------------ */
@@ -171,10 +178,15 @@ void song_file_name(char out[SONG_FILE_MAX], const char *name, int n)
     strncat(out, SONG_FILE_EXT, SONG_FILE_MAX - 1 - strlen(out));
 }
 
+bool song_folder(const char *dir)
+{
+    return make_dir(dir) == 0 || errno == EEXIST;
+}
+
 song_result song_save_new(const char *dir, const song_doc *d, char *path, size_t cap)
 {
     song_result res = SONG_EXISTS;
-    if (make_dir(dir) != 0 && errno != EEXIST)
+    if (!song_folder(dir))
         return SONG_CANNOT_OPEN;
     for (int n = 1; n < 1000 && res == SONG_EXISTS; ++n) {
         char file[SONG_FILE_MAX];
@@ -239,5 +251,125 @@ int song_list(const char *dir, song_entry *out, int max)
     }
     closedir(folder);
 #endif
+    return count;
+}
+
+/* ---- The newest first ------------------------------------------------------------------ */
+
+bool song_file_ends(const char *file, const char *end)
+{
+    const size_t n = strlen(file), k = strlen(end);
+    return n > k && same_letters(file + n - k, end) == 0;
+}
+
+/* "NAME.song.N.tmp" of another process, or the same without a number. */
+static bool left_over(const char *file, const char *also)
+{
+    char base[SONG_FILE_MAX + 32], own[24];
+    size_t n = strlen(file);
+    if (n >= sizeof base || !song_file_ends(file, ".tmp"))
+        return false;
+    memcpy(base, file, n + 1);
+    base[n -= 4] = 0;
+    snprintf(own, sizeof own, ".%lu", program_number());
+    if (song_file_ends(base, own))
+        return false;
+    size_t k = n;
+    while (k > 0 && base[k - 1] >= '0' && base[k - 1] <= '9')
+        --k;
+    if (k > 0 && k < n && base[k - 1] == '.')
+        base[k - 1] = 0;
+    return song_file_ends(base, SONG_FILE_EXT) || !strcmp(base, also);
+}
+
+static int sweep_one(const char *dir, const char *file, const char *also)
+{
+    char path[PATH_ROOM];
+    const int k = snprintf(path, sizeof path, "%s/%s", dir, file);
+    return k > 0 && (size_t)k < sizeof path && left_over(file, also) && remove(path) == 0;
+}
+
+int song_sweep(const char *dir, const char *also)
+{
+    int gone = 0;
+#ifdef _WIN32
+    char all[PATH_ROOM];
+    struct _finddata_t found = { 0 };
+    const int k = snprintf(all, sizeof all, "%s/*", dir);
+    const intptr_t h = k < 0 || (size_t)k >= sizeof all ? -1 : _findfirst(all, &found);
+    if (h != -1) {
+        do {
+            if (!(found.attrib & _A_SUBDIR))
+                gone += sweep_one(dir, found.name, also);
+        } while (_findnext(h, &found) == 0);
+        _findclose(h);
+    }
+#else
+    DIR *folder = opendir(dir);
+    for (const struct dirent *e = folder ? readdir(folder) : NULL; e; e = readdir(folder)) {
+        char path[PATH_ROOM];
+        struct stat st;
+        const int k = snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (k > 0 && (size_t)k < sizeof path && lstat(path, &st) == 0 && S_ISREG(st.st_mode))
+            gone += sweep_one(dir, e->d_name, also);
+    }
+    if (folder)
+        closedir(folder);
+#endif
+    return gone;
+}
+
+typedef struct dated { long long time; } dated;
+
+static int insert_dated(song_entry *out, dated *when, int count, int max, const char *file, long long time)
+{
+    if (file[0] == '.' || strlen(file) >= SONG_FILE_MAX ||
+        (!song_file_ends(file, SONG_FILE_EXT) && !song_file_ends(file, SONG_FILE_SLIP)))
+        return count;
+    int at = count;
+    while (at > 0 && (time > when[at - 1].time || (time == when[at - 1].time && strcmp(file, out[at - 1].file) < 0)))
+        --at;
+    if (at >= max)
+        return count;
+    if (count == max)
+        --count;
+    memmove(&out[at + 1], &out[at], (size_t)(count - at) * sizeof out[0]);
+    memmove(&when[at + 1], &when[at], (size_t)(count - at) * sizeof when[0]);
+    snprintf(out[at].file, sizeof out[at].file, "%s", file);
+    when[at].time = time;
+    return count + 1;
+}
+
+int song_list_newest(const char *dir, song_entry *out, int max)
+{
+    int count = 0;
+    dated *when = max > 0 ? malloc((size_t)max * sizeof *when) : NULL;
+    if (!when)
+        return 0;
+#ifdef _WIN32
+    char all[PATH_ROOM];
+    struct _finddata_t found = { 0 };
+    const int k = snprintf(all, sizeof all, "%s/*", dir);
+    const intptr_t h = k < 0 || (size_t)k >= sizeof all ? -1 : _findfirst(all, &found);
+    if (h != -1) {
+        do {
+            if (!(found.attrib & _A_SUBDIR))
+                count = insert_dated(out, when, count, max, found.name, (long long)found.time_write);
+        } while (_findnext(h, &found) == 0);
+        _findclose(h);
+    }
+#else
+    DIR *folder = opendir(dir);
+    for (const struct dirent *e = folder ? readdir(folder) : NULL; e; e = readdir(folder)) {
+        char path[PATH_ROOM];
+        struct stat st;
+        const int k = snprintf(path, sizeof path, "%s/%s", dir, e->d_name);
+        if (k > 0 && (size_t)k < sizeof path && stat(path, &st) == 0 && !S_ISDIR(st.st_mode))
+            count = insert_dated(out, when, count, max, e->d_name, (long long)st.st_mtime);
+    }
+    if (folder)
+        closedir(folder);
+#endif
+    free(when);
     return count;
 }
