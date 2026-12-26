@@ -44,7 +44,10 @@ static void usage(void)
             "              1.1.1 through all loops. MOVE is mute:SEAT, unmute:SEAT, fill or reset.\n"
             "              SEAT: chords bass arp lead section drums, or a seat index 0 to 7.\n"
             "              Options: mute:SEAT:16th, :beat or :bar wait for the next such line;\n"
-            "              fill:bar (default), fill:beat or fill:onebar, then :0 to :2 for energy\n"
+            "              fill:bar (default), fill:beat or fill:onebar, then :0 to :2 for energy;\n"
+            "              prog:ID brings other chords (either kind of progression, in the song's key) at the\n"
+            "              next bar line, from their first bar; prog:ID:keep at the bar the loop has reached.\n"
+            "              Positions go on counting in loops of the song it began with\n"
             "  --bars N    render N bars of 4/4 (default: 2 loops of the demo)\n"
             "  --loops N   render N complete loops\n"
             "  --session N render N passes of the loop, each a different take (1 to 16)\n"
@@ -465,6 +468,32 @@ static bool seat_sound(sc_song *song, const seat_voice *v, int style, int tier)
 
 typedef struct live_move { uint64_t frame; sc_cmd cmd; } live_move;
 
+/* "prog:ID" or "prog:ID:keep": the song with other chords, posted while it plays. */
+static bool parse_new_chords(const char **s, const sc_song *song, live_move *m)
+{
+    static sc_song posted[LIVE_MAX]; /* the engine reads them when they are due */
+    static int count;
+    char id[64];
+    const size_t n = strcspn(*s, ":@,"), skip = strncmp(*s + n, ":keep", 5) ? n : n + 5;
+    if (n >= sizeof id || count == LIVE_MAX || (*s)[skip] != '@')
+        return false;
+    memcpy(id, *s, n);
+    id[n] = 0;
+    sc_song *next = &posted[count++];
+    *next = *song;
+    int prog = 0;
+    while (prog < sc_progression_count() && strcmp(id, sc_progression_id(prog)))
+        ++prog;
+    if (!sc_song_apply_progression(next, prog) &&
+        !sc_song_apply_style_prog(next, sc_style_prog_find(id), false))
+        return false;
+    m->cmd.type = SC_CMD_SONG;
+    m->cmd.from_top = skip == n;
+    m->cmd.u.song = next;
+    *s += skip + 1;
+    return true;
+}
+
 /* The next field of `*s` up to one of `stop`, copied to `out`; returns the character after it. */
 static char field(const char **s, const char *stop, char out[16])
 {
@@ -490,12 +519,12 @@ static int pick(const char *id, const char *const *ids, int count)
  * within a loop rounded once. */
 static bool parse_move(const char **s, const sc_song *song, unsigned rate, live_move *m)
 {
-    static const char *const kinds[] = { "mute", "unmute", "fill", "reset" };
+    static const char *const kinds[] = { "mute", "unmute", "fill", "reset", "prog" };
     static const char *const quants[] = { "now", "16th", "beat", "bar" };
     static const char *const lengths[] = { "bar", "beat", "onebar" };
     char f[16];
     char c = field(s, ":@,", f);
-    const int kind = pick(f, kinds, 4);
+    const int kind = pick(f, kinds, 5);
     memset(m, 0, sizeof *m);
     if (kind < 0)
         return false;
@@ -532,6 +561,10 @@ static bool parse_move(const char **s, const sc_song *song, unsigned rate, live_
         m->cmd.type = SC_CMD_FILL;
         m->cmd.u.fill.length = (uint8_t)length;
         m->cmd.u.fill.energy = (uint8_t)energy;
+    } else if (kind == 4) {
+        if (c != ':' || !parse_new_chords(s, song, m))
+            return false;
+        c = '@';
     } else {
         m->cmd.type = SC_CMD_LIVE_RESET;
     }

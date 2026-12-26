@@ -307,7 +307,9 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
             push_macros(e);
             snap_idle_gains(e);
         } else {
-            e->pending = c->u.song; /* replaces any song still waiting */
+            /* replaces any song still waiting; if that one was to start from the top, so is this */
+            e->pending_top = c->from_top || (e->pending && e->pending_top);
+            e->pending = c->u.song;
         }
         break;
 
@@ -894,11 +896,13 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
 
     int64_t pos = start;
     while (pos < end) {
-        /* Note offs first, then note ons, both due at or before pos. */
+        /* Note offs first, then note ons, both due at or before pos. Where a song starts from the
+         * top the band's notes all end, but not what a player holds. */
+        const bool restart = sc_queue_restarts(&e->queue, pos);
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
-            if (v->active && v->off_frame <= pos) {
-                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame,
+            if (v->active && (v->off_frame <= pos || (restart && !v->live && !v->released))) {
+                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame < pos ? v->off_frame : pos,
                             v->live ? SC_UI_FLAG_LIVE : 0);
                 sc_voice_release(&e->pool, v);
             }
@@ -953,8 +957,11 @@ static void publish_stats(sc_engine *e, const float block_peak[SC_CHANNELS])
         s->bar = (uint32_t)(tick / SC_TICKS_PER_BAR);
         s->beat = (uint32_t)((tick % SC_TICKS_PER_BAR) / SC_PPQ);
         s->tick_in_beat = (uint32_t)(tick % SC_PPQ);
-        sc__ui_beat(e, s->bar, s->beat,
-                    e->cursor - rel + sc__tick_frames(song, e->sample_rate, tick - s->tick_in_beat));
+        /* On the very line where a song starts from the top this is a beat nobody hears: the next
+         * block tells the new one. */
+        if (!sc_queue_restarts(&e->queue, e->cursor))
+            sc__ui_beat(e, s->bar, s->beat,
+                        e->cursor - rel + sc__tick_frames(song, e->sample_rate, tick - s->tick_in_beat));
     }
 
     s->voices_active = (uint16_t)sc_voice_count_active(&e->pool);

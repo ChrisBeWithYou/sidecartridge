@@ -28,6 +28,7 @@ set(SC_TESTS
   test_band_chairs
   test_seam
   test_swap
+  test_from_top
   test_chip
   test_chip_drums
   test_fm
