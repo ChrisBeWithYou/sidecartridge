@@ -273,6 +273,75 @@ static void test_loose(void)
     }
 }
 
+/* A card takes its time, and the player goes on meanwhile: what is changed after another song was asked
+ * for goes with the old one, and none of it is lost. */
+static void test_meanwhile(void)
+{
+    static const int way[] = { ASK_OPEN, ASK_HOME };
+    static const int task[] = { TASK_LOAD, TASK_HOME };
+    const song_info b = info("b.song", "B");
+#define THERE(w, t) session_done(&s, SONG_OK, way[w] == ASK_OPEN ? &b : NULL, 0, t)
+    for (int w = 0; w < 2; ++w) {
+        const session_say gone = way[w] == ASK_OPEN ? SAY_OPENED : SAY_NOTHING;
+        /* a song: it is saved, and then it goes */
+        fresh("a.song", "A", 0);
+        session_ask(&s, way[w], "b.song");
+        CHECK(next(1.0) == task[w]);
+        session_content(&s, 2, 2.0);
+        CHECK(THERE(w, 3.0) == SAY_STAYED && !strcmp(s.file, "a.song") && session_dirty(&s));
+        CHECK(next(3.0) == TASK_SAVE && !strcmp(o.file, "a.song") && saved(4.0, SONG_OK) == SAY_NOTHING);
+        CHECK(next(4.0) == task[w] && (way[w] == ASK_HOME || !strcmp(o.file, "b.song")) && THERE(w, 5.0) == gone);
+
+        /* its name is a change as well; and when the card is full it stays */
+        fresh("a.song", "A", 0);
+        session_ask(&s, way[w], "b.song");
+        CHECK(next(1.0) == task[w]);
+        session_rename(&s, "Porch", 2.0);
+        CHECK(THERE(w, 3.0) == SAY_STAYED && next(3.0) == TASK_SAVE && !strcmp(o.name, "Porch"));
+        CHECK(saved(4.0, SONG_FAILED) == SAY_NOT_LEFT && next(4.0) == TASK_NONE && !strcmp(s.name, "Porch"));
+        session_ask(&s, way[w], "b.song"); /* without it, then: that is no change since */
+        CHECK(next(5.0) == task[w] && THERE(w, 6.0) == gone);
+
+        /* the ready band, changed or not before: told, and nothing is written; asked for again it goes */
+        for (int before = 0; before < 2; ++before) {
+            fresh("", "", 0);
+            session_loose(&s);
+            if (before) {
+                session_content(&s, 2, 1.0);
+                CHECK(session_leave(&s, way[w], 0) == LEAVE_WARN && session_leave(&s, way[w], 0) == LEAVE_GO);
+            }
+            session_ask(&s, way[w], "b.song");
+            CHECK(next(2.0) == task[w]);
+            session_content(&s, 3, 3.0);
+            CHECK(THERE(w, 4.0) == SAY_CHANGED && next(5.0) == TASK_NONE && session_dirty(&s) && !s.file[0]);
+            CHECK(session_leave(&s, way[w], 0) == LEAVE_GO && session_ask(&s, way[w], "b.song"));
+            CHECK(next(6.0) == task[w] && THERE(w, 7.0) == gone);
+        }
+
+        /* SAVE pressed meanwhile means the one that is still there */
+        fresh("", "", 0);
+        session_loose(&s);
+        session_ask(&s, way[w], "b.song");
+        CHECK(next(1.0) == task[w] && session_ask(&s, ASK_SAVE, NULL) && THERE(w, 2.0) == SAY_STAYED);
+        CHECK(next(2.0) == TASK_SAVE_NEW && saved(3.0, SONG_OK) == SAY_SAVED && !s.loose && next(3.0) == TASK_NONE);
+    }
+#undef THERE
+
+    /* asked for while the list is being read: what the ready band is by then */
+    for (int ask = ASK_NEW; ask <= ASK_OPEN; ++ask) {
+        fresh("", "", 0);
+        session_loose(&s);
+        session_reread(&s);
+        CHECK(next(1.0) == TASK_LIST && session_ask(&s, ask, "b.song"));
+        session_content(&s, 2, 2.0);
+        session_listed(&s, NULL, 0);
+        session_done(&s, SONG_OK, NULL, 0, 3.0);
+        CHECK(next(3.0) == TASK_STAY && next(4.0) == TASK_NONE && session_dirty(&s));
+        CHECK(session_leave(&s, ask, 0) == LEAVE_GO && session_ask(&s, ask, "b.song"));
+        CHECK(next(5.0) == (ask == ASK_NEW ? TASK_NEW : TASK_LOAD));
+    }
+}
+
 /* The CHORDS list: what is on it, in which groups, how one gets about. */
 static void test_chord_list(void)
 {
@@ -1172,6 +1241,7 @@ int main(int argc, char **argv)
     test_loose();
     test_chord_list();
     test_names();
+    test_meanwhile();
     test_sheets();
     test_band();
     test_left_over();

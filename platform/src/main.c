@@ -753,9 +753,10 @@ static void songs_say(app *a, session_say what, const song_job *j)
         [SAY_NOT_LEFT] = "COULD NOT SAVE: ASK AGAIN TO GO WITHOUT",
         [SAY_NOT_OPENED] = "THIS SONG CANNOT BE READ", [SAY_NOT_DELETED] = "COULD NOT DELETE IT",
         [SAY_NOT_RESTORED] = "COULD NOT BRING IT BACK", [SAY_OFF] = "SONGS ARE OFF",
+        [SAY_CHANGED] = "NOT SAVED: ASK AGAIN TO LEAVE IT",
     };
     char line[sizeof a->ui.note];
-    if (what == SAY_NOTHING)
+    if (what == SAY_NOTHING || what == SAY_STAYED)
         return;
     if (what == SAY_OPENED && j->report.warnings) /* this build does not know all that is in it */
         snprintf(line, sizeof line, "NOT ALL OF IT IS UNDERSTOOD: SAVES TO A COPY");
@@ -833,11 +834,6 @@ static void home(app *a)
         ui_say(&a->ui, "NOT WHILE A PRINT IS BEING MADE");
         return;
     }
-    songs_watch(a);
-    if (session_owes(&a->songs)) { /* changed since it was saved */
-        session_ask(&a->songs, ASK_HOME, NULL);
-        return;
-    }
     melody_up(a, BTN_R1);
     memset(a->chord_on, 0, sizeof a->chord_on);
     a->fill_held = a->transport_playing = a->play_due = 0;
@@ -865,10 +861,11 @@ static void songs_done(app *a)
     ui_mark(&a->ui, &mark);
     if (j->order.task == TASK_LIST)
         session_listed(&a->songs, j->list, j->count);
+    songs_watch(a); /* the player went on while the card was at work */
     const session_say what = session_done(&a->songs, j->result, j->info.file[0] ? &j->info : NULL,
                                           j->report.warnings, songs_now());
     ui_find(&a->ui, &mark);
-    if (j->order.task == TASK_HOME)
+    if (j->order.task == TASK_HOME && what == SAY_NOTHING)
         home(a);
     if (what == SAY_OPENED) {
         song_take_over(a, &j->doc);
@@ -896,6 +893,8 @@ static void songs_service(app *a)
                                   a->edit.key_mode, &o);
     if (task == TASK_NEW) {
         song_begin_blank(a, a->opt.engine);
+    } else if (task == TASK_STAY) {
+        songs_say(a, SAY_CHANGED, &a->worker.job);
     } else if (task == TASK_HOME && !a->songs.on) {
         home(a);
     } else if (task != TASK_NONE) {
