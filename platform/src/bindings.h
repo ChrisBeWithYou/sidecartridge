@@ -12,7 +12,7 @@
  * in the order of picker_row, then the Print page. */
 typedef enum {
     CTX_HUD = 0, CTX_DEMO, CTX_BLOOM, CTX_STAGE,
-    CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_PRINT,
+    CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
     CTX_COUNT
 } binding_context;
 
@@ -22,7 +22,8 @@ typedef enum {
     ACT_SCREEN, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
     ACT_PICKER, ACT_PRINT,           /* opens this page over the Stage, or closes it */
     ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT,
-    ACT_SOUND, ACT_FAMILY, ACT_STYLE_SOUND,
+    ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
+    ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
     ACT_OCTAVE,                      /* works while it is held (melody.h) */
     /* main.c's: they change the band, the transport or the sound output */
     ACT_FOR_MAIN,

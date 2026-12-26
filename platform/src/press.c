@@ -4,7 +4,7 @@
 #include <string.h>
 
 #define BIT(b) (1u << (b))
-#define SHOULDERS (BIT(BTN_L1) | BIT(BTN_R1))
+#define SHOULDERS (BIT(BTN_L1) | BIT(BTN_R1)) /* those with a layer */
 
 void press_init(press_state *s, int tap_ms)
 {
@@ -45,6 +45,8 @@ int press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2]
                 layer = s->first; /* a second shoulder is a button of the first one's layer */
         } else {
             layer = s->first;
+            if (button == BTN_L2 && !(s->held & (SHOULDERS | BIT(BTN_SELECT))))
+                s->clean = bit;
         }
         s->alone = s->held ? PRESS_NO_LAYER : (uint8_t)button;
         s->held |= bit;
@@ -61,7 +63,8 @@ int press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2]
     }
 
     uint8_t layer = s->layer[button];
-    int tap = (s->clean & bit) && t_us - s->t_down[button] < s->tap_us;
+    /* L2 is a tap until it has become a long press */
+    int tap = (s->clean & bit) && (button == BTN_L2 || t_us - s->t_down[button] < s->tap_us);
     s->held &= ~bit;
     s->alone = PRESS_NO_LAYER;
     s->clean &= ~bit;
@@ -95,8 +98,10 @@ int press_repeat(press_state *s, uint32_t mask, uint64_t now_us)
 
 int press_long(press_state *s, int button, uint64_t now_us)
 {
-    if (s->alone != button || now_us < s->t_down[button] + PRESS_LONG_US)
+    const int alone = button == BTN_L2 ? (s->clean & BIT(button)) != 0 : s->alone == button;
+    if (!alone || now_us < s->t_down[button] + PRESS_LONG_US)
         return 0;
     s->alone = PRESS_NO_LAYER;
+    s->clean &= ~BIT(button);
     return 1;
 }

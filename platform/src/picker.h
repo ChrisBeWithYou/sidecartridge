@@ -1,4 +1,4 @@
-/* The band picker's state: one page over the Stage with four rows, which row is highlighted,
+/* The band picker's state: one page over the Stage with five rows, which row is highlighted,
  * and where its sliding labels are. No drawing, no SDL, unit tested.
  *
  * Up and Down move between the rows, Left and Right change the highlighted one:
@@ -6,7 +6,10 @@
  *   STYLE    what kind of band it is
  *   BUSY     how much it plays
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
- *            change who is in it, West the player's sound, L2 the family of sounds
+ *            change who is in it, West the player's sound, L2 the family of sounds; L2 held gives
+ *            this one player another chip
+ *   EFFECTS  what the whole band goes through: Left and Right pick an effect, South and North
+ *            turn it up and down, West leaves it to the style
  *
  * Nothing here changes the song. The page asks for changes with a picker_request; main.c
  * applies it to its working copy and posts a new snapshot. */
@@ -14,9 +17,10 @@
 #define SC_PICKER_H
 
 #include "app.h"
+#include "fx_shape.h"
 #include "sc/sc.h"
 
-typedef enum { ROW_CHIP = 0, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_COUNT } picker_row;
+typedef enum { ROW_CHIP = 0, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
 
 /* ---- Requests to the band ------------------------------------------------------ */
 
@@ -27,8 +31,10 @@ typedef enum {
     REQ_PLAYER,  /* seat, dir: somebody else sits there */
     REQ_SOUND,   /* seat: the next sound of the family for whoever sits there */
     REQ_FAMILY,  /* seat: the next family of sounds */
-    REQ_STYLE_SOUND, /* seat: back to the sound the style gives */
-    REQ_STYLE    /* dir: next or previous sleeve */
+    REQ_CHIP,    /* seat: the next chip for this player alone */
+    REQ_STYLE_SOUND, /* seat: back to the sound the style gives, on the band's chip */
+    REQ_STYLE,   /* dir: next or previous sleeve */
+    REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it */
 } picker_request_type;
 
 typedef struct picker_request {
@@ -65,6 +71,11 @@ typedef struct picker {
     double      t_nudge;
     label_slide cart, crate;  /* of engine numbers and of style numbers */
     label_slide who, sound;   /* the chosen chair's two lines */
+    int         fx;           /* fx_id the EFFECTS row points at */
+    label_slide amount;       /* its word */
+    double      t_amount;     /* when its amount was changed, and whether up (1) or down (-1) */
+    int         fx_dir;
+    double      t_end;        /* when it was asked for more than there is */
 } picker;
 
 void picker_init(picker *p);
@@ -77,9 +88,14 @@ void picker_move_row(picker *p, int dir, double now_ms);
 int  picker_change(picker *p, int dir, double now_ms, picker_request *out);
 /* Somebody else in the chosen chair. Returns 0 on the other rows. */
 int  picker_sit(picker *p, int dir, double now_ms, picker_request *out);
-/* Another sound for the chosen chair: REQ_SOUND, REQ_FAMILY or REQ_STYLE_SOUND. Returns 0 on the
+/* Another sound for the chosen chair, one of REQ_SOUND to REQ_STYLE_SOUND. Returns 0 on the
  * other rows. */
 int  picker_sound(picker *p, int type, double now_ms, picker_request *out);
+
+/* The chosen effect: dir 1 more, -1 less, 0 as the style has it. Returns 0 on the other rows. */
+int  picker_effect(picker *p, int dir, double now_ms, picker_request *out);
+/* Nothing came of that: it was at its end, or as the style has it already. */
+void picker_effect_refused(picker *p);
 
 /* Where the rows are: the highlighted one is tall, the others are strips; between two rows
  * the heights glide. still: no gliding. */
@@ -101,7 +117,7 @@ int  picker_home_role(int seat);
  * the other roles in order, and round again. `now` is the role sitting there or -1. */
 int  picker_next_role(int now, int suggested, int dir);
 
-/* The shelf: what a player can sound like on the band's chip, in families. The style's own sound
+/* The shelf: what a player can sound like on a chip, in families. The style's own sound
  * comes first, then the rest of its family, then the other families in the core's order. A drummer
  * has one family, the kits. A sound is what sc_seat_voice() gives and sc_voice_name() names, and
  * only what the chip has is on the shelf. */
@@ -123,18 +139,45 @@ const char *shelf_family_name(int family);
 /* A sound picked by hand, over the one the style gives. It belongs to a chair, to the kind of
  * player in it and to the style: another style plays with its own sounds, and a drummer who takes
  * the lead's chair does not inherit the lead's. Back at that style and player, it is there again.
- * Another chip keeps it: the core plays the nearest thing that chip has. */
+ * Another chip keeps it: the core plays the nearest thing that chip has.
+ *
+ * A chip picked for one player is part of it and follows the same rules. The player takes the
+ * instrument along and has that chip's shelf from then on. The band's chip is never a pick: round
+ * to it again, the player is back with the band. */
 #define PICK_NONE 0xFF
 typedef struct sound_pick {
     uint8_t role;  /* PICK_NONE: none */
     int8_t  style;
-    uint8_t voice; /* for sc_seat_set_voice() */
+    uint8_t voice; /* for sc_seat_set_voice(); PICK_NONE: the one the style gives */
+    uint8_t chip;  /* sc_engine_id; PICK_NONE: the band's */
 } sound_pick;
-/* Carries out REQ_SOUND, REQ_FAMILY or REQ_STYLE_SOUND for a seat as it sounds now. Coming round
- * to the style's own sound takes the pick away. Returns 0 when there is nothing else to pick. */
-int  sound_pick_change(sound_pick *p, const sc_seat *seat, int style, int type);
+/* Carries out one of REQ_SOUND to REQ_STYLE_SOUND for a seat as it sounds now in a band on
+ * `engine`. Coming round to what the style gives on the band's chip takes the pick away. Returns 0
+ * when there is nothing else to pick. */
+int  sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style, int type);
 /* The whole rule for a seat's sound: the band's chip, the style's sound, then the pick. */
 void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style);
+/* The band has changed its chip: everybody goes along, whatever chip was picked for them in any
+ * style. Sounds picked by hand stay. */
+void sound_picks_join(sound_pick *p, int count);
+
+/* ---- Effects ---------------------------------------------------------------------- */
+
+/* An amount is a step, off to FX_STEPS, over the song's 0..100. An effect nobody has touched goes
+ * along with the style, at the style's exact amount and not the nearest step. One set by hand
+ * stays through every style, also when it is the same as the style's, until it is given back. */
+#define FX_FOLLOW 0xFF
+int         fx_step_of(int amount);  /* the nearest step; 0 only for 0 */
+int         fx_amount_of(int step);  /* 0..100 */
+const char *fx_word(int step);
+/* What a song has now, and what its style gives it: 0..100. */
+int         fx_now(const sc_song *song, int which);
+int         fx_home(const sc_song *song, int which);
+/* Carries out REQ_FX on a pick for each effect. Stops at both ends. Returns 0 when nothing
+ * changed. `home` is the style's amount. */
+int         fx_change(uint8_t pick[FX_COUNT], int which, int dir, int home);
+/* Puts the picks into a song that has its style's own amounts. */
+void        fx_apply(const uint8_t pick[FX_COUNT], sc_song *song);
 
 /* A held fill button: whether to ask for one more whole bar of fill now. Call every frame.
  * `asked` is the caller's, 0 when the button goes down. A short press never gets here, and a

@@ -17,7 +17,8 @@ cmake -S . -B "$B" -G Ninja -DCMAKE_BUILD_TYPE=Release \
 echo "== build"
 cmake --build "$B"
 echo "== tests (aarch64 binaries under qemu user emulation)"
-ctest --test-dir "$B" --output-on-failure
+# In parallel: each test is its own emulated process, and one after the other they take most of an hour.
+ctest --test-dir "$B" --output-on-failure -j "$(nproc)"
 
 BIN="$B/platform/sidecartridge"
 echo "== ELF checks"

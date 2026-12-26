@@ -57,6 +57,7 @@ typedef struct ui_band {
     int            lead;       /* seat that plays the melody */
     const char    *lead_sound; /* what it sounds like */
     int            lead_hidden; /* nobody sits there: only the sound is there */
+    unsigned       fx_set;     /* effects set by hand, a bit per fx_id */
     unsigned       melody;     /* slots of melody.h being held */
     const print_status *print;
 } ui_band;
