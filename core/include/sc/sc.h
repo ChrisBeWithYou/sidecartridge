@@ -381,6 +381,13 @@ typedef struct sc_song {
     int8_t   space;          /* ask for (sc_seat.tone; echo and room). 0 = as they are, -100 = none,
                                 100 = as much as suits each role, also on seats that have none.
                                 sc_song_set_tone() and sc_song_set_space() take plain amounts */
+    uint8_t  tape;           /* 0..100: the whole mix as if it came off a cassette: rounder, duller, a
+                                little out of tune now and then, with hiss in the upper third. 0 =
+                                off, and higher values count as 100 (sc_tape.c) */
+    uint8_t  vinyl;          /* the same for a record: crackle, a little duller, the lows in the
+                                centre. With both on the tape comes first. No style asks for either;
+                                sc_song_apply_style() sets both to 0. The noise of both is another
+                                one in every take and repeats with the loop (sc_vinyl.c) */
     uint8_t  drums_next;     /* 1 = where a feel has newer parts than the ones older songs play
                                 (grooves of its own style, in a few styles chords and bass too),
                                 it gets them. Set it before sc_song_apply_style() or
@@ -754,9 +761,14 @@ uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
 uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
                           uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user);
 
-/* One-shots: one hit per slice, all slices equally long, without echo, room, tone or ensemble. Every slice starts from
- * rest on its hit and has faded to true zeros by its end. Both channels are the same. One gain for the whole set brings its loudest
- * sample to about -4.4 dBFS, so it is rendered twice, the first time to measure. */
+/* One-shots: one hit per slice, all slices equally long. An effect that is on is in the print, as
+ * the seat has it at the start of the loop: tone (a sweep stands still there), ensemble, width,
+ * echo and room (each hit has its own tail, and every slice is as much longer as that takes), tape
+ * and vinyl (each slice has noise of its own). A spare slice is silent. Every slice starts from rest
+ * on its hit and has faded to true zeros by its end. The chords are voiced as the song's take has
+ * them. One gain for the whole set brings the loudest sample of its mono sum to about -4.4 dBFS;
+ * without width both channels are that sum. So it is rendered twice, the first time to measure
+ * (three times with tape or vinyl). */
 typedef enum {
     SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
                            open and pedal hat, ride, crash, low, mid, high and floor tom), then
@@ -772,7 +784,9 @@ typedef enum {
 typedef struct sc_shots_plan {
     uint32_t slices;        /* 0: nothing to print (no chords seat) */
     uint32_t hits;          /* slices that are not silent */
-    uint64_t slice_frames;  /* drums: 2 s; chords: one bar at the song's tempo */
+    uint64_t hit_frames;    /* drums: 2 s; chords: one bar at the song's tempo */
+    uint64_t slice_frames;  /* the same, or longer by the tail if echo, room or ensemble are on: until
+                               nothing is left of them, for chords in whole beats */
     uint64_t frames;        /* slices * slice_frames */
 } sc_shots_plan;
 
@@ -855,7 +869,7 @@ const char *sc_style_feel_name(int style, int feel, bool next);
 bool sc_style_feel_tempo(int style, int feel, bool next, int bpm[3]);
 /* True if sc_song.drums_next changes this feel. `next` above and below: with that switch on. */
 bool sc_style_feel_has_next(int style, int feel);
-/* The feel a style starts with. One table entry per style, 0 in all of them today. */
+/* The feel a style starts with. 0 in every style, except that a few start on another with `next`. */
 int  sc_style_default_feel(int style, bool next);
 
 /* Replaces the chords with a table progression, one bar per chord, sets its mode and

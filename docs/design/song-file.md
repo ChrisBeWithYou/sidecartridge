@@ -99,6 +99,7 @@ makes of them is stored (it takes a pan of 120 for 100).
 | `drums_next` | `newer-parts` | yes, no | no |
 | `tone`, `space` | `tone`, `space` | -100 to 100 | 0 |
 | `width` | `width` | 0 to 100 | 0 |
+| `tape`, `vinyl` | `tape`, `vinyl` | 0 to 100; 0 is off | 0 |
 | `seed` | `seed` | 0x and up to 16 digits. The engine does not read it yet; it is there for later | 0x5eed |
 | `chords`, `chord_count` | `[chords]` | One `chord` line each (4.2) | required, may be empty |
 | `seats` | `[seat N]` | 4.3 | empty seats |

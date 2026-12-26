@@ -117,6 +117,15 @@ static inline float buf_peak(const float *b, size_t samples)
     return p;
 }
 
+/* Of the mono sum. */
+static inline float buf_peak_mono(const float *b, size_t frames)
+{
+    float p = 0.0f;
+    for (size_t i = 0; i < frames; ++i)
+        p = fmaxf(p, fabsf(0.5f * (b[2 * i] + b[2 * i + 1])));
+    return p;
+}
+
 static inline bool buf_finite(const float *b, size_t samples)
 {
     for (size_t i = 0; i < samples; ++i)

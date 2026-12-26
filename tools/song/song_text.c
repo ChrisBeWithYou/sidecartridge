@@ -13,7 +13,7 @@
 _Static_assert(sizeof(sc_feel) == 14, "sc_feel changed: see the comment above");
 _Static_assert(sizeof(sc_patch) == 20, "sc_patch changed: see the comment above");
 _Static_assert(sizeof(sc_seat) == 60, "sc_seat changed: see the comment above");
-_Static_assert(offsetof(sc_song, chords) == 24, "sc_song changed: see the comment above");
+_Static_assert(offsetof(sc_song, chords) == 32, "sc_song changed: see the comment above");
 
 const char *const song_engine_ids[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = "chip",
@@ -72,6 +72,8 @@ static const field k_song[] = {
     SONG("tone", K_I8, tone, -100, 100),
     SONG("space", K_I8, space, -100, 100),
     SONG("width", K_U8, width, 0, 100),
+    SONG("tape", K_U8, tape, 0, 100),
+    SONG("vinyl", K_U8, vinyl, 0, 100),
     SONG("seed", K_HEX64, seed, 0, 0)
 };
 

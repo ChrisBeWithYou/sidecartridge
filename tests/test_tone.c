@@ -330,7 +330,7 @@ static void check_mono(uint8_t engine)
     free(mono);
 }
 
-/* A file, a live print and playback are the same samples; stems add up; one-shots stay plain. */
+/* A file, a live print and playback are the same samples; stems add up; one-shots have it too. */
 static void check_prints(uint8_t engine)
 {
     sc_song s;
@@ -391,7 +391,14 @@ static void check_prints(uint8_t engine)
         test_engine t = te_make(32000u, 256u);
         CHECK(sc_shots_render(t.e, &s, kind, take_in, &a) == sp.frames);
         CHECK(sc_shots_render(t.e, &dry, kind, take_in, &b) == sp.frames);
-        CHECK(same(a.x, b.x, a.n));
+        CHECK_MSG(!same(a.x, b.x, a.n), "engine %u: one-shots without tone", engine);
+        CHECK(fabsf(buf_peak_mono(a.x, a.n) - 0.6f) < 0.02f);
+        /* a sweep stands still, so the same print without one is the same */
+        sc_song other = s;
+        for (int i = 0; i < SC_MAX_SEATS; ++i)
+            other.seats[i].sweep = 0;
+        b.n = 0;
+        CHECK(sc_shots_render(t.e, &other, kind, take_in, &b) == sp.frames && same(a.x, b.x, a.n));
         te_free(&t);
         free(a.x);
         free(b.x);

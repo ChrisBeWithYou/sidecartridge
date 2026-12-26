@@ -133,6 +133,8 @@ static void test_every_field(test_engine *t)
     s->key_root = 10;
     s->key_mode = SC_MODE_LYDIAN;
     s->width = 61;
+    s->tape = 33;
+    s->vinyl = 67;
     s->feel = 1;
     s->tone = -35;
     s->space = 45;
@@ -321,7 +323,7 @@ static void test_versions(void)
 
     /* an earlier file without the newest settings plays as songs did before there were any */
     CHECK(reads(&d, HEAD CHORDS "end\n") && g_rep.warnings == 0);
-    CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 &&
+    CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 && d.song.tape == 0 && d.song.vinyl == 0 &&
           d.band.muted == 0 && d.song.swing_pct == 50 && d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
 }
 

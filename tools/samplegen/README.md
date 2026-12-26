@@ -19,6 +19,7 @@ The format of the data is in `FORMAT.md`.
 | `verify.py` | checks the shipped data against the manifest, the notices and the format |
 | `listen.py` | renders listening files from the shipped data |
 | `test_codec.py` | tests of the codec, the loop rule and the interpolation table |
+| `test_process.py` | tests of `process.py --check`, the loop search and `listen.py` |
 | `sgcodec.py` | reference encoder, decoder and interpolation (the format's implementation) |
 | `sgaudio.py` | reading, pitch and loop finding, resampling |
 | `sgbank.py` | reads the generated C sources back |
@@ -45,7 +46,7 @@ by courtesy.
 
 - Python 3.11 or later (for `tomllib`).
 - `verify.py` and `sgbank.py`: the standard library only.
-- `process.py`, `listen.py`, `probe.py`, `test_codec.py`: numpy.
+- `process.py`, `listen.py`, `probe.py`, `test_codec.py`, `test_process.py`: numpy.
 - Originals in FLAC (six of the ten sources): the `soundfile` package, which brings
   libsndfile. WAV originals are read with the standard `wave` module. Without `soundfile`
   the tools stop with a message; they never run an external program to decode audio.
@@ -75,6 +76,7 @@ default, or `--cache DIR`, or the `SC_SAMPLE_CACHE` environment variable. Run Py
     python -I tools/samplegen/verify.py
     python -I tools/samplegen/verify.py --rebuild       # also remake everything and compare
     python -I tools/samplegen/test_codec.py
+    python -I tools/samplegen/test_process.py
 
     # 4. the C side: compile the generated tables and a decoder written from FORMAT.md
     cmake -S tools/samplegen/ccheck -B build/samplegen-ccheck
@@ -140,7 +142,7 @@ For each source in `sources.toml` that the recipe uses:
    - every `require` string of every licence file must be there, and the `quote` sentence
      must be in `quote_file`;
    - a text that travels with the samples (`ship = true`) must name the class's licence;
-   - no such text may carry a word of a condition the rule refuses (non-commercial,
+   - no text read, shipped or not, may carry a word of a condition the rule refuses (non-commercial,
      no-derivatives, share-alike, GPL; the list is `FORBIDDEN` in `sgcommon.py`).
 
    A source that fails gets no audio, and `process.py` refuses a source whose log does not
@@ -355,8 +357,9 @@ it runs at its own length for as long as the note is held. What makes a song loo
 exactly is that a note's output depends only on its own note-on:
 
 - start every note at position 0, fraction 0, history 0, window empty;
-- wrap by subtracting the loop length from the position and keeping the fraction; never
-  reset the fraction or re-derive the position from a float;
+- wrap by subtracting the loop length from the position and keeping the fraction and the
+  window of four samples as they are; never reset the fraction or re-derive the position
+  from a float;
 - compute the step with integers, and move pitch modulation on a tick counted from
   note-on;
 - read nothing from the voice's previous note.

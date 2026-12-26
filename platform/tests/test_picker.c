@@ -791,6 +791,51 @@ static void test_stray(void)
     CHECK(s.patch.engine == SC_ENGINE_QUAD);
 }
 
+/* L2 held all the way round, from a sound picked by hand: it is there again, with or without a
+ * style. Only what sounds like the seat's own is no pick any more. */
+static sc_seat round_trip(sound_pick *p, int role, int engine, int style)
+{
+    sc_seat s = dressed(p, role, engine, style);
+    for (int k = 0; k < SC_ENGINE_COUNT; ++k) {
+        CHECK(sound_pick_change(p, &s, engine, style, REQ_CHIP) == 1);
+        s = dressed(p, role, engine, style);
+    }
+    return s;
+}
+
+static void test_round_trip(void)
+{
+    /* the plain band's lead with a sound picked on the page */
+    sound_pick p = { SC_SEAT_LEAD, -1, SC_VOICE_STEEL, PICK_NONE };
+    sc_seat s = round_trip(&p, SC_SEAT_LEAD, SC_ENGINE_FM, -1);
+    CHECK(p.role == SC_SEAT_LEAD && p.style == -1 && p.voice == SC_VOICE_STEEL && p.chip == PICK_NONE);
+    CHECK(s.patch.engine == SC_ENGINE_FM && sc_seat_voice(&s) == SC_VOICE_STEEL);
+    CHECK(sound_pick_change(&p, &s, SC_ENGINE_FM, -1, REQ_STYLE_SOUND) == 1 && p.role == PICK_NONE);
+    s = dressed(&p, SC_SEAT_LEAD, SC_ENGINE_FM, -1);
+    CHECK(sc_seat_voice(&s) == SC_SEAT_LEAD);
+
+    /* every sound of every shelf */
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e)
+        for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role)
+            for (int style = -1; style < sc_style_count(); ++style) {
+                shelf sh;
+                int bad = 0;
+                shelf_make(&sh, e, role, style);
+                const sc_seat own = dressed(&no_pick, role, e, style);
+                for (int i = 0; i < sh.count; ++i) {
+                    const int v = sh.voice[i];
+                    const uint8_t code = (uint8_t)(v == SC_SEAT_DRUMS ? 0 : v < SC_SEAT_DRUMS ? v + 1 : v);
+                    p = (sound_pick){ (uint8_t)role, (int8_t)style, code, PICK_NONE };
+                    const sc_seat before = dressed(&p, role, e, style);
+                    s = round_trip(&p, role, e, style);
+                    bad += sc_seat_voice(&s) != v || s.patch.engine != e;
+                    bad += (p.role == PICK_NONE) != (i == 0); /* the first is the seat's own */
+                    bad += memcmp(&s, i ? &before : &own, sizeof s) != 0;
+                }
+                CHECK(bad == 0);
+            }
+}
+
 /* ---- Effects ----------------------------------------------------------------------------- */
 
 /* A style's song as main.c makes it. */
@@ -902,6 +947,7 @@ int main(void)
     test_shelf_steps();
     test_picks();
     test_stray();
+    test_round_trip();
     test_effects();
     test_fill_hold();
     printf("test_picker: %d checks, %d failures\n", checks, failures);

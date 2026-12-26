@@ -43,6 +43,8 @@ set(SC_TESTS
   test_stereo
   test_tone
   test_room
+  test_tape
+  test_vinyl
 )
 
 foreach(t IN LISTS SC_TESTS)
@@ -69,6 +71,16 @@ endif()
 
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
+# --list marks the feel a style starts with under --drums-next where that is not feel 0.
+if(TARGET sc_render)
+  add_test(NAME test_render_list COMMAND sc_render --list)
+  set_tests_properties(test_render_list PROPERTIES PASS_REGULAR_EXPRESSION "3[*] Walk")
+  # and both tempo ranges where a feel's newer parts have another
+  add_test(NAME test_render_list_tempo COMMAND sc_render --list)
+  set_tests_properties(test_render_list_tempo PROPERTIES
+                       PASS_REGULAR_EXPRESSION "Bluegrass [^\n]*120-160 [(][+] 104-160[)]")
+endif()
+
 # The bundled samples: data, tables, manifest, licence texts and credits, checked by a
 # script that needs the Python standard library alone (3.11 or later), reads only the
 # checkout and uses neither the cache of originals nor the network. Left out when no
@@ -79,5 +91,12 @@ if(NOT CMAKE_CROSSCOMPILING)
   if(Python3_Interpreter_FOUND)
     add_test(NAME samples_verify
       COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
+  else()
+    find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
+  endif()
+  # The checks of the table generator, on made-up data. Any Python 3.9 or later will do.
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME test_drum_feels
+      COMMAND ${Python3_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/tools/bandgen/test_drum_feels.py)
   endif()
 endif()

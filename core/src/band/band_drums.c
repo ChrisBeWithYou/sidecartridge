@@ -391,6 +391,25 @@ static void put_edits(writer *w, int64_t tick, int64_t at, const sc_band_drum_gr
     }
 }
 
+/* The crash a fill lands on takes a hand. Where the notes from `first` on would then need three,
+ * the hand that keeps time plays the crash in place of its own stroke. The grooves up to
+ * afrobeat are left as they are: songs were made with them. */
+static void free_a_hand(writer *w, int first)
+{
+    int hands = 0, time = -1;
+    for (int i = first; i < w->count; ++i) {
+        const int v = w->out[i].pitch;
+        hands += v != SC_BAND_DV_KICK && v != SC_BAND_DV_HH_PEDAL;
+        if (v == SC_BAND_DV_HH_CLOSED || v == SC_BAND_DV_HH_OPEN || v == SC_BAND_DV_RIDE)
+            time = i;
+    }
+    if (w->d->groove <= SC_BAND_DRUM_afrobeat || hands <= 2 || time < 0)
+        return;
+    for (int i = time + 1; i < w->count; ++i)
+        w->out[i - 1] = w->out[i];
+    w->count--;
+}
+
 int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_note *out,
                         int max)
 {
@@ -426,6 +445,7 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
         for (; tick < bar_end && w.count < max; tick += SLOT) {
             int64_t in_bar = tick - bar_start;
             bool crash = in_bar == 0 && crash_at_bar(d, bar);
+            const int first = w.count;
             if (crash)
                 put(&w, tick, SC_BAND_DV_CRASH, SC_BAND_HIT_ACCENT, 100,
                     nominal_length(SC_BAND_DV_CRASH));
@@ -443,6 +463,8 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
             if (ov)
                 put_lanes(&w, tick, in_bar, ov->lane_offset, ov->lane_count, g, crash || phrased);
             put_edits(&w, tick, cell_start + in_bar, g);
+            if (crash)
+                free_a_hand(&w, first);
         }
     }
     return w.count;

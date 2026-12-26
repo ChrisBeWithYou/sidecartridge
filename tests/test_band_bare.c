@@ -188,6 +188,45 @@ static void test_rests_and_takes(void)
     CHECK(moved > 10);
 }
 
+/* A pad is voiced around the chord that sounds: held in the bare band, it is the voicing the
+ * sparse tier plays, so the pad is the same too, and strikes none of its notes again. */
+static void test_pad(void)
+{
+    static sc_band_plan sparse;
+    int pads = 0;
+    for (int k = 0; k < sc_style_count(); ++k)
+        for (int f = 0; f < sc_style_feel_count(k); ++f) {
+            sc_song s;
+            band(&s, k, f, SC_TIER_SPARSE, false);
+            CHECK(sc_song_seat_player(&s, SC_SEAT_SECTION, SC_SEAT_SECTION, k, SC_TIER_SPARSE));
+            const int keys = sc_song_find_seat(&s, SC_SEAT_CHORDS);
+            const int pad = sc_song_find_seat(&s, SC_SEAT_SECTION);
+            sc_song_compile(&s);
+            sc_band_plan_build(&sparse, &s);
+            if (sparse.seat[keys].play != SC_BAND_PLAY_COMP || sparse.seat[pad].play != SC_BAND_PLAY_PAD)
+                continue;
+            for (int i = 0; i < SC_MAX_SEATS; ++i)
+                s.seats[i].feel.busy = SC_BUSY_BARE;
+            sc_band_plan_build(&g_plan, &s);
+            CHECK(g_plan.seat[keys].play == SC_BAND_PLAY_HOLD);
+            for (int c = 0; c < BARS; ++c, ++pads) {
+                const sc_band_voicing *held = &g_plan.seat[keys].voicing[c];
+                const sc_band_voicing *over = &g_plan.seat[pad].voicing[c];
+                int twice = 0, was = 0;
+                CHECK(!memcmp(held, &sparse.seat[keys].voicing[c], sizeof *held));
+                CHECK_MSG(!memcmp(over, &sparse.seat[pad].voicing[c], sizeof *over),
+                          "%s feel %d chord %d: the pad is not voiced around it", sc_style_id(k), f, c);
+                for (int a = 0; a < held->count; ++a)
+                    for (int b = 0; b < over->count; ++b) {
+                        twice += held->midi[a] == over->midi[b];
+                        was += held->midi[a] == sparse.seat[pad].voicing[c].midi[b];
+                    }
+                CHECK_MSG(twice <= was, "%s feel %d chord %d: %d notes twice", sc_style_id(k), f, c, twice);
+            }
+        }
+    CHECK(pads > 100);
+}
+
 /* Pushes across the seam, long chords and slash basses keep the line whole. */
 static void test_long_and_pushed(void)
 {
@@ -267,6 +306,7 @@ int main(void)
     test_order();
     test_rule();
     test_rests_and_takes();
+    test_pad();
     test_long_and_pushed();
     test_exact();
     return test_finish("test_band_bare");

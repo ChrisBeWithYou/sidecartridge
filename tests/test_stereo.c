@@ -383,19 +383,32 @@ static void check_prints(uint8_t engine)
     free(chop.x);
     free(flat.x);
 
-    /* one-shots have no width */
-    s.width = 100;
-    for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind) {
-        sc_shots_plan sp;
-        CHECK(sc_shots_plan_make(&s, kind, RATE, &sp));
-        sheet shots = { malloc((size_t)sp.frames * 2 * sizeof(float)), 0, (size_t)sp.frames };
-        t = te_make(RATE, 256u);
-        if (!shots.x)
-            exit(2);
-        CHECK(sc_shots_render(t.e, &s, kind, take_in, &shots) == sp.frames);
-        CHECK(same_channels(shots.x, shots.n) && buf_peak(shots.x, 2 * shots.n) > 0.5f);
-        te_free(&t);
-        free(shots.x);
+    /* one-shots are as wide, and their mono sum is the mono print; with a cassette and a record too */
+    for (int kind = 0; kind < 2 * SC_SHOTS_COUNT; ++kind) {
+        const uint8_t what = (uint8_t)(kind % SC_SHOTS_COUNT);
+        s.tape = s.vinyl = kind < SC_SHOTS_COUNT ? 0 : 50;
+        sheet shots[2];
+        for (int wide = 0; wide < 2; ++wide) {
+            sc_shots_plan sp;
+            s.width = wide ? 100 : 0;
+            CHECK(sc_shots_plan_make(&s, what, RATE, &sp));
+            shots[wide] = (sheet){ malloc((size_t)sp.frames * 2 * sizeof(float)), 0, (size_t)sp.frames };
+            if (!shots[wide].x)
+                exit(2);
+            t = te_make(RATE, 256u);
+            CHECK(sc_shots_render(t.e, &s, what, take_in, &shots[wide]) == sp.frames);
+            te_free(&t);
+        }
+        off = 0.0f;
+        for (size_t i = 0; i < shots[0].n; ++i)
+            off = fmaxf(off, fabsf(middle(shots[1].x, i) - shots[0].x[2 * i]));
+        const float top = buf_peak(shots[1].x, 2 * shots[1].n);
+        printf("one-shots %d: engine %u, a channel up to %.2f, mono sum off by %.1g\n", kind, engine, (double)top, (double)off);
+        CHECK(shots[0].n == shots[1].n && same_channels(shots[0].x, shots[0].n) && off < 1.0e-6f);
+        CHECK(!same_channels(shots[1].x, shots[1].n) && top < 0.9401f); /* the set made narrower, not the limiter at work */
+        CHECK(fabsf(buf_peak(shots[0].x, 2 * shots[0].n) - 0.6f) < 0.02f);
+        free(shots[0].x);
+        free(shots[1].x);
     }
 }
 
