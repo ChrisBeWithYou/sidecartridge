@@ -791,10 +791,14 @@ static void swing_notes(const sc_band_plan *plan, const sc_song *song, bool trip
         const bool on_start = triplets && !chord_start(chords, nt->tick);
         end = base + played_tick(song, plan->swing, on_end, end - base);
         const int64_t start = played_tick(song, plan->swing, on_start, nt->tick);
-        if (triplets && !on_start && on_end) { /* moved alone: a short note keeps its length, */
-            int64_t least = start + nt->length_ticks; /* clear of the next triplet as written */
-            if (least > nt->tick + SC_PPQ / 3)
-                least = nt->tick + SC_PPQ / 3;
+        if (triplets && !on_start && on_end) { /* a short note keeps its length, clear of what follows */
+            const int64_t next = sc_band_on_triplet((int32_t)nt->tick) + SC_PPQ / 3;
+            const int64_t third = played_tick(song, plan->swing, true, next);
+            const int w = sc_band_window_at(chords, nt->tick);
+            const int64_t stop = w < 0 ? third : played_tick(song, plan->swing, false, chords->win[w].end);
+            int64_t least = start + nt->length_ticks;
+            least = least < third ? least : third;
+            least = least < stop ? least : stop;
             if (end < least)
                 end = least;
         }
