@@ -1332,6 +1332,20 @@ static void title_sound(app *a)
     a->title_on = want;
 }
 
+/* Where the chords are written, said once after the first START: a hint bar is easily overlooked. */
+static void write_tip(app *a)
+{
+    static int said;
+    const ui_binding *b = binding_find(CTX_STAGE, BTN_R1, BTN_SELECT);
+    char keys[32], line[sizeof a->ui.note];
+    if (said || !b)
+        return;
+    said = 1;
+    binding_keys(b, keys, sizeof keys);
+    snprintf(line, sizeof line, "%s: write your own chords", keys);
+    ui_tip(&a->ui, line);
+}
+
 static void button_act(app *a, const input_event *e)
 {
     int act = ui_button(&a->ui, e, a->input.mask), fi = face_index(e->button);
@@ -1412,6 +1426,7 @@ static void button_act(app *a, const input_event *e)
             if (a->last_open || a->ui.title.chip != a->band.engine)
                 song_begin(a, BEGIN_READY, a->ui.title.chip);
             play_begin(a);
+            write_tip(a);
             break;
         default:
             play_begin(a);

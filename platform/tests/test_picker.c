@@ -2,6 +2,7 @@
  * exit. Plain C, no SDL. */
 #include "bindings.h"
 #include "font.h"
+#include "keys_shape.h"
 #include "motion.h"
 #include "picker.h"
 #include "chip_order.h"
@@ -417,6 +418,16 @@ static void test_row_layout(void)
 
 /* ---- Bindings: input, hints and help are the same table ---------------------------- */
 
+/* The place an action has among the hints that fit, 0 = none. */
+static int hinted_at(int ctx, int w, int playing, int action)
+{
+    int wide;
+    for (int i = hint_count(ctx, w, playing, 1, &wide); i > 0; --i)
+        if (binding_hint(ctx, i)->action == action)
+            return i;
+    return 0;
+}
+
 static void test_bindings(void)
 {
     /* the test readout is out of reach until the debug setting puts Select's tap in the table; on the
@@ -493,11 +504,30 @@ static void test_bindings(void)
         CHECK(hinted && !binding_hint(c, 99));
     }
 
+    /* what must not fall off the end of the hint bar on the narrowest screen: the way to the chords, and help */
+    for (int playing = 0; playing < 2; ++playing) {
+        CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_WRITE) == 1);
+        CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_PICKER) && hinted_at(CTX_STAGE, 640, playing, ACT_PRINT));
+        CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_HELP));
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_WRITE) == 1); /* and the ways back */
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_SLOT) && hinted_at(CTX_CHORDS, 640, playing, ACT_PART));
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_UNDO) && hinted_at(CTX_CHORDS, 640, playing, ACT_DETAIL));
+        CHECK(hinted_at(CTX_DETAIL, 640, playing, ACT_DETAIL) && hinted_at(CTX_DETAIL, 640, playing, ACT_UNDO));
+        CHECK(hinted_at(CTX_SONG, 640, playing, ACT_MUTE)); /* the Stage's has no room for it */
+    }
+    CHECK(binding_shown(CTX_STAGE, 0)->action == ACT_WRITE); /* first on the help page */
+    for (int c = 0; c < CTX_TITLE; ++c)
+        for (int w = 640; w <= 1280; w += 80) {
+            int wide;
+            CHECK(hint_count(c, w, 1, 1, &wide) > 0 && wide <= w - 8);
+        }
+
     /* the shoulder rule: a tap of L1 is the picker, held it mutes, on the Stage and on every
      * row alike */
     for (int c = CTX_STAGE; c <= CTX_EFFECTS; ++c) {
         CHECK(binding_find(c, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
         CHECK(!binding_find(c, BTN_L1, -1)); /* nothing on the press itself */
+        CHECK(binding_find(c, BTN_R1, BTN_SELECT)->action == ACT_WRITE); /* to the chords */
         for (int seat = 0; seat < SC_MAX_SEATS; ++seat)
             CHECK(binding_find(c, picker_mute_button(seat), BTN_L1)->action == ACT_MUTE);
         CHECK(binding_find(c, BTN_START, -1)->action == ACT_PLAY);

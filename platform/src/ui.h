@@ -115,6 +115,8 @@ typedef struct ui_state {
 
     char       note[56];     /* a line over the players for a moment */
     double     t_note;
+    double     note_ms;                  /* how long it stays */
+    int        tip;                      /* it goes with the first press */
 
     /* chords-part cartridge and its swap */
     int        family, from_family, swap_dir, swap_quick;
@@ -175,6 +177,8 @@ const sc_harmony_frame *ui_heard_frame(const ui_state *u, const sc_song *fallbac
 int  ui_octave(const ui_state *u);
 /* Shows a line over the players for a moment. */
 void ui_say(ui_state *u, const char *text);
+/* The same for somebody who is new: it stays longer, and goes with the first press. */
+void ui_tip(ui_state *u, const char *text);
 /* Takes the next change the picker asks for. Returns 0 when there is none. Ask after every
  * button and once per frame. */
 int  ui_take_request(ui_state *u, picker_request *out);

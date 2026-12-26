@@ -448,7 +448,10 @@ static void tall_song(gfx *g, const picker *p, const overlay_view *v, const SDL_
     tab_on_line(g, in, in->x + x + wide / 2, wide, top, foot);
     gfx_rect(g, in->x, foot, in->w, 52, SC_ALPHA(th->focus, 26));
     keys_draw(g, 1u << BTN_SOUTH, in->x + 12, foot + 12, 28, th->focus, th->sec);
-    gfx_text(g, FONT_UI_M, in->x + 54, foot + 17, th->ink, song_act_about(p->act));
+    const ui_binding *own = p->act == SONG_CHORDS ? binding_find(CTX_SONG, BTN_R1, BTN_SELECT) : NULL;
+    gfx_text(g, FONT_UI_M, in->x + 54, foot + (own ? 7 : 17), th->ink, song_act_about(p->act));
+    if (own) /* whoever looks for chords here may want to write them */
+        hint_draw(g, own, "write your own", in->x + 54, foot + 29);
 }
 
 static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int engine, int dx)
