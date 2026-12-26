@@ -306,7 +306,7 @@ void stage_draw_figure(gfx *g, int kind, int engine, float cx, float feet, float
 
 void stage_draw_emblem(gfx *g, int engine, float cx, float cy, float r, float turn)
 {
-    static const flower_spec four = { 4, 0, HUE_HOME, 1, { 0, 4, 7, 11 }, { 0 }, 0 };
+    static const flower_spec four = { 4, 0, HUE_HOME, 1, { 0, 4, 7, 11 }, { 0 }, 0, 0 };
     stage_view v;
     painter p;
     memset(&v, 0, sizeof v);
