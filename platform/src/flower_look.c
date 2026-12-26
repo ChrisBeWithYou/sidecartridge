@@ -26,7 +26,8 @@ static const float wide_at[PETAL_OUTLINES][PETAL_STATIONS] = {
     [PETAL_KITE]   = { 0.10f, 0.37f, 0.73f, 1.0f, 0.51f, 0.18f, 0.004f },
 };
 
-void flower_petal(int outline, float cx, float cy, float a, float r0, float r1, float hw, float lean, float *pts)
+void flower_petal(int outline, float cx, float cy, float a, float r0, float r1, float hw, float lean,
+                  float pts[2 * PETAL_PTS])
 {
     const float *wide = wide_at[outline >= 0 && outline < PETAL_OUTLINES ? outline : PETAL_SPOON];
     const float dx = sinf(a), dy = -cosf(a), aside = lean != 0.0f ? tanf(lean) * (r1 - r0) : 0.0f;
