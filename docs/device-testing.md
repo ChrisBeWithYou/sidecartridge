@@ -114,7 +114,8 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    your last song's own chip.) Quit, start again, go to another chip and
    choose CONTINUE: does the song's own cartridge going in look intended?
    Choose START again and flip through a few styles on the band page (L1): each brings its own chords,
-   key and tempo. Do the new chords come in well at the bar line? Change one chord (Select + R1): from
+   key and tempo. Do the new chords come in well at the bar line? They should start
+   from their first one there; a chord you write must not move the loop. Change one chord (Select + R1): from
    then on chords, key and tempo stay whatever the style. START once more and change only the tempo (Up on
    the Stage): the same. Does that feel right?
    Result: ____________________

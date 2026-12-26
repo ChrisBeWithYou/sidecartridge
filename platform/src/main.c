@@ -19,6 +19,7 @@
 #include "bindings.h"
 #include "chord_edit.h"
 #include "follow.h"
+#include "from_top.h"
 #include "sc_bench.h"
 #include "hud.h"
 #include "input.h"
@@ -126,6 +127,7 @@ typedef struct app {
     band_state    band;
     /* The progression, the key and the mode, with their history: the one place they are kept. */
     chord_edit    chords;
+    from_top      top;                       /* whether the next song starts from its first chord */
     follow        follow;                    /* whether that and the tempo go along with the style */
     float         tempo_next, tempo_played;  /* of the song posted last, and of the one the engine has */
     audition      hear;
@@ -301,6 +303,9 @@ static void song_service(app *a)
     if (a->song_pending && a->stats.song_serial != a->serial_at_post) {
         a->song_pending = 0;
         a->tempo_played = a->tempo_next;
+        if (a->stats.playing) /* within a frame of its bar line */
+            printf("song: %u is in, the loop is at bar %u beat %u\n", (unsigned)a->stats.song_serial,
+                   (unsigned)a->stats.bar + 1u, (unsigned)a->stats.beat + 1u);
         a->next_slot ^= 1; /* the slot before the one now playing is free */
     }
     if (!a->song_dirty || a->song_pending || a->live_print || a->hush || !post_now(a)) return;
@@ -311,8 +316,13 @@ static void song_service(app *a)
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = SC_CMD_SONG;
+    c.from_top = a->top.on != 0;
     c.u.song = slot;
     if (sc_engine_post(a->audio.engine, &c)) {
+        if (a->stats.playing)
+            printf("song: %u posted at bar %u beat %u, %s\n", (unsigned)a->songs_posted + 1u, (unsigned)a->stats.bar + 1u,
+                   (unsigned)a->stats.beat + 1u, c.from_top ? "from the top" : "the loop keeps its place");
+        from_top_posted(&a->top, &a->chords);
         a->song_pending = 1;
         a->tempo_next = slot->tempo_bpm;
         a->serial_at_post = a->stats.song_serial;
@@ -380,8 +390,10 @@ static void unmute_new(app *a, uint32_t seats)
 static void band_set_style(app *a, int style)
 {
     band_restyle(&a->band, style);
-    if (follow_style(&a->follow, style, a->band.feel, a->band.drums_next, &a->chords, &a->edit.tempo_bpm))
+    if (follow_style(&a->follow, style, a->band.feel, a->band.drums_next, &a->chords, &a->edit.tempo_bpm)) {
+        from_top_new(&a->top);
         printf("follow: the style brings its chords, %.0f bpm\n", (double)a->edit.tempo_bpm);
+    }
     unmute_new(a, ~0u);
     band_apply(a);
 }
@@ -598,14 +610,17 @@ static void chords_button(app *a, int act, int button)
     case ACT_POINT:    chord_detail_move(e, key); return;
     case ACT_KEY_LINE: chord_detail_key(e); return;
     case ACT_UNDO:
-    case ACT_REDO:
+    case ACT_REDO: {
+        const int swap = chord_step_whole(e, act == ACT_REDO);
         if (act == ACT_UNDO ? chord_undo(e) : chord_redo(e)) {
+            from_top_back(&a->top, e, swap, a->ui.sheet.kind != SHEET_CHORDS); /* the list, or writing */
             hear_end(a);
             band_apply(a);
         } else {
             ui_say(&a->ui, act == ACT_UNDO ? "NOTHING TO UNDO" : "NOTHING TO REDO");
         }
         return;
+    }
     case ACT_DELETE:
         r = chord_delete(e);
         if (r == CHORD_DONE) {
@@ -694,6 +709,7 @@ static void song_take_over(app *a, const song_doc *d)
     hear_end(a);
     band_from_doc(d, &a->band, &a->chords, &a->edit, &a->mute_want);
     follow_mine(&a->follow);
+    from_top_new(&a->top);
     a->mutes_due = a->song_dirty = 1;
     lead_find(a);
     chord_notes_from_demo(a);
@@ -729,6 +745,7 @@ static void song_begin(app *a, begin_kind kind, int engine)
     band_init(&a->band, engine);
     chord_edit_init(&a->chords);
     follow_mine(&a->follow);
+    from_top_new(&a->top); /* NEW can be asked for while the band plays */
     int style = o->style[0] ? style_find(o->style) : -1;
     if (o->style[0] && style < 0)
         fprintf(stderr, "band: unknown style '%s', using the %s\n", o->style, kind == BEGIN_READY ? "ready band" : "demo");
@@ -1036,6 +1053,7 @@ static void sheet_choose(app *a)
             chord_load(&a->chords, l.source);
         }
         follow_mine(&a->follow);
+        from_top_new(&a->top);
         band_apply(a);
         break;
     }
@@ -1458,6 +1476,7 @@ static void button_act(app *a, const input_event *e)
     case ACT_CHORDS:
         chord_load(&a->chords, chord_source_next(a->chords.now.source, a->band.style, 1));
         follow_mine(&a->follow);
+        from_top_new(&a->top);
         band_apply(a);
         break;
     case ACT_TEST_PREV:

@@ -93,6 +93,7 @@ add_executable(sidecartridge
   src/chords_view.c
   src/band_state.c
   src/follow.c
+  src/from_top.c
   src/song_session.c
   src/song_job.c
   src/song_worker.c
@@ -214,6 +215,15 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_follow PRIVATE m)
   endif()
   add_test(NAME test_follow COMMAND test_follow)
+
+  # Which changes make the band start the loop from its first chord. No SDL.
+  add_executable(test_from_top_flag tests/test_from_top_flag.c src/from_top.c src/follow.c src/chord_edit.c)
+  target_include_directories(test_from_top_flag PRIVATE src)
+  target_link_libraries(test_from_top_flag PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_from_top_flag PRIVATE m)
+  endif()
+  add_test(NAME test_from_top_flag COMMAND test_from_top_flag)
 
   # Where things are on its screen, and that every text fits. No SDL.
   add_executable(test_chords_shape tests/test_chords_shape.c src/chords_shape.c src/chord_edit.c src/chord_list.c

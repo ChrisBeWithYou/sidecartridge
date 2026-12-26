@@ -74,6 +74,7 @@ typedef struct chord_step {
     chord_song song;        /* before the edit; once undone, after it */
     int8_t     slot;        /* where it happened, -1 = the whole song */
     uint8_t    advance;     /* the arrow it left behind */
+    uint8_t    whole;       /* another progression took the place of this one */
 } chord_step;
 
 typedef struct chord_edit {
@@ -147,6 +148,8 @@ int  chord_part_offer(const chord_edit *e, int colour, sc_slot *out);
 chord_result chord_delete(chord_edit *e);
 int  chord_undo(chord_edit *e);             /* 0 = nothing to undo */
 int  chord_redo(chord_edit *e);
+/* Whether the next undo (or redo) swaps the whole progression, not a part of it. */
+int  chord_step_whole(const chord_edit *e, int redo);
 void chord_lock(chord_edit *e);             /* the other bank from now on; not an edit */
 /* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
  * the mode is the progression's. Leafing through several is one step to undo. */

@@ -476,6 +476,7 @@ static void step_begin(chord_edit *e, int slot, int merge)
     chord_step *s = step_at(e, e->undos++);
     s->song = e->now;
     s->slot = (int8_t)slot;
+    s->whole = merge == MERGE_LOAD || merge == MERGE_STYLE;
     e->merge = merge;
 }
 
@@ -547,6 +548,13 @@ int chord_redo(chord_edit *e)
     e->undos++;
     step_swap(e, step_at(e, e->undos - 1), 1);
     return 1;
+}
+
+int chord_step_whole(const chord_edit *e, int redo)
+{
+    if (redo ? !e->redos : !e->undos)
+        return 0;
+    return e->step[(e->head + e->undos - (redo ? 0 : 1)) % CHORD_HISTORY].whole;
 }
 
 /* ---- Placing ---------------------------------------------------------------------------------------- */
