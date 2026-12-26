@@ -39,7 +39,7 @@ void flip_count(const chord_edit *e, int style, char *out, size_t cap);
 /* What the row says of the chords, worked out once for as long as they stay: this takes a while. */
 typedef struct flip_words {
     const char *name;
-    char        count[16];
+    char        count[32];
     int         source;  /* the progression they are, unchanged; below 0 = none */
 } flip_words;
 void flip_words_make(flip_words *w, const chord_edit *e, int style);

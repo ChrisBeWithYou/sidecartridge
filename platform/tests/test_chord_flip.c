@@ -60,7 +60,7 @@ static int same(const chord_song *a, const chord_song *b)
 /* Every style's own, each once and in order, both ways round, never the empty one, and in one key. */
 static void test_round(void)
 {
-    char text[24], want[24];
+    char text[32], want[32];
     for (int style = 0; style < sc_style_count(); ++style) {
         const int n = sc_style_prog_count(style);
         on_style(style, 0);
@@ -82,7 +82,7 @@ static void test_round(void)
 static void test_own(void)
 {
     const int soul = style_of("soul"), n = sc_style_prog_count(soul);
-    char text[24];
+    char text[32];
     on_style(soul, 0);
     write_own();
     flip_look(&f, &e, soul);
@@ -181,7 +181,7 @@ static void test_guest(void)
 static void test_nothing(void)
 {
     const int soul = style_of("soul"), n = sc_style_prog_count(soul);
-    char text[24];
+    char text[32];
     for (int dir = -1; dir <= 1; dir += 2) {
         chord_edit_init(&e);
         flip_new(&f);

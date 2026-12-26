@@ -372,7 +372,7 @@ static void test_rows(void)
 static void test_no_style(void)
 {
     const int n = sc_style_count();
-    char a[24] = "x", b[24];
+    char a[32] = "x", b[32];
     place_text(-1, n, a, sizeof a);
     CHECK(!a[0]);
     CHECK(style_step(-1, 1) == 0 && style_step(-1, -1) == n - 1);
