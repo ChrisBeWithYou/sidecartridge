@@ -362,8 +362,8 @@ def notes_text(blocks: list[dict]) -> str:
 
 const char *style_prog_note(int prog)
 {{
-    const int i = prog - SC_STYLE_PROG_FIRST;
-    return i >= 0 && i < COUNT ? k_note[i] : NULL;
+    return prog >= SC_STYLE_PROG_FIRST && prog < SC_STYLE_PROG_FIRST + COUNT
+         ? k_note[prog - SC_STYLE_PROG_FIRST] : NULL;
 }}
 
 uint32_t style_prog_notes_hash(void) {{ return 0x{id_hash(blocks):08X}u; }}
