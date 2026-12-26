@@ -8,25 +8,25 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 116
-#define EXPECT_COMP_POOL 1728
-#define EXPECT_BASS 74
-#define EXPECT_BASS_POOL 1164
+#define EXPECT_COMP 173
+#define EXPECT_COMP_POOL 3132
+#define EXPECT_BASS 131
+#define EXPECT_BASS_POOL 2564
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
-#define EXPECT_STYLE 32
-#define EXPECT_RECIPE 326
-#define EXPECT_FEEL 65
+#define EXPECT_STYLE 39
+#define EXPECT_RECIPE 413
+#define EXPECT_FEEL 83
 #define EXPECT_CELL 9
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
-#define EXPECT_DRUM 111
-#define EXPECT_DRUM_LANES 585
+#define EXPECT_DRUM 146
+#define EXPECT_DRUM_LANES 782
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 13148
-#define EXPECT_STYLE_FEELS 126
+#define EXPECT_DRUM_POOL 16736
+#define EXPECT_STYLE_FEELS 155
 #define EXPECT_FEEL_NEXTS 32
 
 static size_t g_string_bytes = 0;
@@ -95,7 +95,7 @@ static void test_comp(void)
         CHECK(p->category <= SC_BAND_CAT_DROP);
         CHECK((p->flags & SC_BAND_PAT_RETARGET) || p->category == SC_BAND_CAT_KEYS);
         CHECK(((p->flags & SC_BAND_PAT_DROP) != 0) == (p->category == SC_BAND_CAT_DROP));
-        CHECK((p->flags & ~7u) == 0);
+        CHECK((p->flags & ~15u) == 0);
         retarget += (p->flags & SC_BAND_PAT_RETARGET) != 0;
         drop += p->category == SC_BAND_CAT_DROP;
         variants += p->variants;
@@ -342,7 +342,7 @@ static void test_drums(void)
         CHECK((g->flags & ~1u) == 0);
         /* a pre-swung groove is written in triplets */
         CHECK(((g->flags & SC_BAND_DRUM_PRE_SWUNG) != 0) == (g->div == 3));
-        CHECK(g->lane_count >= 2);
+        CHECK(g->lane_count >= 2 || sc_band_drum_infos[i].flags & SC_BAND_INFO_PLAIN); /* he may have a kick alone */
         int hits = check_drum_lanes(g->id, g->lane_offset, g->lane_count, g->bars, &next_lane,
                                     &next_step);
         CHECK_MSG(hits > 0, "drum groove %s has no hits", g->id);

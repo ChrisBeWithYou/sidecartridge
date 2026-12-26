@@ -629,8 +629,10 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
                 sp->variant[bar] = sp->variant[sc_band_form_like(bar, bars)];
             sc_band_take_comp(&sp->take.comp, sp->index, st->take_seed, (uint8_t)p, &plan->tl);
             build_voicings(plan, song, p);
-            /* a pattern with variants changes enough from bar to bar already */
-            if (sp->varied && !sc_band_comp_patterns[sp->index].variants)
+            /* a pattern with variants changes enough from bar to bar already, and a picked line is a tune:
+             * turning its chords over would change all of it, so it has its moves alone */
+            if (sp->varied && !sc_band_comp_patterns[sp->index].variants &&
+                !(sc_band_comp_patterns[sp->index].flags & SC_BAND_PAT_LINE))
                 turn_voicings(plan, song, p);
         } else if (st->role == SC_SEAT_BASS && entry < SC_BAND_BASS_COUNT) {
             sp->play = SC_BAND_PLAY_BASS;

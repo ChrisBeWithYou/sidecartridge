@@ -143,7 +143,9 @@ static void test_step_bound(void)
             int n = sc_band_drums_notes(&d, t, t + SC_TICKS_PER_16, g_a, CAP);
             if (n > most) most = n;
         }
-        CHECK(sc_band_drums_notes(&d, 0, BAR, g_a, 3) == 3);
+        const int all = sc_band_drums_notes(&d, 0, BAR, g_a, CAP);
+        CHECK(all >= 3 || sc_band_drum_infos[g].flags & SC_BAND_INFO_PLAIN);
+        CHECK(sc_band_drums_notes(&d, 0, BAR, g_a, 3) == (all < 3 ? all : 3));
         CHECK(sc_band_drums_notes(&d, 0, BAR, g_a, 0) == 0);
     }
     CHECK(most <= SC_BAND_DRUM_MAX_PER_STEP);
