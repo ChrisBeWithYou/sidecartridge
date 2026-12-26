@@ -535,7 +535,8 @@ typedef enum {
 /* ---- Commands: control thread to audio thread, lock-free --------------- */
 
 typedef enum {
-    SC_CMD_PLAY = 1,      /* start the loop from bar one */
+    SC_CMD_PLAY = 1,      /* start the loop from bar one, also while it plays; with the song posted
+                             last, which then no longer waits for its bar line */
     SC_CMD_STOP,          /* notes are released, and they and the echo ring out (the echo within
                              a bar); a print is cut to silence */
     SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line. The loop keeps its
