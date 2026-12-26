@@ -4,7 +4,7 @@
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
  *             [--feel N] [--drums-next] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N]
  *             [--drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
- *             [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
+ *             [--tape N] [--vinyl N] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
  *   sc_render --list
@@ -28,7 +28,7 @@ static void usage(void)
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
             "                 [--engine chip|fm|wave|sid|quad] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
             "                 [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N]\n"
-            "                 [--space N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
+            "                 [--space N] [--tape N] [--vinyl N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
             "                 [--feel N] [--drums-next]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --list\n"
@@ -61,7 +61,9 @@ static void usage(void)
             "              the chords on the fm engine, as a chorus (default: what the style uses)\n"
             "  --width N   0 to 1. 0 = mono, both channels the same; more = the band spreads out over the\n"
             "              stereo field. In mono it always sounds the same (default: what the style uses,\n"
-            "              0 without a style). One-shots are always mono\n"
+            "              0 without a style)\n"
+            "%s",
+            /* in two parts: a compiler need not take more than 4095 characters in one */
             "  --tone N    0 to 1. 0 = as it is; more = every seat but the drums gets darker and dirtier in\n"
             "              the manner of its engine (default: what the style uses)\n"
             "  --sweep N   that filter opens and closes about once every N bars; 0 = it stands still\n"
@@ -69,6 +71,9 @@ static void usage(void)
             "              the engine; of the drums mostly the snare (default: what the style uses)\n"
             "  --song-tone N, --space N  0 to 1. TONE and SPACE (echo and room) of the whole song on one\n"
             "              scale: 0 = none, 1 = all; --list says where a style stands (default: there)\n"
+            "  --tape N, --vinyl N  0 to 100, whole numbers. The whole band as if it came off a cassette or a\n"
+            "              record, or first one and then the other; 0 = off, the default. The app's six\n"
+            "              steps are 17 33 50 67 83 100. One-shots too; every take has noise of its own\n"
             "  --sounds    give every seat the instrument the style asks for; needs --style\n"
             "  --voice SEAT=SOUND  one seat plays this instrument or kit (after --sounds; repeat for more).\n"
             "              SOUND is a number or a name from --list, 'own' for the role's own. The seat joins\n"
@@ -84,8 +89,10 @@ static void usage(void)
             "  stems       one file per seat; they add up to the loop print\n"
             "  chop        the loop in N equal regions, opening on a struck chord\n"
             "  session     several takes in one file, each looping by itself\n"
-            "  drum-shots  16 drum hits in equal slices\n"
-            "  chord-shots the song's chords, held and as stabs, in equal slices\n"
+            "  drum-shots  16 drum hits in equal slices of 2 s, longer by the tail if there is a room\n"
+            "  chord-shots the song's chords, held and as stabs, in equal slices of a bar, longer by whole\n"
+            "              beats if there is echo, a room or ensemble (--space 0 --ensemble 0 for none).\n"
+            "              One-shots have every effect that is on; a sweep stands still in them\n"
             "print options:\n"
             "  --out-dir D    folder for the named files (default: the current one)\n"
             "  --bits B       16 or 24\n"
@@ -581,7 +588,7 @@ static int run_print(const render_job *r, const sc_song *song)
     job.takes = (uint32_t)r->takes;
     job.take = (uint32_t)r->take;
     if (print_job_shots(job.kind, &shot)) {
-        (void)sc_shots_plan_make(song, shot, r->rate, &shots);
+        (void)print_job_shots_plan(&job, song, r->rate, &shots);
         printf("%u slices of %llu frames, %u hits\n", (unsigned)shots.slices,
                (unsigned long long)shots.slice_frames, (unsigned)shots.hits);
     } else {
@@ -646,11 +653,23 @@ static bool parse_share(const char *arg, const char *what, double *out)
     return false;
 }
 
+/* A whole number from 0 to `most`. */
+static bool parse_whole(const char *arg, const char *what, long most, const char *unit, long *out)
+{
+    char *end;
+    *out = strtol(arg, &end, 10);
+    if (end != arg && !*end && *out >= 0 && *out <= most)
+        return true;
+    fprintf(stderr, "sc_render: %s must be 0 to %ld%s\n", what, most, unit);
+    return false;
+}
+
 static uint8_t percent(double share) { return (uint8_t)(share * 100.0 + 0.5); }
 
 int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1, sweep = -1;
+    long tape = 0, vinyl = 0;
     int kit_only = 0, drums = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = SC_ENGINE_CHIP;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
@@ -766,13 +785,11 @@ int main(int argc, char **argv)
         } else if (!strcmp(argv[i], "--space") && i + 1 < argc) {
             if (!parse_share(argv[++i], "space", &space)) return 2;
         } else if (!strcmp(argv[i], "--sweep") && i + 1 < argc) {
-            char *end;
-            const char *arg = argv[++i];
-            sweep = strtol(arg, &end, 10);
-            if (end == arg || *end || sweep < 0 || sweep > SC_MAX_LOOP_BARS) {
-                fprintf(stderr, "sc_render: sweep must be 0 to %d bars\n", SC_MAX_LOOP_BARS);
-                return 2;
-            }
+            if (!parse_whole(argv[++i], "sweep", SC_MAX_LOOP_BARS, " bars", &sweep)) return 2;
+        } else if (!strcmp(argv[i], "--tape") && i + 1 < argc) {
+            if (!parse_whole(argv[++i], "tape", 100, "", &tape)) return 2;
+        } else if (!strcmp(argv[i], "--vinyl") && i + 1 < argc) {
+            if (!parse_whole(argv[++i], "vinyl", 100, "", &vinyl)) return 2;
         } else if (!strcmp(argv[i], "--comp") && i + 1 < argc) {
             comp = strtol(argv[++i], NULL, 10);
             if (comp < 0 || comp > 255) {
@@ -891,6 +908,8 @@ int main(int argc, char **argv)
         sc_song_set_tone(&demo, percent(song_tone));
     if (space >= 0.0)
         sc_song_set_space(&demo, percent(space));
+    demo.tape = (uint8_t)tape;
+    demo.vinyl = (uint8_t)vinyl;
     if (session > 0) { /* the older way to ask for a session print */
         job.on = 1;
         job.job.kind = PRINT_SESSION;
@@ -930,6 +949,8 @@ int main(int argc, char **argv)
         if (song.width)
             sc_song_set_stage(&song);
         sc_song_set_engine(&song, (uint8_t)engine);
+        song.tape = (uint8_t)tape;
+        song.vinyl = (uint8_t)vinyl;
         song.seats[KIT_SEAT].tone = tone > 0.0 ? percent(tone) : 0;
         song.seats[KIT_SEAT].room = room > 0.0 ? percent(room) : 0;
         song.seats[KIT_SEAT].sweep = sweep > 0 ? (uint8_t)sweep : 0;

@@ -153,7 +153,13 @@ static void test_summary(void)
     CHECK(m.ok && m.loops == 8 && m.seconds > 8.0 * 10.0);
     p.what = WHAT_DRUM_SHOTS;
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
-    CHECK(m.ok && m.loops == 16 && m.seconds == 32.0 && m.seat[DRUMMER] == IN_PRINT);
+    CHECK(m.ok && m.loops == 16 && m.seconds > 32.0 && m.seat[DRUMMER] == IN_PRINT); /* with its room */
+    const uint8_t space = sc_song_space_home(&s);
+    sc_song_set_space(&s, 0);
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.loops == 16 && m.seconds == 32.0);
+    sc_song_set_space(&s, space);
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
     CHECK(m.seat[SC_SEAT_CHORDS] == OUT_NOT_USED);
     p.what = WHAT_CHORD_SHOTS;
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
@@ -301,6 +307,8 @@ static void test_same_as_render(const char *render)
         { WHAT_SESSION, 0, SC_ENGINE_CHIP, "--print session --takes 2" },
         { WHAT_DRUM_SHOTS, 0, SC_ENGINE_CHIP, "--print drum-shots" },
         { WHAT_CHORD_SHOTS, 0, SC_ENGINE_FM, "--print chord-shots --engine fm" },
+        { WHAT_CHORD_SHOTS, 1, SC_ENGINE_WAVE, "--print chord-shots --engine wave --space 1" }, /* 1: SPACE up */
+        { WHAT_DRUM_SHOTS, 1, SC_ENGINE_FM, "--print drum-shots --engine fm --space 1" },
     };
     static sc_song s;
     static save_job a;
@@ -313,6 +321,16 @@ static void test_same_as_render(const char *render)
         p.drums = k[i].drums;
         p.takes = 0;
         p.to_file = 1;
+        if (k[i].what == WHAT_DRUM_SHOTS || k[i].what == WHAT_CHORD_SHOTS) { /* what the page says of it */
+            print_summary up, down;
+            sc_song_set_space(&s, 0);
+            print_page_summary(&p, &s, 0, "soul", 48000u, &down);
+            sc_song_set_space(&s, k[i].drums ? 100 : sc_song_space_home(&s));
+            print_page_summary(&p, &s, 0, "soul", 48000u, &up);
+            CHECK(up.loops == down.loops && (!k[i].drums || up.seconds > down.seconds));
+            save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+            CHECK(up.seconds == (double)print_job_frames(&a.job, &a.song, PRINT_FILE_RATE) / (double)PRINT_FILE_RATE);
+        }
         save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
         CHECK(save_job_run(&a) == SAVE_OK);
         path_of(&a, pa, sizeof pa);
@@ -321,6 +339,53 @@ static void test_same_as_render(const char *render)
         CHECK(same_file(pa, DIR_OUT "/other.wav"));
         remove(pa);
         remove(DIR_OUT "/other.wav");
+    }
+}
+
+/* One-shots are those of the take: the noise on its drums and how it voices its chords, as the app has
+ * them (the take is in its seats) and as the renderer makes them when it is told the take. */
+static void test_shots_of_take(const char *render)
+{
+    static const struct { int what, vinyl, all; const char *args; } k[] = {
+        { WHAT_DRUM_SHOTS, 100, 0, "--print drum-shots --vinyl 100" },
+        { WHAT_CHORD_SHOTS, 0, 0, "--print chord-shots" },
+        { WHAT_CHORD_SHOTS, 50, 1, "--print chord-shots --vinyl 50 --song-tone 1 --ensemble 1 --width 1 --space 1" },
+        { WHAT_DRUM_SHOTS, 50, 1, "--print drum-shots --vinyl 50 --song-tone 1 --ensemble 1 --width 1 --space 1" },
+    };
+    static sc_song s;
+    static save_job a;
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
+        print_page p;
+        print_summary m;
+        char pa[PRINT_PATH_MAX], cmd[1024];
+        band(&s, "soul", SC_ENGINE_FM);
+        s.vinyl = (uint8_t)k[i].vinyl;
+        if (k[i].all) {
+            for (int seat = 0; seat < SC_MAX_SEATS; ++seat)
+                if (s.seats[seat].role == SC_SEAT_CHORDS || s.seats[seat].role == SC_SEAT_SECTION)
+                    s.seats[seat].patch.ensemble = 100;
+            s.width = 100;
+            sc_song_set_tone(&s, 100);
+            sc_song_set_space(&s, 100);
+        }
+        sc_song_set_take(&s, 3);
+        sc_song_compile(&s);
+        print_page_init(&p);
+        p.what = k[i].what;
+        print_page_summary(&p, &s, 0, "soul", 48000u, &m);
+        save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+        CHECK(save_job_run(&a) == SAVE_OK);
+        CHECK(m.seconds == (double)print_job_frames(&a.job, &a.song, PRINT_FILE_RATE) / (double)PRINT_FILE_RATE);
+        path_of(&a, pa, sizeof pa);
+        CHECK(size_of(pa) > (long)(m.seconds * PRINT_FILE_RATE) * 4); /* always two channels, of two bytes or more */
+        for (int take = 3; take >= 0; take -= 3) {
+            snprintf(cmd, sizeof cmd, "\"%s\" --style soul --engine fm %s --take %d -o %s/other.wav", render,
+                     k[i].args, take, DIR_OUT);
+            CHECK(system(cmd) == 0);
+            CHECK(same_file(pa, DIR_OUT "/other.wav") == (take == 3));
+            remove(DIR_OUT "/other.wav");
+        }
+        remove(pa);
     }
 }
 
@@ -456,6 +521,7 @@ int main(int argc, char **argv)
     test_stray_printed();
     if (argc > 1) {
         test_same_as_render(argv[1]);
+        test_shots_of_take(argv[1]);
         test_sounds_printed(argv[1]);
         test_effects_printed(argv[1]);
     }

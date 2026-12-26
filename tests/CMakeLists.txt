@@ -43,6 +43,8 @@ set(SC_TESTS
   test_stereo
   test_tone
   test_room
+  test_tape
+  test_vinyl
 )
 
 foreach(t IN LISTS SC_TESTS)
