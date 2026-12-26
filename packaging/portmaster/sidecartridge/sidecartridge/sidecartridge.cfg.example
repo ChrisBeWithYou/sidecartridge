@@ -29,6 +29,14 @@
 # picture may tear on some screens. Try it if notes feel late.
 #fast_input = 0
 
+# A USB MIDI keyboard plays the melody from middle C up. 0 does not listen for one.
+#midi = 1
+
+# 1 also plays notes from USB devices that carry sound as well. They are ignored otherwise: a
+# hardware sampler that is plugged in for its sound sends its pads as notes too. Set this for a
+# keyboard with sounds of its own, or to play from the sampler's pads. Read when the app starts.
+#midi_audio_devices = 0
+
 # 1 also keeps every live print as a WAV file in the captures folder in the port folder: what
 # was sent to the sound output, the silence before the downbeat included. An older file is
 # never replaced. A long print takes a lot of memory while it runs.

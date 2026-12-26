@@ -37,6 +37,9 @@ ctest --test-dir build/linux
 build/linux/platform/sidecartridge --self-test-quiet
 ```
 
+MIDI keyboards are read through the kernel's sequencer, `/dev/snd/seq`, with plain system calls; no
+ALSA library or package is needed. On Windows it is WinMM, on macOS nothing yet.
+
 Without a system SDL2, add `-DSC_FETCH_SDL2=ON`. For a check without a screen or sound
 card, set `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null`.
 
@@ -64,7 +67,16 @@ but nobody has built it yet.
   controls.
 - `--fast-input`: reads buttons every millisecond instead of once per frame. It turns
   vsync off, so the picture may tear. Not yet tried on a handheld.
-- `--log-input FILE`: writes a button timing log.
+- `--log-input FILE`: writes a button timing log. Every message of a MIDI keyboard then goes to
+  the app's own log too, in the lines that start with `midi:`.
+- `--midi`, `--no-midi`: listens for USB MIDI keyboards or not. Without either it does, except in
+  self-tests and scripts. Config key `midi`.
+- `--midi-audio-devices`: also plays notes from devices that carry sound as well, such as a hardware
+  sampler with its pads; they are ignored otherwise. Config key `midi_audio_devices`. Both are read
+  when the app starts.
+- `--script FILE` also takes the bytes of a keyboard that is not there: `1500 90 3C 64` presses middle C
+  after 1.5 seconds, `2000 gone` pulls the plug. `platform/tests/midi_pages.txt` is an example,
+  and the test `midi_script` runs it.
 - `--capture-prints`: also keeps every live print as a WAV file in `captures/` beside the
   program (`--captures-dir DIR` for another folder): what was sent to the sound output,
   silence included. Config key `capture_prints`.
