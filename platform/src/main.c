@@ -90,6 +90,7 @@ typedef struct app {
     int           song_pending;
     uint32_t      serial_at_post;
     int           song_dirty;
+    int           leave_asked;      /* this press asked for something of the songs */
     uint64_t      dirty_us;         /* since when the edit copy waits to be posted */
     uint32_t      songs_posted;
 
@@ -798,8 +799,13 @@ static void songs_ask(app *a, int ask, const char *file)
         ui_say(&a->ui, "SONGS ARE OFF");
         return;
     }
-    switch (session_leave(&a->songs, ask, printing_now(a))) {
-    case LEAVE_WARN:     ui_say(&a->ui, "NOT SAVED: ASK AGAIN TO LEAVE IT"); break;
+    char line[LEAVE_TEXT_MAX];
+    a->leave_asked = 1;
+    switch (session_leave(&a->songs, ask, file, printing_now(a))) {
+    case LEAVE_WARN:
+        session_leave_text(&a->songs, line);
+        ui_say(&a->ui, line);
+        break;
     case LEAVE_PRINTING: ui_say(&a->ui, "NOT WHILE A PRINT IS BEING MADE"); break;
     default:             session_ask(&a->songs, ask, file); break;
     }
@@ -813,13 +819,16 @@ static void songs_say(app *a, session_say what, const song_job *j)
         [SAY_SAVED] = "SAVED", [SAY_COPIED] = "YOU ARE NOW IN THE COPY", [SAY_KEPT] = "SAVED AS A COPY",
         [SAY_OPENED] = "", [SAY_DELETED] = "DELETED: R2 BRINGS IT BACK", [SAY_RESTORED] = "IT IS BACK",
         [SAY_NOT_SAVED] = "COULD NOT SAVE: IS THE CARD FULL?",
-        [SAY_NOT_LEFT] = "COULD NOT SAVE: ASK AGAIN TO GO WITHOUT",
+        [SAY_NOT_LEFT] = "",
         [SAY_NOT_OPENED] = "THIS SONG CANNOT BE READ", [SAY_NOT_DELETED] = "COULD NOT DELETE IT",
         [SAY_NOT_RESTORED] = "COULD NOT BRING IT BACK", [SAY_OFF] = "SONGS ARE OFF",
     };
     char line[sizeof a->ui.note];
     if (what == SAY_NOTHING)
         return;
+    if (what == SAY_NOT_LEFT)
+        session_leave_text(&a->songs, line);
+    else
     if (what == SAY_OPENED && j->report.warnings) /* this build does not know all that is in it */
         snprintf(line, sizeof line, "NOT ALL OF IT IS UNDERSTOOD: SAVES TO A COPY");
     else if (what == SAY_NOT_OPENED && j->report.error.line > 0)
@@ -1508,7 +1517,10 @@ static void button_act(app *a, const input_event *e)
 
 static void on_button(app *a, const input_event *e)
 {
+    a->leave_asked = 0;
     button_act(a, e);
+    if (e->down && !a->leave_asked)
+        session_stay(&a->songs);
     follow_look(&a->follow, &a->chords, a->edit.tempo_bpm);
 }
 

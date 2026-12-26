@@ -11,8 +11,10 @@
  *  - A song that has been saved goes into the same file again. A new file never takes the place of
  *    another one.
  *  - A file this build did not understand completely is left as it is: the song goes into a copy.
- *  - Nothing is lost when a card is full: the song stays open and says so. Asking for the other song
- *    once more goes there without saving. */
+ *  - Nothing is lost when a card is full: the song stays open and says so. Asking once more goes there
+ *    without saving.
+ *  - Whoever is told that something would be lost has to ask for the very same thing again, with nothing
+ *    pressed in between; anything else is told anew. */
 #ifndef SC_SONG_SESSION_H
 #define SC_SONG_SESSION_H
 
@@ -78,7 +80,9 @@ typedef struct song_session {
 
     int      ask;                 /* song_ask waiting to be carried out */
     char     ask_file[SONG_FILE_MAX];
-    int      let_go;              /* saving failed: the next time it may be left as it is */
+    int      let_go;              /* told that it would be lost: it may be left as it is, */
+    int      let_ask;             /* by asking for this again, */
+    char     let_file[SONG_FILE_MAX]; /* and OPEN for this file */
     int      failed;
 
     int      task;                /* under way */
@@ -101,12 +105,15 @@ void session_init(song_session *s, int on);
 void session_adopt(song_session *s, const char *file, const char *name, int foreign);
 /* After session_adopt: this is the ready band, not a song yet. */
 void session_loose(song_session *s);
-/* Before another song is asked for: 1 when the ready band has been changed and would be lost. Only the
- * first time; after that it may go. */
-int  session_warn(song_session *s);
-/* May a song_ask be carried out? The way to the start screen stops the band, so not in a print. */
+/* May a song_ask be carried out? LEAVE_WARN: the ready band has been changed and would be lost; asked for
+ * the same again, it may go. The way to the start screen stops the band, so not in a print. file: OPEN's. */
 typedef enum { LEAVE_GO = 0, LEAVE_WARN, LEAVE_PRINTING } leave_answer;
-leave_answer session_leave(song_session *s, int ask, int printing);
+leave_answer session_leave(song_session *s, int ask, const char *file, int printing);
+/* Something else was pressed: who asks again is told again. */
+void session_stay(song_session *s);
+/* What to tell somebody who has to ask again, after LEAVE_WARN or SAY_NOT_LEFT: what is lost, and by what. */
+#define LEAVE_TEXT_MAX 56
+void session_leave_text(const song_session *s, char out[LEAVE_TEXT_MAX]);
 /* It would lose something if it were left now. */
 int  session_owes(const song_session *s);
 /* What the song is now, by its text without the name. */
