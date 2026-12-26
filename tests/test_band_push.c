@@ -1,5 +1,6 @@
-/* A chord pushed ahead of the beat lands as one hit in a triplet feel: the bass, the chords and
- * the pad start it on the same tick, whatever grid their parts are written on. */
+/* A chord that starts between the beats lands as one hit in a triplet feel: the bass, the chords
+ * and the pad start it on the same tick, whatever grid their parts are written on. A push may put it
+ * there, or the lengths of the chords before it. */
 #include "band_plan.h"
 #include "sc_internal.h"
 #include "test_util.h"
@@ -13,7 +14,7 @@
 
 typedef struct notes { sc_note v[CAP]; int n; } notes;
 static sc_band_plan g_plan;
-static notes g_pad, g_part, g_plain;
+static notes g_pad, g_part, g_plain, g_even;
 
 static void collect(const sc_song *s, int seat, notes *out)
 {
@@ -101,6 +102,63 @@ static bool all_pushes(const char *id, sc_song *s, int seat)
     return struck > 0;
 }
 
+/* The same for every chord that starts off the beat in this song. Without swing all parts play where
+ * they are written: that tells which starts the part strikes and which pad note belongs to them. */
+static bool odd_starts(const char *id, const sc_song *s, int seat)
+{
+    sc_song even = *s;
+    int struck = 0;
+    even.swing_pct = 50;
+    even.swing_ease = 0;
+    sc_band_plan_build(&g_plan, &even);
+    collect(&even, seat, &g_plain);
+    collect(&even, SC_SEAT_SECTION, &g_even);
+    sc_band_plan_build(&g_plan, s);
+    collect(s, seat, &g_part);
+    collect(s, SC_SEAT_SECTION, &g_pad);
+    CHECK(g_even.n == g_pad.n && g_plain.n == g_part.n);
+    for (int i = 0; i < g_pad.n; ++i) {
+        const int64_t raw = g_even.v[i].tick, hit = g_pad.v[i].tick;
+        if (raw % SC_PPQ == 0 || (i > 0 && raw == g_even.v[i - 1].tick))
+            continue;
+        CHECK_MSG(hit > raw, "%s: the pad does not swing", id);
+        for (int k = 0; k < g_part.n; ++k) {
+            const int64_t end = g_part.v[k].tick + g_part.v[k].length_ticks;
+            CHECK_MSG(end != raw, "%s: a note stops at %d, the next chord starts at %d", id, (int)end, (int)hit);
+            CHECK_MSG(g_part.v[k].length_ticks >= SC_PPQ / 12, "%s: a note of %d ticks", id,
+                      (int)g_part.v[k].length_ticks);
+            CHECK_MSG(g_part.v[k].tick >= hit || end <= hit, "%s: a note rings into the next chord", id);
+        }
+        if (!starts(&g_plain, raw))
+            continue;
+        ++struck;
+        CHECK_MSG(starts(&g_part, hit) == starts(&g_plain, raw) && !starts(&g_part, raw),
+                  "%s, lengths %d %d %d %d: chord at %d, pad at %d", id, s->chords[0].length_16ths,
+                  s->chords[1].length_16ths, s->chords[2].length_16ths, s->chords[3].length_16ths,
+                  (int)raw, (int)hit);
+    }
+    return struck > 0;
+}
+
+static bool all_lengths(const char *id, sc_song *s, int seat)
+{
+    static const uint8_t len[][BARS] = {
+        { 6, 6, 4, 16 }, { 12, 4, 6, 10 }, { 6, 10, 16, 16 }, { 14, 2, 16, 16 }, { 10, 2, 4, 16 },
+        { 3, 13, 15, 1 }, { 16, 16, 10, 6 }, /* the last chord runs to the seam */
+        { 16, 16, 16, 6 } };                 /* and here the loop ends between two beats */
+    int struck = 0;
+    for (size_t l = 0; l < sizeof len / sizeof len[0]; ++l)
+        for (int push = 0; push < 2; ++push) { /* chord 0 is then also pushed across the seam */
+            for (int i = 0; i < BARS; ++i) {
+                s->chords[i].length_16ths = len[l][i];
+                s->chords[i].push = i == 0 && push ? SC_PUSH_16TH : SC_PUSH_NONE;
+            }
+            sc_song_compile(s);
+            struck += odd_starts(id, s, seat);
+        }
+    return struck > 0;
+}
+
 static void test_every_triplet_part(void)
 {
     static const uint8_t busy[4] = { SC_BUSY_BARE, 17, 50, 84 };
@@ -114,6 +172,7 @@ static void test_every_triplet_part(void)
                     band(&s, b, -1, busy[t], e != 0, e ? 200.0f : 100.0f);
                     CHECK_MSG(all_pushes(sc_band_bass_figures[b].id, &s, SC_SEAT_BASS),
                               "%s never strikes a chord", sc_band_bass_figures[b].id);
+                    CHECK(all_lengths(sc_band_bass_figures[b].id, &s, SC_SEAT_BASS));
                     ++basses;
                 }
             for (int c = 0; c < SC_BAND_COMP_COUNT; ++c)
@@ -123,6 +182,7 @@ static void test_every_triplet_part(void)
                     const bool on_one = all_pushes(sc_band_comp_patterns[c].id, &s, SC_SEAT_CHORDS);
                     CHECK_MSG(on_one || t > 0, "%s never strikes a chord", sc_band_comp_patterns[c].id);
                     struck += on_one && t > 0;
+                    CHECK(all_lengths(sc_band_comp_patterns[c].id, &s, SC_SEAT_CHORDS) == on_one);
                     ++comps;
                 }
         }
@@ -131,19 +191,20 @@ static void test_every_triplet_part(void)
     CHECK(basses / 8 == 9 && struck > 0);
 }
 
-/* The loop still repeats exactly with a chord pushed across its seam. */
+/* The loop still repeats exactly with a chord pushed across its seam, or starting off the beat. */
 static void test_loop_exact(void)
 {
     static const int style[3] = { SC_BAND_STYLE_blues, SC_BAND_STYLE_gospel, SC_BAND_STYLE_funk };
     static const int feel[3] = { 1, 2, 3 };
-    for (int i = 0; i < 3; ++i) {
+    for (int at = 0; at < 6; ++at) {
+        const int i = at / 2;
         sc_song s;
         sc_song_demo(&s);
         CHECK(sc_song_apply_style(&s, style[i], feel[i], SC_TIER_GROOVE, false));
         s.chord_count = 2;
         for (int k = 0; k < 2; ++k) {
-            s.chords[k].length_16ths = 16;
-            s.chords[k].push = SC_PUSH_8TH;
+            s.chords[k].length_16ths = (uint8_t)(at % 2 ? 22 - 12 * k : 16); /* 22 and 10 */
+            s.chords[k].push = at % 2 ? SC_PUSH_NONE : SC_PUSH_8TH;
         }
         s.tempo_bpm = 180.0f;
         sc_song_compile(&s);

@@ -764,20 +764,22 @@ static int pad_notes(const sc_band_plan *plan, int seat, int64_t from, int64_t t
     return n;
 }
 
-/* A pushed chord starts at a place no triplet part has written, straight 8ths or 16ths ahead of
- * its beat. The bass and the chords swing it as a held chord does, so they land there together. */
-static bool pushed_start(const sc_band_timeline *tl, int64_t tick)
+/* A chord may start at a place no triplet part has written: a push puts it straight 8ths or 16ths
+ * ahead of its beat, the lengths of the chords before it anywhere on the 16ths. The bass and the
+ * chords swing that place as a held chord does, so they land there together. A start on a beat stays
+ * where it is either way. */
+static bool chord_start(const sc_band_timeline *tl, int64_t tick)
 {
     for (int i = 0; tl && i < tl->count; ++i)
-        if (tl->win[i].start == tick && (tl->win[i].flags & SC_BAND_WIN_PUSHED))
+        if (tl->win[i].start == tick)
             return true;
     return false;
 }
 
 /* Swings starts and ends. An end at or past the loop end belongs to the next pass and is
  * warped on that pass's grid: a loop may end in the middle of a swung pair, and a held
- * chord must still end exactly where the next pass begins. `chords`: the pushes the part follows,
- * NULL for the drums, which play through them. */
+ * chord must still end exactly where the next pass begins. `chords`: the chord starts the part
+ * follows, NULL for the drums, which play through them. */
 static void swing_notes(const sc_band_plan *plan, const sc_song *song, bool triplets,
                         const sc_band_timeline *chords, sc_note *notes, int n)
 {
@@ -785,10 +787,18 @@ static void swing_notes(const sc_band_plan *plan, const sc_song *song, bool trip
     for (int i = 0; i < n; ++i) {
         sc_note *nt = &notes[i];
         int64_t end = nt->tick + nt->length_ticks, base = end >= total ? total : 0;
-        const bool on_end = triplets && !pushed_start(chords, end - base);
-        const bool on_start = triplets && !pushed_start(chords, nt->tick);
+        const bool on_end = triplets && !chord_start(chords, end - base);
+        const bool on_start = triplets && !chord_start(chords, nt->tick);
         end = base + played_tick(song, plan->swing, on_end, end - base);
-        nt->tick = played_tick(song, plan->swing, on_start, nt->tick);
+        const int64_t start = played_tick(song, plan->swing, on_start, nt->tick);
+        if (triplets && !on_start && on_end) { /* moved alone: a short note keeps its length, */
+            int64_t least = start + nt->length_ticks; /* clear of the next triplet as written */
+            if (least > nt->tick + SC_PPQ / 3)
+                least = nt->tick + SC_PPQ / 3;
+            if (end < least)
+                end = least;
+        }
+        nt->tick = start;
         nt->length_ticks = end > nt->tick ? (int32_t)(end - nt->tick) : 1;
     }
 }
