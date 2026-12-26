@@ -19,8 +19,8 @@
 # quote       the sentence copied into every manifest row; it must be found in
 #             quote_file as fetched (quote_partial: the words are part of a sentence)
 # licence_file  a text fetched from the source. require: words that must be in it.
-#             ship: kept unmodified in licenses/<id>/ and scanned for conditions the
-#             rule refuses.
+#             ship: kept unmodified in licenses/<id>/. Every text, shipped or not, is
+#             scanned for conditions the rule refuses.
 # held        the source is NOT used; the reason
 
 [source.community-library]

@@ -215,7 +215,7 @@ def find_loop(x: np.ndarray, rate: float, onset: int, loop_at: float, loop_len: 
     window either side of the splice). With a period given, only lengths within a
     fifth of a period of a whole number of periods are considered, so a strong
     octave partial cannot pull the loop to a half period. Returns a dict, or raises
-    if the file is short.
+    if the file is short or no such length is within the tolerance.
     """
     half = max(int(round(xfade * rate)), 64)
     t_lo = int(math.floor(loop_len * rate * (1.0 - tol)))
@@ -234,6 +234,8 @@ def find_loop(x: np.ndarray, rate: float, onset: int, loop_at: float, loop_len: 
         if period > 0:
             cycles = np.arange(t_lo, t_lo + len(score), dtype=np.float64) / period
             score[np.abs(cycles - np.round(cycles)) > 0.2] = -2.0
+            if np.all(score == -2.0):
+                raise ValueError("no whole number of periods is near the loop length asked for")
         i = int(np.argmax(score)) + 1
         rho = float(r[i])
         if best is None or rho > best["match"]:

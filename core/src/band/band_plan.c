@@ -188,7 +188,8 @@ static bool chords_voicing(const sc_band_plan *plan, int chords_seat, int slot,
 {
     if (chords_seat < 0)
         return false;
-    if (plan->seat[chords_seat].play == SC_BAND_PLAY_COMP) {
+    const uint8_t play = plan->seat[chords_seat].play;
+    if (play == SC_BAND_PLAY_COMP || play == SC_BAND_PLAY_HOLD) {
         *out = plan->seat[chords_seat].voicing[slot];
     } else {
         memset(out, 0, sizeof *out);

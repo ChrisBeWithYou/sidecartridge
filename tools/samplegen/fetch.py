@@ -114,8 +114,8 @@ def gate(src: dict, texts: dict[str, bytes], shipped_only: bool = False) -> dict
     - the class is one of sgcommon.CLASSES (the loader has refused any other);
     - every `require` string is in its file, and the quoted sentence is in its file;
     - some file that travels with the samples names the class's licence;
-    - no file that travels with the samples (ship = true, or scan = true) has a word
-      of a condition the rule refuses.
+    - no text read has a word of a condition the rule refuses, whether it travels with
+      the samples or not (a maker's web page counts as much as the licence file).
     """
     checks = []
     ok = True
@@ -134,12 +134,12 @@ def gate(src: dict, texts: dict[str, bytes], shipped_only: bool = False) -> dict
             found = sg.squash(need) in flat
             checks.append({"file": lf["save_as"], "text": need, "found": found})
             ok = ok and (found or bool(lf.get("optional")))
-        if lf.get("ship") or lf.get("scan"):
+        if lf.get("ship"):
             named = named or any(n in flat for n in cls["names"])
-            for word in sg.forbidden_in(flat):
-                checks.append({"file": lf["save_as"], "text": word, "found": True,
-                               "role": "refused condition"})
-                ok = False
+        for word in sg.forbidden_in(flat):
+            checks.append({"file": lf["save_as"], "text": word, "found": True,
+                           "role": "refused condition"})
+            ok = False
     checks.append({"file": "(shipped texts)", "text": " / ".join(cls["names"]), "found": named,
                    "role": "licence named"})
     ok = ok and named
@@ -227,6 +227,14 @@ def fetch_one(place: dict, rel: str, fdir: Path) -> tuple[bytes, str]:
     return data, url
 
 
+def is_cached(fdir: Path, sha: str, rec: dict | None) -> bool:
+    """True when the logged original is there and still has its hash."""
+    if rec is None:
+        return False
+    p = fdir / sg.safe_relpath(rec["path"])
+    return p.is_file() and sg.sha256_file(p) == sha
+
+
 def fetch_source(sid: str, src: dict, place: dict, hashes: list[str], cache: Path, log: dict) -> bool:
     if not fetch_licence(sid, src, place, cache, log):
         return False
@@ -234,9 +242,7 @@ def fetch_source(sid: str, src: dict, place: dict, hashes: list[str], cache: Pat
     ok = True
     for sha in hashes:
         known = place.get("files", {}).get(sha)
-        rec = log["files"].get(sha)
-        if rec and (fdir / sg.safe_relpath(rec["path"])).is_file() and \
-                (fdir / sg.safe_relpath(rec["path"])).stat().st_size == rec["size"]:
+        if is_cached(fdir, sha, log["files"].get(sha)):
             continue
         if known is None:
             print(f"  {sha[:16]}: not in the private map (see --from-clone)")
@@ -299,8 +305,7 @@ def from_clone(sid: str, src: dict, hashes: list[str], clone: Path, cache: Path,
             return False
     if not run_gate(sid, src, texts, log, shipped_only=True):
         return False
-    want = set(hashes) - {s for s, r in log["files"].items()
-                          if (fdir / sg.safe_relpath(r["path"])).is_file()}
+    want = {s for s in hashes if not is_cached(fdir, s, log["files"].get(s))}
     found = 0
     for p in sorted(clone.rglob("*")):
         if not want:
