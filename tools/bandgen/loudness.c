@@ -51,7 +51,9 @@ static double loudness(const sc_song *song, void *mem, size_t size)
     return sqrt(sum / (double)all) / (double)QUIET * 1000.0;
 }
 
-static double measure(int style, int feel, int tier, uint8_t role, void *mem, size_t size)
+/* second: the pattern of the second part, but as the chords would play it, since its level comes from the
+ * same table (SECOND_SOUND in band_players.c has the rest). */
+static double measure(int style, int feel, int tier, uint8_t role, bool second, void *mem, size_t size)
 {
     double sum = 0.0;
     int n = 0;
@@ -68,6 +70,11 @@ static double measure(int style, int feel, int tier, uint8_t role, void *mem, si
                 s.tempo_bpm = fast ? 124.0f : 84.0f;
                 s.width = 0;
                 const int seat = sc_song_find_seat(&s, role);
+                if (second) {
+                    s.seats[seat].feel = s.seats[SC_SEAT_ARP].feel;
+                    s.seats[seat].patch.macros[SC_MACRO_SHAPE] = s.seats[SC_SEAT_ARP].patch.macros[SC_MACRO_SHAPE];
+                    s.seats[SC_SEAT_ARP].enabled = 0;
+                }
                 for (int i = 0; i < SC_MAX_SEATS; ++i) {
                     sc_seat *st = &s.seats[i];
                     st->level = i == seat ? QUIET : st->role == SC_SEAT_BASS ? 1e-9f : 0.0f;
@@ -105,19 +112,21 @@ int main(int argc, char **argv)
             wanted = wanted || !strcmp(sc_style_id(style), argv[a]);
         for (int feel = 0; wanted && feel < sc_style_feel_count(style); ++feel)
             for (int tier = 0; tier < 3; ++tier)
-                for (int bass = 0; bass < 2; ++bass) {
+                for (int part = 0; part < 3; ++part) { /* chords, bass, second chords part */
+                    const int bass = part == 1;
                     sc_song s;
                     sc_song_demo(&s);
                     sc_song_apply_style(&s, style, feel, tier, false);
                     const uint8_t role = bass ? SC_SEAT_BASS : SC_SEAT_CHORDS;
                     const int seat = sc_song_find_seat(&s, role);
-                    const int pat = seat < 0 ? -1 : s.seats[seat].feel.pattern - 1;
+                    const int pat = part == 2 ? sc_style_second_part(style, feel, tier) - 1
+                                              : seat < 0 ? -1 : s.seats[seat].feel.pattern - 1;
                     if (pat < 0 || done[bass][pat])
                         continue;
                     done[bass][pat] = true;
                     printf("%s %s %.0f\n", bass ? "bass" : "comp",
                            bass ? sc_band_bass_figures[pat].id : sc_band_comp_patterns[pat].id,
-                           measure(style, feel, tier, role, mem, size));
+                           measure(style, feel, tier, role, part == 2, mem, size));
                     fflush(stdout);
                 }
     }
