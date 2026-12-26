@@ -2,7 +2,7 @@
  *
  *  - Four sine operators, 32-bit integer phases, one 2048-step sine table without
  *    interpolation. Operator 1 can modulate itself.
- *  - Four algorithms (fm_alg). A patch per seat role picks one; see k_patch.
+ *  - The eight algorithms of the chip (fm_alg). A patch per seat role picks one; see k_patch.
  *  - Per operator: linear attack, a fast decay to a sustain level, a slow decay on top of
  *    both, exponential release. Decays get shorter up the keyboard (key_rate).
  *  - Velocity scales the level like the chip engine and, per operator, the modulation depth.
@@ -12,6 +12,8 @@
  *    except to fade it out (declick). So a loop repeats exactly even with stolen voices.
  *  - On a drums seat the pitch is a drum voice id; see "Drum kit" below.
  *  - Instruments and extra kits (sc_voices.h) are more patches of the same kind: sc_fm_bank.h.
+ *  - The signature sounds, what this chip is known for, are bank patches with a line in k_more:
+ *    their envelopes and feedback behave as on the chip. See "Signature sounds" below.
  *
  * Macros, each neutral at the seat's default patch value:
  *   Tone    modulation depth and feedback: mellow to bright
@@ -26,6 +28,7 @@
 #include "sc_chip.h"       /* SC__CHAR_FM */
 #include "sc_fm.h"
 #include "sc_fm_sine.h"
+#include "sc_pcm.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -48,10 +51,16 @@ typedef enum {
     ALG_JOIN,       /* 0 and (1 > 2) both into 3 */
     ALG_PAIRS,      /* (0 > 1) + (2 > 3) */
     ALG_FAN,        /* 0 into each of 1 + 2 + 3 */
+    ALG_MERGE,      /* 0 and 1 both into 2 > 3 */
+    ALG_SIDE,       /* (0 > 1) and 2 both into 3 */
+    ALG_SOLO,       /* (0 > 1) + 2 + 3 */
+    ALG_ALL,        /* 0 + 1 + 2 + 3 */
     ALG_COUNT
 } fm_alg;
 
-static const uint8_t k_carriers[ALG_COUNT] = { 0x8, 0x8, 0xA, 0xE }; /* bit per operator */
+static const uint8_t k_carriers[ALG_COUNT] = { /* bit per operator */
+    0x8, 0x8, 0xA, 0xE, 0x8, 0x8, 0xE, 0xF
+};
 
 typedef struct fm_op_def {
     float ratio;     /* times the note's pitch; Hz on the drum kit */
@@ -83,16 +92,40 @@ typedef struct fm_patch {
     fm_op_def op[FM_OPS];
 } fm_patch;
 
+enum { HIT_FM = 1, HIT_SAMPLED };
+
+/* ---- Signature sounds ------------------------------------------------------------
+ *
+ * A patch with one of these plays closer to the chip:
+ *  - A decay is a straight line in decibels down to the sustain level, a corner, and only then the
+ *    slow decay: the knee of a plucked bass. decay_ms is the time of 8.7 dB. An attack is slow
+ *    to be heard and then quick.
+ *  - Feedback follows the level of operator 0, so Tone and velocity open both together. It stops at
+ *    fb_max: up to about 0.4 cycles it growls on the pitch, from about 0.45 it breaks up into hiss.
+ *    Running that loop at the chip's own sample rate was tried and moved this border by nothing
+ *    worth its cost. */
+typedef struct fm_more {
+    float tone_top; /* depth and feedback at Tone 1, times what is written; 0 = no line here */
+    float tone_low; /* carrier level at Tone 0, as tone_level is at 1 */
+    float fb_max;   /* cycles */
+} fm_more;
+
 typedef struct fm_voice {
     const fm_patch *p;
+    const fm_more *more;      /* NULL: the plain envelopes and feedback */
     float    sr;
     float    last_out;        /* last sample this voice added to the mix */
     float    declick;         /* remainder of a taken-over sound, fading to 0 */
     float    declick_step;
-    uint32_t phase[FM_OPS];
-    uint32_t inc[FM_OPS];     /* phase step at the nominal pitch */
-    float    out[FM_OPS];     /* operator level now, ramping by step */
-    float    step[FM_OPS];
+    union {
+        struct {
+            uint32_t phase[FM_OPS];
+            uint32_t inc[FM_OPS]; /* phase step at the nominal pitch */
+            float    out[FM_OPS]; /* operator level now, ramping by step */
+            float    step[FM_OPS];
+        };
+        sc_pcm_voice pcm;         /* a sampled drum: is_drum is HIT_SAMPLED */
+    };
     float    attack[FM_OPS];  /* 0..1 */
     float    fall[FM_OPS];    /* 1 falling toward 0: the part above sustain */
     float    slow[FM_OPS];    /* slow decay, then release */
@@ -109,7 +142,7 @@ typedef struct fm_voice {
     uint16_t macros[SC_MACROS];
     uint16_t velocity;
     uint8_t  pitch;
-    uint8_t  is_drum;
+    uint8_t  is_drum;         /* 0, or a HIT_ */
     uint8_t  left;            /* samples left in this tick */
     uint8_t  released;
     uint8_t  dead;            /* carriers that have landed on silence, bit per operator */
@@ -174,6 +207,9 @@ static const fm_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *   Space   length up to x1.8, for a roomier hit
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
+ *
+ * The sampled kits have no table here: kick, snare and toms come from sc_pcm.c, 8 bits and held, as
+ * the chip played them on the channel it gave up for it; the rest is one of the kits below.
  */
 #define N_OP(hz, level, ms) { hz, 0.0f, 0.0f, level, 0.0f, 0.0f, ms, 0.0f, 0.0f, 2.0f }
 #define KIT(mask, fb, sweep, sweep_ms) \
@@ -235,10 +271,18 @@ static const fm_patch *patch_for(uint8_t voice)
     return &k_patch[SC_SEAT_CHORDS];
 }
 
+static const fm_more *more_for(uint8_t voice)
+{
+    if (!SC_VOICE_IS_INSTRUMENT(voice) || k_more[SC_VOICE_INDEX(voice)].tone_top <= 0.0f)
+        return NULL;
+    return &k_more[SC_VOICE_INDEX(voice)];
+}
+
 static const fm_patch *kit_for(uint8_t voice, uint8_t id)
 {
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
+    voice = sc__pcm_base(voice);
     return SC_VOICE_IS_KIT(voice)
                ? &k_kits[voice - SC_VOICE_KIT][id] : &k_kit[id];
 }
@@ -330,9 +374,11 @@ static void apply_note(fm_voice *v)
     const float octave = ((float)v->pitch - (float)p->ref) * (1.0f / 12.0f);
     const double hz = pitch_hz(v->pitch);
 
-    const float depth = macro_scale(tone, p->tone_mid, 0.35f, 2.6f) *
+    const float tone_top = v->more ? v->more->tone_top : 2.6f;
+    const float depth = macro_scale(tone, p->tone_mid, 0.35f, tone_top) *
                         fm_exp2(octave > 0.0f ? -p->key_depth * octave : 0.0f);
-    const float loud = macro_scale(tone, p->tone_mid, 1.0f, p->tone_level);
+    const float loud = macro_scale(tone, p->tone_mid, v->more ? v->more->tone_low : 1.0f,
+                                   p->tone_level);
     const float shorter = fm_exp2(-p->key_rate * octave);
     /* The chip engine falls from full level to silence in 15 envelope steps; a time
      * constant of two thirds of that carries the same energy. */
@@ -357,7 +403,14 @@ static void apply_note(fm_voice *v)
         if (!v->released)
             v->slow_mul[i] = d->fade > 0.0f ? fall_factor(slow_s * d->fade, v->sr) : 1.0f;
     }
-    set_feedback(v, p->feedback * macro_scale(tone, p->tone_mid, 0.7f, 1.5f));
+    if (!v->more) {
+        set_feedback(v, p->feedback * macro_scale(tone, p->tone_mid, 0.7f, 1.5f));
+        return;
+    }
+    /* As on the chip, where the feedback is taken behind the level of the operator. */
+    float fb = p->feedback * ((carriers & 1u) ? macro_scale(tone, p->tone_mid, 0.35f, tone_top)
+                                              : v->gain[0] / p->op[0].level);
+    set_feedback(v, fb < v->more->fb_max ? fb : v->more->fb_max);
 }
 
 static void apply_hit(fm_voice *v)
@@ -413,12 +466,17 @@ static void fm_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
         v->fall[i] = 1.0f;
         v->slow[i] = 1.0f;
     }
-    if (v->is_drum) {
+    const sc_pcm_hit *hit = v->is_drum ? sc__pcm_hit(role, pitch) : NULL;
+    if (hit) {
+        v->is_drum = HIT_SAMPLED;
+        sc__pcm_start(&v->pcm, hit, SC_PCM_HELD8, v->sr, velocity, macros);
+    } else if (v->is_drum) {
         v->p = kit_for(role, pitch);
         v->sweep = v->p->sweep;
         apply_hit(v);
     } else {
         v->p = patch_for(role);
+        v->more = more_for(role);
         v->sweep = v->p->sweep;
         v->sweep_mul = fall_factor(v->p->sweep_ms * 0.001f, v->sr);
         apply_note(v);
@@ -489,7 +547,11 @@ static void fm_tick(fm_voice *v)
     for (int i = 0; i < FM_OPS; ++i) {
         const fm_op_def *d = &p->op[i];
         float a = v->attack[i];
-        if (a >= 1.0f) {
+        if (a >= 1.0f && v->more) { /* a straight line in dB, down to the corner */
+            v->fall[i] *= v->fall_mul[i];
+            if (v->fall[i] < d->sustain) v->fall[i] = d->sustain;
+            if (v->fall[i] < 1.0e-6f) v->fall[i] = 0.0f;
+        } else if (a >= 1.0f) {
             v->fall[i] *= v->fall_mul[i];
             if (v->fall[i] < 1.0e-6f) v->fall[i] = 0.0f;
         } else if (!v->released) {
@@ -497,12 +559,13 @@ static void fm_tick(fm_voice *v)
             a = need > (float)FM_TICK ? a + (float)FM_TICK / need : 1.0f;
             v->attack[i] = a < 1.0f ? a : 1.0f;
         }
-        if (v->released || a >= 1.0f) {
+        if (v->released || (a >= 1.0f && (!v->more || v->fall[i] <= d->sustain))) {
             v->slow[i] *= v->slow_mul[i];
             if (v->slow[i] < 1.0e-6f) v->slow[i] = 0.0f;
         }
-        float to = v->attack[i] * (d->sustain + (1.0f - d->sustain) * v->fall[i]) * v->slow[i] *
-                   v->gain[i];
+        float to = v->more ? v->attack[i] * v->attack[i] * v->fall[i] * v->slow[i] * v->gain[i]
+                           : v->attack[i] * (d->sustain + (1.0f - d->sustain) * v->fall[i]) *
+                             v->slow[i] * v->gain[i];
         if ((carriers >> i) & 1u) {
             if (to < FM_SILENT && (v->released || a >= 1.0f))
                 v->dead |= (uint8_t)(1u << i);
@@ -566,6 +629,18 @@ static void fm_run(fm_voice *v, float *buf, uint32_t frames)
     case ALG_FAN:
         FM_LOOP(sine(p1 + pm(x0)) * a1 + sine(p2 + pm(x0)) * a2 + sine(p3 + pm(x0)) * a3)
         break;
+    case ALG_MERGE:
+        FM_LOOP(sine(p3 + pm(sine(p2 + pm(x0 + sine(p1) * a1)) * a2)) * a3)
+        break;
+    case ALG_SIDE:
+        FM_LOOP(sine(p3 + pm(sine(p1 + pm(x0)) * a1 + sine(p2) * a2)) * a3)
+        break;
+    case ALG_SOLO:
+        FM_LOOP(sine(p1 + pm(x0)) * a1 + sine(p2) * a2 + sine(p3) * a3)
+        break;
+    case ALG_ALL:
+        FM_LOOP(x0 + sine(p1) * a1 + sine(p2) * a2 + sine(p3) * a3)
+        break;
     case ALG_PAIRS:
     default:
         FM_LOOP(sine(p1 + pm(x0)) * a1 + sine(p3 + pm(sine(p2) * a2)) * a3)
@@ -585,6 +660,10 @@ static bool fm_render(void *vs, float *buf, uint32_t frames)
     fm_voice *v = (fm_voice *)vs;
     float *const start = buf;
     uint32_t left = frames;
+    if (v->is_drum == HIT_SAMPLED && !v->ended) {
+        v->ended = !sc__pcm_render(&v->pcm, buf, frames, &v->last_out);
+        left = 0;
+    }
     while (left > 0 && !v->ended) {
         if (v->left == 0) {
             fm_tick(v);

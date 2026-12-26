@@ -1,6 +1,7 @@
 /* The instrument bank: names, families, stand-ins, and which sounds a style starts with.
  * Control thread, except sc_seat_voice(), which only reads tables. */
 #include "sc_internal.h"
+#include "sc_pcm.h"
 #include "band_tables.h"
 #include "sc_voices_tables.h"
 #include "sc_style_sounds.h"
@@ -22,6 +23,13 @@ static uint8_t resolve(uint8_t engine, uint8_t id)
     return other >= SC_VOICE_BANK ? other : (uint8_t)(other - 1);
 }
 
+/* A kit the engine has. The wavetable engine is no chip that played samples in its own rough way: it
+ * plays the kit of its own that a sampled one takes its other drums from. */
+static uint8_t resolve_kit(uint8_t engine, uint8_t id)
+{
+    return engine == SC_ENGINE_WAVE ? sc__pcm_base(id) : id;
+}
+
 uint8_t sc__voice_home(uint8_t engine, uint8_t id)
 {
     const uint8_t v = resolve(engine, id);
@@ -32,7 +40,7 @@ uint8_t sc_seat_voice(const sc_seat *seat)
 {
     const uint8_t v = seat->patch.voice;
     if (seat->role == SC_SEAT_DRUMS)
-        return is_kit(v) ? v : (uint8_t)SC_SEAT_DRUMS;
+        return is_kit(v) ? resolve_kit(seat->patch.engine, v) : (uint8_t)SC_SEAT_DRUMS;
     return in_bank(v) ? resolve(seat->patch.engine, v) : sc_seat_voice_role(seat);
 }
 
@@ -62,12 +70,13 @@ bool sc__seat_set_bank(sc_seat *seat, uint8_t id)
 
 const char *sc_voice_name(uint8_t engine, uint8_t id)
 {
-    static const char *const kit[SC_KIT_COUNT] = { "TIGHT KIT", "MACHINE KIT", "BRUSH KIT", "HAND KIT" };
+    static const char *const kit[SC_KIT_COUNT] = { "TIGHT KIT", "MACHINE KIT", "BRUSH KIT", "HAND KIT",
+                                                  "SAMPLED KIT", "REAL KIT" };
     if (engine >= SC_ENGINE_COUNT)
         return NULL;
     return id < SC_SEAT_ROLE_COUNT ? sc_voice_label(engine, id)
          : in_bank(id) ? k_name[engine][SC_VOICE_INDEX(id)]
-         : is_kit(id) ? kit[id - SC_VOICE_KIT] : NULL;
+         : is_kit(id) && resolve_kit(engine, id) == id ? kit[id - SC_VOICE_KIT] : NULL;
 }
 
 int sc_voice_family_of(uint8_t id)
@@ -86,7 +95,10 @@ bool sc_song_apply_style_sounds(sc_song *song, int style)
         const float shape = s->patch.macros[SC_MACRO_SHAPE];
         if (s->role >= SC_SEAT_ROLE_COUNT)
             continue;
-        const uint8_t v = (s->patch.engine == SC_ENGINE_SID ? k_style_sound_sid
+        const uint8_t v = (s->patch.engine == SC_ENGINE_CHIP ? k_style_sound_chip
+                         : s->patch.engine == SC_ENGINE_FM ? k_style_sound_fm
+                         : s->patch.engine == SC_ENGINE_WAVE ? k_style_sound_wave
+                         : s->patch.engine == SC_ENGINE_SID ? k_style_sound_sid
                          : s->patch.engine == SC_ENGINE_QUAD ? k_style_sound_quad : k_style_sound)[style][s->role];
         (void)sc_seat_set_voice(s, v); /* 0 gives the role its own voice back */
         if (s->role == SC_SEAT_CHORDS)
