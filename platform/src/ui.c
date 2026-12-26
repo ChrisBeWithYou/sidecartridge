@@ -1067,6 +1067,8 @@ static void title_under(ui_state *u, stage_view *v, double now, title_layout *tl
     }
 }
 
+static int note_shows(const ui_state *u, double now) { return now - u->t_note < u->note_ms; }
+
 static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const stage_pose *pose)
 {
     const sc_song *edit = band->song, *song = u->heard.serial ? &u->heard.song : edit;
@@ -1215,10 +1217,11 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         }
         note_draw(&u->g, v.w / 2, pk->open && below ? top - 36 : top - 24, /* over the row's own words */
                   "MUTE: press the button under a player");
-    } else if (tnow - u->t_note < u->note_ms && !u->printing && !ui_title(u) && !u->sheet.kind) {
+    } else if (note_shows(u, tnow) && !u->printing && !ui_title(u) && !u->sheet.kind && !pk->open) {
+        /* the band page's rows fill the screen: there the hint bar makes room for it */
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
-        note_draw(&u->g, v.w / 2, chords || pk->open || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
+        note_draw(&u->g, v.w / 2, chords || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
                   u->note);
     }
     if (melody) {
@@ -1272,7 +1275,7 @@ static void draw_sheet(ui_state *u, const layout *l)
     v.key = chord_edit_key(u->chords);
     v.source = chord_edit_as_loaded(u->chords) ? u->chords->now.source : CHORD_SOURCE_EMPTY - 1;
     song_sheet_draw(&u->g, &u->sheet, &v);
-    if (v.now - u->t_note < u->note_ms)
+    if (note_shows(u, v.now))
         note_draw(&u->g, v.w / 2, v.h - HINT_BAR_H - 34, u->note);
 }
 
@@ -1307,6 +1310,8 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
         return; /* the screen itself says what to press */
     else if (with_band(screen) && !u->print.open && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
         hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing, band->style >= 0);
+    else if (with_band(screen) && u->pick.open && !u->sheet.kind && note_shows(u, now_ms(u)))
+        note_bar_draw(&u->g, l->out_w, l->out_h, u->note);
     else
         hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing, band->style >= 0);
 }

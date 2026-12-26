@@ -807,7 +807,10 @@ static void songs_ask(app *a, int ask, const char *file)
         ui_say(&a->ui, line);
         break;
     case LEAVE_PRINTING: ui_say(&a->ui, "NOT WHILE A PRINT IS BEING MADE"); break;
-    default:             session_ask(&a->songs, ask, file); break;
+    default:
+        a->ui.t_note = -1e9; /* the question is answered */
+        session_ask(&a->songs, ask, file);
+        break;
     }
     if (ask == ASK_SAVE || ask == ASK_COPY) /* somebody wants to keep it, also when the card is full */
         follow_mine(&a->follow);
@@ -828,8 +831,7 @@ static void songs_say(app *a, session_say what, const song_job *j)
         return;
     if (what == SAY_NOT_LEFT)
         session_leave_text(&a->songs, line);
-    else
-    if (what == SAY_OPENED && j->report.warnings) /* this build does not know all that is in it */
+    else if (what == SAY_OPENED && j->report.warnings) /* this build does not know all that is in it */
         snprintf(line, sizeof line, "NOT ALL OF IT IS UNDERSTOOD: SAVES TO A COPY");
     else if (what == SAY_NOT_OPENED && j->report.error.line > 0)
         snprintf(line, sizeof line, "LINE %d: %.36s", j->report.error.line, j->report.error.text);
