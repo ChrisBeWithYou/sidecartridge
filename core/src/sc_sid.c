@@ -164,8 +164,7 @@ typedef struct sid_voice {
     uint8_t  sustain;           /* 0..255 */
     uint8_t  left;              /* samples left in this tick */
     uint8_t  falling, released, landing, ended;
-    uint8_t  around;            /* oscillator 1 in this tick, */
-    uint8_t  part;              /* and its level in percent */
+    uint8_t  frame;             /* of the program, from 1; 0 = none, or over */
 } sid_voice;
 
 _Static_assert(sizeof(sid_voice) <= SC_VOICE_STATE_MAX, "voice state too large");
@@ -595,13 +594,13 @@ static void move_filter(sid_voice *v, float oct, uint8_t res)
     }
 }
 
-/* The frame of oscillator 1's program that plays now, or NULL once it is over. */
-static const sid_frame *program(const sid_patch *p, float seconds)
+/* Which frame of oscillator 1's program plays now, from 1; 0 once it is over. */
+static uint8_t program(const sid_patch *p, float seconds)
 {
     uint32_t k = (uint32_t)(seconds * FRAME_HZ);
     if (p->frame_loop && p->frames)
         k %= p->frames;
-    return k < p->frames ? &p->frame[k] : NULL;
+    return k < p->frames ? (uint8_t)(k + 1u) : 0u;
 }
 
 /* Settles towards 0 and returns where it was. */
@@ -741,14 +740,11 @@ static void note_tick(sid_voice *v)
         v->wave[0] = p->tick_wave;
         v->tick_inc = bent(v->now[0], sid_exp2(p->tick_semi * (1.0f / 12.0f)));
     }
-    v->around = p->osc[0].around;
-    v->part = 100;
-    const sid_frame *f = program(p, seconds);
-    if (f) { /* a frame off the note's pitch has a phase of its own: the note's runs on unheard,
+    v->frame = program(p, seconds);
+    if (v->frame) { /* a frame off the note's pitch has a phase of its own: the note's runs on unheard,
               * so that it comes back in step with the other oscillators */
+        const sid_frame *f = &p->frame[v->frame - 1];
         v->wave[0] = f->wave;
-        v->around = f->around;
-        if (f->level) v->part = f->level;
         if (f->width) v->width[0] = width_of((float)f->width * 0.01f);
         if (f->from == OF_KEY)
             v->tick_inc = phase_inc(pitch_hz((uint8_t)f->semi), v->sr);
@@ -994,10 +990,11 @@ static void sid_run(sid_voice *v, float *buf, uint32_t n)
     } else {
         for (int k = 0; k < SID_OSCS; ++k) {
             const sid_osc *o = &p->osc[k];
+            const sid_frame *f = k == 0 && v->frame ? &p->frame[v->frame - 1] : NULL;
             if (o->level > 0.0f) {
-                const bool past = (k ? o->around : v->around) != 0;
+                const bool past = (f ? f->around : o->around) != 0;
+                const float part = f && f->level ? (float)f->level * 0.01f : 1.0f;
                 around = around || past;
-                const float part = k == 0 && v->part != 100 ? (float)v->part * 0.01f : 1.0f;
                 next[k] = run_osc(v, k, past ? direct : x, n, o->level * part);
             } else {
                 next[k] = v->phase[k] + v->now[k] * n;
