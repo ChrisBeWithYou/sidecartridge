@@ -38,8 +38,15 @@ static void usage(FILE *f)
         "  --fast-input             read buttons every millisecond instead of once per\n"
         "                           frame (turns vsync off; may tear on some screens)\n"
         "  --keyboard, --no-keyboard  accept keyboard input and Escape to quit (default on)\n"
-        "  --log-input FILE         log every button event with a microsecond timestamp\n");
-    fprintf(f, /* in two parts: the language promises no longer strings */
+        "  --log-input FILE         log every button event with a microsecond timestamp, and what\n"
+        "                           a MIDI keyboard sends in the lines that start with midi:\n");
+    fprintf(f, /* in parts: the language promises no longer strings */
+        "MIDI keyboards (plugged in at any time; middle C and up is the melody)\n"
+        "  --midi, --no-midi        listen for them or not (default: yes, except in tests)\n"
+        "  --midi-audio-devices     also play notes from devices that carry sound as well, such as\n"
+        "                           a hardware sampler with its pads. Default: those are ignored\n"
+        "  --no-midi-audio-devices\n");
+    fprintf(f,
         "Testing\n"
         "  --self-test              open audio and video, play the demo for a few\n"
         "                           seconds, print statistics and exit (0 = pass)\n"
@@ -55,7 +62,9 @@ static void usage(FILE *f)
         "  --script FILE            a muted self-test that replays buttons and takes\n"
         "                           screenshots. Each line is a time in ms and one of:\n"
         "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp,\n"
-        "                           size WxH (resize the window), reset (rebuild the textures)\n"
+        "                           size WxH (resize the window), reset (rebuild the textures),\n"
+        "                           90 3C 64 (bytes in hex from a MIDI keyboard), gone (it is\n"
+        "                           unplugged)\n"
         "Screens\n"
         "  --screen NAME            start screen: title (default), stage, chords, hud, demo or\n"
         "                           bloom. hud is the test readout, and the default of self-tests\n"
@@ -81,6 +90,7 @@ static void usage(FILE *f)
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
         "sample_rate, buffer, size, cell, edge_margin, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
+        "midi, midi_audio_devices,\n"
         "screen, debug, title_sound, theme, motion, capture_prints, bench.\n");
 }
 
@@ -159,6 +169,8 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "bench"))      return parse_bool(val, &o->bench);
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
+    if (!strcmp(key, "midi"))       return parse_bool(val, &o->midi);
+    if (!strcmp(key, "midi_audio_devices")) return parse_bool(val, &o->midi_audio_devices);
     if (!strcmp(key, "screen")) {
         static const char *const names[] = { "hud", "demo", "bloom", "stage", "chords" };
         for (int i = 0; i < (int)(sizeof names / sizeof names[0]); ++i)
@@ -257,6 +269,7 @@ int options_parse(app_options *o, int argc, char **argv)
     o->win_w = 640;
     o->win_h = 480;
     o->keyboard = 1;
+    o->midi = -1;
     o->self_test_seconds = 2.0;
     o->motion = 2;
     o->tap_ms = PRESS_TAP_MS;
@@ -319,6 +332,14 @@ int options_parse(app_options *o, int argc, char **argv)
             o->keyboard = 1;
         } else if (!strcmp(a, "--no-keyboard")) {
             o->keyboard = 0;
+        } else if (!strcmp(a, "--midi")) {
+            o->midi = 1;
+        } else if (!strcmp(a, "--no-midi")) {
+            o->midi = 0;
+        } else if (!strcmp(a, "--midi-audio-devices")) {
+            o->midi_audio_devices = 1;
+        } else if (!strcmp(a, "--no-midi-audio-devices")) {
+            o->midi_audio_devices = 0;
         } else if (!strcmp(a, "--log-input") && next) {
             bad = apply(o, "log_input", argv[++i]);
         } else if (!strcmp(a, "--self-test")) {
@@ -391,6 +412,8 @@ int options_parse(app_options *o, int argc, char **argv)
         }
     }
     settle_screens(o);
+    if (o->midi < 0)
+        o->midi = !o->self_test;
     return 0;
 }
 

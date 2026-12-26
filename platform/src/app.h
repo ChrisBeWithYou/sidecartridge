@@ -28,6 +28,8 @@ typedef struct app_options {
     int    tap_ms;                     /* a shoulder let go sooner than this is a tap */
     int    fast_input;                 /* 1 = no vsync; buttons read every millisecond */
     int    keyboard;                   /* 1 = accept keyboard input */
+    int    midi;                       /* MIDI keyboards: 1 = yes, 0 = no, -1 = yes except in tests */
+    int    midi_audio_devices;         /* 1 = also those that are part of a sound device */
     int    list_audio;
     int    self_test;
     int    quiet;                      /* send zeros to the device (quiet self-test) */
