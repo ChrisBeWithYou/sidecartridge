@@ -2700,7 +2700,7 @@ const sc_chord sc_band_sprog_chords[SC_BAND_SPROG_CHORDS] = {
     { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
     { { 0x00, 0x00, 0x00, 0x04 }, 0, -1, 4, 0, 16 }, /* C/E */
     /* house_one_chord_nine */
-    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 64 }, /* Am9 */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 128 }, /* Am9 */
 };
 
 const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
@@ -3447,7 +3447,7 @@ const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
     { "house_major_piano_climb", "IV-V-vi, home late",
       SC_BAND_STYLE_house, 4, 2321, 126, 4, 0, 0, 0, 2, { 2, 0 } },
     { "house_one_chord_nine", "one minor ninth, held",
-      SC_BAND_STYLE_house, 1, 2325, 120, 4, 9, 2, 0, 2, { 1, 0 } },
+      SC_BAND_STYLE_house, 1, 2325, 120, 8, 9, 2, 0, 2, { 1, 0 } },
 };
 
 const sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT] = {

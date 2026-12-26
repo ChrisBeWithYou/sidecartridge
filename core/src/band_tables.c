@@ -1485,9 +1485,9 @@ const sc_band_drum_groove sc_band_drum_grooves[SC_BAND_DRUM_COUNT] = {
     { "nola_roll", 545, 4, 4, 2, 0, 0, 0, 4, 0 },
     { "surf_moody", 549, 9, 4, 2, 0, 0, 0, 4, 0 },
     { "punk_post", 558, 5, 4, 1, 1, 16, 0, 4, 0 },
-    { "house_four", 563, 7, 4, 1, 1, 16, 0, 4, 0 },
-    { "house_deep", 570, 7, 4, 1, 1, 16, 0, 4, 0 },
-    { "house_ride", 577, 5, 4, 1, 1, 16, 0, 4, 0 },
+    { "house_four", 563, 7, 4, 1, 1, 8, 0, 4, 0 },
+    { "house_deep", 570, 7, 4, 1, 1, 8, 0, 4, 0 },
+    { "house_ride", 577, 5, 4, 1, 1, 8, 0, 4, 0 },
     { "house_plain", 582, 3, 4, 1, 0, 0, 0, 4, 0 },
 };
 const uint8_t sc_band_drum_hit_pct[5] = { 0, 95, 78, 32, 12 };
@@ -2005,9 +2005,9 @@ const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT] = {
     { { 0, 16, 8 }, { 0, 1, 1 }, SC_BAND_BANK_street, SC_BAND_MOVES_roll8, SC_BAND_INFO_TIERED, 0 },
     { { 0, 16, 8 }, { 0, 1, 1 }, SC_BAND_BANK_rock, SC_BAND_MOVES_soft, SC_BAND_INFO_TIERED, 0 },
     { { 0, 16, 8 }, { 0, 1, 1 }, SC_BAND_BANK_punk, SC_BAND_MOVES_punk, SC_BAND_INFO_TIERED, 0 },
-    { { 0, 16, 8 }, { 0, 1, 1 }, SC_BAND_BANK_dance, SC_BAND_MOVES_four, SC_BAND_INFO_TIERED, 0 },
-    { { 0, 16, 8 }, { 0, 1, 1 }, SC_BAND_BANK_dance, SC_BAND_MOVES_four, SC_BAND_INFO_TIERED, 0 },
-    { { 0, 16, 8 }, { 0, 1, 1 }, SC_BAND_BANK_dance, SC_BAND_MOVES_four, SC_BAND_INFO_TIERED, 0 },
+    { { 0, 8, 8 }, { 0, 1, 1 }, SC_BAND_BANK_dance, SC_BAND_MOVES_four, SC_BAND_INFO_TIERED, 0 },
+    { { 0, 8, 8 }, { 0, 1, 1 }, SC_BAND_BANK_dance, SC_BAND_MOVES_four, SC_BAND_INFO_TIERED, 0 },
+    { { 0, 8, 8 }, { 0, 1, 1 }, SC_BAND_BANK_dance, SC_BAND_MOVES_four, SC_BAND_INFO_TIERED, 0 },
     { { 0, 0, 0 }, { 0, 0, 0 }, SC_BAND_NONE, SC_BAND_NONE, SC_BAND_INFO_PLAIN, 0 },
 };
 const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL] = {
