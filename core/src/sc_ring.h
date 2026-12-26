@@ -1,4 +1,4 @@
-/* sidecartridge core: lock-free single-producer single-consumer structures.
+/* sidecartridge core: lock-free structures with one producer at a time and one consumer.
  *
  * sc_cmd_ring: fixed-capacity command queue, control thread to audio thread.
  * sc_stats_box: triple buffer for the stats snapshot, audio thread to control thread.
@@ -28,6 +28,8 @@ typedef struct sc_cmd_ring {
 void sc_cmd_ring_init(sc_cmd_ring *r);
 bool sc_cmd_ring_push(sc_cmd_ring *r, const sc_cmd *c);  /* producer */
 bool sc_cmd_ring_pop(sc_cmd_ring *r, sc_cmd *c);         /* consumer */
+/* Consumer: the next one, still in the ring, or NULL. */
+const sc_cmd *sc_cmd_ring_peek(sc_cmd_ring *r);
 
 /* Triple buffer. The writer fills its back buffer and swaps it with the middle one;
  * the reader swaps the middle one with its front buffer when fresh data is flagged. */

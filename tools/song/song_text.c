@@ -895,6 +895,20 @@ static bool read_chord(reader *r, span v, sc_chord *chords, uint8_t *count)
     return true;
 }
 
+bool song_chord_read(const char *text, sc_chord *out, song_note *why)
+{
+    song_report rep;
+    reader r;
+    uint8_t count = 0;
+    memset(&rep, 0, sizeof rep);
+    memset(&r, 0, sizeof r);
+    r.rep = &rep;
+    const span v = { text, strlen(text) };
+    const bool ok = read_chord(&r, v, out, &count) && rep.warnings == 0;
+    *why = rep.warnings ? rep.warning[0] : rep.error;
+    return ok;
+}
+
 static bool read_kept(reader *r, span key, span v)
 {
     song_kept *k = &r->doc.kept;

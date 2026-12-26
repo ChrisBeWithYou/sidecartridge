@@ -32,18 +32,10 @@ static bool running(const sc_engine *e)
 
 /* ---- Position ---------------------------------------------------------------- */
 
-typedef struct place {
-    const sc_song *song;
-    int64_t base;  /* frame the loop pass being heard began at */
-    int64_t rel;   /* pos from there */
-    int64_t tick;  /* last tick at or before pos */
-    int64_t total;
-} place;
-
 /* The song heard from frame `pos` on. One whose bar line is this very frame counts already. */
-static place locate(const sc_engine *e, int64_t pos)
+sc_spot sc__spot_at(const sc_engine *e, int64_t pos)
 {
-    place p;
+    sc_spot p;
     uint8_t slot = e->play_slot;
     int64_t origin = e->play_origin;
     for (uint32_t i = 0; i < e->queue.count && e->queue.ev[i].frame <= pos; ++i)
@@ -60,13 +52,13 @@ static place locate(const sc_engine *e, int64_t pos)
     return p;
 }
 
-static int64_t tick_frame(const sc_engine *e, const place *p, int64_t tick)
+int64_t sc__spot_frame(const sc_engine *e, const sc_spot *p, int64_t tick)
 {
     return p->base + sc__tick_frames(p->song, e->sample_rate, tick);
 }
 
 /* First multiple of `every` ticks at or after the place, at most the loop end. */
-static int64_t line_after(const sc_engine *e, const place *p, int64_t every)
+int64_t sc__spot_line(const sc_engine *e, const sc_spot *p, int64_t every)
 {
     int64_t t = p->tick / every * every;
     if (sc__tick_frames(p->song, e->sample_rate, t) < p->rel)
@@ -123,7 +115,7 @@ static void add_hit(sc_live *l, const sc_event *ev)
 static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy)
 {
     sc_live *l = &e->live;
-    const place p = locate(e, pos);
+    const sc_spot p = sc__spot_at(e, pos);
     const int seat = drummer_seat(l, p.song);
     if (seat < 0) {
         refuse_fill(e, pos);
@@ -135,7 +127,7 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         line = p.total;
     if (length == SC_FILL_ONE_BAR && (fill_playing(l) || p.tick - bar >= SC_STEP_TICKS)) {
         l->seat = (uint8_t)seat;
-        l->armed = tick_frame(e, &p, line);
+        l->armed = sc__spot_frame(e, &p, line);
         l->armed_energy = energy;
         return;
     }
@@ -161,14 +153,14 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
     cancel_fills(e, pos);
     l->seat = (uint8_t)seat;
     l->start = pos;
-    l->end = tick_frame(e, &p, end);
+    l->end = sc__spot_frame(e, &p, end);
     l->land_mask = 0;
     for (int i = 0; i < n; ++i) {
         const sc_note *nt = &note[i];
         sc_event ev;
         memset(&ev, 0, sizeof ev);
         ev.type = SC_EV_NOTE;
-        ev.grid = tick_frame(e, &p, nt->tick);
+        ev.grid = sc__spot_frame(e, &p, nt->tick);
         if (ev.grid < pos || (pos == l->landed && ev.grid == pos && (l->landed_mask >> nt->pitch & 1u)))
             continue; /* gone by, or the fill before this one has just played it */
         ev.frame = ev.grid + nt->offset_frames;
@@ -180,7 +172,7 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         }
         if (ev.frame < pos)
             ev.frame = pos;
-        ev.off_frame = tick_frame(e, &p, nt->tick + nt->length_ticks);
+        ev.off_frame = sc__spot_frame(e, &p, nt->tick + nt->length_ticks);
         if (ev.off_frame <= ev.frame)
             ev.off_frame = ev.frame + 1;
         ev.seat = nt->seat;
@@ -211,8 +203,8 @@ bool sc__live_hold(sc_engine *e, uint8_t seat, uint8_t pitch, const sc_cmd *c)
         return true;
     int64_t at = SC_NEVER; /* until sc__live_strike() */
     if (!preroll) {
-        const place p = locate(e, e->cursor);
-        at = tick_frame(e, &p, line_after(e, &p, line_ticks(q)));
+        const sc_spot p = sc__spot_at(e, e->cursor);
+        at = sc__spot_frame(e, &p, sc__spot_line(e, &p, line_ticks(q)));
     }
     l->note[l->notes].at = at;
     l->note[l->notes].velocity = c->u.live.velocity;
@@ -323,6 +315,7 @@ void sc__live_clear(sc_engine *e)
     }
     l->armed = SC_NEVER;
     l->landed = INT64_MIN;
+    sc__hold_clear(e);
 }
 
 void sc__live_command(sc_engine *e, const sc_cmd *c)
@@ -338,11 +331,11 @@ void sc__live_command(sc_engine *e, const sc_cmd *c)
             set_mute(e, seat, c->u.mute.on != 0, pos, INT64_MIN);
             return;
         }
-        const place p = locate(e, pos);
+        const sc_spot p = sc__spot_at(e, pos);
         l->want = with_bit(l->want, seat, c->u.mute.on != 0);
         l->at[seat] = bit(l->want, seat) == bit(l->muted, seat)
                           ? SC_NEVER /* takes back a change that was waiting */
-                          : tick_frame(e, &p, line_after(e, &p, line_ticks(q)));
+                          : sc__spot_frame(e, &p, sc__spot_line(e, &p, line_ticks(q)));
     } else if (c->type == SC_CMD_FILL) {
         l->armed = SC_NEVER;
         if (running(e))

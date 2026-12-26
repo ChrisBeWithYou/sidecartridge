@@ -27,7 +27,9 @@ typedef enum {
                           interface can change its picture on the bar line that is heard */
     SC_UI_MUTE,        /* seat, pitch = 1 muted, 0 back in: a performance mute takes effect. Not
                           sent for a command that changes nothing */
-    SC_UI_FILL         /* seat, pitch = 1 at the first hit, 0 when it lands or is cut off. With
+    SC_UI_CHORD = 8,   /* pitch = 1: a held chord is heard from here on (sc_stats.chord_now), 0: the
+                          loop's own chords are again */
+    SC_UI_FILL = 7     /* seat, pitch = 1 at the first hit, 0 when it lands or is cut off. With
                           SC_UI_FLAG_REFUSED: nobody there to play it, nothing changes */
 } sc_ui_event_type;
 

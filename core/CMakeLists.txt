@@ -5,6 +5,7 @@ add_library(sc_core STATIC
   src/sc_ring.c
   src/sc_seq.c
   src/sc_live.c
+  src/sc_hold.c
   src/sc_harmony.c
   src/sc_feel.c
   src/sc_voice.c

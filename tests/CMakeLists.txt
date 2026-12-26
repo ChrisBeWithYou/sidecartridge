@@ -130,6 +130,18 @@ else()
   add_test(NAME test_print_live COMMAND test_print_live all)
 endif()
 
+# Held chords and stamped commands. Under an emulator a sample of the engines and styles.
+add_executable(test_hold test_hold.c)
+target_link_libraries(test_hold PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_hold PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_hold COMMAND test_hold)
+else()
+  add_test(NAME test_hold COMMAND test_hold all)
+endif()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
 # --list marks the feel a style starts with under --drums-next where that is not feel 0.
