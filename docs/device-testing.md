@@ -155,7 +155,13 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
 7. **USB MIDI keyboard.** The port must be the one that takes devices (USB host); if the keyboard
    has another plug, use an adapter for connecting devices, not a charging cable. Start the app, press
    Start so the band plays, then plug the keyboard in.
-   - Keys from middle C up play the melody. Keys below it are silent for now; the log shows them.
+   - A small keyboard appears at the top left of the Stage. Keys from middle C up play the melody.
+   - Hold one key below middle C: from the next beat the band plays that chord, and its name is shown with
+     a line under it. The key itself is silent. Hold three or four for a chord of your own. Let go: the
+     chord lasts to the end of the bar, then the loop is back where it would have been.
+   - Change chords on the beat for a minute, as you would when playing. Does each land on the beat you
+     meant? If one comes a beat late, was it played late?
+   - Hold a chord with the band stopped: it sounds while you hold it.
    - Does a note start the instant you press? Does soft and hard playing sound different?
    - Hold a high key and pull the plug: the note must end. Plug it in again: it must play again.
    - Hold ten keys at once, then play fast for a minute. Does the sound ever crackle?
@@ -166,7 +172,7 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    | `the sequencer is open` | the firmware can do it |
    | `/dev/snd/seq: No such file or directory` | this firmware's kernel has no MIDI sequencer |
    | `/dev/snd/seq: Permission denied` | it has one, but not for the user the app runs as |
-   | `keyboard 1: NAME` | found; the lines after it show each key and how late its note was |
+   | `keyboard 1: NAME` | found; the lines after it show each key. For what was played see the lines that start with `play:`, which are written with `--log-input` |
    | `ignored, it also plays sound: NAME` | it has a sound output too; set `midi_audio_devices = 1` in `conf/sidecartridge.cfg` and start again |
    | `keyboard 1 is gone` | unplugged, or the port gave it too little power |
    | only `the sequencer is open` | the firmware does not see the keyboard: go on below |
