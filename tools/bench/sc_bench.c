@@ -19,20 +19,20 @@ static const uint8_t k_roles[SC_MAX_SEATS] = {
 };
 
 /* The most expensive sounds of each engine by seat (sc_patch.voice, 0 = the role's own), found by
- * trying every sound on every seat. When a costlier one comes in, seat it here. The sampled kit is on the
+ * trying every sound on every seat. When a costlier one comes in, seat it here. A sampled kit is on the
  * 8-bit engine, whose one-bit way is the dearest of them; on the others it is cheaper than their own. */
 static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
     [SC_ENGINE_CHIP] = { SC_VOICE_FLUTE, SC_VOICE_KICK_BASS, SC_VOICE_TIN_BUZZ, SC_VOICE_WHISTLE,
-                         SC_VOICE_FLUTE, SC_VOICE_KIT + SC_KIT_SAMPLED, SC_VOICE_WHISTLE,
+                         SC_VOICE_FLUTE, SC_VOICE_KIT + SC_KIT_REAL, SC_VOICE_WHISTLE,
                          1 + SC_SEAT_BASS },
     [SC_ENGINE_FM]   = { SC_VOICE_STRINGS, 0, SC_VOICE_SUB, SC_VOICE_WHISTLE,
                          0, 0, SC_VOICE_SYNTH_BASS, SC_VOICE_STRINGS },
     [SC_ENGINE_WAVE] = { SC_VOICE_WIDE_STACK, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS, 1 + SC_SEAT_CHORDS,
                          SC_VOICE_STRINGS, 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS },
-    [SC_ENGINE_SID]  = { SC_VOICE_PAD, SC_VOICE_PWM_PAD, SC_VOICE_PWM_PAD, SC_VOICE_SQUEEZE,
-                         SC_VOICE_PWM_PAD, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_PAD, SC_VOICE_PAD },
-    [SC_ENGINE_QUAD] = { 1 + SC_SEAT_SECTION, SC_VOICE_CHOIR, SC_VOICE_WAVE_CRAWL, SC_VOICE_PAD,
-                         SC_VOICE_FLUTE, 0, SC_VOICE_FLUTE, SC_VOICE_VOX_LEAD }
+    [SC_ENGINE_SID]  = { SC_VOICE_HIT_BASS, SC_VOICE_PWM_PAD, SC_VOICE_PWM_PAD, SC_VOICE_SQUEEZE,
+                         SC_VOICE_PWM_PAD, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_HIT_BASS, SC_VOICE_SWEEP_LEAD },
+    [SC_ENGINE_QUAD] = { 1 + SC_SEAT_SECTION, SC_VOICE_CHOIR, SC_VOICE_TUNED_STATIC, SC_VOICE_PAD,
+                         SC_VOICE_STAIR_BASS, 0, SC_VOICE_TUNED_STATIC, SC_VOICE_VOX_LEAD }
 };
 
 /* The style and feel with the most notes per bar at the full tier, counted over all of them. */
