@@ -1,5 +1,5 @@
-/* What goes along with the style after START: the chords, the key and the tempo that are still the
- * app's, and nothing the player has touched. Plain C, no SDL. */
+/* After START chords, key and tempo go along with the style, until the player touches any of it: then all
+ * of it stays. Plain C, no SDL. */
 #include "band_state.h"
 #include "follow.h"
 
@@ -30,7 +30,7 @@ static void start(void)
 }
 
 static void press(void) { follow_look(&f, &e, tempo); } /* as after every button */
-static unsigned style(int to) { return follow_style(&f, to, 0, 0, &e, &tempo); }
+static int style(int to) { return follow_style(&f, to, 0, 0, &e, &tempo); }
 
 static int opens(int of) { return e.now.source == sc_style_prog_opening(of, 0) && chord_edit_as_loaded(&e); }
 static int key_of(int of)
@@ -54,142 +54,166 @@ static int same_chords(const chord_song *a, const chord_song *b)
            !memcmp(a->chord, b->chord, sizeof a->chord);
 }
 
-/* After what `touch` does, the chords and the key stay through every style, and what is left goes along. */
-static void expect_mine(unsigned left)
+/* The song is the player's: every style leaves chords, key and tempo alone, and so does the way back. */
+static void expect_mine(void)
 {
     press();
     const chord_song was = e.now;
     const float t = tempo;
-    CHECK(f.app == left);
+    const int undos = e.undos;
+    CHECK(!f.on);
     for (int i = 0; i < sc_style_count(); ++i) {
-        CHECK(style(i) == left && same_chords(&was, &e.now));
-        CHECK(left & FOLLOW_TEMPO ? tempo_of(i) : tempo == t);
+        CHECK(!style(i) && same_chords(&was, &e.now) && !(tempo < t) && !(tempo > t) && e.undos == undos);
         press();
-        CHECK(f.app == left);
+        CHECK(!f.on);
     }
 }
 
 static void test_untouched(void)
 {
     start();
-    CHECK(f.app == FOLLOW_ALL && opens(soul) && key_of(soul) && tempo_of(soul) && !e.undos && !e.redos);
-    press(); /* START, a mute, the melody: nothing of this */
-    CHECK(f.app == FOLLOW_ALL);
+    CHECK(f.on && opens(soul) && key_of(soul) && tempo_of(soul) && !e.undos && !e.redos);
     for (int i = 0; i < sc_style_count(); ++i) {
-        CHECK(style(i) == FOLLOW_ALL && opens(i) && key_of(i) && tempo_of(i));
+        CHECK(style(i) && opens(i) && key_of(i) && tempo_of(i));
         press();
-        CHECK(f.app == FOLLOW_ALL && e.undos <= 1); /* all of them one step */
+        CHECK(f.on && e.undos <= 1); /* all of them one step */
     }
     for (int i = 0; i < sc_style_count(); ++i) /* in every feel: one that suits it, at a tempo it can be played at */
         for (int feel = 0; feel < sc_style_feel_count(i); ++feel) {
             int bpm[3];
-            CHECK(follow_style(&f, i, feel, 0, &e, &tempo) == FOLLOW_ALL && e.now.source == sc_style_prog_opening(i, feel));
+            CHECK(follow_style(&f, i, feel, 0, &e, &tempo) && e.now.source == sc_style_prog_opening(i, feel));
             CHECK(sc_style_feel_tempo(i, feel, false, bpm) && tempo >= (float)bpm[0] && tempo <= (float)bpm[2]);
+            press();
+            CHECK(f.on);
         }
-    CHECK(style(-1) == 0 && style(soul) == FOLLOW_ALL && opens(soul)); /* no style brings nothing, and takes nothing */
+    CHECK(!style(-1) && f.on && style(soul) && opens(soul)); /* no style brings nothing, and takes nothing */
 }
+
+/* What is the band's and not the song's: the song is built anew for each, and is still the app's. */
+static void test_band_only(void)
+{
+    static sc_song song;
+    band_state b;
+    start();
+    band_init(&b, 0);
+    band_restyle(&b, soul);
+    song.tempo_bpm = tempo;
+    for (int k = 0; k < 9; ++k) {
+        switch (k) {
+        case 1: b.engine = SC_ENGINE_FM; break;
+        case 2: b.tier = SC_TIER_FULL; break;
+        case 3: b.take = 7; break;
+        case 4: b.rich = 3; break;
+        case 5: b.drums = 0; break;
+        case 6: b.chair_role[4] = SC_SEAT_LEAD; break;
+        case 7: b.fx_pick[FX_SPACE] = 5; break;
+        case 8: sound_pick_change(&b.sounds[0], &song.seats[0], b.engine, b.style, REQ_SOUND); break;
+        default: break; /* a mute, a fill, the melody: not even this */
+        }
+        band_build(&b, &e, 0, &song);
+        tempo = song.tempo_bpm;
+        press();
+        CHECK(f.on && opens(soul) && tempo_of(soul));
+    }
+    /* looking around is no change: the cursor, the bank, the detail view, nothing to take back */
+    chord_move(&e, BTN_RIGHT);
+    chord_lock(&e);
+    chord_detail_toggle(&e);
+    chord_detail_key(&e);
+    chord_detail_move(&e, BTN_RIGHT);
+    chord_detail_toggle(&e);
+    CHECK(!chord_undo(&e) && !chord_redo(&e));
+    press();
+    CHECK(f.on && style(other) && opens(other) && key_of(other) && tempo_of(other));
+}
+
+static void touch(int what)
+{
+    static const int picks[] = { 0, CHORD_SOURCE_DEMO, CHORD_SOURCE_EMPTY };
+    sc_chord heard;
+    e.cursor = 0;
+    switch (what) {
+    case 0: CHECK(chord_place(&e, BTN_SOUTH, 0, 0, COLOUR_NONE, &heard) == CHORD_DONE); break;
+    case 1: CHECK(chord_part(&e, COLOUR_SUS) == CHORD_DONE); break;
+    case 2: CHECK(chord_delete(&e) == CHORD_DONE); break;
+    case 3: CHECK(chord_detail_copy(&e) == CHORD_DONE); break;
+    case 4:
+        e.detail = 1;
+        e.column = COL_LENGTH;
+        CHECK(chord_detail_change(&e, -1) == CHORD_DONE);
+        e.detail = 0;
+        break;
+    case 5: detail_key(KEY_BARS, 1); break;
+    case 6: detail_key(KEY_MODE, 1); break;
+    case 7: detail_key(KEY_ROOT, 1); break;
+    case 8: tempo += 5.0f; break;
+    case 9: tempo -= 5.0f; break;
+    default: /* picked: general ones, and the very one that is there */
+        chord_load(&e, what < 13 ? picks[what - 10] : e.now.source);
+        follow_mine(&f);
+        break;
+    }
+}
+#define TOUCHES 14
 
 static void test_touched(void)
 {
-    sc_chord heard;
-
-    /* a chord added, changed, taken out; its length; the whole loop's; the mode; other chords */
-    start();
-    CHECK(chord_place(&e, BTN_SOUTH, 0, 0, COLOUR_NONE, &heard) == CHORD_DONE);
-    expect_mine(FOLLOW_TEMPO);
-    start();
-    e.cursor = 0;
-    CHECK(chord_part(&e, COLOUR_SUS) == CHORD_DONE);
-    expect_mine(FOLLOW_TEMPO);
-    start();
-    CHECK(chord_delete(&e) == CHORD_DONE);
-    expect_mine(FOLLOW_TEMPO);
-    start();
-    e.detail = 1;
-    e.column = COL_LENGTH;
-    CHECK(chord_detail_change(&e, -1) == CHORD_DONE);
-    e.detail = 0;
-    expect_mine(FOLLOW_TEMPO);
-    start();
-    detail_key(KEY_BARS, 1);
-    expect_mine(FOLLOW_TEMPO);
-    start();
-    detail_key(KEY_MODE, 1);
-    expect_mine(FOLLOW_TEMPO);
-
-    /* picked from the list: one of any kind, and the very one that is there */
-    static const int kinds[] = { 0, CHORD_SOURCE_DEMO, CHORD_SOURCE_EMPTY };
-    for (int k = 0; k < 4; ++k) {
-        start();
-        chord_load(&e, k < 3 ? kinds[k] : e.now.source);
-        follow_picked(&f);
-        CHECK(key_of(soul)); /* the key and the tempo of the song stay */
-        CHECK(tempo_of(soul));
-        expect_mine(FOLLOW_TEMPO);
-    }
-
-    /* only the tempo: the chords and the key still come */
-    start();
-    tempo = 133.0f;
-    press();
-    CHECK(f.app == (FOLLOW_CHORDS | FOLLOW_KEY) && style(other) == f.app && opens(other) && key_of(other) && tempo == 133.0f);
-    /* changed back to what it was: it stays the player's */
-    start();
-    const float was = tempo;
-    tempo += 5.0f;
-    press();
-    tempo = was;
-    press();
-    CHECK(!(f.app & FOLLOW_TEMPO) && style(other) && tempo == was);
-
-    /* only the key: the chords come, in the player's */
-    start();
-    detail_key(KEY_ROOT, 1);
-    press();
-    const int root = e.now.key_root;
-    CHECK(f.app == (FOLLOW_CHORDS | FOLLOW_TEMPO));
-    CHECK(style(other) == f.app && opens(other) && e.now.key_root == root && tempo_of(other));
-    CHECK(style(third) == f.app && opens(third) && e.now.key_root == root);
-
-    /* one after the other: nothing is left */
-    tempo += 5.0f;
-    press();
-    chord_delete(&e);
-    expect_mine(0);
+    for (int what = 0; what < TOUCHES; ++what)
+        for (int styled = 0; styled < 2; ++styled) { /* at once, and after another style */
+            start();
+            if (styled)
+                CHECK(style(other));
+            press();
+            CHECK(f.on);
+            const float t = tempo;
+            const chord_song was = e.now;
+            touch(what);
+            if (what < 8 || what > 9) /* another chord or key keeps the tempo that was heard */
+                CHECK(!(tempo < t) && !(tempo > t));
+            else /* and another tempo the chords */
+                CHECK(same_chords(&was, &e.now));
+            if (what > 9)
+                CHECK(e.now.key_root == was.key_root);
+            expect_mine();
+        }
 }
 
 static void test_undo(void)
 {
-    /* taking an edit back does not give the chords back */
-    start();
-    chord_delete(&e);
-    press();
-    CHECK(chord_undo(&e) && opens(soul));
-    expect_mine(FOLLOW_TEMPO);
-    start();
-    detail_key(KEY_ROOT, 1);
-    press();
-    CHECK(chord_undo(&e) && key_of(soul));
-    press();
-    CHECK(f.app == (FOLLOW_CHORDS | FOLLOW_TEMPO));
+    /* nothing that is taken back gives the song back to the app */
+    for (int what = 0; what < TOUCHES; ++what) {
+        start();
+        const float t = tempo;
+        touch(what);
+        press();
+        if (what == 8 || what == 9)
+            tempo = t;
+        else if (what != 13)
+            CHECK(chord_undo(&e));
+        CHECK(opens(soul) && key_of(soul) && tempo_of(soul));
+        expect_mine();
+    }
 
-    /* what styles brought can be taken back in one step, and then it is the player's */
+    /* what styles brought is taken back in one step: the chords and the key from before, at the tempo that
+     * plays; then the song is the player's, and doing it again changes nothing about that */
     start();
     style(other);
     press();
     style(third);
     press();
-    CHECK(e.undos == 1 && chord_undo(&e) && opens(soul) && key_of(soul));
-    expect_mine(FOLLOW_TEMPO);
+    CHECK(f.on && e.undos == 1 && chord_undo(&e) && opens(soul) && key_of(soul) && tempo_of(third));
+    expect_mine();
+    CHECK(chord_redo(&e) && opens(third) && key_of(third) && tempo_of(third));
+    expect_mine();
 
     /* a pick after a style is a step of its own */
     start();
     style(other);
     press();
     chord_load(&e, 2);
-    follow_picked(&f);
-    CHECK(e.undos == 2 && chord_undo(&e) && opens(other) && key_of(other));
-    expect_mine(FOLLOW_TEMPO);
+    follow_mine(&f);
+    CHECK(e.undos == 2 && chord_undo(&e) && opens(other) && key_of(other) && tempo_of(other));
+    expect_mine();
 }
 
 static void test_other_songs(void)
@@ -199,9 +223,10 @@ static void test_other_songs(void)
     band_state b;
     uint32_t muted;
 
-    start(); /* saved: untouched, and all of it the player's */
+    start(); /* SAVE and COPY: untouched, and the player's */
     follow_mine(&f);
-    expect_mine(0);
+    CHECK(opens(soul));
+    expect_mine();
 
     start(); /* CONTINUE and LOAD, also of a song that has nothing but what START gave */
     band_init(&b, 0);
@@ -214,14 +239,14 @@ static void test_other_songs(void)
     tempo = song.tempo_bpm;
     follow_mine(&f);
     CHECK(opens(soul) && key_of(soul) && tempo_of(soul));
-    expect_mine(0);
+    expect_mine();
 
     chord_edit_init(&e); /* NEW */
     chord_load(&e, CHORD_SOURCE_EMPTY);
     follow_mine(&f);
-    expect_mine(0);
+    expect_mine();
     start(); /* and START again begins again */
-    CHECK(f.app == FOLLOW_ALL && style(other) == FOLLOW_ALL && opens(other));
+    CHECK(f.on && style(other) && opens(other) && key_of(other) && tempo_of(other));
 }
 
 int main(void)
@@ -236,6 +261,7 @@ int main(void)
     }
     CHECK(soul != other && other != third && soul != third);
     test_untouched();
+    test_band_only();
     test_touched();
     test_undo();
     test_other_songs();

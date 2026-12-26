@@ -205,7 +205,7 @@ if(SC_BUILD_TESTS)
   endif()
   add_test(NAME test_chord_edit COMMAND test_chord_edit)
 
-  # What goes along with the style after START, and what the player has made his own. No SDL.
+  # Whether the song goes along with the style after START, and what makes it the player's. No SDL.
   add_executable(test_follow tests/test_follow.c src/follow.c src/chord_edit.c src/band_state.c src/picker.c
     src/chip_order.c src/stage_model.c src/motion.c src/font.c src/font_data.c)
   target_include_directories(test_follow PRIVATE src)

@@ -126,7 +126,7 @@ typedef struct app {
     band_state    band;
     /* The progression, the key and the mode, with their history: the one place they are kept. */
     chord_edit    chords;
-    follow        follow;                    /* which of that goes along with the style */
+    follow        follow;                    /* whether that and the tempo go along with the style */
     float         tempo_next, tempo_played;  /* of the song posted last, and of the one the engine has */
     audition      hear;
     uint32_t      mute_want;                 /* seats asked to be muted live, a bit each. The
@@ -376,14 +376,12 @@ static void unmute_new(app *a, uint32_t seats)
 }
 
 /* Another style: its own players with its own sounds, nobody muted; and its opening progression as long
- * as the chords are the app's. */
+ * as the song is the app's. */
 static void band_set_style(app *a, int style)
 {
     band_restyle(&a->band, style);
-    const unsigned with = follow_style(&a->follow, style, a->band.feel, a->band.drums_next, &a->chords, &a->edit.tempo_bpm);
-    if (with)
-        printf("follow: with the style come:%s%s%s\n", with & FOLLOW_CHORDS ? " chords" : "", with & FOLLOW_KEY ? " key" : "",
-               with & FOLLOW_TEMPO ? " tempo" : "");
+    if (follow_style(&a->follow, style, a->band.feel, a->band.drums_next, &a->chords, &a->edit.tempo_bpm))
+        printf("follow: the style brings its chords, %.0f bpm\n", (double)a->edit.tempo_bpm);
     unmute_new(a, ~0u);
     band_apply(a);
 }
@@ -1037,7 +1035,7 @@ static void sheet_choose(app *a)
         } else {
             chord_load(&a->chords, l.source);
         }
-        follow_picked(&a->follow);
+        follow_mine(&a->follow);
         band_apply(a);
         break;
     }
@@ -1459,7 +1457,7 @@ static void button_act(app *a, const input_event *e)
         break;
     case ACT_CHORDS:
         chord_load(&a->chords, chord_source_next(a->chords.now.source, a->band.style, 1));
-        follow_picked(&a->follow);
+        follow_mine(&a->follow);
         band_apply(a);
         break;
     case ACT_TEST_PREV:

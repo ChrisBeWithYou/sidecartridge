@@ -115,7 +115,8 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    choose CONTINUE: does the song's own cartridge going in look intended?
    Choose START again and flip through a few styles on the band page (L1): each brings its own chords,
    key and tempo. Do the new chords come in well at the bar line? Change one chord (Select + R1): from
-   then on the chords stay whatever the style, and only the tempo still goes along. Does that feel right?
+   then on chords, key and tempo stay whatever the style. START once more and change only the tempo (Up on
+   the Stage): the same. Does that feel right?
    Result: ____________________
 
 1. **Sound plays.** Press Start: the demo loop plays from the speaker and from

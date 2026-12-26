@@ -1,5 +1,5 @@
 # The progressions of the styles: START plays the soul band's own, another style brings its own along until
-# the chords are touched, and the CHORDS list has those of the style above the general ones. With an
+# anything of the song is touched, and the CHORDS list has those of the style above the general ones. With an
 # empty folder of its own:
 #   sidecartridge --screen title --songs-dir songs-styles --script style_prog_pages.txt
 1800 shot sprog-01-start-screen.bmp
@@ -9,34 +9,40 @@
 5150 R1
 5250 Select-
 5900 shot sprog-03-soul-chords.bmp
-# the next style on the band page: its chords, its key and its tempo come at the bar line
+# the next two styles on the band page: chords, key and tempo come at the bar line
 6000 L1
 6200 Down
 6400 Right
-6700 shot sprog-04-style-row.bmp
+6500 Right
 11000 L1
-11800 shot sprog-05-its-chords.bmp
-# R2 takes back what it brought; from here on the chords are the player's
-11900 R2
-12600 shot sprog-06-taken-back.bmp
-12700 L1
-12900 Right
-17500 L1
-18300 shot sprog-07-they-stay.bmp
+11050 Select+
+11100 R1
+11200 Select-
+11800 shot sprog-04-another-style.bmp
+# only the tempo, by one press on the Stage: with the next style the chords and that tempo stay
+11900 Up
+12600 L1
+12800 Right
+17400 L1
+18000 shot sprog-05-tempo-touched-stage.bmp
+18100 Select+
+18150 R1
+18250 Select-
+18900 shot sprog-06-chords-stay-too.bmp
 # the start screen once more, twice asked as it was never saved; START begins again
-18400 L1
-18600 Up
-18700 Up
-18900 Left
-19100 South
-19400 South
-21500 South
+19000 L1
+19200 Up
+19300 Up
+19500 Left
+19700 South
+20000 South
+22100 South
 24000 Select+
 24050 R1
 24150 Select-
-# a chord added, then five styles on
+# a chord changed, then five styles on: the tempo stays as well
 24400 South
-25000 shot sprog-08-a-chord-added.bmp
+25000 shot sprog-07-a-chord-changed.bmp
 25100 L1
 25300 Down
 25500 Right
@@ -44,8 +50,9 @@
 26300 Right
 26700 Right
 27100 Right
+31400 shot sprog-08-five-styles-on.bmp
 32000 L1
-32800 shot sprog-09-still-there.bmp
+32800 shot sprog-09-all-still-there.bmp
 # the list: soul's five on
 32900 L1
 33100 Up
