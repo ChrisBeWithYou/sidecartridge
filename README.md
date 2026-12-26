@@ -57,10 +57,15 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   freeze the buttons to the scale of the key, so that each keeps its note whatever the chord.
 - **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
 - **The Print page.** Print a loop, a chop-ready loop cut into equal slices, several takes in
-  one file, or one-shots, one per slice and each with every effect that is on: drum hits, chord hits,
+  one file, or one-shots, each with every effect that is on: drum hits, chord hits, effect hits,
   the notes of your scale, or the notes that fit each chord. A live print is silent first, then starts
   on an exact sample while your sampler records. A file print saves a WAV. Muted players are left out,
   but one-shots of them can still be made.
+- **A kit from your song.** DRUM HITS and EFFECT HITS give you a folder with a WAV for every sound
+  (`01-kick_90_Cmin.wav`), each as long as it sounds and as loud beside the others as the band has it.
+  The row AS puts them into one file of equal slices instead, and chord hits and lead notes can be had
+  both ways too. The effects are eight sounds of the chip you are on: a zap, a burst, a riser and a
+  fall of one bar and so on. Press West to hear them before you print.
 - **Your melody on your pads.** LEAD NOTES is one file of 16 single notes in the sound of the melody:
   the low tonic, then two octaves of the scale going up. CHORD NOTES is a file for each chord with
   eight notes that fit it. Nothing in them is a tune; that part is yours.
@@ -161,9 +166,14 @@ build/win/tools/render/Release/sc_render.exe --style soul --print stems --out-di
 # Notes for a melody of your own: the scale in 16 slices, and a file of 8 slices for each chord
 build/win/tools/render/Release/sc_render.exe --style soul --sounds --print lead-notes --out-dir build
 build/win/tools/render/Release/sc_render.exe --style soul --sounds --print chord-notes --out-dir build
+
+# A folder with a file for every drum, and one for every effect sound
+build/win/tools/render/Release/sc_render.exe --style soul --sounds --print drum-shots --separate --out-dir build
+build/win/tools/render/Release/sc_render.exe --style soul --sounds --print effect-shots --separate --out-dir build
 ```
 
-The other kinds of print are `loop`, `live`, `session`, `drum-shots` and `chord-shots`.
+The other kinds of print are `loop`, `live`, `session` and `chord-shots`. Without `--separate` one-shots are
+slices in one file.
 Prints are 44.1 kHz, 24-bit files unless you ask for something else. `--help` lists every
 option.
 
@@ -242,6 +252,7 @@ pick the lead's chair.
 | Up / Down | Go to another row |
 | Left / Right | Change it: what to print, loops or slices or takes, drums, count-in, live or file |
 | South | Print, or stop a file that is being saved |
+| West on EFFECT HITS | Hear the effects one after another, or stop them. The band is silent meanwhile and comes back where it would have been |
 | East, or R1 (tap) | Close the page |
 | L1 (tap) | Go to the band page |
 | Start during a live print | Stop it. Hold R1 and play: the melody is in the print. The other buttons do nothing |
