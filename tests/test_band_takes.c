@@ -110,6 +110,18 @@ static bool bass_overlaps(const sc_band_bass_plan *p, int32_t total)
     return false;
 }
 
+/* A bass that is only tied notes stands still in every take. */
+static bool stands_still(const sc_seat *st)
+{
+    const sc_band_bass_figure *f = &sc_band_bass_figures[st->feel.pattern - 1];
+    for (int i = 0; i < f->steps; ++i) {
+        const uint8_t flags = sc_band_bass_steps[f->offset + i].flags;
+        if (flags && !(flags & SC_BAND_B_TIE))
+            return false;
+    }
+    return true;
+}
+
 static void test_styles(void)
 {
     /* least share for six takes of eight, and the most any take may reach, against take 0. A move
@@ -120,6 +132,7 @@ static void test_styles(void)
             for (int r = 0; r < 3; ++r) {
                 for (int which = 0; which < SONGS; ++which) {
                     int seat = -1, lo = 127, hi = 0;
+                    bool still = false;
                     for (uint32_t t = 0; t < TAKES; ++t) {
                         sc_song s;
                         make_song(&s, which);
@@ -128,6 +141,7 @@ static void test_styles(void)
                         seat = sc_song_find_seat(&s, k_roles[r]);
                         if (seat < 0)
                             break;
+                        still = r == 1 && stands_still(&s.seats[seat]);
                         sc_band_plan_build(&g_plan, &s);
                         collect(&s, seat, &g_take[t]);
                         sc_song other;
@@ -164,7 +178,7 @@ static void test_styles(void)
                                   "differ by %.0f%%", sc_style_id(k), tier, which, t, k_role[r],
                                   100.0 * d);
                     }
-                    CHECK_MSG(varied >= 6, "%s tier %d song %d: the %s vary in %d takes of 8",
+                    CHECK_MSG(varied >= 6 || still, "%s tier %d song %d: the %s vary in %d takes of 8",
                               sc_style_id(k), tier, which, k_role[r], varied);
                     double sum = 0.0;
                     int pairs = 0;
@@ -404,7 +418,7 @@ static void test_engine_takes(void)
                 sc_song s;
                 make_song(&s, 0);
                 CHECK(sc_song_apply_style(&s, k, 0, tier, false));
-                s.seats[SC_SEAT_ARP].enabled = 0;
+                s.seats[SC_SEAT_ARP].enabled = s.seats[SC_SEAT_ARP].feel.pattern > 0; /* a second part */
                 retake(&s, t);
                 const size_t L = (size_t)sc_song_loop_frames(&s, RATE);
                 float *b[2];

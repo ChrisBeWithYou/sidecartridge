@@ -85,22 +85,28 @@ static uint8_t step_at(const grid *g, int32_t t)
     return steps[sc__pattern_bar(t, p->bars) * p->div * 4 + at];
 }
 
+/* The hit after the one at `t`, or `stop`. At most a few bars: no pattern rests that long. */
+static int32_t next_hit(const grid *g, int32_t t, int32_t stop)
+{
+    int32_t n = snap(g, t + 1);
+    while (n < stop && step_at(g, n) == 0)
+        n = snap(g, n + 1);
+    return n < stop ? n : stop;
+}
+
 /* Where a hit at `t` ends. */
 static int32_t hit_end(const grid *g, int32_t t, uint8_t artic, int32_t min_length)
 {
     int pct = artic < SC_BAND_ARTIC_COUNT ? sc_band_artic_len_pct[artic] : 100;
     if (pct == SC_BAND_LEN_TO_END)
         return g->end;
-    if (pct == SC_BAND_LEN_TO_NEXT) {
-        int32_t n = snap(g, t + 1); /* at most a few bars: no pattern rests that long */
-        while (n < g->end && step_at(g, n) == 0)
-            n = snap(g, n + 1);
-        return n < g->end ? n : g->end;
-    }
+    if (pct == SC_BAND_LEN_TO_NEXT)
+        return next_hit(g, t, g->end);
     int32_t len = (g->dur * pct + 50) / 100;
     if (len < min_length)
         len = min_length;
-    return t + len < g->end ? t + len : g->end;
+    const int32_t end = t + len < g->end ? t + len : g->end;
+    return pct > 100 ? next_hit(g, t, end) : end; /* longer than a step: the next hit cuts it */
 }
 
 /* Appends the hit at grid position `t`, sounding from `sound` (<= t), reported at `tick`. */

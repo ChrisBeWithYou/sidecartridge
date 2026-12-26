@@ -21,7 +21,8 @@ static void band(offline_band *p, int style, int chip, int seats)
         const int prog = sc_style_prog_opening(style, 0);
         (void)sc_song_apply_style_prog(s, prog, true);
         (void)sc_song_apply_style(s, style, 0, SC_TIER_GROOVE, false);
-        s->seats[SC_SEAT_ARP].enabled = 0;
+        if (!s->seats[SC_SEAT_ARP].feel.pattern)
+            s->seats[SC_SEAT_ARP].enabled = 0;
         s->seats[SC_SEAT_LEAD].enabled = 1;
     }
     for (int i = 0; i < SC_MAX_SEATS && seats; ++i) {

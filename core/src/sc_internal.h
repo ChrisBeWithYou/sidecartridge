@@ -138,6 +138,7 @@ typedef struct sc_event {
     int8_t   place;         /* SC_EV_NOTE: of a note in its chord; a drum has its own */
     uint8_t  layer;         /* SC_EV_NOTE: 0 = the loop, else the id of a held chord (sc_hold.c) */
     uint8_t  added;         /* SC_EV_NOTE: struck because the chord changes there, not by the part */
+    uint8_t  let_go;        /* SC_EV_MARKER: seats whose held notes end here (mask) */
     int64_t  order;         /* among events of one frame: the step and seat it was made for */
 } sc_event;
 
@@ -444,6 +445,10 @@ void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16
 void sc__ui_live(sc_engine *e, uint8_t type, uint8_t seat, bool on, int64_t frame, uint8_t flags);
 void sc__ui_beat(sc_engine *e, uint32_t bar, uint32_t beat, int64_t frame);
 void sc__ui_song(sc_engine *e, int64_t frame); /* after song_serial has advanced */
+
+/* The Shape of this seat comes from its pattern, not from its sound (band_players.c): the chords and the
+ * second part, and whoever holds a note for longer than a chord. */
+bool sc__pattern_has_shape(const sc_seat *st);
 
 /* Default patch for a role, also used by live notes when no song is loaded. */
 void sc__default_patch(sc_patch *p, uint8_t role);

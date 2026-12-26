@@ -840,7 +840,7 @@ static void as_before(int style, int engine, int tier, int rich, int drums, int 
     sc_song_compile(out);
     if (style >= 0) {
         sc_song_apply_style(out, style, 0, tier, false);
-        out->seats[SC_SEAT_ARP].enabled = 0;
+        out->seats[SC_SEAT_ARP].enabled = out->seats[SC_SEAT_ARP].feel.pattern > 0; /* a second part */
     }
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         if (rich >= 0 || style < 0)

@@ -126,7 +126,7 @@ static int chord_shots(const sc_band_plan *plan, const sc_song *song, int seat,
         sc_band_voicing v;
         memset(&v, 0, sizeof v);
         if (plan->seat[seat].play == SC_BAND_PLAY_COMP) {
-            v = plan->seat[seat].voicing[i];
+            sc_band_seat_voicing(plan, seat, i, &v);
         } else if (song->chords[i].length_16ths > 0) {
             v.count = plan->placeholder.voice_count[i];
             memcpy(v.midi, plan->placeholder.voicing[i], sizeof v.midi);

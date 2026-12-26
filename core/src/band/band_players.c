@@ -95,15 +95,36 @@ static float level_against(float chords_loud, float over, uint16_t loud)
 static float chords_shape(uint8_t comp)
 {
     const sc_band_comp_pattern *p = &sc_band_comp_patterns[comp];
-    int hits = 0, shorts = 0;
+    int hits = 0, shorts = 0, halves = 0; /* half short: a step or two, ended by the player */
     for (int i = 0; i < p->steps * (1 + p->variants); ++i) {
         uint8_t step = sc_band_comp_steps[p->offset + i], artic = sc_band_step_artic(step);
         if (sc_band_step_target(step) == SC_BAND_T_REST)
             continue;
         ++hits;
         shorts += artic == SC_BAND_A_STAB || artic == SC_BAND_A_CHUG || artic == SC_BAND_A_CHUCK;
+        halves += artic == SC_BAND_A_CUT || artic == SC_BAND_A_LONG;
     }
-    return hits > 0 && shorts == hits ? 0.8f : hits > 0 && 2 * shorts >= hits ? 0.55f : 0.25f;
+    return hits > 0 && shorts == hits ? 0.8f : hits > 0 && 2 * (shorts + halves) >= hits ? 0.55f : 0.25f;
+}
+
+/* At the least Shape a sound is held for as long as it can be. */
+#define HOLDS_SHAPE 0.0f
+
+static bool bass_ties(uint8_t figure)
+{
+    const sc_band_bass_figure *f = &sc_band_bass_figures[figure];
+    for (int i = 0; i < f->steps; ++i)
+        if (sc_band_bass_steps[f->offset + i].flags & SC_BAND_B_TIE)
+            return true;
+    return false;
+}
+
+bool sc__pattern_has_shape(const sc_seat *st)
+{
+    const uint8_t p = st->feel.pattern;
+    return st->role == SC_SEAT_CHORDS || (st->role == SC_SEAT_ARP && p) ||
+           (st->role == SC_SEAT_SECTION && (p == 2 || p == 3)) ||
+           (st->role == SC_SEAT_BASS && p && p <= SC_BAND_BASS_COUNT && bass_ties((uint8_t)(p - 1)));
 }
 
 /* ---- Default fullness ---------------------------------------------------------
@@ -274,12 +295,30 @@ static const sc_band_style_feel *feel_row(int style, int number)
     return NULL;
 }
 
+static const sc_band_feel_parts *feel_parts(int style, int number)
+{
+    const sc_band_style_feel *f = feel_row(style, number);
+    return f ? &sc_band_style_feel_parts[f - sc_band_style_feels] : NULL;
+}
+
+bool sc_style_feel_drummer_waits(int style, int feel)
+{
+    const sc_band_feel_parts *p = feel_parts(style, feel);
+    return p && p->drummer_out;
+}
+
+int sc_style_second_part(int style, int feel, int tier)
+{
+    const sc_band_feel_parts *p = feel_parts(style, feel);
+    return p && tier >= 0 && tier < SC_BAND_TIER_COUNT && p->second[tier] != SC_BAND_NONE ? p->second[tier] + 1 : 0;
+}
+
 const char *sc_pattern_id(uint8_t role, uint8_t pattern)
 {
     const int k = pattern - 1;
     if (k < 0)
         return NULL;
-    return role == SC_SEAT_CHORDS && k < SC_BAND_COMP_COUNT ? sc_band_comp_patterns[k].id
+    return (role == SC_SEAT_CHORDS || role == SC_SEAT_ARP) && k < SC_BAND_COMP_COUNT ? sc_band_comp_patterns[k].id
          : role == SC_SEAT_BASS && k < SC_BAND_BASS_COUNT ? sc_band_bass_figures[k].id
          : role == SC_SEAT_DRUMS && k < SC_BAND_DRUM_COUNT ? sc_band_drum_grooves[k].id : NULL;
 }
@@ -400,6 +439,35 @@ static void switch_on(sc_seat *st, float level)
     st->level = level;
 }
 
+/* On one pattern at one level the second part has 0.77 of the RMS of the chords: fewer notes, a thinner
+ * voice. This evens them out (test_band_play measures it). */
+#define SECOND_SOUND 1.3f
+
+static const uint8_t k_no_drag[2] = { 0, 0 };
+static void set_drag(sc_feel *f, const uint8_t ms[2])
+{
+    f->drag_lo_ms = ms[0];
+    f->drag_hi_ms = ms[1];
+}
+
+/* The second chords part, on the arp's seat. The chords' own touch, a loudness against theirs, and at
+ * most as many voices as it has notes, and one that is still ringing. */
+#define SECOND_CAP (3 + 1)
+static void seat_second(sc_seat *st, const sc_seat *chords, uint8_t comp, float level,
+                        const sc_band_feel_parts *parts, uint8_t busy)
+{
+    switch_on(st, level < CHORDS_MAX ? level : CHORDS_MAX);
+    st->patch.macros[SC_MACRO_SHAPE] = chords_shape(comp);
+    st->feel.pattern = (uint8_t)(comp + 1);
+    st->feel.timing_ms = chords->feel.timing_ms;
+    chords_touch(&st->feel, comp);
+    st->feel.loose_ms = chords->feel.loose_ms;
+    st->feel.length_pct = chords->feel.length_pct;
+    st->feel.busy = busy;
+    set_drag(&st->feel, parts->chords_drag);
+    st->voice_cap = SECOND_CAP;
+}
+
 static int8_t ms_from_us(int us) { return (int8_t)(us / 1000); }
 
 /* The drummer's lean lives in the seat's timing_ms. A style leans its snare and its cross
@@ -443,6 +511,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     if (!find_parts(row, tier, next, &parts))
         return false;
     const sc_band_recipe *r = &parts;
+    const sc_band_feel_parts *more = feel_parts(style, feel);
     song->feel = (uint8_t)feel;
 
     const sc_band_style *st = &sc_band_styles[style];
@@ -476,7 +545,20 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         seat->feel.loose_ms = ms_or(loose[0], LOOSE_CHORDS);
         seat->feel.strum_ms = ms_or(next ? next->strum_ms : row->strum_ms, seat->feel.strum_ms);
         seat->feel.busy = busy;
+        set_drag(&seat->feel, more->chords_drag);
         seat->voice_cap = 8;
+    }
+    const sc_seat *chords = seat;
+    seat = seat_for(song, SC_SEAT_ARP);
+    if (seat && chords && more->second[tier] != SC_BAND_NONE) {
+        const uint8_t second = more->second[tier];
+        seat_second(seat, chords, second,
+                    level_against(comp_loud(comp, k_style_richness[style]), (float)more->second_pct / 100.0f,
+                                  k_comp_loud[second]) * SECOND_SOUND, more, busy);
+    } else if (seat && seat->feel.pattern) { /* one that played along with another style */
+        seat->feel.pattern = 0;
+        set_drag(&seat->feel, k_no_drag);
+        seat->enabled = 0;
     }
     seat = seat_for(song, SC_SEAT_BASS);
     if (seat && (r->ensemble & SC_BAND_ENS_BASS)) {
@@ -486,6 +568,9 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         if (seat->feel.timing_ms < -BASS_LEAN_MS) seat->feel.timing_ms = -BASS_LEAN_MS;
         if (seat->feel.timing_ms > BASS_LEAN_MS)  seat->feel.timing_ms = BASS_LEAN_MS;
         seat->feel.loose_ms = ms_or(loose[1], LOOSE_BASS);
+        set_drag(&seat->feel, more->bass_drag);
+        if (sc__pattern_has_shape(seat))
+            seat->patch.macros[SC_MACRO_SHAPE] = HOLDS_SHAPE;
         seat->feel.busy = busy;
         seat->voice_cap = 2;
     } else if (seat) {
@@ -494,11 +579,13 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     seat = seat_for(song, SC_SEAT_SECTION);
     if (seat && (r->ensemble & SC_BAND_ENS_PAD)) {
         switch_on(seat, level_against(loud, SECTION_OVER, SECTION_LOUD));
-        seat->feel.pattern = 1;
+        seat->feel.pattern = (uint8_t)(1 + more->drone);
         seat->feel.timing_ms = 0;
         seat->feel.loose_ms = ms_or(loose[2], LOOSE_SECTION);
         seat->feel.busy = busy;
-        seat->voice_cap = 4;
+        seat->voice_cap = more->drone ? 5 : 4;
+        if (more->drone)
+            seat->patch.macros[SC_MACRO_SHAPE] = HOLDS_SHAPE;
     } else if (seat) {
         seat->enabled = 0;
     }
@@ -649,9 +736,12 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
     case SC_SEAT_SECTION:
         if (!from->enabled) {
             from->level = level_against(loud, SECTION_OVER, SECTION_LOUD);
-            from->feel.pattern = 1;
+            const uint8_t drone = feel_parts(style, band.feel)->drone;
+            from->feel.pattern = (uint8_t)(1 + drone);
             from->feel.loose_ms = LOOSE_SECTION;
-            from->voice_cap = 4;
+            from->voice_cap = drone ? 5 : 4;
+            if (drone)
+                from->patch.macros[SC_MACRO_SHAPE] = HOLDS_SHAPE;
         }
         break;
     case SC_SEAT_DRUMS:
@@ -668,9 +758,19 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
             from->voice_cap = 8;
         }
         break;
-    case SC_SEAT_ARP:
-        from->level = LEVEL_ARP;
+    case SC_SEAT_ARP: {
+        /* the style's second part; where he sits out at this density, what he plays in the groove */
+        const int groove = sc_style_second_part(style, band.feel, SC_BAND_TIER_GROOVE);
+        if (!from->feel.pattern && groove) {
+            const sc_band_feel_parts *more = feel_parts(style, band.feel);
+            seat_second(from, seat_for(&band, SC_SEAT_CHORDS), (uint8_t)(groove - 1),
+                        level_against(loud, (float)more->second_pct / 100.0f, k_comp_loud[groove - 1]) * SECOND_SOUND,
+                        more, busy);
+        } else if (!from->feel.pattern) {
+            from->level = LEVEL_ARP;
+        }
         break;
+    }
     default:
         from->level = LEVEL_LEAD;
         break;

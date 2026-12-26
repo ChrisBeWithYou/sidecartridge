@@ -32,9 +32,10 @@ typedef struct sc_band_bass_seg {
 
 typedef struct sc_band_bass_note {
     int32_t  tick;
-    uint16_t length;
+    int32_t  length;
     uint8_t  pitch;
     uint8_t  tier;     /* 0 ghost, 1 normal, 2 accent: index of sc_band_vel_tier_pct */
+    uint8_t  hold;     /* SC_BAND_B_TIE, SC_BAND_B_TONIC and SC_BAND_B_FIFTH of its step */
 } sc_band_bass_note;
 
 typedef struct sc_band_bass_plan {
@@ -84,6 +85,11 @@ int sc_band_bass_counterline(const sc_band_bass_seg *seg, int count, sc_band_rng
  * plan. An unknown figure gives an empty plan. */
 void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl,
                              const sc_harmony_frame *frames, uint8_t figure, uint32_t seed);
+
+/* A tied note is held to the next note of the line, and that one is not struck when it is the same
+ * pitch, tied too: a held bass is one note as long as nothing changes, over bar lines and over chords.
+ * The loop is not tied to itself: what is held at its end is let go there and struck again at the start. */
+void sc_band_bass_tie(sc_band_bass_plan *plan, const sc_band_timeline *tl);
 
 /* Notes whose nominal tick lies in [from, to). Swing and feel are not applied: offsets
  * are 0. Velocity is set from the tier, accent is the tier, the seat is left at 0. */

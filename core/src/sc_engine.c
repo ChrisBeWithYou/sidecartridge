@@ -436,6 +436,11 @@ static void fire_event(sc_engine *e, const sc_event *ev)
         e->song_serial++;
         sc__ui_song(e, ev->frame);
         push_macros(e);
+        for (int i = 0; ev->let_go && i < SC_MAX_VOICES; ++i) {
+            sc_voice *v = &e->pool.voices[i];
+            if (v->active && !v->released && !v->live && (ev->let_go >> v->seat & 1u) && v->off_frame > ev->frame)
+                v->off_frame = ev->frame;
+        }
         return;
     }
     if (ev->seat < SC_MAX_SEATS && !((ev->layer || sc__holding(e)) && sc__hold_drops(e, ev)) &&

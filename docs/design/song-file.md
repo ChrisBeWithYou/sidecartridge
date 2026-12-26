@@ -154,6 +154,7 @@ length of the loop is the sum of the chords' lengths, at most 32 bars, and is no
 | `patch.ensemble` | `ensemble` | 0 to 100 | 0 |
 | `feel.pattern` | `pattern` | `plain` for 0, the pattern's name (`sc_pattern_id()`), or a number for roles without a table | `plain` |
 | `feel.timing_ms`, `.ghost_ms`, `.hat_ms` | `timing`, `ghost-timing`, `hat-timing` | -128 to 127 | 0 |
+| `feel.drag_lo_ms`, `.drag_hi_ms` | `drag-least`, `drag-most` | 0 to 60. How late a bar is played, in milliseconds; 0 as the most is no drag | 0 |
 | `feel.loose_ms`, `.strum_ms` | `loose`, `strum` | 0 to 255 | 0 |
 | `feel.strum_dir` | `strum-direction` | `up`, `down`, `alternate` | `up` |
 | `feel.accent_shape` | `accent-shape` | 0 to 255. Not read by the engine yet, like the two marked * | 0 |

@@ -948,7 +948,7 @@ static void song_begin(app *a, begin_kind kind, int engine)
     a->band.style = style;
     if (styled) { /* as it was written: its key, a feel it suits, its tempo */
         if (style == own.style)
-            a->band.feel = own.feels[0];
+            band_set_feel(&a->band, own.feels[0]);
         chord_load_with_style(&a->chords, prog, own.key_root);
         tempo = (float)(style == own.style ? sc_style_prog_tempo(prog, a->band.feel, false) : own.tempo_bpm);
     } else if (prog >= 0) {

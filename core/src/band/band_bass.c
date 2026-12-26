@@ -102,9 +102,10 @@ static int put(const sc_band_bass_seg *s, int32_t at, int32_t until, int pitch, 
     if (end <= tick || n >= max)
         return n;
     out[n].tick = tick;
-    out[n].length = (uint16_t)(end - tick);
+    out[n].length = end - tick;
     out[n].pitch = (uint8_t)pitch;
     out[n].tier = (uint8_t)tier;
+    out[n].hold = 0;
     return n + 1;
 }
 
@@ -143,7 +144,7 @@ int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_
             !step[(first_step + k - 1) % steps].flags) {
             at -= dur;
             if (n > 0 && out[n - 1].tick + out[n - 1].length > seg->grid + at) /* it rang on */
-                out[n - 1].length = (uint16_t)(seg->grid + at - out[n - 1].tick);
+                out[n - 1].length = seg->grid + at - out[n - 1].tick;
         }
         int32_t until = at + dur * 9 / 10;
         const uint8_t tenths = sc_band_bass_lens[fig->offset + (first_step + k) % steps];
@@ -160,7 +161,10 @@ int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_
             until = dur + shift; /* the second step has come closer */
         int tier = (st->flags & SC_BAND_B_ACCENT) ? ACCENT
                  : (st->flags & SC_BAND_B_GHOST) ? GHOST : NORMAL;
-        n = put(seg, at, until, root + st->iv, tier, out, n, max);
+        const int was = n;
+        n = put(seg, at, until, root + (st->flags & SC_BAND_B_PEDAL ? 0 : st->iv), tier, out, n, max);
+        if (n > was)
+            out[was].hold = st->flags & (SC_BAND_B_TIE | SC_BAND_B_PEDAL);
     }
     return n;
 }
@@ -386,6 +390,32 @@ void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl
     plan->count = n;
 }
 
+void sc_band_bass_tie(sc_band_bass_plan *plan, const sc_band_timeline *tl)
+{
+    const bool wrapped = tl->count > 0 && (tl->win[tl->count - 1].flags & SC_BAND_WIN_WRAPPED);
+    const int64_t early = wrapped ? tl->win[tl->count - 1].start : INT64_MAX; /* the first chord again */
+    int n = 0; /* notes kept */
+    for (int i = 0; i < plan->count; ++i) {
+        const sc_band_bass_note b = plan->note[i];
+        sc_band_bass_note *last = n > 0 ? &plan->note[n - 1] : NULL;
+        if (last && (last->hold & SC_BAND_B_TIE)) {
+            last->length = b.tick - last->tick;
+            /* the first chord is always struck, so that it is there after the loop end */
+            if ((b.hold & SC_BAND_B_TIE) && b.pitch == last->pitch && !(b.tick >= early && last->tick < early))
+                continue; /* rings on */
+        }
+        plan->note[n++] = b;
+    }
+    plan->count = n;
+    if (n == 0 || !(plan->note[n - 1].hold & SC_BAND_B_TIE))
+        return;
+    sc_band_bass_note *last = &plan->note[n - 1];
+    last->length = tl->total_ticks - last->tick;
+    /* A first chord that is pushed is struck before the loop end and lasts into the next pass. */
+    if (last->tick >= early)
+        last->length += plan->note[0].tick < tl->win[0].end ? plan->note[0].tick : tl->win[0].end;
+}
+
 int sc_band_bass_plan_notes(const sc_band_bass_plan *plan, int64_t from, int64_t to,
                             sc_note *out, int max)
 {
@@ -409,7 +439,8 @@ int sc_band_bass_plan_notes(const sc_band_bass_plan *plan, int64_t from, int64_t
         nt->voice_count = 1;
         nt->accent = b->tier;
         nt->flags = (uint8_t)((b->tick == 0 ? SC_NOTE_ANCHOR : 0) |
-                              (b->tier == GHOST ? SC_NOTE_GHOST : 0));
+                              (b->tier == GHOST ? SC_NOTE_GHOST : 0) |
+                              (b->hold & SC_BAND_B_TIE ? SC_NOTE_FULL : 0));
     }
     return n;
 }

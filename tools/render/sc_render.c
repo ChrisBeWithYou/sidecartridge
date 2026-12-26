@@ -1326,8 +1326,9 @@ int main(int argc, char **argv)
             if (own.id ? !suits : demo.feel > 0 || next)
                 demo.tempo_bpm = (float)tempo[1];
         }
-        /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
-        demo.seats[SC_SEAT_ARP].enabled = 0;
+        /* Without a second part of the style the arp has straight 8ths, which only get in the way. */
+        if (!demo.seats[SC_SEAT_ARP].feel.pattern)
+            demo.seats[SC_SEAT_ARP].enabled = 0;
         if (plain)
             sc_song_plain_drummer(&demo, style);
     }

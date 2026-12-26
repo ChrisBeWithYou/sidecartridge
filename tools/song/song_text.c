@@ -10,7 +10,7 @@
 /* A field was added to one of these: give it a row in a table below and in the spec (or say there why
  * it is left out), then correct the size. A byte that lands in padding does not change it, so do not
  * rely on this alone. */
-_Static_assert(sizeof(sc_feel) == 14, "sc_feel changed: see the comment above");
+_Static_assert(sizeof(sc_feel) == 16, "sc_feel changed: see the comment above");
 _Static_assert(sizeof(sc_patch) == 20, "sc_patch changed: see the comment above");
 _Static_assert(sizeof(sc_seat) == 60, "sc_seat changed: see the comment above");
 _Static_assert(offsetof(sc_song, chords) == 32, "sc_song changed: see the comment above");
@@ -113,6 +113,8 @@ static const field k_seat[] = {
     SEAT("timing", K_I8, feel.timing_ms, -128, 127),
     SEAT("ghost-timing", K_I8, feel.ghost_ms, -128, 127),
     SEAT("hat-timing", K_I8, feel.hat_ms, -128, 127),
+    SEAT("drag-least", K_U8, feel.drag_lo_ms, 0, 60),
+    SEAT("drag-most", K_U8, feel.drag_hi_ms, 0, 60),
     SEAT("loose", K_U8, feel.loose_ms, 0, 255),
     SEAT("strum", K_U8, feel.strum_ms, 0, 255),
     { "strum-direction", K_WORD, offsetof(sc_seat, feel.strum_dir), 0, COUNT(k_strum) - 1, SC_STRUM_UP, NULL, 0,

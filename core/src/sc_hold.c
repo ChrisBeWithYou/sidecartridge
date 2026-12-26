@@ -103,7 +103,7 @@ static void add_strikes(sc_engine *e, int64_t base, int64_t tick)
             if (ev->type != SC_EV_NOTE || ev->layer != id || ev->seat != p || ev->grid != h->at)
                 continue;
             there = true;
-            if (id && st->role == SC_SEAT_BASS) /* where the figure is at its fifth, the change is heard first */
+            if (id && st->role == SC_SEAT_BASS && !sc_band_bass_is_pedal(plan, p)) /* where the figure is at its fifth, the change is heard first */
                 ev->pitch = (uint8_t)sc_band_bass_root(s->frames[0].bass_pc, 0);
         }
         if (there)

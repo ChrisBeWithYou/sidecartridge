@@ -12,7 +12,10 @@
  *   rest   a small part of its own for every hit
  *
  * Drift and rest grow with the length of a beat (0.7 to 1.3 times), but not for the kick and the
- * bass. A lean is at most 12 % of a 16th. What a sampler has to lock to stays put: tick 0 of the loop is exactly on the grid for every
+ * bass. A lean is at most 12 % of a 16th. A pitched seat that drags (sc_feel.drag_hi_ms) has another
+ * lean in every bar, up to 45 % of a 16th, is never early, and is as loose on a chip as on any engine.
+ *
+ * What a sampler has to lock to stays put: tick 0 of the loop is exactly on the grid for every
  * seat, the kick stays within 1.5 ms, the bass within 8. How far a seat strays also depends on its
  * sound engine: a chip sounds right tight.
  *
@@ -52,6 +55,8 @@ typedef struct sc_band_touch {
     int32_t  lean_us;
     int32_t  ghost_us, hat_us; /* drums: leans of the ghost notes and of the hats and ride */
     int32_t  vary_us;    /* pitched seats */
+    int32_t  hi_us;      /* the latest a pitched seat plays, strum included */
+    int32_t  drag_lo_us, drag_hi_us; /* a drag drawn for every bar, in place of the lean; 0, 0 = none */
     int32_t  strum_us;
     int32_t  bpm_milli;
     int32_t  slow_pct;   /* drift and rest at this tempo, 70..130 */

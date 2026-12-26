@@ -43,7 +43,7 @@ static void band(sc_song *s, int style, int feel, int tier, int bars, bool next)
     CHECK(sc_style_feel_tempo(style, feel, next, bpm));
     s->tempo_bpm = (float)bpm[1];
     CHECK(sc_song_apply_style(s, style, feel, tier, false) && s->feel == feel);
-    s->seats[SC_SEAT_ARP].enabled = 0;
+    s->seats[SC_SEAT_ARP].enabled = s->seats[SC_SEAT_ARP].feel.pattern > 0; /* a second part */
     sc_song_compile(s);
     sc_band_plan_build(&g_plan, s);
 }
