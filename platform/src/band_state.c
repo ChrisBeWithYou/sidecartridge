@@ -84,6 +84,7 @@ void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_so
     }
     song->tape = (uint8_t)b->tape;
     song->vinyl = (uint8_t)b->vinyl;
+    song->hardware = (uint8_t)(b->hardware != 0); /* before the effects: it decides which there are */
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         if (b->rich >= 0 || b->style < 0) /* -1: the style's own level */
             song->seats[i].richness = (uint8_t)(b->rich < 0 ? 0 : b->rich);
@@ -160,6 +161,7 @@ void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song
     b->drums_next = d->song.drums_next;
     b->tape = d->song.tape;
     b->vinyl = d->song.vinyl;
+    b->hardware = d->song.hardware;
     b->tone = o->chords_tone;
     b->fx_pick[FX_TONE] = step(o->set_tone);
     b->fx_pick[FX_SPACE] = step(o->set_space);

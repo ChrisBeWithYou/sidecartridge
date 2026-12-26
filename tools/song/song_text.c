@@ -74,6 +74,7 @@ static const field k_song[] = {
     SONG("width", K_U8, width, 0, 100),
     SONG("tape", K_U8, tape, 0, 100),
     SONG("vinyl", K_U8, vinyl, 0, 100),
+    SONG("hardware", K_YESNO, hardware, 0, 1),
     SONG("seed", K_HEX64, seed, 0, 0)
 };
 
@@ -1076,7 +1077,7 @@ static bool read_line(reader *r, span s)
     return read_field(r, &f[at - extras], base, val);
 }
 
-/* "sidecartridge song 1.0" */
+/* "sidecartridge song 1.1" */
 static bool read_version(reader *r, span s)
 {
     span major, minor;

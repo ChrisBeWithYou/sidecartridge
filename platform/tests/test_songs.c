@@ -719,6 +719,8 @@ static void test_band(void)
     b.drums_next = 1;
     b.tape = 40;
     b.vinyl = 25;
+    CHECK(b.hardware == 0); /* only a new song gets it, and that is not decided here */
+    b.hardware = 1;
     b.tone = 0.35f;
     b.take = 7;
     b.fx_pick[FX_SPACE] = 5;
@@ -732,7 +734,7 @@ static void test_band(void)
     band_build(&b, &e, 0, &now);
     sound_pick_change(&b.sounds[0], &now.seats[0], b.engine, b.style, REQ_SOUND);
     band_build(&b, &e, 0, &now);
-    CHECK(now.feel == 1 && now.drums_next == 1 && now.tape == 40 && now.vinyl == 25 && now.tempo_bpm == 93.0f && now.key_root == 9);
+    CHECK(now.feel == 1 && now.drums_next == 1 && now.tape == 40 && now.vinyl == 25 && now.hardware == 1 && now.tempo_bpm == 93.0f && now.key_root == 9);
     band_to_doc(&b, &e, &now, 0x12, "Own", &d);
     uint32_t muted = 0;
     band_from_doc(&d, &b2, &e2, &back, &muted);
@@ -743,8 +745,9 @@ static void test_band(void)
     band_build(&b2, &e2, 0, &back); /* the first press after it was opened */
     text_of(&b2, &e2, &back, muted, text_b);
     CHECK(!strcmp(text_a, text_b));
+    CHECK(back.hardware == 1 && b2.hardware == 1);
     band_restyle(&b2, 0);
-    CHECK(b2.feel == 0 && b2.chair_role[4] == CHAIR_AS_STYLE && b2.take == 7);
+    CHECK(b2.hardware == 1 && b2.feel == 0 && b2.chair_role[4] == CHAIR_AS_STYLE && b2.take == 7);
 
     /* the round of progressions has an empty stop, and leaving it can be undone */
     int stops = 0, empty = 0, source = CHORD_SOURCE_DEMO;
