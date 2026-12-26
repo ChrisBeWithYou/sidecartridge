@@ -910,6 +910,10 @@ bool sc_style_rhythm(int style, int tier, sc_rhythm *out);
 int         sc_style_count(void);
 const char *sc_style_id(int style);     /* NULL out of range */
 const char *sc_style_label(int style);  /* display text, UTF-8 */
+/* The name of a pattern (sc_feel.pattern) a role plays from the band tables: comp patterns for
+ * chords, figures for bass, grooves for drums. NULL for 0, out of range and roles without a table.
+ * Patterns may be numbered anew when the tables grow, their names stay: store the name. */
+const char *sc_pattern_id(uint8_t role, uint8_t pattern);
 int         sc_progression_count(void);
 const char *sc_progression_id(int prog);
 
