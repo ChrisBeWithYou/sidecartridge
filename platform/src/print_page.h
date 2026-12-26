@@ -144,7 +144,7 @@ typedef struct save_job {
     /* result */
     save_result result;
     int       no_note;       /* the file is there, but its line could not be written */
-    char      name[SC_PRINT_NAME_MAX + 16]; /* with counter and extension; of several files the first; or
+    char      name[PRINT_FOLDER_MAX + 1]; /* with counter and extension; of several files the first; or
                                                the first folder with "/" */
     int       files;         /* how many there are, the played line's not counted */
     int       folders;       /* they are in so many; 0: in dir itself */

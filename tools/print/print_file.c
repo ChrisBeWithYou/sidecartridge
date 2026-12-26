@@ -246,7 +246,7 @@ static void sound_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc
     const char *const rest = all + 1; /* "_90_Cmin", at most ten */
     if (!sc_shots_word(&take, kind, place, j->note, word, (size_t)(PRINT_SOUND_LEN + 1 - 3 - (int)strlen(rest))))
         snprintf(word, sizeof word, "sound");
-    snprintf(out, SC_PRINT_NAME_MAX, "%02u-%.20s%.11s", (unsigned)(j->file + 1u) % 100u, word, rest);
+    snprintf(out, SC_PRINT_NAME_MAX, "%02u-%.17s%.11s", (unsigned)(j->file + 1u) % 100u, word, rest);
 }
 
 static void set_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song, uint32_t rate,
