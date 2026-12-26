@@ -369,9 +369,9 @@ static void lit_room(gfx *g, const mat_effect *e, const fx_square *q)
 static void glow_space(gfx *g, const mat_effect *e)
 {
     const float u = (float)e->unit;
-    for (int i = fx_space_rooms(e->n) - 1; i >= 0; --i)
+    for (int i = e->rooms - 1; i >= 0; --i)
         lit_room(g, e, &fx_space_room[i]);
-    for (int k = e->n; k >= 0; --k) {
+    for (int k = e->repeats; k >= 0; --k) {
         const fx_square *q = &fx_space_shape[k];
         const float r = 0.5f * (float)q->size * u, cx = (float)e->x + (float)q->x * u + r;
         const float cy = (float)e->y + (float)q->y * u + r - (k ? 0.0f : 4.0f * u * (float)e->jump);

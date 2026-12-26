@@ -1,5 +1,6 @@
 /* The binding table and its lookups. See bindings.h. No SDL. */
 #include "bindings.h"
+#include "fx_shape.h"
 
 #include <string.h>
 
@@ -18,7 +19,9 @@
 #define STYLE   B(CTX_STYLE)
 #define FLIP    B(CTX_FLIP) /* the band page's CHORDS row */
 #define PLAYERS B(CTX_PLAYERS)
-#define EFFECTS B(CTX_EFFECTS)
+#define AMOUNT  B(CTX_EFFECTS)
+#define SWITCH  B(CTX_SWITCH)
+#define EFFECTS (AMOUNT | SWITCH)
 #define PRINT   B(CTX_PRINT)
 #define CHORDS  B(CTX_CHORDS)
 #define DETAIL  B(CTX_DETAIL)
@@ -86,10 +89,13 @@ const ui_binding ui_bindings[] = {
       "Another chip for this player", 0, NULL },
     { PLAYERS, BTN_SELECT, BTN_WEST, ACT_STYLE_SOUND, B(BTN_WEST), 0, "back",
       "Style's sound, band's chip", 0, NULL },
-    { EFFECTS, -1, BTN_SOUTH, ACT_FX_MORE, B(BTN_SOUTH) | B(BTN_NORTH), 4, "amount",
+    { AMOUNT, -1, BTN_SOUTH, ACT_FX_MORE, B(BTN_SOUTH) | B(BTN_NORTH), 4, "amount",
       "More (lower), less (upper)", 0, NULL },
-    { EFFECTS, -1, BTN_NORTH, ACT_FX_LESS, SAME },
-    { EFFECTS, -1, BTN_WEST, ACT_FX_STYLE, B(BTN_WEST), 5, "style's",
+    { AMOUNT, -1, BTN_NORTH, ACT_FX_LESS, SAME },
+    { SWITCH, -1, BTN_SOUTH, ACT_FX_MORE, B(BTN_SOUTH) | B(BTN_NORTH), 4, "on, off",
+      "On (lower), off (upper)", 0, NULL },
+    { SWITCH, -1, BTN_NORTH, ACT_FX_LESS, SAME },
+    { AMOUNT, -1, BTN_WEST, ACT_FX_STYLE, B(BTN_WEST), 5, "style's",
       "As the style has it", 0, NULL },
     { PRINT,  -1, BTN_SOUTH, ACT_PRINT_GO, B(BTN_SOUTH), 4, "print", "Start the print", 0, NULL },
     { PRINT,  -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 6, "close", "Close this page", 0, NULL },
@@ -387,6 +393,7 @@ const char *binding_place(int ctx)
         "BAND, PLAYERS ROW", "BAND, EFFECTS ROW", "PRINT",
         "CHORDS", "CHORD DETAIL",
         "SAVED SONGS", "ALL CHORDS", "DELETE A SONG", "NAME OF THE SONG",
+        "BAND, EFFECTS ROW",
         "A LIVE PRINT",
         "START"
     };

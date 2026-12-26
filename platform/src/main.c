@@ -383,6 +383,7 @@ static void band_apply(app *a)
         printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", i == FX_SPACE ? "space" : "tone",
                a->band.fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
                i == FX_SPACE ? a->edit.space : a->edit.tone);
+    printf("effects: hardware mode %s, %s\n", a->edit.hardware ? "on" : "off", fx_state(&a->edit, FX_HARD, 0, a->band.style));
 }
 
 static int step_wrap(int v, int d, int lo, int hi) /* lo..hi inclusive */
@@ -471,6 +472,13 @@ static void band_requests(app *a)
             continue;
         }
         case REQ_FX:
+            if (!fx_heard(&a->edit, r.seat)) {
+                ui_say(&a->ui, r.seat == FX_HARD ? "NOBODY HERE PLAYS AN OLD CHIP" : "NOT HEARD WITH " FX_HARD_NAME " ON");
+                picker_effect_refused(&a->ui.pick);
+                continue;
+            }
+            if (r.seat == FX_HARD && hard_change(&a->band.hardware, hard_who(&a->edit), r.dir))
+                break;
             if (r.seat < FX_COUNT && fx_change(a->band.fx_pick, r.seat, r.dir, fx_home(&a->edit, r.seat)))
                 break;
             picker_effect_refused(&a->ui.pick);

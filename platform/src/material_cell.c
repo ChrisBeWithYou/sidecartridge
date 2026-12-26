@@ -364,7 +364,7 @@ static void cell_block(gfx *g, int x, int y, int s, int u, const uint8_t *ramp, 
 /* Rooms as fields inside a border, the further the darker. */
 static void cell_space(gfx *g, const mat_effect *e)
 {
-    const int u = e->unit, rooms = fx_space_rooms(e->n);
+    const int u = e->unit, rooms = e->rooms;
     for (int i = 0; i < rooms; ++i) {
         const fx_square *q = &fx_space_room[i];
         const int x = e->x + q->x * u, y = e->y + q->y * u, s = q->size * u;
@@ -375,7 +375,7 @@ static void cell_space(gfx *g, const mat_effect *e)
             gfx_rect(g, x, y, s, s, pal(CELL_NIGHT));
         gfx_rect_outline(g, x, y, s, s, i ? u : 2 * u, pal(CELL_LAVENDER));
     }
-    for (int k = e->n; k >= 0; --k) {
+    for (int k = e->repeats; k >= 0; --k) {
         const fx_square *q = &fx_space_shape[k];
         const int up = k ? 0 : (int)(2.0 * e->jump + 0.5) * 2 * u;
         const uint8_t *ramp = cell_ramp(k ? cell_palette[CELL_SKY] : theme_dark.ink);

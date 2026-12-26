@@ -19,6 +19,7 @@ typedef enum {
     CTX_CHORDS, CTX_DETAIL,
     CTX_SONGS, CTX_LIST, /* the sheets with the saved songs and with the progressions (song_sheet.h) */
     CTX_DELETE, CTX_NAME, /* and those with the question and with the name */
+    CTX_SWITCH, /* the EFFECTS row pointing at its switch and not at an amount */
     CTX_PRINTING, /* until its end is heard; after that any button leaves its screen */
     CTX_TITLE,
     CTX_COUNT

@@ -48,7 +48,7 @@ typedef enum {
     REQ_CHIP,    /* seat: the next chip for this player alone */
     REQ_STYLE_SOUND, /* seat: back to the sound the style gives, on the band's chip */
     REQ_STYLE,   /* dir: next or previous sleeve */
-    REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it */
+    REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it. FX_HARD: 1 on, -1 off */
 } picker_request_type;
 
 typedef struct picker_request {
@@ -92,7 +92,7 @@ typedef struct picker {
     label_slide chords;       /* the name on the CHORDS row */
     label_slide who, sound;   /* the chosen chair's two lines */
     int         act;          /* song_act the SONG row points at */
-    int         fx;           /* fx_id the EFFECTS row points at */
+    int         fx;           /* fx_id the EFFECTS row points at, or FX_HARD */
     label_slide amount;       /* its word */
     double      t_amount;     /* when its amount was changed, and whether up (1) or down (-1) */
     int         fx_dir;
@@ -194,6 +194,24 @@ void sound_picks_join(sound_pick *p, int count);
 int         fx_step_of(int amount);  /* the nearest step; 0 only for 0 */
 int         fx_amount_of(int step);  /* 0..100 */
 const char *fx_word(int step);
+/* How many of those who sit in the band play a chip that hardware mode does something for. */
+typedef enum { HARD_NONE = 0, HARD_SOME, HARD_ALL } hard_players;
+int         hard_who(const sc_song *song);
+/* 1 when the mode is on and everybody plays that way. */
+int         hard_all(const sc_song *song);
+/* Turns the switch, dir 1 on and -1 off. Returns 0 when it stands there or nobody has a use for it: it
+ * then keeps what the song has, for when somebody does. */
+int         hard_change(int *hardware, int who, int dir);
+/* 1 when what is set for a stop of the row can be heard: no TONE in hardware mode, no switch
+ * without an old chip. */
+int         fx_heard(const sc_song *song, int which);
+/* What the row says of a stop, true for this song: what it is, and how it is set. `set`: by hand. */
+const char *fx_name(int which);
+const char *fx_about(const sc_song *song, int which);
+const char *fx_state(const sc_song *song, int which, int set, int style);
+/* Another state was picked than is heard. */
+int         fx_waits(const sc_song *want, const sc_song *heard, int which);
+
 /* What a song has now, and what its style gives it: 0..100. */
 int         fx_now(const sc_song *song, int which);
 int         fx_home(const sc_song *song, int which);

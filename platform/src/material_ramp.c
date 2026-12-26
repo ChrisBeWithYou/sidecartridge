@@ -426,11 +426,11 @@ static void ramp_shadow(gfx *g, float cx, float feet, float size, float lift)
 static void ramp_space(gfx *g, const mat_effect *e)
 {
     const int u = e->unit;
-    for (int i = fx_space_rooms(e->n) - 1; i >= 0; --i) {
+    for (int i = e->rooms - 1; i >= 0; --i) {
         const fx_square *q = &fx_space_room[i];
         gfx_rect_outline(g, e->x + q->x * u, e->y + q->y * u, q->size * u, q->size * u, PX, SC_ALPHA(theme_dark.sec, 110));
     }
-    for (int k = e->n; k >= 0; --k) {
+    for (int k = e->repeats; k >= 0; --k) {
         const fx_square *q = &fx_space_shape[k];
         const float r = 0.5f * (float)(q->size * u), cx = (float)(e->x + q->x * u) + r;
         const float cy = (float)(e->y + q->y * u) + r - (k ? 0.0f : (float)even(4.0f * (float)(e->jump * u)));
