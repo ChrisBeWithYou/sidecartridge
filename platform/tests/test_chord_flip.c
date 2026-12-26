@@ -292,6 +292,15 @@ static void test_kept(void)
     CHECK(strstr(saved, "other-style = ") && f.guest == left && flip_place(&f, &e, funk) == 2);
     CHECK(go(funk, -1) && e.now.source == left && go(funk, -1) && same(&e.now, &own) && e.now.key_root == 7);
 
+    /* and saved on the player's own, the other style's is still there */
+    again(funk);
+    CHECK(flip_place(&f, &e, funk) == 0 && same(&e.now, &own) && f.guest == left);
+    CHECK(flip_stops(&f, funk) == sc_style_prog_count(funk) + 2);
+    CHECK(go(funk, 1) && e.now.source == left && go(funk, -1) && same(&e.now, &own));
+    e.now.count = 3; /* chords that are written now begin anew, as ever */
+    flip_look(&f, &e, funk);
+    CHECK(f.guest == -1 && f.has_own && flip_stops(&f, funk) == sc_style_prog_count(funk) + 1);
+
     /* a general progression is the player's stop, and is kept only as which one it is */
     on_style(soul, 0);
     chord_load(&e, chord_source_find("I-V-vi-IV"));

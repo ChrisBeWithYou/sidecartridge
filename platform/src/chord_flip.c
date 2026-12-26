@@ -143,6 +143,8 @@ void flip_from_doc(chord_flip *f, const chord_edit *e, const song_doc *d)
         memcpy(f->own.chord, k->chord, f->own.count * sizeof k->chord[0]);
     } else if (k->progression >= 0 && !sc_style_prog_info(k->progression, &p)) {
         chord_song_of(&f->own, k->progression);
+    } else if (e->now.count && as_written(e, &p) < 0) {
+        f->own = e->now; /* they are what plays: were they new to flip_look(), the guest would go */
     }
     f->has_own = f->own.count > 0;
     if (k->song[0]) {
