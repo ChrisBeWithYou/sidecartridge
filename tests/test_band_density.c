@@ -173,9 +173,8 @@ static void test_landings(void)
                     const int n = sc_band_drums_notes_edited(&d, &edits, 0, d.loop_ticks, g_n[0], CAP);
                     CHECK(n < CAP);
                     for (int i = 0, k; i < n; i = k) {
-                        int hands = 0;
+                        const int hands = hands_at(g_n[0], i, n);
                         for (k = i; k < n && g_n[0][k].tick == g_n[0][i].tick; ++k) {
-                            hands += !is_foot(g_n[0][k].pitch);
                             crashes += g >= FIRST_STAGE && g_n[0][k].pitch == SC_BAND_DV_CRASH;
                         }
                         CHECK_MSG(hands <= (g >= FIRST_STAGE ? 2 : 3),
