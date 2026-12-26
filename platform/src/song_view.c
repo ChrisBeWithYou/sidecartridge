@@ -2,7 +2,9 @@
 #include "song_view.h"
 #include "keys.h"
 #include "motion.h"
+#include "overlay.h"
 #include "stage_model.h"
+#include "style_prog_notes.h"
 #include "theme.h"
 
 #include <stdio.h>
@@ -17,17 +19,20 @@
 #define TALL_LINE 36 /* of the large face */
 #define LOW_LINE  28
 #define FOOT      22 /* where the songs are, below their list */
+#define ABOUT_LINE 20
+#define TEXT_MAX  400 /* the longest there is: 32 chords with their key in front (chords_about) */
+#define ABOUT     (CHORD_ABOUT_LINES * ABOUT_LINE + 6) /* about the chosen chords, below theirs */
 
 static int line_h(int kind) { return kind == SHEET_CHORDS ? LOW_LINE : TALL_LINE; }
 
 int song_sheet_rows(int kind, int h)
 {
-    return (h - TOP - HEAD - BAR - 6 - (kind == SHEET_CHORDS ? 0 : FOOT)) / line_h(kind);
+    return (h - TOP - HEAD - BAR - 6 - (kind == SHEET_CHORDS ? ABOUT : FOOT)) / line_h(kind);
 }
 
 int text_cut(gfx *g, int face, int x, int y, int max_w, uint32_t c, const char *s)
 {
-    char part[96];
+    char part[TEXT_MAX];
     if (font_measure(face, s) <= max_w)
         return gfx_text(g, face, x, y, c, s);
     const int dots = font_measure(face, "...");
@@ -64,30 +69,13 @@ static void song_line(gfx *g, const song_view *v, const song_info *i, int x, int
     gfx_text_right(g, FONT_UI_M, x + w - PAD, y + 9, low, line);
 }
 
-/* The chords of a built-in progression in this key, all worked out once. */
-static const char *source_text(chord_key key, int source)
-{
-    enum { MOST = 96 };
-    static char text[MOST][96];
-    static chord_key made;
-    static int have;
-    const int at = source - CHORD_SOURCE_EMPTY;
-    if (!have || made.root != key.root || made.mode != key.mode) {
-        for (int i = 0; i < MOST && i + CHORD_SOURCE_EMPTY < sc_progression_count(); ++i)
-            chord_source_text(key, i + CHORD_SOURCE_EMPTY, text[i], sizeof text[i]);
-        made = key;
-        have = 1;
-    }
-    return at < MOST ? text[at] : "";
-}
-
-/* Name, chords, and how long they last at the right. */
+/* Name, chords, and how long they last at the right. A style's progression has its own key and tempo in
+ * place of the chords: they stand below the list for the chosen one. */
 static void chords_line(gfx *g, const song_view *v, const chord_line *l, int x, int y, int w, uint32_t ink, uint32_t low)
 {
-    enum { NAME_W = 216 };
-    const int side = x + 20 + NAME_W + 8, end = x + w - PAD;
+    const int side = x + CHORD_SIDE_X, end = x + w - CHORD_END;
     const char *name, *chords;
-    char own[96], bars[32];
+    char own[320], bars[32], key[32], tempo[16];
     if (l->song >= 0) {
         const song_info *i = &v->songs->list[l->song];
         chord_symbols((chord_key){ v->key.root, i->mode }, i->chord, i->chords, own, sizeof own);
@@ -95,19 +83,71 @@ static void chords_line(gfx *g, const song_view *v, const chord_line *l, int x, 
         name = i->name;
         chords = own;
     } else {
+        const chord_look *look = chord_source_look(v->key, l->source);
         name = chord_source_title(l->source);
-        chords = source_text(v->key, l->source);
-        bars_text(chord_source_16ths(l->source), bars, sizeof bars);
+        chords = look->chords;
+        bars_text(look->sixteenths, bars, sizeof bars);
         if (l->source == v->source)
             gfx_rect(g, x + 4, y + LOW_LINE / 2 - 5, 9, 9, ink);
     }
-    text_cut(g, FONT_UI_M, x + 20, y + 5, NAME_W, ink, name);
+    text_cut(g, FONT_UI_M, x + CHORD_NAME_X, y + 5, CHORD_NAME_W, ink, name);
     if (l->group == GROUP_EMPTY) {
         gfx_text(g, FONT_UI_M, side, y + 5, low, "nothing: write your own");
         return;
     }
-    text_cut(g, FONT_UI_M, side, y + 5, end - (font_measure(FONT_UI_M, bars) > 56 ? font_measure(FONT_UI_M, bars) : 56) - 16 - side, low, chords);
     gfx_text_right(g, FONT_UI_M, end, y + 5, ink, bars);
+    if (l->song < 0 && chord_source_home(l->source, key, tempo)) {
+        gfx_text(g, FONT_UI_M, side, y + 5, low, key);
+        gfx_text_right(g, FONT_UI_M, end - CHORD_BARS_W - CHORD_GAP, y + 5, low, tempo);
+        return;
+    }
+    const int wide = font_measure(FONT_UI_M, bars);
+    text_cut(g, FONT_UI_M, side, y + 5, end - (wide > CHORD_BARS_W ? wide : CHORD_BARS_W) - CHORD_GAP - side, low, chords);
+}
+
+/* Text in at most `lines` lines. Returns how many it took. */
+static int wrapped(gfx *g, int x, int y, int max_w, int lines, uint32_t c, const char *s)
+{
+    int n = 0;
+    while (*s && n < lines) {
+        char part[TEXT_MAX];
+        const char *next = font_line_take(FONT_UI_M, s, max_w, part, sizeof part);
+        if (n == lines - 1 || !next) { /* the last one ends where the room does */
+            text_cut(g, FONT_UI_M, x, y + n * ABOUT_LINE, max_w, c, s);
+            return n + 1;
+        }
+        gfx_text(g, FONT_UI_M, x, y + n++ * ABOUT_LINE, c, part);
+        s = next;
+    }
+    return n;
+}
+
+/* Below the list: what the chosen line would sound like in this song's key, and what makes it its style's. */
+static void chords_about(gfx *g, const song_view *v, const chord_line *l, int y)
+{
+    const int x = EDGE + PAD, w = v->w - 2 * x;
+    const char *note = l->song < 0 ? style_prog_note(l->source) : NULL;
+    char line[TEXT_MAX], root[SC_SYMBOL_MAX], own[320];
+    int mode = v->key.mode, notes = 0;
+    if (l->group == GROUP_EMPTY)
+        return;
+    gfx_rect(g, x, y, w, 1, theme_dark.sec);
+    y += 5;
+    for (const char *p = note; p && *p && notes < CHORD_NOTE_LINES; ++notes)
+        for (p += font_line(FONT_UI_M, p, w); *p == ' '; ++p) {}
+    if (l->song >= 0) {
+        const song_info *i = &v->songs->list[l->song];
+        mode = i->mode;
+        chord_symbols((chord_key){ v->key.root, i->mode }, i->chord, i->chords, own, sizeof own);
+    } else {
+        mode = chord_source_mode(l->source);
+        snprintf(own, sizeof own, "%s", chord_source_look(v->key, l->source)->chords);
+    }
+    chord_key_name((chord_key){ v->key.root, (uint8_t)mode }, root);
+    snprintf(line, sizeof line, "IN %s %s:  %s", root, chord_mode_name(mode), own);
+    y += ABOUT_LINE * wrapped(g, x, y, w, CHORD_ABOUT_LINES - notes, theme_dark.ink, line);
+    if (note)
+        wrapped(g, x, y, w, CHORD_NOTE_LINES, theme_dark.sec, note);
 }
 
 static void heading_of(gfx *g, int face, const char *what, int at, int count, int right, int y)
@@ -132,7 +172,12 @@ static void chords_list(gfx *g, const song_sheet *s, const song_view *v, int y)
         const int row = chord_lines_row(v->lines, count, i) - top, on = i == s->chords;
         if (l->group != GROUP_EMPTY && l->group != l[-1].group && row > 0 && row <= rows) {
             const int hy = y + (row - 1) * LOW_LINE;
-            const int end = EDGE + PAD + gfx_text(g, FONT_UI_S, EDGE + PAD, hy + 10, th->focus, chord_group_name(l->group));
+            char name[32];
+            if (l->group == GROUP_STYLE)
+                style_name(v->style, name, sizeof name); /* as the STYLE row has it */
+            else
+                snprintf(name, sizeof name, "%s", chord_group_name(l->group, v->style));
+            const int end = EDGE + PAD + gfx_text(g, FONT_UI_S, EDGE + PAD, hy + 10, th->focus, name);
             gfx_rect(g, end + 8, hy + 17, v->w - EDGE - PAD - end - 8, 1, th->sec);
         }
         if (row < 0 || row >= rows)
@@ -141,6 +186,8 @@ static void chords_list(gfx *g, const song_sheet *s, const song_view *v, int y)
             gfx_rect(g, x, y + row * LOW_LINE, w, LOW_LINE, th->focus);
         chords_line(g, v, l, x, y + row * LOW_LINE, w, on ? th->label_ink : th->ink, on ? th->label_ink : th->sec);
     }
+    if (s->chords < count)
+        chords_about(g, v, &v->lines[s->chords], y + rows * LOW_LINE + 2);
 }
 
 /* The end of a path says more than its beginning. */

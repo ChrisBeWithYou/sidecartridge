@@ -48,4 +48,7 @@ int  overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
 void overlay_draw_back(gfx *g, const picker *p, const overlay_view *v);
 void overlay_draw(gfx *g, const picker *p, const overlay_view *v);
 
+/* A style's name as the pages have it: "FUNK", "NO STYLE" for -1. */
+void style_name(int style, char *out, size_t cap);
+
 #endif /* SC_OVERLAY_H */

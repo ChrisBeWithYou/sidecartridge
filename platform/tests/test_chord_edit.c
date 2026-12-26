@@ -419,6 +419,31 @@ static void test_load(void)
     chord_redo(&ed);
     CHECK(ed.now.source == 4);
 
+    /* those of the styles, whose numbers are far above */
+    int own = 0;
+    for (int style = 0; style < sc_style_count(); ++style)
+        for (int i = 0; i < sc_style_prog_count(style); ++i, ++own) {
+            const int source = sc_style_prog_at(style, i);
+            sc_style_prog p;
+            CHECK(sc_style_prog_info(source, &p));
+            memset(&a, 0, sizeof a);
+            sc_song_demo(&a);
+            b = a;
+            sc_song_apply_style_prog(&a, source, false);
+            chord_load(&ed, source);
+            ed.now.key_root = a.key_root;
+            chord_edit_apply(&ed, &b);
+            sc_song_compile(&b);
+            CHECK(!memcmp(&a, &b, sizeof a) && ed.now.source == source && chord_edit_as_loaded(&ed));
+            CHECK(!strcmp(chord_source_name(source), p.id) && chord_source_16ths(source) == p.bars * 16);
+            chord_edit_open(&ed, &a, source); /* as a saved song brings it back */
+            CHECK(ed.now.source == source && chord_edit_as_loaded(&ed));
+            ed.now.chord[0].length_16ths++;
+            CHECK(!chord_edit_as_loaded(&ed));
+            CHECK(chord_source_find(p.id) == source);
+        }
+    CHECK(own > 127);
+
     /* a chord that came as a dominant keeps its round: itself and its substitute */
     for (int p = 0; p < sc_progression_count(); ++p) {
         chord_load(&ed, p);

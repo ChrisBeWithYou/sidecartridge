@@ -50,8 +50,8 @@ typedef struct chord_memory {
     uint8_t has;            /* a bit per part */
 } chord_memory;
 
-/* Where chords can come from besides the built-in progressions 0, 1, 2...: the demo's, and none at
- * all, to write one's own. */
+/* Where chords can come from besides the built-in progressions, 0, 1, 2... for the general ones and
+ * SC_STYLE_PROG_FIRST up for those of the styles: the demo's, and none at all, to write one's own. */
 enum { CHORD_SOURCE_EMPTY = -2, CHORD_SOURCE_DEMO = -1 };
 
 /* What undo puts back, and all that a saved song would have to hold of it (without `was`). */
@@ -60,7 +60,7 @@ typedef struct chord_song {
     chord_memory was[CHORD_SLOTS];
     uint8_t      count;     /* the loop ends with the last filled slot; 0 = nothing yet */
     uint8_t      key_root, key_mode;
-    int8_t       source;    /* built-in progression it began as, or one of the two above */
+    int16_t      source;    /* built-in progression it began as, or one of the two above */
 } chord_song;
 
 /* Columns of the detail view. */
@@ -74,6 +74,8 @@ typedef struct chord_step {
     chord_song song;        /* before the edit; once undone, after it */
     int8_t     slot;        /* where it happened, -1 = the whole song */
     uint8_t    advance;     /* the arrow it left behind */
+    uint8_t    whole;       /* another progression took the place of this one */
+    uint8_t    style;       /* and a style brought it */
 } chord_step;
 
 typedef struct chord_edit {
@@ -147,19 +149,29 @@ int  chord_part_offer(const chord_edit *e, int colour, sc_slot *out);
 chord_result chord_delete(chord_edit *e);
 int  chord_undo(chord_edit *e);             /* 0 = nothing to undo */
 int  chord_redo(chord_edit *e);
+/* Whether the next undo (or redo) swaps the whole progression, not a part of it. */
+int  chord_step_whole(const chord_edit *e, int redo);
 void chord_lock(chord_edit *e);             /* the other bank from now on; not an edit */
 /* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
  * the mode is the progression's. Leafing through several is one step to undo. */
 void chord_load(chord_edit *e, int source);
+/* The same with a key, for what a style brings along: leafing through styles is one step to undo, also
+ * when the cursor moves in between, and not the same one as a progression that is picked afterwards. */
+void chord_load_with_style(chord_edit *e, int source, int key_root);
 /* The same with the chords of another song: with their lengths, pushes and pinned tops, and its mode. */
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode);
 /* 1 while the chords are still those they began as. */
 int  chord_edit_as_loaded(const chord_edit *e);
-int  chord_source_next(int source, int dir); /* all of them round: empty, the demo's, 0, 1... */
+/* Round through a style's own, then the general ones: empty, the demo's, 0, 1... and the style's again.
+ * Out of the set of another style it goes on through that one first. style -1: only the general ones. */
+int  chord_source_next(int source, int style, int dir);
+/* The number of an id, of either list; CHORD_SOURCE_DEMO = there is none. */
+int  chord_source_find(const char *id);
 const char *chord_source_name(int source);
 /* Its chords as symbols in a key, "C Am F G"; those that do not fit are left out. */
 void chord_source_text(chord_key key, int source, char *out, size_t cap);
 int  chord_source_16ths(int source); /* how long it is */
+int  chord_source_mode(int source);
 /* The same for any chords. */
 void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, size_t cap);
 

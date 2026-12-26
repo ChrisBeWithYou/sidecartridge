@@ -50,7 +50,7 @@ static void label_text(const char *utf8, char *out, size_t cap)
     out[n] = '\0';
 }
 
-static void style_name(int style, char *out, size_t cap)
+void style_name(int style, char *out, size_t cap)
 {
     if (style < 0)
         snprintf(out, cap, "NO STYLE");

@@ -46,7 +46,8 @@ static void usage(FILE *f)
         "  --screenshot FILE.bmp    with --self-test: save the last frame\n"
         "  --gfx-shots DIR          quiet self-test that saves the graphics demo, the swap\n"
         "                           and Stage screenshots into DIR\n"
-        "  --progression ID         start with this chord progression (default: the demo)\n"
+        "  --progression ID         start with this chord progression (default: the demo), a general one\n"
+        "                           or one of a style's: that brings its style, key and tempo along\n"
         "  --lineup 4|6|8           fill the band to this many players\n"
         "  --script FILE            a muted self-test that replays buttons and takes\n"
         "                           screenshots. Each line is a time in ms and one of:\n"
@@ -229,12 +230,16 @@ static void load_config(app_options *o, const char *path, int must_exist)
  * scripts, and for them Select goes there as well unless they ask for the title. */
 static void settle_screens(app_options *o)
 {
+    const int said_no = o->debug == 0; /* by name: left open it is below zero */
     if (o->start_screen == START_UNSET)
         o->start_screen = o->debug > 0 || o->self_test ? 0 : START_TITLE;
     if (o->debug < 0)
         o->debug = o->self_test && o->start_screen != START_TITLE;
-    if (o->start_screen == 0)
+    if (o->start_screen == 0) {
+        if (said_no) /* the readout is the debug screen: say that the two do not go together */
+            fprintf(stderr, "sidecartridge: the test readout needs the debug setting, so it stays on\n");
         o->debug = 1;
+    }
 }
 
 int options_parse(app_options *o, int argc, char **argv)

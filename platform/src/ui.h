@@ -93,6 +93,7 @@ typedef struct ui_state {
     chord_keys keys;
     chord_press gesture;     /* the last press that meant something there */
     const song_session *songs; /* main.c's as well */
+    const int *style;        /* of the band, -1 = none: main.c's too */
     const char *songs_dir;   /* where they are, to show */
     song_sheet sheet;        /* a song sheet, from the SONG row or over the start screen */
     title_state title;       /* the start screen over the Stage */

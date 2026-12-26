@@ -5,6 +5,7 @@
 #include "chords_shape.h"
 #include "keys.h"
 #include "material.h"
+#include "song_view.h"
 #include "stage_model.h"
 #include "theme.h"
 
@@ -174,7 +175,21 @@ static void tabs(gfx *g, const chords_view *v, const chords_places *p)
 
 /* ---- The chord under the cursor --------------------------------------------------------------------- */
 
-static void big_chord(gfx *g, const chords_view *v, int x, int y, int w, int h)
+/* What the progression is called, over the slot's number: between the chord and the edge, or the tabs. */
+static void title(gfx *g, const chords_view *v, const chords_places *p, int from, int right, int y)
+{
+    chords_box tab;
+    if (!v->title)
+        return;
+    if (!v->edit->detail && chords_tab_box(p, v->edit->now.count, 0, &tab))
+        right = tab.x - 12;
+    const int face = font_measure(FONT_UI_M, v->title) <= right - from ? FONT_UI_M : FONT_UI_S;
+    const int wide = font_measure(face, v->title), room = right - from;
+    if (room >= 60)
+        text_cut(g, face, right - (wide < room ? wide : room), face == FONT_UI_M ? y : y + 2, room, theme_dark.ink, v->title);
+}
+
+static void big_chord(gfx *g, const chords_view *v, const chords_places *p, int x, int y, int w, int h)
 {
     const theme *th = &theme_dark;
     const chord_edit *e = v->edit;
@@ -184,12 +199,14 @@ static void big_chord(gfx *g, const chords_view *v, int x, int y, int w, int h)
     gfx_text_right(g, FONT_UI_M, x + w, y + h / 2 - 18, th->sec, line);
     if (slot < 0) {
         gfx_text(g, FONT_UI_L, x, y + h / 2 - 17, th->sec, "press a chord");
+        title(g, v, p, x + font_measure(FONT_UI_L, "press a chord") + 12, x + w, y + h / 2 - 39);
         return;
     }
     slot_symbol(v, slot, SC_SYMBOL_FULL, s);
     const int right = font_measure(FONT_UI_M, "SOUNDS AS XXXXXXXXX");
     const int face = face_has(FONT_XL, s) && font_measure(FONT_XL, s) <= w - right ? FONT_XL : FONT_UI_L;
     gfx_text(g, face, x, y + h / 2 - (face == FONT_XL ? 33 : 17), slot_colour(v, slot), s);
+    title(g, v, p, x + font_measure(face, s) + 12, x + w, y + h / 2 - 39);
     if (seat < 0 || slot >= v->song->chord_count)
         return;
     const uint16_t add = v->song->frames[slot].add_mask[sc_seat_richness(v->song, seat)];
@@ -359,7 +376,7 @@ static void detail(gfx *g, const chords_view *v, const chords_places *p)
                  font_measure(FONT_UI_M, text) <= cw - 1 ? FONT_UI_M : FONT_UI_S);
         }
     }
-    big_chord(g, v, 16, bottom, v->w - 32, big);
+    big_chord(g, v, p, 16, bottom, v->w - 32, big);
 }
 
 void chords_draw(gfx *g, const chords_view *v)
@@ -373,7 +390,7 @@ void chords_draw(gfx *g, const chords_view *v)
         return;
     }
     slots(g, v, &p);
-    big_chord(g, v, 16, p.big_y, v->w - 32, p.big_h);
+    big_chord(g, v, &p, 16, p.big_y, v->w - 32, p.big_h);
     tabs(g, v, &p);
     thumbs(g, v, &p);
 }

@@ -140,6 +140,10 @@ build/win/tools/render/Release/sc_render.exe --list
 # Two loops of soul on the FM chip, with the drummer
 build/win/tools/render/Release/sc_render.exe --style soul --engine fm --drums --loops 2 -o build/soul.wav
 
+# The progressions written for a style, and one of them played by its band
+build/win/tools/render/Release/sc_render.exe --list-progs soul
+build/win/tools/render/Release/sc_render.exe --style soul --style-prog start --drums --sounds -o build/start.wav
+
 # The loop in 16 equal regions, ready to chop
 build/win/tools/render/Release/sc_render.exe --style soul --print chop --regions 16 --out-dir build
 

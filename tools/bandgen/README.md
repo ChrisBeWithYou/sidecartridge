@@ -66,3 +66,21 @@ python tools/bandgen/gen_drum_vectors.py --in <folder with vectors/ and scrubbed
 ```
 python tools/bandgen/gen_comp_vectors.py --in <folder with vectors/>
 ```
+
+## Progressions of the styles
+
+`gen_style_progs.py` writes the set each style has of its own, from one text file per style (also
+private): `core/src/band_style_progs.c` and `.h`, and `tools/stylenotes/style_prog_notes.c` with a
+sentence on each, which the engine does not need. All three are committed; do not edit them by hand.
+
+```
+python tools/bandgen/gen_style_progs.py --in <folder with the text files> --reader build/win/tools/bandgen/Release/sc_prog_read.exe
+```
+
+`sc_prog_read` comes with a build that has `SC_BUILD_TOOLS` on, which is the default. It hands the chord lines to the song
+library, so a line means here what it means in a song file, and tells the generator which styles, feels
+and tempo ranges there are. `--check` writes nothing. The generator stops at any error, among them an
+id that is in the committed table and no longer in the text files: songs store ids, so one that shipped
+stays (`--drop ID` if it must go). The numbers of progressions may move; nothing stores them. It runs
+the brand check on what it wrote. `tests/test_style_progs.c` checks the tables, and
+`sc_render --list-progs STYLE` and `--style-prog ID` show and play them.

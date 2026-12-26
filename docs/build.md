@@ -6,7 +6,7 @@ application (`sidecartridge`). CMake 3.20 or newer is required.
 | Option | Default | Meaning |
 |---|---|---|
 | `SC_BUILD_APP` | ON | Build the SDL2 application in `platform/` |
-| `SC_BUILD_TOOLS` | ON | Build `sc_render` |
+| `SC_BUILD_TOOLS` | ON | Build `sc_render`, and `sc_prog_read` for `tools/bandgen/` |
 | `SC_BUILD_TESTS` | ON | Build and register the tests |
 | `SC_FETCH_SDL2` | OFF | Download SDL2 2.32.10 (pinned by SHA-256) and link it statically |
 | `SC_WERROR` | OFF | Treat warnings as errors |

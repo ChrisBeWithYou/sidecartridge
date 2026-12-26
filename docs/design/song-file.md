@@ -179,7 +179,7 @@ The application needs the others to rebuild the band when the player goes on cha
 | song | `name` | What the player calls the song, at most 63 bytes | empty |
 | song | `style` | A style id, or `none`. The feel and the names of prints need it too | `none` |
 | `[band]` | `density` | `bare`, `sparse`, `groove`, `full` | `groove` |
-| `[band]` | `progression` | The id of the progression the chords came from, or `none` for the player's own. The `chord` lines are what counts | `none` |
+| `[band]` | `progression` | The id of the built-in progression the chords came from, of the general list or of a style, or `none` for the player's own. The `chord` lines are what counts | `none` |
 | `[band]` | `engine` | The band's chip; a seat may have another | `chip` |
 | `[band]` | `richness` | 0 to 4, or `style` | `style` |
 | `[band]` | `drummer` | no: the drummer was sent home | yes |

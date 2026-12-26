@@ -6,6 +6,7 @@
 #ifndef SC_FONT_H
 #define SC_FONT_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define FONT_FIRST  32
@@ -51,6 +52,9 @@ int font_measure(int face, const char *s);
 int font_fit(int face, const char *s, int max_w);
 /* The same, but ending at a space where there is one: the first of the lines s wraps to. */
 int font_line(int face, const char *s, int max_w);
+/* That line on its own in out, for drawing, and where the next one begins. One longer than out holds is
+ * broken earlier, so whatever is not in out is still to come. NULL when nothing fits. */
+const char *font_line_take(int face, const char *s, int max_w, char *out, size_t cap);
 
 /* ---- PIX: own pixel face, 5x7 glyphs on a 6x8 cell ------------------------- */
 

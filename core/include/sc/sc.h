@@ -535,10 +535,12 @@ typedef enum {
 /* ---- Commands: control thread to audio thread, lock-free --------------- */
 
 typedef enum {
-    SC_CMD_PLAY = 1,      /* start the loop from bar one */
+    SC_CMD_PLAY = 1,      /* start the loop from bar one, also while it plays; with the song posted
+                             last, which then no longer waits for its bar line */
     SC_CMD_STOP,          /* notes are released, and they and the echo ring out (the echo within
                              a bar); a print is cut to silence */
-    SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line */
+    SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line. The loop keeps its
+                             place, or with sc_cmd.from_top starts again at its first chord */
     SC_CMD_NOTE_ON,       /* u.live: play now or on the next beat, for auditioning */
     SC_CMD_NOTE_OFF,      /* u.live */
     SC_CMD_ALL_NOTES_OFF,
@@ -609,6 +611,15 @@ typedef enum {
 
 typedef struct sc_cmd {
     uint8_t type;
+    uint8_t from_top;        /* SC_CMD_SONG only, 0 or 1. 1: from its bar line on the song plays from
+                                its first bar, as after SC_CMD_PLAY, for new chords that are to be
+                                heard from their beginning. What the old song still holds is let go on
+                                the line; its release, echo and room ring out over the new one. Once
+                                nothing of it is left, every pass is sample for sample what a fresh
+                                start would play. 0: the loop goes on at the bar it had reached. A
+                                song that replaces one still waiting takes this wish over from it. No
+                                difference while stopped or printing: play starts at the top anyway.
+                                Not part of the song, so nothing of it is saved. */
     union {
         const sc_song *song; /* must stay valid until a later SC_CMD_SONG replaces it
                                 and sc_stats.song_serial has advanced */
@@ -884,6 +895,42 @@ int  sc_style_default_feel(int style, bool next);
 /* Replaces the chords with a table progression, one bar per chord, sets its mode and
  * compiles the song. The key root stays. False for an unknown progression. */
 bool sc_song_apply_progression(sc_song *song, int prog);
+
+/* The progressions of a style: every style has a set written for it, apart from the general list
+ * above, each with the key and tempo it was written in and the feels it suits. One is known by a
+ * number that counts on from SC_STYLE_PROG_FIRST, so that it never meets a number of the general
+ * list and one variable can hold either. Numbers are for this build only and move when a
+ * progression is added: store the id, which always means the same one. The list keeps a style's
+ * own together, the best first. Control thread, no allocation. */
+#define SC_STYLE_PROG_FIRST 1024
+#define SC_STYLE_PROG_FEELS 4   /* most feels one can list */
+typedef struct sc_style_prog {
+    const char *id;             /* "soul_...", at most 40 characters */
+    const char *name;           /* for a screen, ASCII, at most 24 characters */
+    int16_t     style;
+    uint16_t    tempo_bpm;      /* suits the first feel it lists */
+    uint8_t     key_root;       /* pitch class */
+    uint8_t     key_mode;       /* sc_mode */
+    uint8_t     bars;           /* 1..32, exactly the lengths of its chords */
+    uint8_t     chord_count;    /* 1..32 */
+    uint8_t     feel_count;
+    uint8_t     feels[SC_STYLE_PROG_FEELS]; /* numbers of its style's feels, the best one first */
+    bool        start;          /* the one its style opens with; exactly one per style */
+} sc_style_prog;
+int  sc_style_prog_count(int style);          /* 0 for an unknown style */
+int  sc_style_prog_at(int style, int index);  /* its number, -1 out of range */
+int  sc_style_prog_find(const char *id);      /* the same for an id, -1 = there is none */
+bool sc_style_prog_info(int prog, sc_style_prog *out); /* false (nothing written) for an unknown number */
+/* The one to open with in a feel: the start one if it lists that feel, else the first that does, else
+ * the start one all the same. -1 for an unknown style. */
+int  sc_style_prog_opening(int style, int feel);
+/* The tempo to play one at in a feel of its style: its own where the feel allows it, else the
+ * feel's middle one. `next` as in sc_style_feel_tempo(). 0 for an unknown number. */
+int  sc_style_prog_tempo(int prog, int feel, bool next);
+/* Replaces the chords, with their lengths and pushes, sets the mode and compiles the song;
+ * `key_and_tempo` moves it to the progression's key and its own tempo as well. The band is not
+ * touched. False (song untouched) for an unknown number. */
+bool sc_song_apply_style_prog(sc_song *song, int prog, bool key_and_tempo);
 
 /* Puts every seat where its role usually stands (pan and spread, one table in sc_stereo.c). The
  * width stays, so a mono song stays mono. Nothing to recompile. Control thread. */

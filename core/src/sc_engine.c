@@ -236,15 +236,22 @@ void sc__engine_cut(sc_engine *e)
     sc_queue_clear(&e->queue);
 }
 
+/* The song the generator has taken ahead of its bar line, if any, is the song now: that line does not
+ * come any more. */
+static void settle_taken(sc_engine *e)
+{
+    if (!e->marker_pending)
+        return;
+    e->play_slot = e->gen.slot;
+    e->marker_pending = 0;
+    e->song_serial++;
+    sc__ui_song(e, e->cursor);
+    push_macros(e);
+}
+
 void sc__engine_settle_songs(sc_engine *e)
 {
-    if (e->marker_pending) { /* the adopted song never got its bar line */
-        e->play_slot = e->gen.slot;
-        e->marker_pending = 0;
-        e->song_serial++;
-        sc__ui_song(e, e->cursor);
-        push_macros(e);
-    }
+    settle_taken(e);
     if (e->pending) {
         sc_gen_adopt_now(e, e->pending);
         e->pending = NULL;
@@ -269,6 +276,7 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         sc__live_settle(e);
         sc__print_leave(e, SC_PRINT_OFF);
         release_voices(e, true, false);
+        settle_taken(e); /* one that still waits comes in with the first bar (sc_gen_run) */
         sc_gen_start(e, e->cursor);
         e->playing = 1;
         sc__ui_note(e, SC_UI_TRANSPORT, 0, 1, 0, e->cursor, 0);
@@ -307,7 +315,9 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
             push_macros(e);
             snap_idle_gains(e);
         } else {
-            e->pending = c->u.song; /* replaces any song still waiting */
+            /* replaces any song still waiting; if that one was to start from the top, so is this */
+            e->pending_top = c->from_top || (e->pending && e->pending_top);
+            e->pending = c->u.song;
         }
         break;
 
@@ -894,11 +904,13 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
 
     int64_t pos = start;
     while (pos < end) {
-        /* Note offs first, then note ons, both due at or before pos. */
+        /* Note offs first, then note ons, both due at or before pos. Where a song starts from the
+         * top the band's notes all end, but not what a player holds. */
+        const bool restart = sc_queue_restarts(&e->queue, pos);
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
-            if (v->active && v->off_frame <= pos) {
-                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame,
+            if (v->active && (v->off_frame <= pos || (restart && !v->live && !v->released))) {
+                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame < pos ? v->off_frame : pos,
                             v->live ? SC_UI_FLAG_LIVE : 0);
                 sc_voice_release(&e->pool, v);
             }
@@ -953,8 +965,11 @@ static void publish_stats(sc_engine *e, const float block_peak[SC_CHANNELS])
         s->bar = (uint32_t)(tick / SC_TICKS_PER_BAR);
         s->beat = (uint32_t)((tick % SC_TICKS_PER_BAR) / SC_PPQ);
         s->tick_in_beat = (uint32_t)(tick % SC_PPQ);
-        sc__ui_beat(e, s->bar, s->beat,
-                    e->cursor - rel + sc__tick_frames(song, e->sample_rate, tick - s->tick_in_beat));
+        /* On the very line where a song starts from the top this is a beat nobody hears: the next
+         * block tells the new one. */
+        if (!sc_queue_restarts(&e->queue, e->cursor))
+            sc__ui_beat(e, s->bar, s->beat,
+                        e->cursor - rel + sc__tick_frames(song, e->sample_rate, tick - s->tick_in_beat));
     }
 
     s->voices_active = (uint16_t)sc_voice_count_active(&e->pool);
