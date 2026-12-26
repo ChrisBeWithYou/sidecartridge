@@ -6,6 +6,12 @@
 
 #define BLOCK 256u
 
+/* Everything, which "all" asks for. Without it a sample, for an emulator: every kind of check, but not
+ * each of them on every engine and in every style. */
+static bool g_all;
+#define STYLE_FIRST (g_all ? 0 : 4) /* two of these hold notes over the line */
+#define STYLE_STEP  (g_all ? 1 : 8)
+
 static bool post(test_engine *t, const sc_song *s, bool from_top)
 {
     sc_cmd c;
@@ -58,6 +64,21 @@ static void style_song(sc_song *s, int style, int engine)
     sc_song_apply_style_sounds(s, style);
 }
 
+/* The sample plays two bars at most. */
+static void trim(sc_song *s)
+{
+    if (g_all)
+        return;
+    if (s->chord_count > 2)
+        s->chord_count = 2;
+    for (int i = 0; i < s->chord_count; ++i)
+        s->chords[i].length_16ths = 16;
+    sc_song_compile(s);
+}
+
+/* Which kind of pass the sample tries on this engine. */
+static bool tries(int engine, int kind) { return g_all || engine % 4 == kind; }
+
 static int style_of(const char *id)
 {
     int i = 0;
@@ -94,11 +115,14 @@ static void check_passes(const char *what, const sc_song *a, const sc_song *b, i
 static void test_passes(void)
 {
     sc_song a, b, rest;
+    const int passes = g_all ? 3 : 2;
     const int soul = style_of("soul"), disco = style_of("disco"), jazz = style_of("jazz");
     for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
         style_song(&a, soul, engine);
         style_song(&b, disco, (engine + 1) % SC_ENGINE_COUNT);
-        check_passes("another style", &a, &b, 2, 1, 3, 32000u, 256u);
+        trim(&b);
+        if (tries(engine, 0))
+            check_passes("another style", &a, &b, 2, 1, passes, 32000u, 256u);
         /* with everything on that follows the loop */
         b.tape = b.vinyl = 80;
         b.width = 100;
@@ -109,26 +133,31 @@ static void test_passes(void)
             b.seats[i].echo = 40;
             b.seats[i].patch.ensemble = 70;
         }
-        check_passes("every effect", &a, &b, 1, 1, 3, 32000u, 256u);
+        if (tries(engine, 1))
+            check_passes("every effect", &a, &b, 1, 1, passes, 32000u, 256u);
         a.tape = a.vinyl = 100;
-        check_passes("every effect, from tape to tape", &a, &b, 1, 1, 3, 32000u, 333u);
+        if (tries(engine, 2))
+            check_passes("every effect, from tape to tape", &a, &b, 1, 1, passes, 32000u, 333u);
 
         /* Nothing sounds and nobody's level moves before the line: then the first pass too. */
         style_song(&b, jazz, engine);
+        trim(&b);
         rest = b;
         rest.chord_count = 0;
         rest.tempo_bpm = 97.3f;
         sc_song_compile(&rest);
-        check_passes("after silence", &rest, &b, 3, 0, 2, 44100u, 97u);
+        if (tries(engine, 3))
+            check_passes("after silence", &rest, &b, 3, 0, g_all ? 2 : 1, 44100u, 97u);
     }
     /* the chords alone change, tempo and band stay: what the list of progressions does */
     style_song(&a, soul, SC_ENGINE_FM);
     b = a;
     sc_song_apply_style_prog(&b, sc_style_prog_at(jazz, 0), false);
-    for (int at = 0; at < 5; ++at)
-        check_passes("other chords", &a, &b, at, 1, 3, 32000u, 256u);
+    trim(&b);
+    for (int at = g_all ? 0 : 2; at < (g_all ? 5 : 3); ++at)
+        check_passes("other chords", &a, &b, at, 1, passes, 32000u, 256u);
     sc_song_demo(&a); /* the placeholders, and the same song again */
-    check_passes("the demo again", &a, &a, 1, 1, 3, 48000u, 256u);
+    check_passes("the demo again", &a, &a, 1, 1, passes, 48000u, 256u);
 }
 
 /* ---- The line itself ------------------------------------------------------------------------- */
@@ -183,13 +212,14 @@ static void test_line(void)
     static sc_ui_event x[1024], y[1024];
     const uint32_t rate = 48000u;
     sc_song a, b;
-    int held_over = 0;
-    for (int style = 0; style < sc_style_count(); ++style) {
+    int held_over = 0, styles = 0;
+    for (int style = STYLE_FIRST; style < sc_style_count(); style += STYLE_STEP, ++styles) {
         style_song(&a, (style + 7) % sc_style_count(), style % SC_ENGINE_COUNT);
         a.chord_count = 2; /* chords that go on past the line: two of a bar and a half */
         a.chords[0].length_16ths = a.chords[1].length_16ths = 24;
         sc_song_compile(&a);
         style_song(&b, style, style % SC_ENGINE_COUNT);
+        trim(&b);
         const size_t line = bars_of(&a, rate, 2), early = bars_of(&a, rate, 1) + 1000u;
         const size_t loop = loop_of(&b, rate);
 
@@ -256,7 +286,7 @@ static void test_line(void)
         te_free(&t);
         te_free(&c);
     }
-    printf("notes let go on the line in %d of %d styles\n", held_over, sc_style_count());
+    printf("notes let go on the line in %d of %d styles\n", held_over, styles);
     CHECK(held_over > 0);
 }
 
@@ -313,8 +343,9 @@ static void test_push(void)
     sc_song a, b;
     style_song(&a, style_of("soul"), SC_ENGINE_CHIP);
     int struck = 0, heard = 0, styles = 0;
-    for (int style = 0; style < sc_style_count(); ++style, ++styles) {
+    for (int style = STYLE_FIRST; style < sc_style_count(); style += STYLE_STEP, ++styles) {
         style_song(&b, style, SC_ENGINE_CHIP);
+        trim(&b);
         b.chords[0].push = SC_PUSH_8TH;
         sc_song_compile(&b);
         const size_t line = bars_of(&a, rate, 1), loop = loop_of(&b, rate);
@@ -476,8 +507,9 @@ static void test_blocks(void)
     const uint32_t blocks[] = { 256u, 64u, 1000u, 37u };
     style_song(&a, style_of("funk"), SC_ENGINE_WAVE);
     style_song(&b, style_of("soul"), SC_ENGINE_FM);
+    trim(&b);
     const size_t line = bars_of(&a, 32000u, 1), from = line / 2, n = line + loop_of(&b, 32000u);
-    for (size_t k = 0; k < sizeof blocks / sizeof blocks[0]; ++k) {
+    for (size_t k = 0; k < sizeof blocks / sizeof blocks[0]; k += g_all ? 1 : 3) {
         test_engine t = te_make(32000u, 1024u);
         te_post_song(&t, &a);
         te_post(&t, SC_CMD_PLAY);
@@ -502,7 +534,7 @@ static void test_no_click(void)
     const size_t half = 24000u, tail = 200u; /* frames */
     for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
         int held_in = 0;
-        for (int style = 0; style < sc_style_count() && held_in < 2; ++style) {
+        for (int style = g_all ? 0 : style_of("jazz"); style < sc_style_count() && held_in < (g_all ? 2 : 1); ++style) {
             sc_song a, b;
             style_song(&a, style, engine);
             a.chord_count = 2;
@@ -558,6 +590,8 @@ static void test_print(void)
     sc_song a, b;
     style_song(&a, style_of("soul"), SC_ENGINE_FM);
     style_song(&b, style_of("disco"), SC_ENGINE_CHIP);
+    trim(&a);
+    trim(&b);
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = SC_CMD_PRINT;
@@ -594,8 +628,9 @@ static void test_print(void)
     free(was);
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
+    g_all = argc > 1 && !strcmp(argv[1], "all");
     test_posts();
     test_passes();
     test_line();
