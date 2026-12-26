@@ -289,12 +289,13 @@ int picker_next_role(int now, int suggested, int dir)
 
 /* ---- Sounds ---------------------------------------------------------------------- */
 
-/* Gives a seat the sound its role has in a style. The core does that for a whole song, so the
+/* Gives a seat the sound its role has in a feel of a style. The core does that for a whole song, so the
  * seat borrows one. */
-static void style_sound(sc_seat *seat, int style)
+static void style_sound(sc_seat *seat, int style, int feel)
 {
     static sc_song s; /* large; one thread asks */
     s.seats[0] = *seat;
+    s.feel = (uint8_t)feel;
     if (sc_song_apply_style_sounds(&s, style))
         *seat = s.seats[0];
 }
@@ -315,13 +316,13 @@ static void add_family(shelf *s, int engine, int family, int first)
     }
 }
 
-void shelf_make(shelf *s, int engine, int role, int style)
+void shelf_make(shelf *s, int engine, int role, int style, int feel)
 {
     sc_seat seat;
     memset(s, 0, sizeof *s);
     sc_seat_default(&seat, (uint8_t)role);
     seat.patch.engine = (uint8_t)engine;
-    style_sound(&seat, style);
+    style_sound(&seat, style, feel);
     const int first = sc_seat_voice(&seat), own = sc_voice_family_of((uint8_t)first);
     if (role == SC_SEAT_DRUMS) {
         s->voice[s->count++] = (uint8_t)first;
@@ -385,7 +386,7 @@ static int holds(const sound_pick *p, const sc_seat *seat, int style)
 
 /* The next chip, with the instrument the player has; back on the band's, only a sound picked by
  * hand is left. */
-static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int style)
+static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int style, int feel)
 {
     const int next = chip_step(seat->patch.engine, 1);
     if (!holds(p, seat, style)) {
@@ -398,8 +399,8 @@ static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int styl
         const sound_pick none = { PICK_NONE, 0, PICK_NONE, PICK_NONE };
         sc_seat own, now = *seat;
         sc_seat_default(&own, seat->role); /* without a style nothing would take the pick off a copy */
-        sound_pick_apply(&none, &own, engine, style);
-        sound_pick_apply(p, &now, engine, style);
+        sound_pick_apply(&none, &own, engine, style, feel);
+        sound_pick_apply(p, &now, engine, style, feel);
         if (sc_seat_voice(&own) == sc_seat_voice(&now))
             p->voice = PICK_NONE;
     }
@@ -407,7 +408,7 @@ static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int styl
         p->role = PICK_NONE;
 }
 
-int sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style, int type)
+int sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style, int feel, int type)
 {
     shelf s;
     const int picked = holds(p, seat, style), stray = seat->patch.engine != engine;
@@ -416,10 +417,10 @@ int sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style,
         return picked;
     }
     if (type == REQ_CHIP) {
-        change_chip(p, seat, engine, style);
+        change_chip(p, seat, engine, style, feel);
         return 1;
     }
-    shelf_make(&s, seat->patch.engine, seat->role, style);
+    shelf_make(&s, seat->patch.engine, seat->role, style, feel);
     const int now = shelf_find(&s, sc_seat_voice(seat));
     const int at = type == REQ_SOUND ? shelf_next(&s, now) : shelf_next_family(&s, now);
     const int voice = s.voice[at];
@@ -437,10 +438,10 @@ int sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style,
     return 1;
 }
 
-void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style)
+void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style, int feel)
 {
     seat->patch.engine = (uint8_t)engine;
-    style_sound(seat, style);
+    style_sound(seat, style, feel);
     if (!holds(p, seat, style))
         return;
     const float shape = seat->patch.macros[SC_MACRO_SHAPE];

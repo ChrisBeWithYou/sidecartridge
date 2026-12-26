@@ -381,6 +381,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--in", dest="inp", required=True, action="append",
                     help="folder with one text file per style; may be given again for more styles")
+    ap.add_argument("--more", type=Path, help="folder with files that go on where a style's file ends")
     ap.add_argument("--reader", required=True, help="the sc_prog_read of a build")
     ap.add_argument("--check", action="store_true", help="validate and report, write nothing")
     ap.add_argument("--drop", action="append", default=[], metavar="ID", help="an id that may go though it shipped")
@@ -389,6 +390,9 @@ def main() -> int:
     args.reader = str(Path(args.reader).resolve())
     facts = Facts(args.reader)
     files: dict[str, Path] = {}
+    more: dict[str, Path] = {}
+    for p in sorted(args.more.glob("*.txt")) if args.more else []:
+        more[p.stem] = p
     for p in (p for folder in args.inp for p in sorted(Path(folder).glob("*.txt")) if not p.name.startswith("_")):
         if p.stem in files:
             raise SystemExit(f"error: {p.name} is in two folders")
@@ -404,14 +408,18 @@ def main() -> int:
         for e in errs:
             print(f"error: {name}: {e}", file=sys.stderr)
 
-    report("the folder", [f"{s}.txt is no style's" for s in files if s not in facts.styles]
+    report("the folder", [f"{s}.txt is no style's" for s in (*files, *more) if s not in facts.styles]
            + [f"{s}.txt is missing" for s in facts.styles if s not in files])
     order = [s for s in facts.styles if s in files]  # the engine's order
     for style in order:
         errs: list[str] = []
-        named, blocks = parse(files[style], errs)
-        if named != style:
-            errs.append(f"its style line says {named}")
+        blocks = []
+        for path in (files[style], more.get(style)):
+            if path:
+                named, found = parse(path, errs)
+                blocks += found
+                if named != style:
+                    errs.append(f"the style line of {path.name} says {named}")
         fit = all([check_block(style, b, facts, errs) for b in blocks]) and not errs
         for b in blocks:
             b["style"] = style

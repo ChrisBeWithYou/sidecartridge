@@ -3,7 +3,8 @@
 
     python tools/bandgen/regen_styles.py --private <docs/private> --build build/win
 
- 1. the band tables, with the styles of <private>/design/new-styles/data
+ 1. the band tables, with the styles of <private>/design/new-styles/data and what single feels change
+    (../feels)
  2. the expected counts at the top of tests/test_band_tables.c
  3. the sounds of the styles
  4. a build of sc_prog_read and sc_loudness, which now know the new styles
@@ -75,9 +76,12 @@ def main() -> int:
 
     order = [x.strip() for x in (data / "order.txt").read_text(encoding="utf-8").splitlines()]
     changed = False
-    for sid in (x for x in order if x and not x.startswith("#")):
-        path = data / f"{sid}.json"
+    paths = [data / f"{x}.json" for x in order if x and not x.startswith("#")]
+    for path in paths + sorted((data.parent / "feels").glob("*.json")):
+        sid = path.stem
         d = json.loads(path.read_text(encoding="utf-8"))
+        if "newFeels" not in d and path.parent != data:
+            continue
         have = d.setdefault("loud", {})
         own = {"comp": d.get("newComp", {}), "bass": d.get("newBass", {})}
         if sid not in args.measure and all(set(own[k]) == set(have.get(k, {})) for k in own):
@@ -102,6 +106,7 @@ def main() -> int:
         make_tables()
     print(run(sys.executable, ROOT / "tools/bandgen/gen_style_progs.py", "--in",
               private / "design/style-progressions/styles", "--in", private / "design/new-styles/progs",
+              "--more", private / "design/new-styles/feels",
               "--reader", program(build, "sc_prog_read"), *(x for i in args.drop for x in ("--drop", i))).strip())
     for f in ("band_tables.c", "band_tables.h", "band_new_styles.h", "sc_style_sounds.h"):
         run(sys.executable, ROOT / "tools/brandcheck/brandcheck.py", ROOT / "core/src" / f)

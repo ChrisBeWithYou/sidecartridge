@@ -351,7 +351,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
 
     o = Out()
     stage2, o.report = None, None
-    o.new = NewStyles(styles_dir)
+    o.new = NewStyles(styles_dir, styles_dir.parent / "feels" if styles_dir else None)
     if set(o.new.styles) & set(styles):
         fail("a new style has the id of an old one")
     styles = {**styles, **o.new.styles}
@@ -1182,7 +1182,8 @@ def main() -> int:
                     help="generate in memory and report, write nothing")
     ap.add_argument("--feels", help="folder with feels.json and fills.json (default: the --in "
                     "folder, if it has them)")
-    ap.add_argument("--styles", help="folder with order.txt and a file for every style after the first 31")
+    ap.add_argument("--styles", help="folder with order.txt and a file for every style after the first 31; "
+                    "the folder feels beside it is read too")
     args = ap.parse_args()
     folder = Path(args.inp)
     if not folder.is_dir():

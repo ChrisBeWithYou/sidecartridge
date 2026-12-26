@@ -2,6 +2,7 @@
  * Control thread, except sc_seat_voice(), which only reads tables. */
 #include "sc_internal.h"
 #include "sc_pcm.h"
+#include "band/band_looks.h"
 #include "band_tables.h"
 #include "sc_voices_tables.h"
 #include "sc_style_sounds.h"
@@ -100,7 +101,7 @@ bool sc_song_apply_style_sounds(sc_song *song, int style)
                          : s->patch.engine == SC_ENGINE_WAVE ? k_style_sound_wave
                          : s->patch.engine == SC_ENGINE_SID ? k_style_sound_sid
                          : s->patch.engine == SC_ENGINE_QUAD ? k_style_sound_quad : k_style_sound)[style][s->role];
-        (void)sc_seat_set_voice(s, v); /* 0 gives the role its own voice back */
+        (void)sc_seat_set_voice(s, sc_band_look_sound(style, song->feel, s->patch.engine, s->role, v)); /* 0 gives the role its own voice back */
         if (s->role == SC_SEAT_CHORDS)
             s->patch.macros[SC_MACRO_SHAPE] = shape;
     }

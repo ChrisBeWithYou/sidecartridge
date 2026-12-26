@@ -44,6 +44,7 @@ add_library(sc_core STATIC
   src/band/band_progs.c
   src/band/band_players.c
   src/band/band_bare.c
+  src/band/band_looks.c
   src/band/band_takes.c
   src/band/band_theory.c
   src/band/band_timeline.c

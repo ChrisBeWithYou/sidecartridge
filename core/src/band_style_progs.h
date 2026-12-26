@@ -9,9 +9,9 @@
 #include "band_tables.h"
 #include "sc/sc.h"
 
-#define SC_BAND_SPROG_COUNT  459
-#define SC_BAND_SPROG_CHORDS 2623
-#define SC_BAND_SPROG_HASH   0xDEDB1176u /* of the ids in order; the table of notes has it too */
+#define SC_BAND_SPROG_COUNT  461
+#define SC_BAND_SPROG_CHORDS 2626
+#define SC_BAND_SPROG_HASH   0x5A89F568u /* of the ids in order; the table of notes has it too */
 
 typedef struct sc_band_sprog {
     char     id[41];

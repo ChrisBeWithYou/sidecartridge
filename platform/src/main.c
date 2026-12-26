@@ -475,7 +475,7 @@ static void band_requests(app *a)
         case REQ_STYLE_SOUND: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
             if (s->enabled && sound_pick_change(&a->band.sounds[r.seat % SC_MAX_SEATS], s, a->band.engine,
-                                                a->band.style, r.type))
+                                                a->band.style, a->edit.feel, r.type))
                 break;
             label_slide_reset(&a->ui.pick.sound, 0); /* nothing else there: the name stays put */
             continue;

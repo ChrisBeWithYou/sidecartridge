@@ -345,6 +345,8 @@ typedef enum {
     SC_BAND_COMP_boogie_bells,
     SC_BAND_COMP_boogie_bells_full,
     SC_BAND_COMP_boogie_brass,
+    SC_BAND_COMP_dub_throw,
+    SC_BAND_COMP_dub_skank,
     SC_BAND_COMP_COUNT
 } sc_band_comp_id;
 
@@ -481,6 +483,8 @@ typedef enum {
     SC_BAND_BASS_boogie_thick_full,
     SC_BAND_BASS_boogie_seq,
     SC_BAND_BASS_boogie_seq_full,
+    SC_BAND_BASS_riddim_dub_low,
+    SC_BAND_BASS_riddim_dub,
     SC_BAND_BASS_COUNT
 } sc_band_bass_id;
 
@@ -763,6 +767,7 @@ typedef enum {
     SC_BAND_DRUM_boogie_slow_kit,
     SC_BAND_DRUM_boogie_machine,
     SC_BAND_DRUM_boogie_plain,
+    SC_BAND_DRUM_dub_steppers,
     SC_BAND_DRUM_COUNT
 } sc_band_drum_id;
 
@@ -796,6 +801,7 @@ typedef enum {
     SC_BAND_FEEL_rockers,
     SC_BAND_FEEL_steppers,
     SC_BAND_FEEL_lilt,
+    SC_BAND_FEEL_dub,
     SC_BAND_FEEL_hats,
     SC_BAND_FEEL_slow,
     SC_BAND_FEEL_samba,
@@ -868,20 +874,20 @@ typedef enum {
     SC_BAND_CELL_COUNT
 } sc_band_cell_id;
 
-#define SC_BAND_RECIPE_COUNT 413
+#define SC_BAND_RECIPE_COUNT 416
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
-#define SC_BAND_COMP_POOL 3132
-#define SC_BAND_BASS_POOL 2564
+#define SC_BAND_COMP_POOL 3196
+#define SC_BAND_BASS_POOL 2628
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
 #define SC_BAND_STYLE_PROG_POOL 167
 #define SC_BAND_STYLE_SCALE_POOL 125
-#define SC_BAND_DRUM_POOL 16736
-#define SC_BAND_DRUM_LANE_COUNT 782
+#define SC_BAND_DRUM_POOL 16832
+#define SC_BAND_DRUM_LANE_COUNT 785
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
-#define SC_BAND_STYLE_FEEL_COUNT 155
+#define SC_BAND_STYLE_FEEL_COUNT 156
 
 /* ---- Density tiers and feels ---- */
 

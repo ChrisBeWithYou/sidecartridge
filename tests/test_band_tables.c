@@ -8,25 +8,25 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 173
-#define EXPECT_COMP_POOL 3132
-#define EXPECT_BASS 131
-#define EXPECT_BASS_POOL 2564
+#define EXPECT_COMP 175
+#define EXPECT_COMP_POOL 3196
+#define EXPECT_BASS 133
+#define EXPECT_BASS_POOL 2628
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
 #define EXPECT_STYLE 39
-#define EXPECT_RECIPE 413
-#define EXPECT_FEEL 83
+#define EXPECT_RECIPE 416
+#define EXPECT_FEEL 84
 #define EXPECT_CELL 9
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
-#define EXPECT_DRUM 146
-#define EXPECT_DRUM_LANES 782
+#define EXPECT_DRUM 147
+#define EXPECT_DRUM_LANES 785
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 16736
-#define EXPECT_STYLE_FEELS 155
+#define EXPECT_DRUM_POOL 16832
+#define EXPECT_STYLE_FEELS 156
 #define EXPECT_FEEL_NEXTS 32
 
 static size_t g_string_bytes = 0;
@@ -382,7 +382,7 @@ static void test_style_feels(void)
         CHECK(f->style == style || f->style == style + 1);
         number = f->style == style ? number + 1 : 0;
         style = f->style;
-        CHECK(number < 4 && (number == 0) == (f->feel == SC_BAND_FEEL_default));
+        CHECK(number < 5 && (number == 0) == (f->feel == SC_BAND_FEEL_default));
         CHECK_MSG(f->bpm[0] >= 40 && f->bpm[0] < f->bpm[1] && f->bpm[1] < f->bpm[2] &&
                       f->bpm[2] <= 240, "%s: tempo", f->name);
         CHECK(f->swing_pct >= 50 && f->swing_pct <= 67);

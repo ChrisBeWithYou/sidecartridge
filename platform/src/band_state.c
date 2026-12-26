@@ -71,11 +71,11 @@ static void apply_picks(const band_state *b, sc_song *song)
     sc_song_set_engine(song, (uint8_t)b->engine);
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (song->seats[i].enabled)
-            sound_pick_apply(&b->sounds[i], &song->seats[i], b->engine, b->style);
+            sound_pick_apply(&b->sounds[i], &song->seats[i], b->engine, b->style, song->feel);
     /* with no lead at all a print of his notes still has his sound, from the song's file too */
     for (int i = 0; i < SC_MAX_SEATS && sc_song_find_seat(song, SC_SEAT_LEAD) < 0; ++i)
         if (song->seats[i].role == SC_SEAT_LEAD)
-            sound_pick_apply(&b->sounds[LIVE_PART], &song->seats[i], b->engine, b->style);
+            sound_pick_apply(&b->sounds[LIVE_PART], &song->seats[i], b->engine, b->style, song->feel);
 }
 
 void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_song *song)
@@ -133,7 +133,7 @@ void band_lead_make(const band_state *b, const sc_song *song, sc_seat *s)
     s->echo = echo;
     s->room = room;
     s->patch.macros[SC_MACRO_TONE] = LIVE_TONE;
-    sound_pick_apply(&b->sounds[LIVE_PART], s, b->engine, b->style);
+    sound_pick_apply(&b->sounds[LIVE_PART], s, b->engine, b->style, song->feel);
 }
 
 /* ---- Files ------------------------------------------------------------------------ */

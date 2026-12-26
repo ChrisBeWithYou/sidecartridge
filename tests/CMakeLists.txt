@@ -17,6 +17,7 @@ set(SC_TESTS
   test_band_timeline
   test_band_feel
   test_band_bare
+  test_feel_looks
   test_band_bass
   test_band_voicing
   test_band_drums

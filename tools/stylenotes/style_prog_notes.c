@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define COUNT 459
+#define COUNT 461
 
 /* in the order of the engine's table */
 static const char *const k_note[COUNT] = {
@@ -257,6 +257,10 @@ static const char *const k_note[COUNT] = {
     "A vocal-group tune over the chop: slow changes first, then I7 tips into IV and the turnaround moves twice as fast.",
     /* reggae_sixteen_major_chorus */
     "Eight bars of verse sit on the minor home and dip once per four; the chorus opens on the relative major.",
+    /* reggae_dub_one_chord */
+    "Nothing changes but what is dropped: room for the echo, the filter and the bass.",
+    /* reggae_dub_two_minors */
+    "Two minor chords, each long enough for a chop to ring out before the next one comes.",
     /* disco_minor_circle */
     "The bass falls by fifths through the whole key; a suspended V holds the strings up before the turn home.",
     /* disco_dorian_two_chord */
@@ -935,4 +939,4 @@ const char *style_prog_note(int prog)
          ? k_note[prog - SC_STYLE_PROG_FIRST] : NULL;
 }
 
-uint32_t style_prog_notes_hash(void) { return 0xDEDB1176u; }
+uint32_t style_prog_notes_hash(void) { return 0x5A89F568u; }

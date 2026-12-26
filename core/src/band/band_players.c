@@ -1,4 +1,5 @@
 /* Styles and progressions: the band tables applied to a song. Control thread only. */
+#include "band_looks.h"
 #include "../sc_internal.h"
 #include "band_bare.h"
 #include "band_drums.h"
@@ -528,6 +529,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     sc__style_effects(song, style); /* filter and room: sc_amounts.c */
     sc_song_set_stage(song);        /* sc_stereo.c, like the width */
     song->width = sc__style_width(style);
+    sc_band_look_effects(song, style); /* what this feel has of its own: band_looks.h */
 
     song->swing_pct = next ? next->swing_pct : own ? row->swing_pct : swing_pct_of(st, r);
     song->swing_grid = next ? next->swing_grid : own ? row->swing_grid : 8;

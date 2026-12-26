@@ -107,7 +107,7 @@ static void test_band_only(void)
         case 5: b.drums = 0; break;
         case 6: b.chair_role[4] = SC_SEAT_LEAD; break;
         case 7: b.fx_pick[FX_SPACE] = 5; break;
-        case 8: sound_pick_change(&b.sounds[0], &song.seats[0], b.engine, b.style, REQ_SOUND); break;
+        case 8: sound_pick_change(&b.sounds[0], &song.seats[0], b.engine, b.style, song.feel, REQ_SOUND); break;
         default: break; /* a mute, a fill, the melody: not even this */
         }
         band_build(&b, &e, 0, &song);

@@ -615,6 +615,10 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             if taken := set(d[key]) & set(new):
                 fail(f"{key}: {sorted(taken)} exist already")
             d[key].update(new)
+        for st, rows in more.more_feels.items():
+            d["styles"][st]["feels"] += rows
+        more.feel_ids = {st: [f["id"] for f in x["feels"] if not f.get("hold")] for st, x in d["styles"].items()
+                         if isinstance(x, dict)}
     with (folder / "fills.json").open(encoding="utf-8") as f:
         fills = json.load(f)
     rep, s = Report(), Stage2()

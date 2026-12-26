@@ -793,7 +793,7 @@ static sc_seat dressed(const sound_pick *p, int role, int engine, int style)
 {
     sc_seat s;
     sc_seat_default(&s, (uint8_t)role);
-    sound_pick_apply(p, &s, engine, style);
+    sound_pick_apply(p, &s, engine, style, 0);
     return s;
 }
 
@@ -808,7 +808,7 @@ static void test_shelf(void)
                 shelf sh;
                 uint8_t seen[256] = { 0 };
                 int all = 0, bad = 0;
-                shelf_make(&sh, e, role, style);
+                shelf_make(&sh, e, role, style, 0);
                 const sc_seat own = dressed(&no_pick, role, e, style);
                 CHECK(sh.voice[0] == sc_seat_voice(&own)); /* the style's own comes first */
                 CHECK(sh.start[0] == 0 && sh.start[sh.families] == sh.count && sh.count <= SHELF_MAX);
@@ -858,28 +858,28 @@ static void test_shelf_steps(void)
                 shelf sh;
                 sc_seat s = dressed(&p, role, e, style);
                 int bad = 0;
-                shelf_make(&sh, e, role, style);
-                CHECK(sound_pick_change(&p, &s, e, style, REQ_STYLE_SOUND) == 0); /* nothing to undo */
+                shelf_make(&sh, e, role, style, 0);
+                CHECK(sound_pick_change(&p, &s, e, style, 0, REQ_STYLE_SOUND) == 0); /* nothing to undo */
                 for (int f = 0; f < sh.families; ++f) {
                     const int from = sh.start[f], n = sh.start[f + 1] - from;
                     bad += sc_seat_voice(&s) != sh.voice[from]; /* a family opens on its first */
                     for (int i = 1; i <= n; ++i) {              /* and goes round */
-                        bad += n > 1 && !sound_pick_change(&p, &s, e, style, REQ_SOUND);
+                        bad += n > 1 && !sound_pick_change(&p, &s, e, style, 0, REQ_SOUND);
                         s = dressed(&p, role, e, style);
                         bad += sc_seat_voice(&s) != sh.voice[from + i % n];
                         bad += (p.role == PICK_NONE) != (from + i % n == 0); /* the style's own is no pick */
                     }
-                    bad += sound_pick_change(&p, &s, e, style, REQ_FAMILY) != (sh.families > 1);
+                    bad += sound_pick_change(&p, &s, e, style, 0, REQ_FAMILY) != (sh.families > 1);
                     s = dressed(&p, role, e, style);
                 }
                 CHECK(bad == 0);
                 CHECK(p.role == PICK_NONE && sc_seat_voice(&s) == sh.voice[0]); /* all the way round */
 
                 /* from the middle of another family straight back */
-                (void)sound_pick_change(&p, &s, e, style, REQ_FAMILY);
+                (void)sound_pick_change(&p, &s, e, style, 0, REQ_FAMILY);
                 s = dressed(&p, role, e, style);
-                (void)sound_pick_change(&p, &s, e, style, REQ_SOUND);
-                CHECK(sound_pick_change(&p, &s, e, style, REQ_STYLE_SOUND) == 1 && p.role == PICK_NONE);
+                (void)sound_pick_change(&p, &s, e, style, 0, REQ_SOUND);
+                CHECK(sound_pick_change(&p, &s, e, style, 0, REQ_STYLE_SOUND) == 1 && p.role == PICK_NONE);
                 s = dressed(&p, role, e, style);
                 CHECK(sc_seat_voice(&s) == sh.voice[0]);
             }
@@ -911,8 +911,8 @@ static void test_picks(void)
     /* West goes on from what is heard */
     sound_pick p = steel;
     shelf sh;
-    shelf_make(&sh, SC_ENGINE_WAVE, SC_SEAT_LEAD, soul);
-    CHECK(sound_pick_change(&p, &s, SC_ENGINE_WAVE, soul, REQ_SOUND) == 1);
+    shelf_make(&sh, SC_ENGINE_WAVE, SC_SEAT_LEAD, soul, 0);
+    CHECK(sound_pick_change(&p, &s, SC_ENGINE_WAVE, soul, 0, REQ_SOUND) == 1);
     CHECK(p.voice == sh.voice[shelf_next(&sh, shelf_find(&sh, SC_VOICE_NYLON))]);
 
     /* another style plays its own sound, and the pick is there again on the way back */
@@ -927,11 +927,11 @@ static void test_picks(void)
     const sound_pick organ = { SC_SEAT_CHORDS, (int8_t)soul, SC_VOICE_ORGAN, PICK_NONE };
     sc_seat_default(&s, SC_SEAT_CHORDS);
     s.patch.macros[SC_MACRO_SHAPE] = 0.77f;
-    sound_pick_apply(&organ, &s, SC_ENGINE_FM, soul);
+    sound_pick_apply(&organ, &s, SC_ENGINE_FM, soul, 0);
     CHECK(s.patch.macros[SC_MACRO_SHAPE] == 0.77f && sc_seat_voice(&s) == SC_VOICE_ORGAN);
     sc_seat_default(&s, SC_SEAT_CHORDS);
     s.patch.macros[SC_MACRO_TONE] = 0.66f;
-    sound_pick_apply(&no_pick, &s, SC_ENGINE_CHIP, -1);
+    sound_pick_apply(&no_pick, &s, SC_ENGINE_CHIP, -1, 0);
     CHECK(s.patch.macros[SC_MACRO_TONE] == 0.66f && s.patch.voice == 0);
 }
 
@@ -967,7 +967,7 @@ static void test_stray(void)
                 sc_seat s = own;
                 int bad = 0;
                 for (int k = 1; k <= SC_ENGINE_COUNT; ++k) { /* in the order of the lists, and round */
-                    CHECK(sound_pick_change(&p, &s, e, style, REQ_CHIP) == 1);
+                    CHECK(sound_pick_change(&p, &s, e, style, 0, REQ_CHIP) == 1);
                     s = dressed(&p, role, e, style);
                     bad += s.patch.engine != chip_step(e, k);
                     bad += s.patch.voice != own.patch.voice; /* the instrument goes along */
@@ -978,24 +978,24 @@ static void test_stray(void)
                 CHECK(bad == 0);
 
                 /* there it has that chip's shelf, all the way round, without falling back */
-                (void)sound_pick_change(&p, &s, e, style, REQ_CHIP);
+                (void)sound_pick_change(&p, &s, e, style, 0, REQ_CHIP);
                 s = dressed(&p, role, e, style);
                 const int chip = s.patch.engine;
                 shelf sh;
-                shelf_make(&sh, chip, role, style);
+                shelf_make(&sh, chip, role, style, 0);
                 for (int f = 0; f < sh.families; ++f) {
                     const int from = sh.start[f], n = sh.start[f + 1] - from;
-                    (void)sound_pick_change(&p, &s, e, style, REQ_FAMILY);
+                    (void)sound_pick_change(&p, &s, e, style, 0, REQ_FAMILY);
                     s = dressed(&p, role, e, style);
                     for (int i = 0; i < n; ++i) {
                         const int at = shelf_find(&sh, sc_seat_voice(&s));
-                        bad += !sound_pick_change(&p, &s, e, style, REQ_SOUND);
+                        bad += !sound_pick_change(&p, &s, e, style, 0, REQ_SOUND);
                         s = dressed(&p, role, e, style);
                         bad += s.patch.engine != chip || sc_seat_voice(&s) != sh.voice[shelf_next(&sh, at)];
                     }
                 }
                 CHECK(bad == 0);
-                CHECK(sound_pick_change(&p, &s, e, style, REQ_STYLE_SOUND) == 1); /* back with the band */
+                CHECK(sound_pick_change(&p, &s, e, style, 0, REQ_STYLE_SOUND) == 1); /* back with the band */
                 s = dressed(&p, role, e, style);
                 CHECK(memcmp(&s, &own, sizeof s) == 0);
             }
@@ -1005,7 +1005,7 @@ static void test_stray(void)
     sound_pick p = { SC_SEAT_LEAD, (int8_t)soul, SC_VOICE_STEEL, PICK_NONE };
     sc_seat s = dressed(&p, SC_SEAT_LEAD, SC_ENGINE_FM, soul);
     for (int k = 0; k < SC_ENGINE_COUNT; ++k) {
-        (void)sound_pick_change(&p, &s, SC_ENGINE_FM, soul, REQ_CHIP);
+        (void)sound_pick_change(&p, &s, SC_ENGINE_FM, soul, 0, REQ_CHIP);
         s = dressed(&p, SC_SEAT_LEAD, SC_ENGINE_FM, soul);
     }
     CHECK(p.role == SC_SEAT_LEAD && p.voice == SC_VOICE_STEEL && p.chip == PICK_NONE);
@@ -1022,7 +1022,7 @@ static void test_stray(void)
     /* a drummer strays with his kit */
     sound_pick kit = { SC_SEAT_DRUMS, (int8_t)soul, SC_VOICE_KIT + SC_KIT_HAND, PICK_NONE };
     s = dressed(&kit, SC_SEAT_DRUMS, SC_ENGINE_CHIP, soul);
-    CHECK(sound_pick_change(&kit, &s, SC_ENGINE_CHIP, soul, REQ_CHIP) == 1);
+    CHECK(sound_pick_change(&kit, &s, SC_ENGINE_CHIP, soul, 0, REQ_CHIP) == 1);
     s = dressed(&kit, SC_SEAT_DRUMS, SC_ENGINE_CHIP, soul);
     CHECK(s.patch.engine == SC_ENGINE_QUAD && sc_seat_voice(&s) == SC_VOICE_KIT + SC_KIT_HAND);
 
@@ -1042,7 +1042,7 @@ static sc_seat round_trip(sound_pick *p, int role, int engine, int style)
 {
     sc_seat s = dressed(p, role, engine, style);
     for (int k = 0; k < SC_ENGINE_COUNT; ++k) {
-        CHECK(sound_pick_change(p, &s, engine, style, REQ_CHIP) == 1);
+        CHECK(sound_pick_change(p, &s, engine, style, 0, REQ_CHIP) == 1);
         s = dressed(p, role, engine, style);
     }
     return s;
@@ -1055,7 +1055,7 @@ static void test_round_trip(void)
     sc_seat s = round_trip(&p, SC_SEAT_LEAD, SC_ENGINE_FM, -1);
     CHECK(p.role == SC_SEAT_LEAD && p.style == -1 && p.voice == SC_VOICE_STEEL && p.chip == PICK_NONE);
     CHECK(s.patch.engine == SC_ENGINE_FM && sc_seat_voice(&s) == SC_VOICE_STEEL);
-    CHECK(sound_pick_change(&p, &s, SC_ENGINE_FM, -1, REQ_STYLE_SOUND) == 1 && p.role == PICK_NONE);
+    CHECK(sound_pick_change(&p, &s, SC_ENGINE_FM, -1, 0, REQ_STYLE_SOUND) == 1 && p.role == PICK_NONE);
     s = dressed(&p, SC_SEAT_LEAD, SC_ENGINE_FM, -1);
     CHECK(sc_seat_voice(&s) == SC_SEAT_LEAD);
 
@@ -1065,7 +1065,7 @@ static void test_round_trip(void)
             for (int style = -1; style < sc_style_count(); ++style) {
                 shelf sh;
                 int bad = 0;
-                shelf_make(&sh, e, role, style);
+                shelf_make(&sh, e, role, style, 0);
                 const sc_seat own = dressed(&no_pick, role, e, style);
                 for (int i = 0; i < sh.count; ++i) {
                     const int v = sh.voice[i];

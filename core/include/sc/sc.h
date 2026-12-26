@@ -850,7 +850,8 @@ int sc_voice_family_of(uint8_t id);                     /* role voices included;
 const char *sc_fx_name(uint8_t engine, uint8_t id);
 
 /* Gives chords, section, bass, arp, lead and drums the sounds of a style. Call it after
- * sc_song_apply_style() and sc_song_set_engine(); the Shape a style chose for its pattern stays. */
+ * sc_song_apply_style() and sc_song_set_engine(); the Shape a style chose for its pattern stays.
+ * Where sc_song.feel has sounds of its own they come before the style's. */
 bool sc_song_apply_style_sounds(sc_song *song, int style);
 
 /* Short display name of a voice on an engine ("SQUARE LEAD", "TINE PIANO"), ASCII capitals, at
@@ -1086,7 +1087,8 @@ const char *sc_tier_id(int tier); /* "sparse", ...; NULL out of range */
  * `feel`: another way for the whole band to play the style, 0 .. sc_style_feel_count() - 1;
  * 0 = the one older songs play, which one it does not have falls back to; -1 = the one the style
  * starts with (sc_style_default_feel). It sets every seat's pattern, the
- * leans and the swing, on 8ths or 16ths. `tier`: an sc_tier, below them
+ * leans and the swing, on 8ths or 16ths, and may have effect amounts of its own in place of the
+ * style's (band_looks.h; none does in the first styles but for reggae's dub). `tier`: an sc_tier, below them
  * sparse and above them full; the nearest one the style has is used.
  * `use_default_key` also moves the song to the style's usual key (and recompiles).
  * False (song untouched) for an unknown style. Control thread. */

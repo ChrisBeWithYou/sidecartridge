@@ -33,6 +33,15 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
                          drums  [voice, step, "n"|"a"|"g" | "-"], or ["open", step] for an open hat
                                 instead of the closed one; steps are 16ths, or 8th triplets
 
+The folder "feels" beside it has ID.json for a style some of whose feels sound different:
+
+    style              its id
+    feels              {feel id: {"effects": {...}, "sounds": {...}}}: any of echo, ensemble, tone, room (null
+                       leaves an amount as the style has it) and width; for chip, fm, wave, sid, quad six
+                       names as in the style's sounds, "=" for the style's and "-" for the role's own voice
+    newFeels           for one of the first styles only: rows as in feels.json that go after those it has,
+                       with newComp newBass cells grooves moves loud as above
+
 Standard library only."""
 from __future__ import annotations
 
@@ -43,6 +52,9 @@ from pathlib import Path
 NATURALS = "CDEFGAB"
 KEYS = {"id", "label", "key", "depth", "richness", "progressions", "leadScales", "section", "feels", "plain",
         "effects", "loud", "moves", "sounds", "newComp", "newBass", "cells", "grooves", "note", "trim"}
+LOOK_KEYS = {"style", "note", "newFeels", "newComp", "newBass", "cells", "grooves", "moves", "loud", "trim", "feels"}
+ENGINES = ["chip", "fm", "wave", "sid", "quad"]
+ROLES = ["CHORDS", "SECTION", "BASS", "ARP", "LEAD", "DRUMS"]
 EFFECTS = {"echo": 4, "ensemble": 2, "tone": 4, "room": 5}
 TIERS = ["sparse", "groove", "full"]
 LOUD_UNKNOWN = 170  # until it is measured
@@ -65,10 +77,13 @@ def ident(s: str) -> str:
 class NewStyles:
     """Attributes named as the parts of feels.json they are added to, and `styles`, `recipes`."""
 
-    def __init__(self, folder: Path | None) -> None:
+    def __init__(self, folder: Path | None, looks: Path | None = None) -> None:
         self.comp, self.bass, self.cells, self.grooves = {}, {}, {}, {}
         self.styles, self.recipes, self.feels, self.plain = {}, {}, {}, {}
         self.files: list[dict] = []
+        self.looks: list[dict] = []
+        self.more_feels: dict[str, list] = {}  # for one of the first styles, after those it has
+        self.feel_ids: dict[str, list[str]] = {}
         self.notes: list[str] = []
         if folder is None:
             return
@@ -80,6 +95,61 @@ class NewStyles:
         for sid in order:
             with (folder / f"{sid}.json").open(encoding="utf-8") as f:
                 self.add(sid, json.load(f))
+        for path in sorted(looks.glob("*.json")) if looks and looks.is_dir() else []:
+            with path.open(encoding="utf-8") as f:
+                self.look(path.stem, json.load(f))
+
+    def look(self, sid: str, d: dict) -> None:
+        """A file of the folder feels: what single feels of a style change of its sounds and amounts, and
+        feels added to one of the first styles with the patterns they need."""
+        def bad(msg: str) -> None:
+            raise StyleError(f"feels/{sid}.json: {msg}")
+
+        if d.get("style") != sid or set(d) - LOOK_KEYS or "feels" not in d:
+            bad(f"unknown {sorted(set(d) - LOOK_KEYS)}, or its style is not {sid}")
+        if d.get("newFeels"):
+            if sid in self.styles:
+                bad("a feel of a style with a file of its own goes there")
+            self.patterns(d, bad)
+            d = {**{k: {} for k in ("newComp", "newBass", "grooves", "moves")}, **d}
+            self.more_feels[sid] = d["newFeels"]
+            self.moves(d, bad)
+            self.files.append({**d, "id": f"{sid} (feels)", "extra": True})
+        for fid, x in d["feels"].items():
+            fx = x.get("effects", {})
+            if set(x) - {"effects", "sounds", "note"} or set(fx) - set(EFFECTS) - {"width"}:
+                bad(f"{fid}: {sorted(x)}, {sorted(fx)}")
+            for k, n in EFFECTS.items():
+                if k in fx and (len(fx[k]) != n or any(v is not None and not 0 <= v <= 100 for v in fx[k])):
+                    bad(f"{fid}: {k} needs {n} amounts, null for the style's")
+            if (fx.get("tone") or [0] * 4)[3] not in (None, *range(33)) or not 0 <= fx.get("width", 0) <= 100:
+                bad(f"{fid}: a sweep has 0 to 32 bars, a width 0 to 100")
+            for e, row in x.get("sounds", {}).items():
+                if e not in ENGINES or len(row.split()) != 6:
+                    bad(f"{fid}: sounds of {e!r}: six names, '=' for the style's, '-' for the role's own")
+        self.looks.append(d)
+
+    def look_rows(self, feels: dict[str, list[str]]) -> list[str]:
+        """`feels`: the ids of every style's feels, in the order of the tables."""
+        out = []
+        for d in self.looks:
+            sid = d["style"]
+            for fid, x in d["feels"].items():
+                if fid not in feels.get(sid, []):
+                    raise StyleError(f"feels/{sid}.json: the style has no feel {fid}")
+                fx = x.get("effects", {})
+                v = lambda k: "{ " + ", ".join("255" if a is None else str(a) for a in fx.get(k, [None] * EFFECTS[k])) + " }"
+                row = [f"{{ SC_BAND_STYLE_{ident(sid)}, {feels[sid].index(fid)}, {v('echo')}, {v('ensemble')}, "
+                       f"{v('tone')}, {v('room')}, {fx.get('width', 255)}, {{"]
+                for e, names in x.get("sounds", {}).items():
+                    cells = [f"[SC_SEAT_{role}] = " + ("SC_BAND_ROLE_VOICE" if n == "-" else
+                             f"SC_VOICE_KIT + SC_KIT_{n}" if role == "DRUMS" else f"SC_VOICE_{n}")
+                             for role, n in zip(ROLES, names.split()) if n != "="]
+                    if cells:
+                        row.append(f"    [SC_ENGINE_{e.upper()}] = {{ {', '.join(cells)} }},")
+                row[-1] = row[-1].rstrip(",") if len(row) > 1 else row[-1] + " { 0 }"
+                out += row[:-1] + [row[-1] + " } },"]
+        return out
 
     def add(self, sid: str, d: dict) -> None:
         def bad(msg: str) -> None:
@@ -97,16 +167,7 @@ class NewStyles:
             bad(f"effects need {dict(EFFECTS)} and width")
         if any(not 0 <= v <= 100 for k in EFFECTS for v in fx[k]) or not 0 <= fx["width"] <= 100 or fx["tone"][3] > 32:
             bad("an effect amount is out of range")
-        for name, into in (("newComp", self.comp), ("newBass", self.bass), ("cells", self.cells),
-                           ("grooves", self.grooves)):
-            for k, v in d.get(name, {}).items():
-                if k in into:
-                    bad(f"{name} {k} is another new style's already")
-                into[k] = v
-        for v in d["newComp"].values(): # turning a chord over changes every note of a picked line at once
-            singles = sum(h[1] in ("low", "mid", "top", "pedal") for h in v["hits"])
-            if 4 * singles >= 3 * len(v["hits"]) and "line" not in v.get("flags", []):
-                v["flags"] = v.get("flags", []) + ["line"]
+        self.patterns(d, bad)
         self.styles[sid] = {
             "label": d["label"], "defaultKey": d["key"], "progressions": d["progressions"],
             "leadScales": d["leadScales"], "chordDepth": d["depth"], "chordOverride": "auto", "guideTones": False,
@@ -131,6 +192,18 @@ class NewStyles:
             bad(f"the plain groove {d['plain']} is not in grooves")
         self.moves(d, bad)
         self.files.append(d)
+
+    def patterns(self, d: dict, bad) -> None:
+        for name, into in (("newComp", self.comp), ("newBass", self.bass), ("cells", self.cells),
+                           ("grooves", self.grooves)):
+            for k, v in d.get(name, {}).items():
+                if k in into:
+                    bad(f"{name} {k} is another new style's already")
+                into[k] = v
+        for v in d.get("newComp", {}).values():  # turning a chord over changes every note of a picked line at once
+            singles = sum(h[1] in ("low", "mid", "top", "pedal") for h in v["hits"])
+            if 4 * singles >= 3 * len(v["hits"]) and "line" not in v.get("flags", []):
+                v["flags"] = v.get("flags", []) + ["line"]
 
     def moves(self, d: dict, bad) -> None:
         """Turns the moves into rows of the C tables, checked."""
@@ -198,7 +271,7 @@ class NewStyles:
 
     def header(self) -> str:
         def rows(value) -> str:
-            return " ".join(f"[SC_BAND_STYLE_{ident(d['id'])}] = {value(d)}," for d in self.files)
+            return " ".join(f"[SC_BAND_STYLE_{ident(d['id'])}] = {value(d)}," for d in self.files if not d.get("extra"))
 
         braces = lambda v: "{ " + ", ".join(map(str, v)) + " }"
         macros = [("COMP_LOUD", self.loud("comp"), "after the measured loudness of the comps, in their order"),
@@ -212,6 +285,7 @@ class NewStyles:
         for kind, name in (("comp", "COMP"), ("bass", "BASS"), ("drums", "DRUM")):
             macros.append((f"{name}_MOVES", [r for d in self.files for r in d["_moves"][kind]],
                            f"what another take may change, {kind}: rows of band_takes.c"))
+        macros.append(("FEEL_LOOKS", self.look_rows(self.feel_ids), "what single feels change: rows of band_looks.c"))
         out = ["/* GENERATED by tools/bandgen/gen_band_tables.py. Do not edit by hand. */\n"
                "/* What the styles after the first ones add to the tables that are written by hand: fullness,\n"
                " * effect amounts, width, measured loudness and the moves of the takes. Each macro ends such a table. */\n"

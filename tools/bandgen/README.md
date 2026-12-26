@@ -75,7 +75,10 @@ appended to the tables with `--styles <folder>`, and `core/src/band_new_styles.h
 holds the rest as macros, which the hand-written tables end with: fullness, effect amounts, width,
 the measured loudness of new patterns and what another take may change in them. Its sounds are in the
 same file; its progressions are a text file as below. `regen_styles.py` runs all the
-generators in order, measures patterns that have no loudness yet, and updates the expected counts:
+generators in order, measures patterns that have no loudness yet, and updates the expected counts.
+Beside that folder, `feels/ID.json` says what single feels change of a style's sounds and effect
+amounts, and can give one of the first styles another feel at the end of its list, with
+`feels/ID.txt` for progressions that play it (`core/src/band/band_looks.h` reads the result):
 
 ```
 python tools/bandgen/regen_styles.py --private <folder with the private data> --build build/win
