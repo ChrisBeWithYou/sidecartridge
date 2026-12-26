@@ -16,7 +16,6 @@
 9100 Left
 9200 Left
 9300 Left
-9400 Left
 9500 South
 9900 shot jam-02-said-once.bmp
 10000 Down

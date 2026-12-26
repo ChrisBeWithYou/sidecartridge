@@ -135,6 +135,8 @@ enum { X_NAME, X_KEY, X_STYLE, X_FEEL, X_SONG_COUNT };
 static const char *const k_song_extra[X_SONG_COUNT] = { "name", "key", "style", "feel" };
 enum { X_DENSITY, X_PROGRESSION, X_MUTED, X_BAND_COUNT };
 static const char *const k_band_extra[X_BAND_COUNT] = { "density", "progression", "muted-seats" };
+enum { X_KEPT_MODE, X_KEPT_PROGRESSION, X_KEPT_STYLE, X_KEPT_SONG, X_KEPT_COUNT };
+static const char *const k_kept_extra[X_KEPT_COUNT] = { "mode", "progression", "other-style", "song" };
 enum { X_ROLE, X_VOICE, X_PATTERN, X_SEATED, X_PICKED, X_SEAT_COUNT };
 static const char *const k_seat_extra[X_SEAT_COUNT] = { "role", "voice", "pattern", "seated", "picked" };
 
@@ -158,6 +160,7 @@ void song_doc_init(song_doc *d)
         d->band.chair[i].pick_style = -1;
     }
     d->band.style = d->band.progression = -1;
+    d->kept.progression = d->kept.other_style = -1;
     d->band.tier = SC_TIER_GROOVE;
     d->band.richness = d->band.set_tone = d->band.set_space = SONG_AS_STYLE;
     d->band.drummer = 1;
@@ -217,6 +220,49 @@ static bool voice_known(int v)
     return v <= SC_SEAT_ROLE_COUNT || SC_VOICE_IS_INSTRUMENT(v) || SC_VOICE_IS_KIT(v);
 }
 
+/* ---- Numbers with a point ---------------------------------------------------------------- */
+
+/* The C library reads and writes them to the last bit, but with the decimal point of the caller's locale,
+ * which is the caller's business. In a file it is always '.', so it is exchanged on the way. */
+
+static bool in_number(char c) { return (c >= '0' && c <= '9') || c == '-' || c == '+' || c == 'e'; }
+
+/* What the library wrote, for the file. */
+static void to_file(char *s)
+{
+    char *to = s;
+    while (*s) {
+        if (in_number(*s)) {
+            *to++ = *s++;
+        } else { /* the only other thing in it */
+            *to++ = '.';
+            while (*s && !in_number(*s)) ++s;
+        }
+    }
+    *to = 0;
+}
+
+/* `n` characters of a file for the library. False if they do not fit or cannot be a number: no
+ * hexadecimal, no "nan", no "inf". */
+static bool from_file(const char *p, size_t n, char *out, size_t cap)
+{
+    char point[16]; /* "0,0" */
+    const int len = snprintf(point, sizeof point, "%.1f", 0.0) - 2;
+    size_t k = 0;
+    if (len < 1 || (size_t)len + 2 >= sizeof point)
+        return false;
+    for (size_t i = 0; i < n; ++i) {
+        const bool is_point = p[i] == '.';
+        const size_t more = is_point ? (size_t)len : 1u;
+        if ((!is_point && !in_number(p[i])) || k + more >= cap)
+            return false;
+        memcpy(out + k, is_point ? point + 1 : p + i, more);
+        k += more;
+    }
+    out[k] = 0;
+    return k > 0;
+}
+
 /* ---- Writing --------------------------------------------------------------------------- */
 
 typedef struct writer { char *out; size_t cap, n; bool full; } writer;
@@ -248,6 +294,7 @@ static void put_float(writer *w, float v)
         if (strtof(s, NULL) == v)
             break;
     }
+    to_file(s);
     put(w, "%s", s);
 }
 
@@ -305,7 +352,7 @@ static void put_fields(writer *w, const field *f, int count, const void *base)
         put_field(w, &f[i], base);
 }
 
-static void put_chord(writer *w, const sc_song *s, const sc_chord *c)
+static void put_chord(writer *w, uint8_t root, uint8_t mode, const sc_chord *c)
 {
     static const char *const accidental[3] = { "", "b", "#" };
     char symbol[SC_SYMBOL_MAX];
@@ -337,7 +384,7 @@ static void put_chord(writer *w, const sc_song *s, const sc_chord *c)
         put(w, " top=%d", c->top_tone + 1);
     if (octave != 4)
         put(w, " top-octave=%d", octave);
-    sc_chord_symbol(c, s->key_root, s->key_mode, SC_SYMBOL_FULL, symbol, NULL);
+    sc_chord_symbol(c, root, mode, SC_SYMBOL_FULL, symbol, NULL);
     put(w, " # %s\n", symbol);
 }
 
@@ -406,6 +453,30 @@ static void put_seat(writer *w, const song_doc *d, int i)
     put(w, "\n");
 }
 
+/* Only when there is something in it. */
+static void put_kept(writer *w, const song_doc *d)
+{
+    const song_kept *k = &d->kept;
+    const char *prog = k->count ? NULL : progression_word(k->progression), *other = progression_word(k->other_style);
+    const char *end = memchr(k->song, 0, sizeof k->song);
+    char name[SONG_NAME_MAX];
+    (void)clean_name(name, k->song, end ? (size_t)(end - k->song) : sizeof k->song);
+    if (!k->count && !prog && !other && !name[0])
+        return;
+    put(w, "\n[kept-chords]\n");
+    if (other)
+        put(w, "other-style = %s\n", other);
+    if (name[0])
+        put(w, "song = %s\n", name);
+    if (prog)
+        put(w, "progression = %s\n", prog);
+    const uint8_t mode = k->key_mode < SC_MODE_COUNT ? k->key_mode : (uint8_t)SC_MODE_MAJOR;
+    if (k->count)
+        put(w, "mode = %s\n", song_mode_ids[mode]);
+    for (int i = 0; i < k->count && i < SC_MAX_CHORDS; ++i)
+        put_chord(w, d->song.key_root, mode, &k->chord[i]);
+}
+
 size_t song_write(const song_doc *d, char *out, size_t cap)
 {
     writer w = { out, cap, 0, false };
@@ -430,7 +501,7 @@ size_t song_write(const song_doc *d, char *out, size_t cap)
 
     put(&w, "\n[chords]\n");
     for (int i = 0; i < s->chord_count && i < SC_MAX_CHORDS; ++i)
-        put_chord(&w, s, &s->chords[i]);
+        put_chord(&w, s->key_root, s->key_mode, &s->chords[i]);
 
     put(&w, "\n[band]\ndensity = %s\nprogression = %s\n", tier ? tier : sc_tier_id(SC_TIER_GROOVE),
         prog ? prog : "none");
@@ -439,6 +510,7 @@ size_t song_write(const song_doc *d, char *out, size_t cap)
     put_fields(&w, k_band, COUNT(k_band), &d->band);
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         put_seat(&w, d, i);
+    put_kept(&w, d);
     put(&w, "\nend\n");
     if (w.full) {
         out[0] = 0;
@@ -452,7 +524,7 @@ size_t song_write(const song_doc *d, char *out, size_t cap)
 typedef struct span { const char *p; size_t n; } span;
 typedef struct later { span text; int line; } later; /* understood once the whole file is read */
 
-enum { IN_SONG = 0, IN_CHORDS, IN_BAND, IN_SEAT, IN_UNKNOWN = IN_SEAT + SC_MAX_SEATS, SECTIONS };
+enum { IN_SONG = 0, IN_CHORDS, IN_BAND, IN_KEPT, IN_SEAT, IN_UNKNOWN = IN_SEAT + SC_MAX_SEATS, SECTIONS };
 
 typedef struct reader {
     song_doc     doc;
@@ -583,14 +655,9 @@ static bool hex(span s, size_t digits, uint64_t *out)
 
 static bool real(span s, int lo, int hi, float *out)
 {
-    char b[32], *end;
-    if (s.n == 0 || s.n >= sizeof b)
+    char b[64], *end;
+    if (s.n >= 32 || !from_file(s.p, s.n, b, sizeof b))
         return false;
-    for (size_t i = 0; i < s.n; ++i)
-        if (!(s.p[i] >= '0' && s.p[i] <= '9') && s.p[i] != '.' && s.p[i] != '-' && s.p[i] != '+' && s.p[i] != 'e')
-            return false; /* no hexadecimal, no "nan", no "inf" */
-    memcpy(b, s.p, s.n);
-    b[s.n] = 0;
     *out = strtof(b, &end);
     return *end == 0 && end != b && *out >= (float)lo && *out <= (float)hi;
 }
@@ -739,18 +806,17 @@ static bool read_seats(reader *r, span v, uint8_t *mask)
     return true;
 }
 
-static bool read_chord(reader *r, span v)
+static bool read_chord(reader *r, span v, sc_chord *chords, uint8_t *count)
 {
     enum { A_TRIAD, A_SEVENTH, A_TENSIONS, A_BASS, A_LENGTH, A_PUSH, A_TOP, A_OCTAVE, A_COUNT };
     static const char *const attr[A_COUNT] = { "triad", "seventh", "tensions", "bass", "length", "push", "top",
                                                "top-octave" };
-    sc_song *song = &r->doc.song;
     char s[28];
     bool seen[A_COUNT] = { false };
     sc_chord c;
     sc_slot f;
     long n = 0;
-    if (song->chord_count >= SC_MAX_CHORDS)
+    if (*count >= SC_MAX_CHORDS)
         return fail(r, "more than %d chords", SC_MAX_CHORDS);
     memset(&c, 0, sizeof c);
     memset(&f, 0, sizeof f);
@@ -824,7 +890,35 @@ static bool read_chord(reader *r, span v)
             return fail(r, "unknown %s '%s' in a chord", attr[a], shown(val, s));
     }
     sc_slot_pack(c.h, &f);
-    song->chords[song->chord_count++] = c;
+    chords[(*count)++] = c;
+    return true;
+}
+
+static bool read_kept(reader *r, span key, span v)
+{
+    song_kept *k = &r->doc.kept;
+    char s[28];
+    if (is(key, "chord"))
+        return read_chord(r, v, k->chord, &k->count);
+    const int which = find(key, k_kept_extra, X_KEPT_COUNT);
+    if (which < 0) {
+        warn(r, r->line, "unknown setting '%s' skipped", shown(key, s));
+        return true;
+    }
+    if (r->seen[IN_KEPT][which])
+        return fail(r, "%s is there twice", k_kept_extra[which]);
+    r->seen[IN_KEPT][which] = true;
+    if (which == X_KEPT_MODE) {
+        const int m = find(v, song_mode_ids, SC_MODE_COUNT);
+        if (m < 0)
+            warn(r, r->line, "unknown mode '%s', using major", shown(v, s));
+        k->key_mode = (uint8_t)(m < 0 ? SC_MODE_MAJOR : m);
+    } else if (which == X_KEPT_SONG) {
+        if (!clean_name(k->song, v.p, v.n))
+            warn(r, r->line, "the name was too long or had characters that cannot be shown");
+    } else {
+        *(which == X_KEPT_STYLE ? &k->other_style : &k->progression) = read_progression(r, v);
+    }
     return true;
 }
 
@@ -966,6 +1060,8 @@ static bool read_section(reader *r, span s)
         to = IN_CHORDS;
     else if (is(name, "band"))
         to = IN_BAND;
+    else if (is(name, "kept-chords"))
+        to = IN_KEPT;
     else if (is(first, "seat")) {
         if (!whole(number, 1, SC_MAX_SEATS, &n))
             return fail(r, "seats are numbered 1 to %d", SC_MAX_SEATS);
@@ -989,7 +1085,8 @@ static bool read_line(reader *r, span s)
     if (r->ended)
         return fail(r, "there is more after the end");
     /* a # between blanks begins a comment, but not in the name; "#4" is a chord */
-    const bool is_name = r->section == IN_SONG && split(s, '=', &key, &val) && is(trim(key), "name");
+    const char *const name_key = r->section == IN_SONG ? "name" : r->section == IN_KEPT ? "song" : NULL;
+    const bool is_name = name_key && split(s, '=', &key, &val) && is(trim(key), name_key);
     for (size_t i = 1; i < s.n && !is_name; ++i)
         if (s.p[i] == '#' && is_blank(s.p[i - 1]) && (i + 1 == s.n || is_blank(s.p[i + 1])))
             s.n = i;
@@ -1002,17 +1099,19 @@ static bool read_line(reader *r, span s)
         return read_section(r, s);
     if (r->section == IN_UNKNOWN)
         return true;
-    if (!split(s, '=', &key, &val))
+    if (!split(s, '=', &key, &val) || trim(key).n == 0)
         return fail(r, "'%s' is not a setting", shown(s, b));
     key = trim(key);
     val = trim(val);
 
     if (r->section == IN_CHORDS) {
         if (is(key, "chord"))
-            return read_chord(r, val);
+            return read_chord(r, val, r->doc.song.chords, &r->doc.song.chord_count);
         warn(r, r->line, "unknown setting '%s' skipped", shown(key, b));
         return true;
     }
+    if (r->section == IN_KEPT)
+        return read_kept(r, key, val);
     const field *f = r->section == IN_SONG ? k_song : r->section == IN_BAND ? k_band : k_seat;
     const int count = r->section == IN_SONG ? COUNT(k_song) : r->section == IN_BAND ? COUNT(k_band) : COUNT(k_seat);
     const char *const *extra = r->section == IN_SONG ? k_song_extra
@@ -1079,6 +1178,11 @@ static bool finish(reader *r)
     if (!r->seen[IN_SONG][X_KEY] || !r->seen[IN_SONG][X_SONG_COUNT] || !r->seen_section[IN_CHORDS])
         return fail(r, "the %s missing", !r->seen[IN_SONG][X_KEY] ? "key is"
                                          : !r->seen_section[IN_CHORDS] ? "chords are" : "tempo is");
+    if (r->doc.kept.count) { /* the chords are what counts */
+        r->doc.kept.progression = -1;
+        if (!r->seen[IN_KEPT][X_KEPT_MODE])
+            r->doc.kept.key_mode = song->key_mode;
+    }
     if (r->feel.line) {
         const int count = sc_style_feel_count(r->doc.band.style);
         int k = 0;

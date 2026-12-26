@@ -1,4 +1,4 @@
-# The CHORDS list with songs in it, and files that came from a computer. With the folder song_pages.txt
+# The list of all chords with songs in it, and files that came from a computer. With the folder song_pages.txt
 # left, and in it the three files of songs-from-outside, copied just now and with one and the same date
 # (touch -r one of them on the others), so that they are the first three, in the order of their names:
 #   sidecartridge --screen stage --songs-dir songs-test --script chord_list_pages.txt
@@ -11,10 +11,10 @@
 2000 South
 2300 shot list-02-first.bmp
 2400 East
-# CHORDS: your songs above the others
-2600 Left
-2700 Left
-2800 Left
+# the CHORDS row's list: your songs above the others
+2600 Down
+2700 Down
+2800 Down
 2900 South
 3500 shot list-03-chords-top.bmp
 3600 Left
@@ -54,10 +54,9 @@
 9800 East
 9900 East
 # the one typed on a computer has only chords: the ready band sits down to it
-10000 Left
-10100 Left
-10200 Left
-10300 Left
+10000 Up
+10100 Up
+10200 Up
 10500 South
 10900 Up
 11000 Up

@@ -47,7 +47,7 @@ end
   are written anew each time and never read.
 - Blanks around keys and values do not count. Empty lines are allowed anywhere after the first line.
 - Limits: 32768 bytes per file, 255 bytes per line, 32 chords. A usual song takes about 5000
-  bytes, the longest there can be about 10000 with lines of up to 130.
+  bytes, the longest there can be about 14000 with lines of up to 130.
 
 Saving the same song always gives the same bytes. Decimal numbers are written with the fewest
 digits that give the same 32-bit number back, and plainly: `100`, not `1e+02`. Only an amount below
@@ -203,6 +203,23 @@ The two have different names because they are different things. Neither says any
 other, so no pair of values contradicts itself. A muted player still counts as one of the band: the
 others play the notes they play with him.
 
+### 4.5 The chords one can go back to
+
+A song in the application has the player's own chords and those of its style, and one can flip between
+them. The section `[kept-chords]` holds those that are not playing. It is there only when there is
+something to keep, it is never heard, and a file without it opens as it always did. Chords that are built
+in are kept only as an id, never as chords: `chord` lines here are always the player's own.
+
+| Key | Values | Default |
+|---|---|---|
+| `chord` | The player's own chords while others play, a line each as in 4.2 | none |
+| `mode` | Their mode. Their key is the song's | the song's |
+| `progression` | Instead of `chord` lines: the id of the built-in progression of the general list that was picked. With `chord` lines it is not read | none |
+| `other-style` | The id of a progression left over from the style before | none |
+| `song` | The name of the song the player's own chords were taken from, as `name`. With neither `chord` nor `progression` it is about the chords in `[chords]` | none |
+
+A build from before this section skips it with one warning, and goes on in a copy of the song (section 7).
+
 ## 5. Names this build does not know
 
 | Unknown | What is used |
@@ -267,6 +284,8 @@ with the reason, and names ending in `.song.txt`, which it does not load.
 - Players in `muted-seats` stay silent, also with `--drums`. A plain render mutes them in the engine
   before it starts, as the Stage does, so `--live "unmute:bass@1.1.1"` can let one in. A `--print`
   leaves them out as the application's Print page does: they play on unheard and get no stem.
+  One-shots (`drum-shots`, `chord-shots`) are the exception, there as here: they are asked for by
+  instrument, so they are made whether or not its player is muted.
 - `--save-song FILE` writes the song that all other options describe. It renders only if `-o`,
   `--print` or `--session` is given as well, and it writes over a file only with `--replace`.
 

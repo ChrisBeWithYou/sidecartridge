@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum { PART_SUS = 1, PART_POWER = 2, PART_NINTH = 4, PART_LEAD = 8 };
-enum { MERGE_NONE = 0, MERGE_LOAD, MERGE_STYLE, MERGE_KEY, MERGE_MODE, MERGE_HALF, MERGE_CELL = 0x100 };
+enum { MERGE_NONE = 0, MERGE_LOAD, MERGE_STYLE, MERGE_FLIP, MERGE_KEY, MERGE_MODE, MERGE_HALF, MERGE_CELL = 0x100 };
 
 /* ---- What a slot sounds like --------------------------------------------------------------- */
 
@@ -464,12 +464,12 @@ static chord_step *step_at(chord_edit *e, int i)
 }
 
 /* Call before a change at `slot`. The same `merge` twice in a row makes one step. Moving the cursor ends
- * that, but not for what styles bring: there is nothing to tell apart until something is changed, and that
- * makes a step of its own. */
+ * that, but not for what styles bring or for flipping: there is nothing to tell apart until something is
+ * changed, and that makes a step of its own. */
 static void step_begin(chord_edit *e, int slot, int merge)
 {
     if (merge != MERGE_NONE && e->undos && !e->redos &&
-        (merge == e->merge || (merge == MERGE_STYLE && step_at(e, e->undos - 1)->style))) {
+        (merge == e->merge || ((merge == MERGE_STYLE || merge == MERGE_FLIP) && step_at(e, e->undos - 1)->by == merge))) {
         e->merge = merge;
         return;
     }
@@ -481,8 +481,8 @@ static void step_begin(chord_edit *e, int slot, int merge)
     chord_step *s = step_at(e, e->undos++);
     s->song = e->now;
     s->slot = (int8_t)slot;
-    s->whole = merge == MERGE_LOAD || merge == MERGE_STYLE;
-    s->style = merge == MERGE_STYLE;
+    s->whole = merge == MERGE_LOAD || merge == MERGE_STYLE || merge == MERGE_FLIP;
+    s->by = (uint8_t)(s->whole ? merge : MERGE_NONE);
     e->merge = merge;
 }
 
@@ -821,27 +821,19 @@ void chord_lock(chord_edit *e)
     e->last_written = 0;
 }
 
+void chord_song_of(chord_song *s, int source)
+{
+    memset(s, 0, sizeof *s);
+    take_source(s, source);
+}
+
 int chord_edit_as_loaded(const chord_edit *e)
 {
     chord_song s;
-    memset(&s, 0, sizeof s);
-    take_source(&s, e->now.source);
+    chord_song_of(&s, e->now.source);
     if (s.count && s.key_mode != e->now.key_mode) /* the same degrees, other chords */
         return 0;
     return s.count == e->now.count && !memcmp(s.chord, e->now.chord, s.count * sizeof s.chord[0]);
-}
-
-int chord_source_next(int source, int style, int dir)
-{
-    const int first = CHORD_SOURCE_EMPTY, last = sc_progression_count() - 1;
-    const int step = dir < 0 ? -1 : 1;
-    sc_style_prog p, q;
-    if (sc_style_prog_info(source, &p)) /* its neighbour, while that is the same style's */
-        return sc_style_prog_info(source + step, &q) && q.style == p.style ? source + step : dir < 0 ? last : first;
-    if (source + step >= first && source + step <= last)
-        return source + step;
-    const int own = sc_style_prog_at(style, dir < 0 ? sc_style_prog_count(style) - 1 : 0);
-    return own >= 0 ? own : dir < 0 ? last : first;
 }
 
 int chord_source_find(const char *id)
@@ -911,6 +903,27 @@ static void load(chord_edit *e, int source, int key_root, int merge)
 void chord_load(chord_edit *e, int source) { load(e, source, e->now.key_root, MERGE_LOAD); }
 
 void chord_load_with_style(chord_edit *e, int source, int key_root) { load(e, source, key_root, MERGE_STYLE); }
+
+void chord_flip_load(chord_edit *e, int source) { load(e, source, e->now.key_root, MERGE_FLIP); }
+
+void chord_flip_own(chord_edit *e, const chord_song *own)
+{
+    const uint8_t root = e->now.key_root;
+    step_begin(e, -1, MERGE_FLIP);
+    e->now = *own;
+    e->now.key_root = root;
+    e->cursor = 0;
+    e->advance = 0;
+    step_end(e);
+    cursor_keep(e);
+}
+
+int chord_flipped(const chord_edit *e)
+{
+    return e->undos && e->step[(e->head + e->undos - 1) % CHORD_HISTORY].by == MERGE_FLIP;
+}
+
+int chord_flip_back(chord_edit *e) { return chord_flipped(e) && chord_undo(e); }
 
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode)
 {

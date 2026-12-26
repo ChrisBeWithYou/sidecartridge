@@ -187,13 +187,13 @@ static void test_asking(void)
 static void test_home(void)
 {
     fresh("a.song", "A", 0);
-    CHECK(session_leave(&s, ASK_HOME, 0) == LEAVE_GO);
+    CHECK(session_leave(&s, ASK_HOME, NULL, 0) == LEAVE_GO);
     session_ask(&s, ASK_HOME, NULL);
     CHECK(next(1.0) == TASK_HOME && !o.file[0] && session_done(&s, SONG_OK, NULL, 0, 2.0) == SAY_NOTHING);
     CHECK(s.ask == ASK_NONE && next(3.0) == TASK_NONE && !strcmp(s.file, "a.song"));
 
     session_content(&s, 2, 10.0);
-    CHECK(session_owes(&s) && session_leave(&s, ASK_HOME, 0) == LEAVE_GO);
+    CHECK(session_owes(&s) && session_leave(&s, ASK_HOME, NULL, 0) == LEAVE_GO);
     session_ask(&s, ASK_HOME, NULL);
     CHECK(next(10.0) == TASK_SAVE && saved(11.0, SONG_OK) == SAY_NOTHING && next(11.0) == TASK_HOME && !session_owes(&s));
     session_done(&s, SONG_OK, NULL, 0, 12.0);
@@ -209,19 +209,19 @@ static void test_home(void)
     /* the ready band: untouched it goes at once; changed, once a word, and nothing is written */
     fresh("", "", 0);
     session_loose(&s);
-    CHECK(session_leave(&s, ASK_HOME, 0) == LEAVE_GO);
+    CHECK(session_leave(&s, ASK_HOME, NULL, 0) == LEAVE_GO);
     session_content(&s, 2, 1.0);
-    CHECK(session_leave(&s, ASK_HOME, 0) == LEAVE_WARN && session_leave(&s, ASK_HOME, 0) == LEAVE_GO);
+    CHECK(session_leave(&s, ASK_HOME, NULL, 0) == LEAVE_WARN && session_leave(&s, ASK_HOME, NULL, 0) == LEAVE_GO);
     session_ask(&s, ASK_HOME, NULL);
     CHECK(next(2.0) == TASK_HOME);
     session_done(&s, SONG_OK, NULL, 0, 3.0);
 
     /* a print: refused, and that is not the one warning; the others go on as before */
     session_content(&s, 3, 4.0);
-    CHECK(session_leave(&s, ASK_HOME, 1) == LEAVE_PRINTING && session_leave(&s, ASK_SAVE, 1) == LEAVE_GO);
-    CHECK(session_leave(&s, ASK_HOME, 0) == LEAVE_WARN);
+    CHECK(session_leave(&s, ASK_HOME, NULL, 1) == LEAVE_PRINTING && session_leave(&s, ASK_SAVE, NULL, 1) == LEAVE_GO);
+    CHECK(session_leave(&s, ASK_HOME, NULL, 0) == LEAVE_WARN);
     session_content(&s, 4, 5.0);
-    CHECK(session_leave(&s, ASK_NEW, 1) == LEAVE_WARN && session_leave(&s, ASK_OPEN, 1) == LEAVE_GO);
+    CHECK(session_leave(&s, ASK_NEW, NULL, 1) == LEAVE_WARN && session_leave(&s, ASK_NEW, NULL, 1) == LEAVE_GO);
 
     /* without a folder there is nothing to save or to look for */
     session_init(&s, 0);
@@ -231,12 +231,69 @@ static void test_home(void)
     CHECK(next(3.0) == TASK_NEW && next(4.0) == TASK_NONE);
 }
 
+/* What would be lost goes only when the same is asked for twice running, whichever way leads out. */
+static void test_leave(void)
+{
+    static const struct { int ask; const char *file, *word; } way[] = {
+        { ASK_NEW, NULL, "NEW" }, { ASK_HOME, NULL, "TITLE" }, { ASK_OPEN, "a.song", "OPEN" }, { ASK_OPEN, "b.song", "OPEN" }
+    };
+    enum { WAYS = 4 };
+    char line[LEAVE_TEXT_MAX];
+    for (int full = 0; full < 2; ++full) /* the ready band; and a song the card has no room for */
+        for (int i = 0; i < WAYS; ++i)
+            for (int k = 0; k < WAYS + 3; ++k) {
+                fresh("", "", 0);
+                if (!full)
+                    session_loose(&s);
+                session_content(&s, 2, 1.0);
+#define ASK(w) session_leave(&s, way[w].ask, way[w].file, 0)
+#define TOLD(w) (full ? ASK(w) == LEAVE_GO && session_ask(&s, way[w].ask, way[w].file) && next(2.0) == TASK_SAVE_NEW && \
+                        saved(2.0, SONG_FAILED) == SAY_NOT_LEFT : ASK(w) == LEAVE_WARN)
+#define GOES(w) (ASK(w) == LEAVE_GO && !session_owes(&s) && session_ask(&s, way[w].ask, way[w].file) && \
+                 next(3.0) == (way[w].ask == ASK_NEW ? TASK_NEW : way[w].ask == ASK_HOME ? TASK_HOME : TASK_LOAD))
+                CHECK(TOLD(i));
+                session_leave_text(&s, line);
+                CHECK(strstr(line, way[i].word) && strstr(line, full ? "SONG" : "BAND"));
+                if (k < WAYS && k != i) {
+                    CHECK(TOLD(k)); /* something else: told anew, and the first is forgotten */
+                    CHECK(TOLD(i));
+                } else if (k == WAYS) {
+                    session_stay(&s); /* moved along the row, or anything else was pressed */
+                    CHECK(TOLD(i));
+                } else if (k == WAYS + 1) {
+                    CHECK(session_leave(&s, ASK_DELETE, "c.song", 0) == LEAVE_GO);
+                    CHECK(TOLD(i));
+                } else if (k == WAYS + 2 && way[i].ask != ASK_HOME) {
+                    CHECK(session_leave(&s, ASK_HOME, NULL, 1) == LEAVE_PRINTING);
+                    CHECK(TOLD(i));
+                }
+                CHECK(GOES(i));
+                session_stay(&s); /* on its way already */
+#undef ASK
+#undef TOLD
+#undef GOES
+            }
+
+    /* it says what is lost, and a long name leaves room for the rest, never half a character */
+    for (int loose = 0; loose < 2; ++loose) {
+        fresh("a.song", "Porch", 0);
+        if (loose)
+            session_loose(&s);
+        s.let_ask = ASK_HOME;
+        session_leave_text(&s, line);
+        CHECK(strstr(line, "Porch") && strstr(line, "TITLE AGAIN LEAVES IT"));
+        session_rename(&s, "1234567890123456\xC3\xA9 and more", 1.0);
+        session_leave_text(&s, line);
+        CHECK(strstr(line, "1234567890123456") && !strchr(line, '\xC3') && strstr(line, "TITLE AGAIN LEAVES IT"));
+    }
+}
+
 /* The ready band is there to play with: nothing of it is written until somebody saves it. */
 static void test_loose(void)
 {
     fresh("", "", 0);
     session_loose(&s);
-    CHECK(session_state(&s) == FILE_LOOSE && !session_warn(&s)); /* untouched it may go without a word */
+    CHECK(session_state(&s) == FILE_LOOSE && session_leave(&s, ASK_NEW, NULL, 0) == LEAVE_GO); /* untouched it may go without a word */
     for (int i = 0; i < 50; ++i) {
         session_content(&s, 100u + (uint64_t)i, 1000.0 * i);
         CHECK(next(1000.0 * i) == TASK_NONE);
@@ -246,15 +303,15 @@ static void test_loose(void)
     CHECK(next(2e6) == TASK_NONE);
 
     /* another song: told once, then it goes, and it is not written on the way */
-    CHECK(session_warn(&s) && !session_warn(&s));
+    CHECK(session_leave(&s, ASK_NEW, NULL, 0) == LEAVE_WARN && session_leave(&s, ASK_NEW, NULL, 0) == LEAVE_GO);
     session_content(&s, 7, 2e6); /* a change takes that back */
-    CHECK(session_warn(&s) && !session_warn(&s));
+    CHECK(session_leave(&s, ASK_NEW, NULL, 0) == LEAVE_WARN && session_leave(&s, ASK_NEW, NULL, 0) == LEAVE_GO);
     session_ask(&s, ASK_NEW, NULL);
     CHECK(next(2e6) == TASK_NEW);
     session_adopt(&s, "", "", 0); /* the new one saves itself */
     session_content(&s, 1, 2e6);
     session_content(&s, 2, 2e6);
-    CHECK(!session_warn(&s) && next(3e6) == TASK_SAVE_NEW);
+    CHECK(session_leave(&s, ASK_NEW, NULL, 0) == LEAVE_GO && next(3e6) == TASK_SAVE_NEW);
     saved(3e6, SONG_OK);
 
     /* SAVE makes a song of it, and from then on it saves itself; so does COPY, there is nothing to copy yet */
@@ -270,6 +327,82 @@ static void test_loose(void)
         CHECK(next(1e6) == TASK_SAVE_NEW && saved(1e6, SONG_OK) == SAY_SAVED && session_state(&s) == FILE_SAVED);
         session_content(&s, 3, 1e6);
         CHECK(next(2e6) == TASK_SAVE && !strcmp(o.file, "written.song"));
+    }
+}
+
+/* A card takes its time, and the player goes on meanwhile: what is changed after another song was asked
+ * for goes with the old one, and none of it is lost. */
+static void test_meanwhile(void)
+{
+    static const int way[] = { ASK_OPEN, ASK_HOME };
+    static const int task[] = { TASK_LOAD, TASK_HOME };
+    static const char *const file[] = { "b.song", NULL };
+    char line[LEAVE_TEXT_MAX];
+    const song_info b = info("b.song", "B");
+#define THERE(w, t) session_done(&s, SONG_OK, way[w] == ASK_OPEN ? &b : NULL, 0, t)
+    for (int w = 0; w < 2; ++w) {
+        const session_say gone = way[w] == ASK_OPEN ? SAY_OPENED : SAY_NOTHING;
+        /* a song: it is saved, and then it goes */
+        fresh("a.song", "A", 0);
+        session_ask(&s, way[w], file[w]);
+        CHECK(next(1.0) == task[w]);
+        session_content(&s, 2, 2.0);
+        CHECK(THERE(w, 3.0) == SAY_STAYED && !strcmp(s.file, "a.song") && session_dirty(&s));
+        CHECK(next(3.0) == TASK_SAVE && !strcmp(o.file, "a.song") && saved(4.0, SONG_OK) == SAY_NOTHING);
+        CHECK(next(4.0) == task[w] && (way[w] == ASK_HOME || !strcmp(o.file, "b.song")) && THERE(w, 5.0) == gone);
+
+        /* its name is a change as well; and when the card is full it stays */
+        fresh("a.song", "A", 0);
+        session_ask(&s, way[w], file[w]);
+        CHECK(next(1.0) == task[w]);
+        session_rename(&s, "Porch", 2.0);
+        CHECK(THERE(w, 3.0) == SAY_STAYED && next(3.0) == TASK_SAVE && !strcmp(o.name, "Porch"));
+        CHECK(saved(4.0, SONG_FAILED) == SAY_NOT_LEFT && next(4.0) == TASK_NONE && !strcmp(s.name, "Porch"));
+        session_ask(&s, way[w], file[w]); /* without it, then: that is no change since */
+        CHECK(next(5.0) == task[w] && THERE(w, 6.0) == gone);
+
+        /* the ready band, changed or not before: told, and nothing is written; asked for again it goes */
+        for (int before = 0; before < 2; ++before) {
+            fresh("", "", 0);
+            session_loose(&s);
+            if (before) {
+                session_content(&s, 2, 1.0);
+                CHECK(session_leave(&s, way[w], file[w], 0) == LEAVE_WARN && session_leave(&s, way[w], file[w], 0) == LEAVE_GO);
+            }
+            session_ask(&s, way[w], file[w]);
+            CHECK(next(2.0) == task[w]);
+            session_content(&s, 3, 3.0);
+            CHECK(THERE(w, 4.0) == SAY_CHANGED && next(5.0) == TASK_NONE && session_dirty(&s) && !s.file[0]);
+            session_leave_text(&s, line);
+            CHECK(strstr(line, w ? "TITLE AGAIN LEAVES IT" : "OPEN AGAIN LEAVES IT"));
+            CHECK(session_leave(&s, ASK_OPEN, "c.song", 0) == LEAVE_WARN); /* another is told anew */
+            CHECK(session_leave(&s, way[w], file[w], 0) == LEAVE_WARN);
+            CHECK(session_leave(&s, way[w], file[w], 0) == LEAVE_GO && session_ask(&s, way[w], file[w]));
+            CHECK(next(6.0) == task[w] && THERE(w, 7.0) == gone);
+        }
+
+        /* SAVE pressed meanwhile means the one that is still there */
+        fresh("", "", 0);
+        session_loose(&s);
+        session_ask(&s, way[w], file[w]);
+        CHECK(next(1.0) == task[w] && session_ask(&s, ASK_SAVE, NULL) && THERE(w, 2.0) == SAY_STAYED);
+        CHECK(next(2.0) == TASK_SAVE_NEW && saved(3.0, SONG_OK) == SAY_SAVED && !s.loose && next(3.0) == TASK_NONE);
+    }
+#undef THERE
+
+    /* asked for while the list is being read: what the ready band is by then */
+    for (int ask = ASK_NEW; ask <= ASK_OPEN; ++ask) {
+        const char *const which = ask == ASK_OPEN ? "b.song" : NULL;
+        fresh("", "", 0);
+        session_loose(&s);
+        session_reread(&s);
+        CHECK(next(1.0) == TASK_LIST && session_ask(&s, ask, which));
+        session_content(&s, 2, 2.0);
+        session_listed(&s, NULL, 0);
+        session_done(&s, SONG_OK, NULL, 0, 3.0);
+        CHECK(next(3.0) == TASK_STAY && next(4.0) == TASK_NONE && session_dirty(&s));
+        CHECK(session_leave(&s, ask, which, 0) == LEAVE_GO && session_ask(&s, ask, which));
+        CHECK(next(5.0) == (ask == ASK_NEW ? TASK_NEW : TASK_LOAD));
     }
 }
 
@@ -746,30 +879,6 @@ static void test_band(void)
     band_restyle(&b2, 0);
     CHECK(b2.feel == 0 && b2.chair_role[4] == CHAIR_AS_STYLE && b2.take == 7);
 
-    /* the round of progressions has an empty stop, and leaving it can be undone */
-    int stops = 0, empty = 0, source = CHORD_SOURCE_DEMO;
-    do {
-        source = chord_source_next(source, -1, 1);
-        CHECK(chord_source_next(chord_source_next(source, -1, -1), -1, 1) == source && chord_source_name(source)[0]);
-        empty += source == CHORD_SOURCE_EMPTY;
-        ++stops;
-    } while (source != CHORD_SOURCE_DEMO && stops < 1000);
-    CHECK(stops == sc_progression_count() + 2 && empty == 1);
-    /* with a style its own come first, each once, then the general ones with the empty stop, then again */
-    for (int style = 0; style < sc_style_count(); ++style) {
-        const int own = sc_style_prog_count(style), first = sc_style_prog_at(style, 0);
-        source = first;
-        for (int i = 0; i < own; ++i, source = chord_source_next(source, style, 1))
-            CHECK(source == sc_style_prog_at(style, i));
-        CHECK(source == CHORD_SOURCE_EMPTY);
-        for (int i = 0; i < sc_progression_count() + 2; ++i, source = chord_source_next(source, style, 1))
-            CHECK(source == CHORD_SOURCE_EMPTY + i && chord_source_next(chord_source_next(source, style, -1), style, 1) == source);
-        CHECK(source == first && chord_source_next(first, style, -1) == sc_progression_count() - 1);
-        /* the band has changed since: out of the old style's set first, then on to the new one's */
-        const int other = (style + 1) % sc_style_count(), last = sc_style_prog_at(style, own - 1);
-        CHECK(chord_source_next(first, other, 1) == sc_style_prog_at(style, 1) && chord_source_next(last, other, 1) == CHORD_SOURCE_EMPTY);
-        CHECK(chord_source_next(sc_progression_count() - 1, other, 1) == sc_style_prog_at(other, 0));
-    }
     CHECK(!strcmp(sc_progression_id(chord_source_find("I-V-vi-IV")), "I-V-vi-IV"));
     CHECK(chord_source_find("nothing") == CHORD_SOURCE_DEMO);
 
@@ -878,7 +987,7 @@ static session_say work(desk *k, double now)
 static void forget(void)
 {
     static const char *const file[] = { "c-major-1.song", "c-major-2.song", "d-minor-1.song", "last-song.txt",
-        "broken.song", "long.song", "long-2.song", "hand.song", "slip.song.txt", "deleted/c-major-1.song", "deleted/c-major-2.song", "deleted/broken.song", "deleted/d-minor-1.song" };
+        "broken.song", "long.song", "long-2.song", "hand.song", "slip.song.txt", "tune.song", "tune-2.song", "tune-3.song", "deleted/tune.song", "deleted/c-major-1.song", "deleted/c-major-2.song", "deleted/broken.song", "deleted/d-minor-1.song" };
     char p[256];
     for (size_t i = 0; i < sizeof file / sizeof file[0]; ++i) {
         snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file[i]);
@@ -957,6 +1066,68 @@ static int same_file(const char *a, const char *b)
     free(x);
     free(y);
     return same;
+}
+
+static void put_file(const char *file, const char *text)
+{
+    char p[256];
+    snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file);
+    FILE *f = fopen(p, "wb");
+    CHECK(f != NULL);
+    if (f)
+        fputs(text, f), fclose(f);
+}
+
+static int file_is(const char *file, const char *text)
+{
+    char p[256];
+    unsigned char *x;
+    snprintf(p, sizeof p, "%s/%s", DIR_SONGS, file);
+    const size_t n = bytes(p, &x);
+    const int same = x && n == strlen(text) && !memcmp(x, text, n);
+    free(x);
+    return same;
+}
+
+/* A deleted song comes back as the file it was, whatever is in it, also when its name has been taken;
+ * and a song this build does not understand completely is never written over. */
+static void test_whole_files(void)
+{
+#define NEWER "sidecartridge song 1.0\nname = Tune\ntempo = 90\nkey = C major\nglow = 7 # not known here\n\n[chords]\nchord = 1\n\nend\n"
+#define PLAIN "sidecartridge song 1.0\nname = Tune\ntempo = 91\nkey = C major\n\n[chords]\nchord = 4\n\nend\n"
+#define SPOILT "sidecartridge song 1.0\ntempo = lots\nend\n"
+    static desk k;
+    static const char *const old[] = { NEWER, PLAIN, SPOILT };
+    forget();
+    CHECK(song_folder(DIR_SONGS));
+    snprintf(job.dir, sizeof job.dir, "%s", DIR_SONGS);
+    memset(&k, 0, sizeof k);
+    band_init(&k.band, SC_ENGINE_CHIP);
+    chord_edit_init(&k.chords);
+    band_build(&k.band, &k.chords, 0, &k.song);
+    for (int i = 0; i < 3; ++i) {
+        put_file("tune.song", old[i]);
+        session_init(&s, 1);
+        work(&k, 0.0);
+        session_ask(&s, ASK_DELETE, "tune.song");
+        CHECK(work(&k, 1.0) == SAY_DELETED);
+        put_file("tune.song", PLAIN);
+        put_file("tune-2.song", PLAIN);
+        session_ask(&s, ASK_RESTORE, NULL);
+        CHECK(work(&k, 2.0) == SAY_RESTORED && !strcmp(s.list[0].file, "tune-3.song") && s.list[0].bad == (i == 2));
+        CHECK(file_is("tune-3.song", old[i]) && file_is("tune.song", PLAIN) && file_is("tune-2.song", PLAIN));
+        CHECK(!takes_away("deleted/tune.song") && takes_away("tune-3.song") && takes_away("tune-2.song"));
+    }
+
+    /* opened and changed: it goes into a copy, and the file keeps what we do not know */
+    put_file("tune.song", NEWER);
+    session_ask(&s, ASK_OPEN, "tune.song");
+    CHECK(work(&k, 3.0) == SAY_OPENED && s.foreign);
+    k.song.tempo_bpm = 120.0f;
+    look(&k, 4.0);
+    CHECK(work(&k, 1e5) == SAY_KEPT && !strcmp(s.file, "tune-2.song") && file_is("tune.song", NEWER));
+    CHECK(takes_away("tune-2.song") && takes_away("tune.song"));
+    forget();
 }
 
 /* A file print as the Print page makes it. */
@@ -1194,6 +1365,20 @@ static void test_files(const char *render)
     CHECK(work(&k, 9006.0) == SAY_RESTORED && !strcmp(s.file, "long.song"));
     CHECK(song_job_last(&job) == LAST_FOUND && !strcmp(job.info.file, "long.song"));
 
+    /* another song than the open one, but the last one all the same: a new song is not one yet. The next
+     * start looks for no song that is gone; brought back, it is the last one again */
+    session_ask(&s, ASK_NEW, NULL);
+    work(&k, 9007.0);
+    session_adopt(&s, "", "", 0);
+    look(&k, 9007.0);
+    session_ask(&s, ASK_DELETE, "c-major-1.song");
+    CHECK(work(&k, 9008.0) == SAY_DELETED && song_job_last(&job) == LAST_FOUND && !strcmp(job.info.file, "long.song"));
+    session_ask(&s, ASK_DELETE, "long.song");
+    CHECK(work(&k, 9009.0) == SAY_DELETED && song_job_last(&job) != LAST_BROKEN);
+    session_ask(&s, ASK_RESTORE, NULL);
+    CHECK(work(&k, 9010.0) == SAY_RESTORED && !s.file[0]);
+    CHECK(song_job_last(&job) == LAST_FOUND && !strcmp(job.info.file, "long.song"));
+
     /* no folder can be made: told, and nothing is lost */
     session_init(&s, 1);
     work(&k, 0.0);
@@ -1212,14 +1397,17 @@ int main(int argc, char **argv)
     test_autosave();
     test_asking();
     test_home();
+    test_leave();
     test_loose();
     test_chord_list();
     test_style_lines();
     test_names();
+    test_meanwhile();
     test_sheets();
     test_band();
     test_style_song();
     test_left_over();
+    test_whole_files();
     test_files(argc > 1 ? argv[1] : NULL);
     printf("test_songs: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

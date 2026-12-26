@@ -215,6 +215,9 @@ def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> dict:
             rep.fail(f"source {sid}: licence name or link is not its class's")
         if src["revision"] != listed["revision"] or src["license_quote"] != listed["quote"]:
             rep.fail(f"source {sid}: revision or quoted sentence differs from the source list")
+        ships = sorted(lf["save_as"] for lf in listed["licence_file"] if lf.get("ship"))
+        if sorted(lf["name"] for lf in src["license_files"] if lf["shipped"]) != ships:
+            rep.fail(f"source {sid}: the licence files kept are not the ones the source list ships")
         if not re.fullmatch(r"[0-9a-f]{40}", src["revision"]):
             rep.fail(f"source {sid}: revision is not a full commit id")
         for f in NAMING_FIELDS:
@@ -582,8 +585,8 @@ def check_c(path: Path, bank: dict, decoded: dict, rep: Report) -> None:
             total = parts[1:]
         elif parts[:1] == ["credits"]:
             credit_line = parts[1:]
-    if len(got) != len(bank["zones"]):
-        rep.fail(f"C check: {len(got)} zones reported, {len(bank['zones'])} expected")
+    if set(got) != set(range(len(bank["zones"]))):
+        rep.fail(f"C check: {len(got)} zones reported, not exactly zones 0 to {len(bank['zones']) - 1}")
     for i, z in enumerate(bank["zones"]):
         pcm = decoded.get(z["id"])
         if pcm is None or i not in got:

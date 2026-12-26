@@ -1,0 +1,38 @@
+# Leaving a band that is not saved, a song without a style, and where the band page says that it saved. With
+# an empty folder of its own:
+#   sidecartridge --screen title --songs-dir songs-row --script song_row_pages.txt
+1800 South
+2600 Up
+3000 L1
+3300 Up
+3500 Right
+3600 Right
+3700 Right
+3900 South
+4200 shot row-01-new-asked.bmp
+# another way out is not the answer: told again
+4400 Right
+4500 Right
+4800 South
+5300 shot row-02-title-asked.bmp
+# back to NEW, and away and back: told again; then twice running
+5500 Left
+5600 Left
+5900 South
+6400 shot row-03-new-asked-again.bmp
+6600 South
+7300 shot row-04-new-song.bmp
+# the STYLE row of a song without one; the first step to the right is the first style
+7500 L1
+7800 Down
+7900 Down
+8600 shot row-05-no-style.bmp
+8800 Right
+9900 shot row-06-first-style.bmp
+10000 Up
+10100 Up
+10300 Left
+10400 Left
+10600 South
+10900 shot row-07-saved.bmp
+13000 shot row-08-after.bmp

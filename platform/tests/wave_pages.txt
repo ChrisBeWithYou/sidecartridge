@@ -9,7 +9,7 @@
 5100 Down
 5700 shot wave-style.bmp
 5800 Down
-6400 shot wave-busy.bmp
+6400 shot wave-chords.bmp
 6500 Down
 7100 shot wave-players.bmp
 7200 East

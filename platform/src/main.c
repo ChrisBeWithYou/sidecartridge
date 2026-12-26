@@ -18,6 +18,7 @@
 #include "band_state.h"
 #include "bindings.h"
 #include "chord_edit.h"
+#include "chord_flip.h"
 #include "follow.h"
 #include "from_top.h"
 #include "sc_bench.h"
@@ -90,6 +91,7 @@ typedef struct app {
     int           song_pending;
     uint32_t      serial_at_post;
     int           song_dirty;
+    int           leave_asked;      /* this press asked for something of the songs */
     uint64_t      dirty_us;         /* since when the edit copy waits to be posted */
     uint32_t      songs_posted;
 
@@ -127,6 +129,7 @@ typedef struct app {
     band_state    band;
     /* The progression, the key and the mode, with their history: the one place they are kept. */
     chord_edit    chords;
+    chord_flip    flip;                      /* the player's own among the chords one can flip through */
     from_top      top;                       /* whether the next song starts from its first chord */
     follow        follow;                    /* whether that and the tempo go along with the style */
     float         tempo_next, tempo_played;  /* of the song posted last, and of the one the engine has */
@@ -357,6 +360,7 @@ static void chord_notes_from_demo(app *a)
 static void band_apply(app *a)
 {
     band_build(&a->band, &a->chords, a->opt.lineup, &a->edit);
+    flip_look(&a->flip, &a->chords, a->band.style);
     lead_find(a);
     chord_notes_from_demo(a);
     a->song_dirty = 1;
@@ -398,6 +402,22 @@ static void band_set_style(app *a, int style)
     band_apply(a);
 }
 
+/* The next chords or the ones before: the row and the Stage's shortcut go the same round. Returns 0 when
+ * there are no others. */
+static int chords_flip(app *a, int dir)
+{
+    if (!flip_go(&a->flip, &a->chords, a->band.style, dir)) {
+        ui_say(&a->ui, a->band.style < 0 ? "PICK A STYLE: IT BRINGS CHORDS" : "THIS STYLE HAS NO OTHER CHORDS");
+        return 0;
+    }
+    follow_mine(&a->follow);
+    from_top_new(&a->top);
+    band_apply(a);
+    printf("flip: stop %d of %d, '%s'\n", flip_place(&a->flip, &a->chords, a->band.style) + 1,
+           flip_stops(&a->flip, a->band.style), flip_name(&a->flip, &a->chords));
+    return 1;
+}
+
 /* Applies the changes the pages over the Stage ask for. */
 static void band_requests(app *a)
 {
@@ -409,8 +429,14 @@ static void band_requests(app *a)
             sound_picks_join(a->band.sounds, SC_MAX_SEATS);
             break;
         case REQ_DENSITY:
-            a->band.tier = step_wrap(a->band.tier, r.dir, 0, 2);
+            if (a->band.tier + r.dir < SC_TIER_SPARSE || a->band.tier + r.dir > SC_TIER_FULL)
+                continue;
+            a->band.tier += r.dir;
             break;
+        case REQ_CHORDS:
+            if (!chords_flip(a, r.dir))
+                label_slide_reset(&a->ui.pick.chords, 0); /* the name stays put */
+            continue;
         case REQ_PLAYER: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
             int role = picker_next_role(s->enabled ? s->role : -1, picker_home_role(r.seat), r.dir);
@@ -419,7 +445,7 @@ static void band_requests(app *a)
             break;
         }
         case REQ_STYLE:
-            band_set_style(a, step_wrap(a->band.style, r.dir, 0, sc_style_count() - 1));
+            band_set_style(a, style_step(a->band.style, r.dir));
             continue;
         case REQ_SOUND:
         case REQ_FAMILY:
@@ -709,6 +735,8 @@ static void song_take_over(app *a, const song_doc *d)
     hear_end(a);
     band_from_doc(d, &a->band, &a->chords, &a->edit, &a->mute_want);
     follow_mine(&a->follow);
+    flip_from_doc(&a->flip, &a->chords, d);
+    flip_look(&a->flip, &a->chords, a->band.style);
     from_top_new(&a->top);
     a->mutes_due = a->song_dirty = 1;
     lead_find(a);
@@ -745,6 +773,7 @@ static void song_begin(app *a, begin_kind kind, int engine)
     band_init(&a->band, engine);
     chord_edit_init(&a->chords);
     follow_mine(&a->follow);
+    flip_new(&a->flip);
     from_top_new(&a->top); /* NEW can be asked for while the band plays */
     int style = o->style[0] ? style_find(o->style) : -1;
     if (o->style[0] && style < 0)
@@ -792,16 +821,27 @@ static int printing_now(const app *a)
     return a->printer.running || a->live_print != LIVE_OFF;
 }
 
+static void songs_watch(app *a);
+
 static void songs_ask(app *a, int ask, const char *file)
 {
+    songs_watch(a); /* what the presses just before this one changed counts too */
     if (!a->songs.on && ask != ASK_NEW && ask != ASK_HOME) {
         ui_say(&a->ui, "SONGS ARE OFF");
         return;
     }
-    switch (session_leave(&a->songs, ask, printing_now(a))) {
-    case LEAVE_WARN:     ui_say(&a->ui, "NOT SAVED: ASK AGAIN TO LEAVE IT"); break;
+    char line[LEAVE_TEXT_MAX];
+    a->leave_asked = 1;
+    switch (session_leave(&a->songs, ask, file, printing_now(a))) {
+    case LEAVE_WARN:
+        session_leave_text(&a->songs, line);
+        ui_say(&a->ui, line);
+        break;
     case LEAVE_PRINTING: ui_say(&a->ui, "NOT WHILE A PRINT IS BEING MADE"); break;
-    default:             session_ask(&a->songs, ask, file); break;
+    default:
+        a->ui.t_note = -1e9; /* the question is answered */
+        session_ask(&a->songs, ask, file);
+        break;
     }
     if (ask == ASK_SAVE || ask == ASK_COPY) /* somebody wants to keep it, also when the card is full */
         follow_mine(&a->follow);
@@ -813,14 +853,17 @@ static void songs_say(app *a, session_say what, const song_job *j)
         [SAY_SAVED] = "SAVED", [SAY_COPIED] = "YOU ARE NOW IN THE COPY", [SAY_KEPT] = "SAVED AS A COPY",
         [SAY_OPENED] = "", [SAY_DELETED] = "DELETED: R2 BRINGS IT BACK", [SAY_RESTORED] = "IT IS BACK",
         [SAY_NOT_SAVED] = "COULD NOT SAVE: IS THE CARD FULL?",
-        [SAY_NOT_LEFT] = "COULD NOT SAVE: ASK AGAIN TO GO WITHOUT",
+        [SAY_NOT_LEFT] = "",
         [SAY_NOT_OPENED] = "THIS SONG CANNOT BE READ", [SAY_NOT_DELETED] = "COULD NOT DELETE IT",
         [SAY_NOT_RESTORED] = "COULD NOT BRING IT BACK", [SAY_OFF] = "SONGS ARE OFF",
+        [SAY_CHANGED] = "",
     };
     char line[sizeof a->ui.note];
-    if (what == SAY_NOTHING)
+    if (what == SAY_NOTHING || what == SAY_STAYED)
         return;
-    if (what == SAY_OPENED && j->report.warnings) /* this build does not know all that is in it */
+    if (what == SAY_NOT_LEFT || what == SAY_CHANGED)
+        session_leave_text(&a->songs, line);
+    else if (what == SAY_OPENED && j->report.warnings) /* this build does not know all that is in it */
         snprintf(line, sizeof line, "NOT ALL OF IT IS UNDERSTOOD: SAVES TO A COPY");
     else if (what == SAY_NOT_OPENED && j->report.error.line > 0)
         snprintf(line, sizeof line, "LINE %d: %.36s", j->report.error.line, j->report.error.text);
@@ -833,13 +876,20 @@ static void songs_say(app *a, session_say what, const song_job *j)
 
 static double songs_now(void) { return (double)clock_us() / 1000.0; }
 
+/* The song as it goes into a file. */
+static void song_to_doc(const app *a, const char *name, song_doc *d)
+{
+    band_to_doc(&a->band, &a->chords, &a->edit, a->mute_want, name, d);
+    flip_to_doc(&a->flip, &a->chords, a->band.style, d);
+}
+
 /* Tells the session what the song is now, when it is not what it was. */
 static void songs_watch(app *a)
 {
     static char text[SONG_TEXT_MAX];
     if (!a->songs.on)
         return;
-    band_to_doc(&a->band, &a->chords, &a->edit, a->mute_want, "", &a->doc);
+    song_to_doc(a, "", &a->doc);
     if (!a->songs.adopt && !memcmp(&a->doc, &a->seen, sizeof a->doc))
         return;
     a->seen = a->doc;
@@ -856,7 +906,7 @@ static void songs_job_fill(app *a, const song_order *o)
     j->order = *o;
     a->worker_us = clock_us();
     if (o->task == TASK_SAVE || o->task == TASK_SAVE_NEW)
-        band_to_doc(&a->band, &a->chords, &a->edit, a->mute_want, o->name, &j->doc);
+        song_to_doc(a, o->name, &j->doc);
 }
 
 /* What there is when the app begins: the last song, or a band; the ready one under the start screen. */
@@ -896,11 +946,6 @@ static void home(app *a)
         ui_say(&a->ui, "NOT WHILE A PRINT IS BEING MADE");
         return;
     }
-    songs_watch(a);
-    if (session_owes(&a->songs)) { /* changed since it was saved */
-        session_ask(&a->songs, ASK_HOME, NULL);
-        return;
-    }
     melody_up(a, BTN_R1);
     memset(a->chord_on, 0, sizeof a->chord_on);
     a->fill_held = a->transport_playing = a->play_due = 0;
@@ -928,10 +973,11 @@ static void songs_done(app *a)
     ui_mark(&a->ui, &mark);
     if (j->order.task == TASK_LIST)
         session_listed(&a->songs, j->list, j->count);
+    songs_watch(a); /* the player went on while the card was at work */
     const session_say what = session_done(&a->songs, j->result, j->info.file[0] ? &j->info : NULL,
                                           j->report.warnings, songs_now());
     ui_find(&a->ui, &mark);
-    if (j->order.task == TASK_HOME)
+    if (j->order.task == TASK_HOME && what == SAY_NOTHING)
         home(a);
     if (what == SAY_OPENED) {
         song_take_over(a, &j->doc);
@@ -959,6 +1005,8 @@ static void songs_service(app *a)
                                   a->edit.key_mode, &o);
     if (task == TASK_NEW) {
         song_begin_blank(a, a->opt.engine);
+    } else if (task == TASK_STAY) {
+        songs_say(a, SAY_CHANGED, &a->worker.job);
     } else if (task == TASK_HOME && !a->songs.on) {
         home(a);
     } else if (task != TASK_NONE) {
@@ -1011,7 +1059,6 @@ static void song_row_go(app *a)
     case SONG_SAVE:   songs_ask(a, ASK_SAVE, NULL); break;
     case SONG_COPY:   songs_ask(a, ASK_COPY, NULL); break;
     case SONG_NEW:    songs_ask(a, ASK_NEW, NULL); break;
-    case SONG_CHORDS: list_open(a, SHEET_CHORDS); break;
     case SONG_RENAME:
         snprintf(name, sizeof name, "%s", a->songs.name);
         if (!name[0])
@@ -1049,12 +1096,15 @@ static void sheet_choose(app *a)
         if (l.song >= 0) {
             const song_info *i = &a->songs.list[l.song];
             chord_take(&a->chords, i->chord, i->chords, i->mode);
+            flip_taken(&a->flip, &a->chords, i->name);
         } else {
             chord_load(&a->chords, l.source);
         }
         follow_mine(&a->follow);
         from_top_new(&a->top);
         band_apply(a);
+        if (l.source == CHORD_SOURCE_EMPTY && l.song < 0)
+            ui_show(&a->ui, SCREEN_CHORDS); /* it says so: write your own. There R2 brings them back */
         break;
     }
     case SHEET_NAME:
@@ -1488,12 +1538,23 @@ static void button_act(app *a, const input_event *e)
         a->band.drums = !a->band.drums;
         band_apply(a);
         break;
-    case ACT_CHORDS:
-        chord_load(&a->chords, chord_source_next(a->chords.now.source, a->band.style, 1));
+    case ACT_FLIP:
+        if (chords_flip(a, 1)) { /* until it is heard the Stage says NEXT before it */
+            char line[48];
+            snprintf(line, sizeof line, "%.40s", flip_name(&a->flip, &a->chords));
+            ui_say(&a->ui, line);
+        }
+        break;
+    case ACT_FLIP_BACK:
+        if (!chord_flip_back(&a->chords)) {
+            ui_say(&a->ui, "NOTHING FLIPPED");
+            break;
+        }
+        from_top_back(&a->top, &a->chords, 1, 0);
         follow_mine(&a->follow);
-        from_top_new(&a->top);
         band_apply(a);
         break;
+    case ACT_LIST:     list_open(a, SHEET_CHORDS); break;
     case ACT_TEST_PREV:
     case ACT_TEST_NEXT:
         a->test_mode = (a->test_mode + (act == ACT_TEST_NEXT ? 1 : TEST_MODE_COUNT - 1)) %
@@ -1508,7 +1569,10 @@ static void button_act(app *a, const input_event *e)
 
 static void on_button(app *a, const input_event *e)
 {
+    a->leave_asked = 0;
     button_act(a, e);
+    if (e->down && !a->leave_asked)
+        session_stay(&a->songs);
     follow_look(&a->follow, &a->chords, a->edit.tempo_bpm);
 }
 
@@ -2135,6 +2199,8 @@ int main(int argc, char **argv)
     a.ui.chords = &a.chords;
     a.ui.songs = &a.songs;
     a.ui.style = &a.band.style;
+    a.ui.flip = &a.flip;
+    a.ui.following = &a.follow.on;
     a.ui.songs_dir = a.opt.songs_dir;
     title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */
 

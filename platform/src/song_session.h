@@ -8,11 +8,15 @@
  *  - A song that has never been saved gets a file with its first change; the untouched starter does not.
  *  - What is played on START's ready band is not a song until somebody saves it: until then it is
  *    never written, whatever is changed. From then on it is a song like any other.
+ *  - What is changed while another song is being read belongs to the one still there: that is saved, and
+ *    the other is read again. The ready band stays instead, and that is said.
  *  - A song that has been saved goes into the same file again. A new file never takes the place of
  *    another one.
  *  - A file this build did not understand completely is left as it is: the song goes into a copy.
- *  - Nothing is lost when a card is full: the song stays open and says so. Asking for the other song
- *    once more goes there without saving. */
+ *  - Nothing is lost when a card is full: the song stays open and says so. Asking once more goes there
+ *    without saving.
+ *  - Whoever is told that something would be lost has to ask for the very same thing again, with nothing
+ *    pressed in between; anything else is told anew. */
 #ifndef SC_SONG_SESSION_H
 #define SC_SONG_SESSION_H
 
@@ -48,7 +52,8 @@ typedef enum {
     TASK_DELETE,   /* put aside, so that it can come back */
     TASK_RESTORE,
     TASK_NEW,      /* no file: begin a new song now, then call session_adopt */
-    TASK_HOME      /* back to the start screen: look for the last song, as when the app starts */
+    TASK_HOME,     /* back to the start screen: look for the last song, as when the app starts */
+    TASK_STAY      /* no file: the ready band has been changed since it was let go; say SAY_CHANGED */
 } song_task;
 
 typedef struct song_order {
@@ -61,7 +66,9 @@ typedef struct song_order {
 /* What there is to tell after a task. */
 typedef enum {
     SAY_NOTHING = 0, SAY_SAVED, SAY_COPIED, SAY_KEPT, SAY_OPENED, SAY_DELETED, SAY_RESTORED,
-    SAY_NOT_SAVED, SAY_NOT_LEFT, SAY_NOT_OPENED, SAY_NOT_DELETED, SAY_NOT_RESTORED, SAY_OFF
+    SAY_NOT_SAVED, SAY_NOT_LEFT, SAY_NOT_OPENED, SAY_NOT_DELETED, SAY_NOT_RESTORED, SAY_OFF,
+    SAY_STAYED,    /* not another song yet: this one has something to be saved first */
+    SAY_CHANGED    /* the ready band stays: it has been changed since it was let go */
 } session_say;
 
 typedef enum { FILE_OFF = 0, FILE_NEVER, FILE_CHANGED, FILE_SAVING, FILE_SAVED, FILE_FAILED, FILE_LOOSE } file_state;
@@ -78,8 +85,12 @@ typedef struct song_session {
 
     int      ask;                 /* song_ask waiting to be carried out */
     char     ask_file[SONG_FILE_MAX];
-    int      let_go;              /* saving failed: the next time it may be left as it is */
+    int      let_go;              /* told that it would be lost: it may be left as it is, */
+    int      let_ask;             /* by asking for this again, */
+    char     let_file[SONG_FILE_MAX]; /* and OPEN for this file */
     int      failed;
+    uint64_t left;                /* what the song was when it was let go */
+    char     left_name[SONG_NAME_MAX];
 
     int      task;                /* under way */
     int      told;                /* somebody asked for it */
@@ -101,12 +112,16 @@ void session_init(song_session *s, int on);
 void session_adopt(song_session *s, const char *file, const char *name, int foreign);
 /* After session_adopt: this is the ready band, not a song yet. */
 void session_loose(song_session *s);
-/* Before another song is asked for: 1 when the ready band has been changed and would be lost. Only the
- * first time; after that it may go. */
-int  session_warn(song_session *s);
-/* May a song_ask be carried out? The way to the start screen stops the band, so not in a print. */
+/* May a song_ask be carried out? LEAVE_WARN: the ready band has been changed and would be lost; asked for
+ * the same again, it may go. The way to the start screen stops the band, so not in a print. file: OPEN's. */
 typedef enum { LEAVE_GO = 0, LEAVE_WARN, LEAVE_PRINTING } leave_answer;
-leave_answer session_leave(song_session *s, int ask, int printing);
+leave_answer session_leave(song_session *s, int ask, const char *file, int printing);
+/* Something else was pressed: who asks again is told again. */
+void session_stay(song_session *s);
+/* What to tell somebody who has to ask again, after LEAVE_WARN, SAY_NOT_LEFT or
+ * SAY_CHANGED: what is lost, and by what. */
+#define LEAVE_TEXT_MAX 56
+void session_leave_text(const song_session *s, char out[LEAVE_TEXT_MAX]);
 /* It would lose something if it were left now. */
 int  session_owes(const song_session *s);
 /* What the song is now, by its text without the name. */
@@ -123,7 +138,8 @@ void session_rename(song_session *s, const char *name, double now_ms);
 int  session_next(song_session *s, double now_ms, int hold, int root, int mode, song_order *out);
 /* Before the app ends, with nothing under way: the last save if one is needed. */
 int  session_last(song_session *s, int root, int mode, song_order *out);
-/* info: of the song saved, loaded or restored. warnings: of a loaded one. */
+/* info: of the song saved, loaded or restored. warnings: of a loaded one. Tell session_content first what
+ * the song is by now. After TASK_HOME only SAY_NOTHING means that it may be left. */
 session_say session_done(song_session *s, song_result result, const song_info *info, int warnings, double now_ms);
 void session_listed(song_session *s, const song_info *list, int count);
 /* The folder is read again: somebody is about to look at the list. */

@@ -48,12 +48,31 @@ static int due(const song_session *s)
     return session_dirty(s) && !s->loose;
 }
 
-int session_warn(song_session *s)
+static int leaves(int ask) { return ask == ASK_NEW || ask == ASK_OPEN || ask == ASK_HOME; }
+
+/* It is told now: the same again may go. */
+static void told(song_session *s, int ask, const char *file)
 {
-    if (!s->loose || s->let_go || !session_dirty(s))
-        return 0;
     s->let_go = 1;
-    return 1;
+    s->let_ask = ask;
+    put(s->let_file, sizeof s->let_file, file);
+}
+
+void session_stay(song_session *s)
+{
+    if (s->ask == ASK_NONE) /* else it is on its way */
+        s->let_go = 0;
+}
+
+void session_leave_text(const song_session *s, char out[LEAVE_TEXT_MAX])
+{
+    const char *again = s->let_ask == ASK_NEW ? "NEW" : s->let_ask == ASK_HOME ? "TITLE" : "OPEN";
+    char name[18];
+    put(name, sizeof name, s->name[0] ? s->name : s->loose ? "THE BAND" : "THE SONG");
+    if (s->loose)
+        snprintf(out, LEAVE_TEXT_MAX, "%s IS NOT SAVED: %s AGAIN LEAVES IT", name, again);
+    else
+        snprintf(out, LEAVE_TEXT_MAX, "COULD NOT SAVE %s: %s AGAIN LEAVES IT", name, again);
 }
 
 int session_owes(const song_session *s)
@@ -61,11 +80,18 @@ int session_owes(const song_session *s)
     return due(s) && !s->let_go;
 }
 
-leave_answer session_leave(song_session *s, int ask, int printing)
+leave_answer session_leave(song_session *s, int ask, const char *file, int printing)
 {
+    if (!file)
+        file = "";
+    if (ask != s->let_ask || strcmp(file, s->let_file) != 0)
+        session_stay(s);
     if (ask == ASK_HOME && printing)
         return LEAVE_PRINTING;
-    return (ask == ASK_NEW || ask == ASK_OPEN || ask == ASK_HOME) && session_warn(s) ? LEAVE_WARN : LEAVE_GO;
+    if (!leaves(ask) || !s->loose || s->let_go || !session_dirty(s))
+        return LEAVE_GO;
+    told(s, ask, file);
+    return LEAVE_WARN;
 }
 
 static void touched(song_session *s, int was, double now)
@@ -74,6 +100,18 @@ static void touched(song_session *s, int was, double now)
     s->let_go = 0;
     if (!was)
         s->t_first = now;
+}
+
+/* It is let go as it is now. */
+static void let_go_now(song_session *s)
+{
+    s->left = s->now;
+    put(s->left_name, sizeof s->left_name, s->name);
+}
+
+static int changed_since(const song_session *s)
+{
+    return session_dirty(s) && (s->now != s->left || strcmp(s->name, s->left_name) != 0);
 }
 
 void session_content(song_session *s, uint64_t hash, double now)
@@ -126,6 +164,8 @@ int session_ask(song_session *s, int ask, const char *file)
         return 0;
     s->ask = ask;
     put(s->ask_file, sizeof s->ask_file, file ? file : "");
+    if (ask == ASK_NEW || ask == ASK_OPEN || ask == ASK_HOME)
+        let_go_now(s);
     return 1;
 }
 
@@ -309,6 +349,11 @@ int session_next(song_session *s, double now, int hold, int root, int mode, song
         if (session_owes(s))
             return save(s, o, 0, 0, root, mode); /* the wish stays and is carried out after it */
         s->ask = ASK_NONE;
+        if (s->loose && changed_since(s)) {
+            told(s, ask, s->ask_file);
+            return o->task = TASK_STAY;
+        }
+        let_go_now(s);
         if (ask == ASK_NEW)
             return o->task = TASK_NEW;
         if (ask == ASK_HOME)
@@ -346,14 +391,14 @@ int session_last(song_session *s, int root, int mode, song_order *o)
 
 static session_say save_done(song_session *s, song_result result, const song_info *info, double now)
 {
-    const int leaving = s->ask == ASK_NEW || s->ask == ASK_OPEN || s->ask == ASK_HOME;
+    const int leaving = leaves(s->ask);
     if (result != SONG_OK || !info) {
         const int again = s->failed;
         s->failed = 1;
         s->t_retry = now + SESSION_RETRY_MS;
         if (leaving) {
+            told(s, s->ask, s->ask_file);
             s->ask = ASK_NONE;
-            s->let_go = 1;
             return SAY_NOT_LEFT;
         }
         return again && !s->told ? SAY_NOTHING : SAY_NOT_SAVED;
@@ -374,9 +419,27 @@ static session_say save_done(song_session *s, song_result result, const song_inf
     return kept ? SAY_KEPT : !s->told ? SAY_NOTHING : fresh && had ? SAY_COPIED : SAY_SAVED;
 }
 
+/* The other song is there, but this one may not go yet. */
+static session_say stay(song_session *s, int ask)
+{
+    if (s->ask == ASK_SAVE || s->ask == ASK_COPY) /* it was meant for this one */
+        return SAY_STAYED;
+    if (!changed_since(s))
+        return SAY_NOTHING;
+    if (s->ask != ASK_NONE) /* something else is wanted by now */
+        return SAY_STAYED;
+    if (s->loose) {
+        told(s, ask, s->task_file);
+        return SAY_CHANGED;
+    }
+    session_ask(s, ask, s->task_file);
+    return SAY_STAYED;
+}
+
 session_say session_done(song_session *s, song_result result, const song_info *info, int warnings, double now)
 {
     const int task = s->task, good = result == SONG_OK;
+    session_say what;
     s->task = TASK_NONE;
     switch (task) {
     case TASK_SAVE:
@@ -388,6 +451,8 @@ session_say session_done(song_session *s, song_result result, const song_info *i
                 s->list[i].bad |= !strcmp(s->list[i].file, s->task_file);
             return SAY_NOT_OPENED;
         }
+        if ((what = stay(s, ASK_OPEN)) != SAY_NOTHING)
+            return what;
         session_adopt(s, info->file, info->name, warnings > 0);
         list_renew(s, info);
         return SAY_OPENED;
@@ -417,6 +482,8 @@ session_say session_done(song_session *s, song_result result, const song_info *i
         }
         s->orphan = 0;
         return SAY_RESTORED;
+    case TASK_HOME:
+        return stay(s, ASK_HOME);
     default:
         return SAY_NOTHING;
     }

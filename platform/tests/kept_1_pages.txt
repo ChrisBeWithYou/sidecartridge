@@ -1,0 +1,23 @@
+# Your own chords are still there after quitting on another stop, part one: chords of your own, saved, then
+# flipped to one of the style's; the song saves itself. Then kept_2_pages.txt with the same folder, which
+# must be empty before this one:
+#   sidecartridge --screen title --songs-dir songs-kept --script kept_1_pages.txt
+1800 South
+3000 Select+
+3050 R1
+3150 Select-
+3400 West
+3700 North
+4200 L1
+4400 Up
+4600 Right
+4800 South
+5600 shot kept-01-saved.bmp
+5800 Down
+5900 Down
+6000 Down
+6600 shot kept-02-own.bmp
+6800 Right
+7000 Right
+9600 shot kept-03-flipped.bmp
+13000 shot kept-04-saved-itself.bmp

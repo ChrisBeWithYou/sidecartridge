@@ -13,7 +13,7 @@
 #define SONG_FORMAT_MAJOR 1
 #define SONG_FORMAT_MINOR 0
 #define SONG_NAME_MAX     64     /* bytes of UTF-8, NUL included */
-#define SONG_TEXT_MAX     32768  /* no song file is longer; a full one takes less than a third */
+#define SONG_TEXT_MAX     32768  /* no song file is longer; a full one takes less than half */
 #define SONG_LINE_MAX     255
 
 /* The names engines, roles and modes have in files and on the command line. */
@@ -54,10 +54,23 @@ typedef struct song_band {
     song_chair chair[SC_MAX_SEATS]; /* by seat */
 } song_band;
 
+/* Chords one can go back to that are not the ones playing. The player's own are stored as chords; what is
+ * built in only by its id. Not heard. */
+typedef struct song_kept {
+    uint8_t  count;               /* the player's own chords, 0 = none or a progression */
+    uint8_t  key_mode;            /* and their mode; the key is the song's */
+    int16_t  progression;         /* or a progression of the general list, -1 = none */
+    int16_t  other_style;         /* a progression left over from another style, -1 = none */
+    char     song[SONG_NAME_MAX]; /* the song the player's own chords were taken from, may be empty. Without
+                                     any here it is that of the chords playing */
+    sc_chord chord[SC_MAX_CHORDS];
+} song_kept;
+
 typedef struct song_doc {
     char      name[SONG_NAME_MAX]; /* what the player calls it, may be empty */
     sc_song   song;
     song_band band;
+    song_kept kept;
 } song_doc;
 
 /* What a file that says nothing would give: no chords, nobody seated. */
@@ -113,6 +126,11 @@ void song_file_name(char out[SONG_FILE_MAX], const char *name, int n);
 /* Saves under the first such name that is free, making the folder if needed. `path` gets the
  * whole path. */
 song_result song_save_new(const char *dir, const song_doc *d, char *path, size_t cap);
+
+/* The last step of a save, here for its test: `from` becomes `to`. Without `replace` a file that is
+ * there stays as it is and the answer is SONG_EXISTS; whatever else goes wrong is SONG_FAILED. `from` is
+ * still there then. */
+song_result song__take_place(const char *from, const char *to, bool replace);
 
 typedef struct song_entry { char file[SONG_FILE_MAX]; } song_entry;
 /* The song files in a folder in alphabetical order, at most `max` of them. 0 if there is none or

@@ -137,7 +137,8 @@ def main() -> int:
     ap.add_argument("--root", type=Path, default=sg.ROOT)
     ap.add_argument("--rate", type=int, default=48000)
     ap.add_argument("--only", nargs="+")
-    ap.add_argument("--ab", nargs="*", default=list(DEFAULT_AB))
+    ap.add_argument("--ab", nargs="*", help="zones to compare (default: " + ", ".join(DEFAULT_AB)
+                    + ", as far as the cache has their originals)")
     ap.add_argument("--cache", type=Path, default=sg.default_cache())
     args = ap.parse_args()
 
@@ -154,17 +155,22 @@ def main() -> int:
         zones = bank["zones"][ins["first_zone"]: ins["first_zone"] + ins["zone_count"]]
         made += render_instrument(ins, zones, decoded, args.out, args.rate, mi["id"])
 
-    if args.ab and not args.only:
+    ab = DEFAULT_AB if args.ab is None else args.ab
+    if ab and not args.only:
         if not args.cache.is_dir():
             print(f"no cache at {args.cache}: the A/B files are left out")
         else:
             recipe = sg.load_recipe(args.root / sg.RECIPE_FILE)
             by_id = {z["id"]: z for ins in recipe["instruments"] for z in ins["zones"]}
             zones = {z["id"]: z for z in bank["zones"]}
-            for zid in args.ab:
+            for zid in ab:
                 if zid not in zones:
                     print(f"{zid}: no such zone")
                     return 1
+                if args.ab is None and sg.original_path(args.cache, rows[zid]["source_id"],
+                                                        rows[zid]["sha256_original"]) is None:
+                    print(f"{zid}: its original is not in the cache, the A/B file is left out")
+                    continue
                 made.append(render_ab(zones[zid], decoded[zid], rows[zid], by_id[zid],
                                       args.cache, args.out, args.rate))
     for name in made:

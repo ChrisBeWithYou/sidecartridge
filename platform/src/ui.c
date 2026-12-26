@@ -360,6 +360,7 @@ static void keys_spend(ui_state *u)
 void ui_show(ui_state *u, int screen)
 {
     u->sheet.kind = SHEET_NONE;
+    u->help = 0;
     if (u->pick.open)
         toggle_picker(u);
     if (u->print.open)
@@ -462,6 +463,11 @@ static int do_action(ui_state *u, int action)
             u->sheet.kind = SHEET_DELETE;
         break;
     case ACT_SHEET_BACK: sheet_back(&u->sheet); break;
+    case ACT_BUSIER:
+    case ACT_CALMER:
+        if (picker_busy(&u->pick, action == ACT_BUSIER ? 1 : -1, &r))
+            request(u, &r);
+        break;
     case ACT_FX_LESS:
     case ACT_FX_MORE:
     case ACT_FX_STYLE:
@@ -975,6 +981,22 @@ static void draw_melody(ui_state *u, const ui_band *band, const stage_view *v, i
                       ui_octave(u), v->chord);
 }
 
+/* What the band page, the Stage and the Print page say of the chords. Worked out when they have changed. */
+static const flip_words *chords_words(const chord_flip *f, const chord_edit *e, int style)
+{
+    static chord_song seen;
+    static chord_flip seen_flip; /* it knows the names of songs */
+    static int seen_style = -2;
+    static flip_words words;
+    if (seen_style != style || memcmp(&seen, &e->now, sizeof seen) != 0 || memcmp(&seen_flip, f, sizeof seen_flip) != 0) {
+        seen = e->now;
+        seen_flip = *f;
+        seen_style = style;
+        flip_words_make(&words, f, e, style);
+    }
+    return &words;
+}
+
 /* The Print page, or a live print under way, over the Stage. */
 static void draw_print(ui_state *u, const layout *l, const ui_band *band, const stage_view *sv,
                        double step)
@@ -994,6 +1016,7 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     char style[24];
     style_label(band->style, style, sizeof style);
     v.style = style;
+    v.chords = chords_words(u->flip, u->chords, band->style)->name;
     if (u->printing) {
         live_print at;
         print_live_at(&v.st->plan, v.st->count_in, v.st->downbeat, v.st->end, u->heard_frame, &at);
@@ -1066,6 +1089,8 @@ static void title_under(ui_state *u, stage_view *v, double now, title_layout *tl
         v->flower_scale = sl.scale * q->grow;
     }
 }
+
+static int note_shows(const ui_state *u, double now) { return now - u->t_note < u->note_ms; }
 
 static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const stage_pose *pose)
 {
@@ -1149,6 +1174,11 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.density_heard = v.density;
     o.fx_set = band->fx_set;
     o.songs = u->songs;
+    o.chords = u->chords;
+    o.words = chords_words(u->flip, u->chords, band->style);
+    o.chords_wait = v.playing && flip_waits(song, edit);
+    o.sounding = v.playing ? chord_edit_sounding(u->chords, song, v.pos.chord) : -1;
+    o.following = *u->following;
 
     /* the players row shows all eight chairs; otherwise as few as hold the band */
     stage_chair chairs[STAGE_MAX_CHAIRS];
@@ -1215,10 +1245,17 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         }
         note_draw(&u->g, v.w / 2, pk->open && below ? top - 36 : top - 24, /* over the row's own words */
                   "MUTE: press the button under a player");
-    } else if (tnow - u->t_note < u->note_ms && !u->printing && !ui_title(u) && !u->sheet.kind) {
+    } else if (o.chords_wait && edit->chord_count && !chords && !pk->open && !u->print.open && !u->printing && !title && !u->sheet.kind) {
+        stage_layout sl; /* other chords come at the bar line */
+        char line[64];
+        stage_layout_compute(&sl, v.w, v.h, v.chairs);
+        snprintf(line, sizeof line, "NEXT: %.40s", o.words->name);
+        note_draw(&u->g, v.w / 2, sl.feet_y - sl.hit - 36, line);
+    } else if (note_shows(u, tnow) && !u->printing && !ui_title(u) && !u->sheet.kind && !pk->open) {
+        /* the band page's rows fill the screen: there the hint bar makes room for it */
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
-        note_draw(&u->g, v.w / 2, chords || pk->open || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
+        note_draw(&u->g, v.w / 2, chords || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
                   u->note);
     }
     if (melody) {
@@ -1272,7 +1309,7 @@ static void draw_sheet(ui_state *u, const layout *l)
     v.key = chord_edit_key(u->chords);
     v.source = chord_edit_as_loaded(u->chords) ? u->chords->now.source : CHORD_SOURCE_EMPTY - 1;
     song_sheet_draw(&u->g, &u->sheet, &v);
-    if (v.now - u->t_note < u->note_ms)
+    if (note_shows(u, v.now))
         note_draw(&u->g, v.w / 2, v.h - HINT_BAR_H - 34, u->note);
 }
 
@@ -1307,6 +1344,8 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
         return; /* the screen itself says what to press */
     else if (with_band(screen) && !u->print.open && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
         hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing, band->style >= 0);
+    else if (with_band(screen) && u->pick.open && !u->sheet.kind && note_shows(u, now_ms(u)))
+        note_bar_draw(&u->g, l->out_w, l->out_h, u->note);
     else
         hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing, band->style >= 0);
 }
@@ -1436,7 +1475,7 @@ static void picker_service(ui_state *u, const ui_band *band)
         else
             label_slide_go(&u->pick.crate, band->style, u->style_dir, t);
     }
-    if (shown && !u->help && !u->sheet.kind && u->pick.row == ROW_STYLE) { /* flipping through on a held direction */
+    if (shown && !u->help && !u->sheet.kind && (u->pick.row == ROW_STYLE || u->pick.row == ROW_CHORDS)) { /* flipping through on a held direction */
         int b = press_repeat(&u->press, (1u << BTN_LEFT) | (1u << BTN_RIGHT), u->now_us);
         if (b >= 0 && !(u->eaten & (1u << b))) /* not the press that closed the help page */
             do_action(u, b == BTN_RIGHT ? ACT_NEXT : ACT_PREV);
