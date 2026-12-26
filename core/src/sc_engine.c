@@ -61,6 +61,7 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc__tape_init(&e->tape, lines, e->noise, cfg->sample_rate);
     sc__vinyl_init(&e->vinyl, e->noise, cfg->sample_rate);
     sc__tone_init(&e->tone, cfg->sample_rate);
+    sc__shape_init(&e->shape, cfg->sample_rate);
     e->print.mix_mask = 0xFFu;
     atomic_init(&e->played.count, 0u);
     e->print.base_slot = 0xFFu;
@@ -255,6 +256,7 @@ void sc__engine_cut(sc_engine *e)
     sc__ens_clear(&e->ens);
     sc__room_clear(&e->room);
     sc__tone_clear(&e->tone);
+    sc__shape_clear(&e->shape);
     sc__tape_clear(&e->tape);
     sc__vinyl_clear(&e->vinyl);
     sc_queue_clear(&e->queue);
@@ -596,6 +598,34 @@ static void thicken(sc_engine *e, int64_t at, uint32_t len, const uint8_t sided[
     }
 }
 
+/* Pump and swell: the last thing before a seat's level. A one-shot stands still. */
+static void ride(sc_engine *e, int64_t at, uint32_t len, const uint8_t mixed[SC_MAX_SEATS],
+                 const uint8_t sided[SC_MAX_SEATS], const uint8_t sounding[SC_MAX_SEATS])
+{
+    if (!e->has_song)
+        return;
+    const sc_song *song = &e->songs[e->play_slot];
+    float gain[SC_CHUNK];
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        sc_shape_want want;
+        sc__shape_want(song, p, e->gen.running && !e->slice.len, &want);
+        if (want.runs) {
+            sc__shape_song(&e->shape, song, e->song_serial, e->play_slot);
+            want.serial = e->song_serial;
+            want.slot = e->play_slot;
+            want.anchor = (int32_t)(((e->play_origin % e->shape.loop) + e->shape.loop) % e->shape.loop);
+            if (song->seats[p].role != SC_SEAT_LEAD)
+                want.held = e->hold.now.id;
+        }
+        if (!sc__shape_gain(&e->shape, song, p, &want, sounding[p] != 0, at, gain, len) || !mixed[p])
+            continue;
+        for (uint32_t i = 0; i < len; ++i)
+            e->part_buf[p][i] *= gain[i];
+        for (uint32_t i = 0; sided[p] && i < len; ++i)
+            e->side_buf[p][i] *= gain[i];
+    }
+}
+
 /* From the mix to the output: width, limiter, peaks. `wide`: side_out holds something.
  *
  * The limiter has two steps. The first is the mono one: instant attack, smooth release, set by
@@ -810,6 +840,7 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
     }
     colour(e, pos, len, mixed, sided, kit);
     thicken(e, pos, len, sided);
+    ride(e, pos, len, mixed, sided, sounding);
 
     const float step = e->gain_step;
 

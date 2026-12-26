@@ -128,4 +128,7 @@
     { SC_BAND_DRUM_house_ride, ANY, 1, { { 27, SC_BAND_HIT_GHOST, SC_BAND_DV_SNARE } } }, \
     { SC_BAND_DRUM_house_ride, END, 2, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE } } },
 
+/* pump and swell: rows of sc_amounts.c */
+#define SC_NEW_STYLES_SHAPE
+
 #endif

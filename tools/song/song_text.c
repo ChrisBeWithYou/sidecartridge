@@ -12,7 +12,7 @@
  * rely on this alone. */
 _Static_assert(sizeof(sc_feel) == 14, "sc_feel changed: see the comment above");
 _Static_assert(sizeof(sc_patch) == 20, "sc_patch changed: see the comment above");
-_Static_assert(sizeof(sc_seat) == 60, "sc_seat changed: see the comment above");
+_Static_assert(sizeof(sc_seat) == 64, "sc_seat changed: see the comment above");
 _Static_assert(offsetof(sc_song, chords) == 32, "sc_song changed: see the comment above");
 
 const char *const song_engine_ids[SC_ENGINE_COUNT] = {
@@ -27,6 +27,7 @@ const char *const song_role_ids[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp",
 
 static const char *const k_character[SC_CHAR_COUNT] = { "native", "clean" };
 static const char *const k_strum[] = { "up", "down", "alternate" };
+static const char *const k_curve[] = { "even", "late", "early" };
 static const char *const k_push[SC_PUSH_COUNT] = { "none", "16th", "8th", "quarter" };
 const char *const song_mode_ids[SC_MODE_COUNT] = {
     "major", "minor", "dorian", "mixolydian", "phrygian", "lydian", "harmonic-minor", "melodic-minor",
@@ -71,6 +72,9 @@ static const field k_song[] = {
     SONG("newer-parts", K_YESNO, drums_next, 0, 1),
     SONG("tone", K_I8, tone, -100, 100),
     SONG("space", K_I8, space, -100, 100),
+    SONG("pump", K_I8, pump, -100, 100),
+    SONG("pump-release", K_U8, pump_release, 0, 255),
+    SONG("pump-every-beat", K_YESNO, pump_four, 0, 1),
     SONG("width", K_U8, width, 0, 100),
     SONG("tape", K_U8, tape, 0, 100),
     SONG("vinyl", K_U8, vinyl, 0, 100),
@@ -126,6 +130,12 @@ static const field k_seat[] = {
     SEAT("room", K_U8, room, 0, 100),
     SEAT("tone", K_U8, tone, 0, 100),
     SEAT("sweep", K_U8, sweep, 0, SC_MAX_LOOP_BARS),
+    SEAT("pump", K_U8, pump, 0, 100),
+    SEAT("swell-from", K_U8, swell_from, 0, 100),
+    SEAT("swell-to", K_U8, swell_to, 0, 100),
+    SEAT("swell-beats", K_U8, swell_beats, 0, 255),
+    SEAT("swell-turn", K_U8, swell_turn, 0, 99),
+    { "swell-curve", K_WORD, offsetof(sc_seat, swell_curve), 0, COUNT(k_curve) - 1, SC_SWELL_EVEN, NULL, 0, k_curve },
     SEAT("pan", K_I8, pan, -100, 100),
     SEAT("spread", K_U8, spread, 0, 100),
     SEAT("voice-cap", K_U8, voice_cap, 0, SC_MAX_VOICES),

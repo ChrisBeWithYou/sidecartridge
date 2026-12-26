@@ -16,6 +16,7 @@
 #include "sc_ring.h"
 #include "sc_rng.h"
 #include "sc_room.h"
+#include "sc_shape.h"
 #include "sc_stereo.h"
 #include "sc_tape.h"
 #include "sc_tone.h"
@@ -307,6 +308,7 @@ struct sc_engine {
     sc_ens_rack    ens;     /* and its lines follow those */
     sc_room        room;    /* and so on */
     sc_tone_rack   tone;
+    sc_shape_rack  shape;
     sc_tape        tape;    /* on the whole mix; its lines come last */
     sc_vinyl       vinyl;
     sc_side_bus    side[2]; /* low cut of the side: the mix, the stem of a print */

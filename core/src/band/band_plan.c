@@ -129,6 +129,50 @@ static void pin_top(sc_band_voicing *v, int top, bool rooted, bool lift)
 /* sc_feel.voicing: 0 = default, 1.. = a template, then the keys voicing. */
 #define VOICING_KEYS (SC_BAND_VT_COUNT + 1)
 
+/* What a block is made of: the chord as it is stated in close position, its tensions and what the player
+ * adds an octave higher. */
+static int block_tones(const sc_harmony_frame *f, int richness, uint8_t iv[SC_BAND_MAX_TONES])
+{
+    uint16_t allowed;
+    const int n = chord_tones(f, richness, iv, &allowed);
+    for (int i = 0; i < n; ++i) {
+        bool close = iv[i] >= 10 && !(f->stated_mask & (1u << iv[i])); /* an added seventh */
+        for (int k = 0; k < f->tone_count && k < SC_MAX_CHORD_NOTES; ++k)
+            close = close || (f->tone_iv[k] == iv[i] && f->tone_role[k] != SC_ROLE_TENSION);
+        if (!close)
+            iv[i] = (uint8_t)(iv[i] + 12);
+    }
+    return n;
+}
+
+/* The pattern's shape moves in parallel. A voicing the user picked for the seat comes first. */
+static bool in_blocks(const sc_song *song, int seat)
+{
+    const sc_feel *feel = &song->seats[seat].feel;
+    return (feel->voicing == 0 || feel->voicing > VOICING_KEYS) && feel->pattern >= 1 &&
+           feel->pattern <= SC_BAND_COMP_COUNT &&
+           (sc_band_comp_patterns[feel->pattern - 1].flags & SC_BAND_PAT_PARALLEL);
+}
+
+/* Every chord by itself: nothing leads, so nothing depends on where the loop came from. With
+ * SC_BAND_PAT_CONSTANT all of them have the quality of the first. */
+static void build_blocks(sc_band_plan *plan, const sc_song *song, int seat)
+{
+    const bool constant = sc_band_comp_patterns[song->seats[seat].feel.pattern - 1].flags & SC_BAND_PAT_CONSTANT;
+    const int richness = sc_seat_richness(song, seat);
+    for (int i = 0; i < plan->tl.count; ++i) {
+        const sc_band_window *w = &plan->tl.win[i];
+        const sc_harmony_frame *f = &song->frames[w->slot];
+        sc_band_voicing *v = &plan->seat[seat].voicing[w->slot];
+        uint8_t iv[SC_BAND_MAX_TONES];
+        const int n = block_tones(constant ? &song->frames[0] : f, richness, iv);
+        sc_band_voice_block(f->root_pc, song->key_root % 12, iv, n, v);
+        const int top = constant ? -1 : pinned_note(&song->chords[w->slot], f);
+        if (top >= 0) /* one the user pinned is worth more than the shape */
+            pin_top(v, top, true, plan->lift != 0);
+    }
+}
+
 /* One pass over the chords in loop order. `lead` is the voicing before the first chord
  * (count 0: none) and comes back as the last one. */
 static void lead_pass(sc_band_plan *plan, const sc_song *song, int seat, sc_band_voicing *lead)
@@ -175,6 +219,10 @@ static void lead_pass(sc_band_plan *plan, const sc_song *song, int seat, sc_band
 static void build_voicings(sc_band_plan *plan, const sc_song *song, int seat)
 {
     sc_band_voicing lead = { 0, { 0 } };
+    if (in_blocks(song, seat)) {
+        build_blocks(plan, song, seat);
+        return;
+    }
     lead_pass(plan, song, seat, &lead);
     /* The loop goes round: lead the first chord from the last one, unless the line has
      * drifted away from its register, in which case the top of the form starts afresh. */
@@ -245,7 +293,7 @@ static void turn_voicings(sc_band_plan *plan, const sc_song *song, int seat)
     const uint32_t seed = song->seats[seat].take_seed;
     const int slots = sc__song_chord_count(song);
     const bool pad = sp->play == SC_BAND_PLAY_PAD;
-    if (!pad && song->seats[seat].feel.voicing != 0)
+    if (!pad && (song->seats[seat].feel.voicing != 0 || in_blocks(song, seat)))
         return;
     const uint32_t turns = sc_band_take_turns(seed, (uint8_t)seat, slots);
     for (int i = 0; i < slots; ++i) {
@@ -616,7 +664,7 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
         if (st->role == SC_SEAT_CHORDS && entry < SC_BAND_COMP_COUNT) {
             sp->play = SC_BAND_PLAY_COMP;
             sp->index = (uint8_t)entry;
-            sp->keys = st->feel.voicing == VOICING_KEYS;
+            sp->keys = st->feel.voicing == VOICING_KEYS || in_blocks(song, p);
             if (bare) {
                 sp->play = SC_BAND_PLAY_HOLD;
                 build_voicings(plan, song, p);
@@ -923,6 +971,11 @@ int sc_band_strike(const sc_band_plan *plan, const sc_song *song, int seat, int6
 }
 
 /* ---- Fills on demand ------------------------------------------------------------------- */
+
+int64_t sc_band_song_tick(const sc_song *song, int64_t tick)
+{
+    return played_tick(song, song_swing(song), false, tick);
+}
 
 int64_t sc_band_live_tick(const sc_song *song, int seat, int64_t tick)
 {

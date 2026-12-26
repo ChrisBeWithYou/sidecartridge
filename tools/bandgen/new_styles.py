@@ -18,7 +18,12 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
     plain              the groove of the plain drummer (its groove has "plain": true), or null
     effects            echo [chords section arp lead], ensemble [section chords],
                        tone [chords section arp, bars of a sweep], room [chords section arp lead drums],
-                       width; all 0 to 100, but for the sweep: 0 to 32
+                       width; all 0 to 100, but for the sweep: 0 to 32. May have "pump" and "swell"; a feel may
+                       have them too, and then they are used in place of the style's:
+                         pump   {"chords" "section" "bass" "arp" "lead": 0 to 100, those left out 0,
+                                "release": percent of a beat, 10 to 200, "kicks": "groove" | "four"}
+                         swell  {"chords" | "section": {"from": level, "to": level (0 to 100), "over": "chord" |
+                                "loop" | beats, "turn": percent, "curve": "even" | "late" | "early"}}
     loud               {"comp": {id: n}, "bass": {id: n}} for its new patterns, from sc_loudness
     sounds             read by the generator of sc_style_sounds.h
     newComp newBass cells grooves   as in feels.json
@@ -47,6 +52,8 @@ KEYS = {"id", "label", "key", "depth", "richness", "progressions", "leadScales",
         "effects", "loud", "moves", "sounds", "newComp", "newBass", "cells", "grooves", "note"}
 EFFECTS = {"echo": 4, "ensemble": 2, "tone": 4, "room": 5}
 TIERS = ["sparse", "groove", "full"]
+PUMPED = ("chords", "section", "bass", "arp", "lead")
+CURVES = ("even", "late", "early")
 LOUD_UNKNOWN = 170  # until it is measured
 MOVES_MAX, ANY_MIN, END_MIN = 12, 4, 1  # of one pattern
 TARGET = {"chord": 1, "shell": 2, "root5": 3, "pedal": 4, "top": 5}
@@ -95,7 +102,7 @@ class NewStyles:
         if d["key"] not in NATURALS or d["richness"] not in (0, 1, 2):
             bad("key or richness")
         fx = d["effects"]
-        if set(fx) != set(EFFECTS) | {"width"} or any(len(fx[k]) != n for k, n in EFFECTS.items()):
+        if set(fx) - {"pump", "swell"} != set(EFFECTS) | {"width"} or any(len(fx[k]) != n for k, n in EFFECTS.items()):
             bad(f"effects need {dict(EFFECTS)} and width")
         if any(not 0 <= v <= 100 for k in EFFECTS for v in fx[k]) or not 0 <= fx["width"] <= 100 or fx["tone"][3] > 32:
             bad("an effect amount is out of range")
@@ -111,7 +118,8 @@ class NewStyles:
             "feel": {"swing": "straight", "backingStyle": "pad"}, "padRole": "sustain" if d["section"] else None}
         rows = []
         for n, f in enumerate(d["feels"]):
-            row = {k: v for k, v in f.items() if k != "lane"}
+            self.constant(d, f, bad)
+            row = {k: v for k, v in f.items() if k not in ("lane", "pump", "swell")}
             if n == 0: # the generator takes a first feel from the arrangements
                 ens = {"drums": "on", "bass": "on", "comp": "on", "pad": "on" if d["section"] else "off"}
                 lane = [{"id": "stab", "cell": f["lane"]}] if "lane" in f else []
@@ -128,7 +136,51 @@ class NewStyles:
         if d["plain"] and d["plain"] not in d["grooves"]:
             bad(f"the plain groove {d['plain']} is not in grooves")
         self.moves(d, bad)
+        d["_shapes"] = self.shapes(d, bad)
         self.files.append(d)
+
+    @staticmethod
+    def constant(d: dict, f: dict, bad) -> None:
+        """A chords pattern of constant quality leaves the harmony: nobody else may say the third."""
+        for comp, bass in zip(f["comp"], f["bass"]):
+            if "constant" not in d["newComp"].get(comp, {}).get("flags", []):
+                continue
+            if d["section"]:
+                bad(f"{comp} has constant quality: no section beside it, whose pad has the chords' own thirds")
+            wrong = {iv for _, iv, _ in d["newBass"].get(bass, {}).get("hits", [])} - {0, 7, 12}
+            if wrong or bass not in d["newBass"]:
+                bad(f"{comp} has constant quality: beside it a new bass figure of 0, 7 and 12 only, not {bass}")
+
+    @staticmethod
+    def shapes(d: dict, bad) -> list[str]:
+        """Rows of sc_amounts.c: the feels that have a pump or a swell of their own, then the style's."""
+        out, usual = [], {k: d["effects"].get(k) for k in ("pump", "swell")}
+        whole = lambda v, lo, hi: isinstance(v, int) and lo <= v <= hi
+        for n, f in [*enumerate(d["feels"]), ("SC_BAND_NONE", usual)]:
+            if not (f.get("pump") or f.get("swell") or "pump" in f and usual["pump"] or "swell" in f and usual["swell"]):
+                continue
+            pump, swell = (f.get(k, usual[k]) or {} for k in ("pump", "swell"))
+            amounts = [pump.get(k, 0) for k in PUMPED]
+            release, kicks = pump.get("release", 75), pump.get("kicks", "groove")
+            if set(pump) - set(PUMPED) - {"release", "kicks"} or not all(whole(v, 0, 100) for v in amounts) or \
+                    not whole(release, 10, 200) or kicks not in ("groove", "four"):
+                bad(f"the pump {pump} is not understood")
+            if set(swell) - {"chords", "section"}:
+                bad(f"a swell is for chords and section, not {sorted(swell)}")
+            two = []
+            for who in ("chords", "section"):
+                if who not in swell:
+                    two.append("{ 0 }")
+                    continue
+                w = {"from": 100, "to": 100, "over": "chord", "turn": 0, "curve": "even", **swell[who]}
+                beats = {"chord": 0, "loop": 255}.get(w["over"], w["over"]) if w["over"] != 0 else None
+                if len(w) != 5 or not all(whole(w[k], 0, 100) for k in ("from", "to")) or w["from"] == w["to"] or \
+                        not whole(beats, 0, 255) or not whole(w["turn"], 0, 99) or w["curve"] not in CURVES:
+                    bad(f"the swell {swell[who]} is not understood")
+                two.append(f"{{ {100 - w['from']}, {100 - w['to']}, {beats}, {w['turn']}, {CURVES.index(w['curve'])} }}")
+            out.append(f"{{ SC_BAND_STYLE_{ident(d['id'])}, {n}, {{ {', '.join(map(str, amounts))} }}, {release}, "
+                       f"{int(kicks == 'four')}, {{ {', '.join(two)} }} }},")
+        return out
 
     def moves(self, d: dict, bad) -> None:
         """Turns the moves into rows of the C tables, checked."""
@@ -216,6 +268,7 @@ class NewStyles:
         for kind, name in (("comp", "COMP"), ("bass", "BASS"), ("drums", "DRUM")):
             macros.append((f"{name}_MOVES", [r for d in self.files for r in d["_moves"][kind]],
                            f"what another take may change, {kind}: rows of band_takes.c"))
+        macros.append(("SHAPE", [r for d in self.files for r in d["_shapes"]], "pump and swell: rows of sc_amounts.c"))
         out = ["/* GENERATED by tools/bandgen/gen_band_tables.py. Do not edit by hand. */\n"
                "/* What the styles after the first ones add to the tables that are written by hand: fullness,\n"
                " * effect amounts, width, measured loudness and the moves of the takes. Each macro ends such a table. */\n"

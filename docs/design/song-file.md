@@ -47,7 +47,7 @@ end
   are written anew each time and never read.
 - Blanks around keys and values do not count. Empty lines are allowed anywhere after the first line.
 - Limits: 32768 bytes per file, 255 bytes per line, 32 chords. A usual song takes about 5000
-  bytes, the longest there can be about 14000 with lines of up to 130.
+  bytes, the longest there can be about 15000 with lines of up to 130.
 
 Saving the same song always gives the same bytes. Decimal numbers are written with the fewest
 digits that give the same 32-bit number back, and plainly: `100`, not `1e+02`. Only an amount below
@@ -107,6 +107,9 @@ makes of them is stored (it takes a pan of 120 for 100).
 | `swing_ease` | `swing-ease` | yes, no | no |
 | `drums_next` | `newer-parts` | yes, no | no |
 | `tone`, `space` | `tone`, `space` | -100 to 100 | 0 |
+| `pump` | `pump` | -100 to 100, like `tone` and `space` | 0 |
+| `pump_release` | `pump-release` | 0 to 255 percent of a beat; 0 counts as 75 | 0 |
+| `pump_four` | `pump-every-beat` | yes, no | no |
 | `width` | `width` | 0 to 100 | 0 |
 | `tape`, `vinyl` | `tape`, `vinyl` | 0 to 100; 0 is off | 0 |
 | `hardware` | `hardware` | yes, no. Hardware mode: the old chips as they were heard, without our effects. The seats' own amounts and places are stored as they are and wait for `no` | no |
@@ -166,6 +169,10 @@ length of the loop is the sum of the chords' lengths, at most 32 bars, and is no
 | `richness` | `richness` | 0 to 4, or `follow` | 0 |
 | `echo`, `room`, `tone`, `spread` | the same names | 0 to 100 | 0 |
 | `sweep` | `sweep` | 0 to 32 | 0 |
+| `pump` | `pump` | 0 to 100 | 0 |
+| `swell_from`, `swell_to` | `swell-from`, `swell-to` | 0 to 100 percent under full level | 0 |
+| `swell_beats`, `swell_turn` | `swell-beats`, `swell-turn` | 0 to 255 beats, 0 being the chord; 0 to 99 percent | 0 |
+| `swell_curve` | `swell-curve` | `even`, `late`, `early` | `even` |
 | `pan` | `pan` | -100 to 100 | 0 |
 | `voice_cap` | `voice-cap` | 0 to 32 | 0 |
 | `player` | `player` | 0 to 254, or `edited` | `edited` |

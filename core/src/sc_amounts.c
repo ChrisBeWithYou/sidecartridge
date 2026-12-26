@@ -55,6 +55,24 @@ static const style_room k_style_room[SC_BAND_STYLE_COUNT] = {
     SC_NEW_STYLES_ROOM
 };
 
+/* The most PUMP asks for, by role. What a player plays by hand, and the kick itself, are not pushed. */
+static const uint8_t k_full_pump[SC_SEAT_ROLE_COUNT] = {
+    [SC_SEAT_CHORDS] = 75, [SC_SEAT_BASS] = 60, [SC_SEAT_ARP] = 70, [SC_SEAT_SECTION] = 85
+};
+
+/* Pump and swell of a style: a row for one of its feels, or for all that have none (SC_BAND_NONE).
+ * A missing style has neither. */
+typedef struct style_shape {
+    uint8_t style, feel;
+    uint8_t pump[5];              /* chords, section, bass, arp, lead */
+    uint8_t release, four;
+    uint8_t swell[2][5];          /* chords, section: from, to, beats, turn, curve as in sc_seat */
+} style_shape;
+static const style_shape k_style_shape[] = {
+    SC_NEW_STYLES_SHAPE
+    { SC_BAND_NONE, SC_BAND_NONE, { 0 }, 0, 0, { { 0 } } }
+};
+
 /* The room each kit has in its own sound: the role's kit, then the extra ones. It is taken off
  * what the drums send, so a kit recorded in a room is not put into another. All built-in kits are
  * dry: the tails they have are those of the drums. */
@@ -111,6 +129,14 @@ float sc__seat_room(const sc_song *song, int seat)
     return has ? (float)sc__kit_send((int)(asked * 100.0f + 0.5f), has) / 100.0f : asked;
 }
 
+float sc__seat_pump(const sc_song *song, int seat)
+{
+    const sc_seat *st = &song->seats[seat];
+    if (st->role == SC_SEAT_DRUMS)
+        return 0.0f;
+    return scaled(st->pump, k_full_pump[st->role < SC_SEAT_ROLE_COUNT ? st->role : SC_SEAT_CHORDS], song->pump);
+}
+
 int sc__kit_send(int asked, int has)
 {
     return asked > has ? asked - has : 0;
@@ -153,6 +179,17 @@ uint8_t sc_song_tone_home(const sc_song *song)
     return (uint8_t)most;
 }
 
+uint8_t sc_song_pump_home(const sc_song *song)
+{
+    int most = 0;
+    for (int i = 0; song && i < SC_MAX_SEATS; ++i) {
+        const sc_seat *st = &song->seats[i];
+        const int pump = st->role < SC_SEAT_ROLE_COUNT ? share(st->pump, k_full_pump[st->role]) : 0;
+        most = pump > most ? pump : most;
+    }
+    return (uint8_t)most;
+}
+
 static int8_t offset(int home, int amount)
 {
     if (amount > 100)
@@ -175,6 +212,41 @@ void sc_song_set_tone(sc_song *song, uint8_t amount)
 {
     if (song)
         song->tone = offset(sc_song_tone_home(song), amount);
+}
+
+void sc_song_set_pump(sc_song *song, uint8_t amount)
+{
+    if (song)
+        song->pump = offset(sc_song_pump_home(song), amount);
+}
+
+void sc__style_shape(sc_song *song, int style, int feel, bool drummer)
+{
+    static const int8_t of_role[SC_SEAT_ROLE_COUNT] = {
+        [SC_SEAT_CHORDS] = 0, [SC_SEAT_SECTION] = 1, [SC_SEAT_BASS] = 2, [SC_SEAT_ARP] = 3, [SC_SEAT_LEAD] = 4,
+        [SC_SEAT_DRUMS] = -1
+    };
+    const int rows = (int)(sizeof k_style_shape / sizeof k_style_shape[0]);
+    const style_shape *s = &k_style_shape[rows - 1]; /* nothing */
+    for (int i = 0; i < rows - 1; ++i)
+        if (k_style_shape[i].style == style &&
+            (k_style_shape[i].feel == feel || (k_style_shape[i].feel == SC_BAND_NONE && s->style != style)))
+            s = &k_style_shape[i];
+    song->pump = 0;
+    song->pump_release = s->release;
+    song->pump_four = (uint8_t)(s->style == style && (s->four || !drummer));
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        static const uint8_t none[5] = { 0 };
+        sc_seat *st = &song->seats[i];
+        const int k = st->role < SC_SEAT_ROLE_COUNT ? of_role[st->role] : -1;
+        const uint8_t *w = k == 0 || k == 1 ? s->swell[k] : none;
+        st->pump = k >= 0 ? s->pump[k] : 0;
+        st->swell_from = w[0];
+        st->swell_to = w[1];
+        st->swell_beats = w[2];
+        st->swell_turn = w[3];
+        st->swell_curve = w[4];
+    }
 }
 
 void sc__style_effects(sc_song *song, int style)

@@ -21,6 +21,7 @@ add_library(sc_core STATIC
   src/sc_stereo.c
   src/sc_hardware.c
   src/sc_amounts.c
+  src/sc_shape.c
   src/sc_tone.c
   src/sc_room.c
   src/sc_medium.c

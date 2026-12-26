@@ -29,10 +29,10 @@ static uint32_t rnd(uint32_t seed, uint32_t n) { return sc_note_hash(seed, 0, n,
 /* Everything but the padding. */
 static bool same_song(const sc_song *a, const sc_song *b)
 {
-    bool same = memcmp(a, b, offsetof(sc_song, hardware) + 1) == 0 && a->seed == b->seed &&
+    bool same = memcmp(a, b, offsetof(sc_song, pump_four) + 1) == 0 && a->seed == b->seed &&
                 memcmp(a->chords, b->chords, sizeof a->chords) == 0 && a->frames_sig == b->frames_sig &&
                 memcmp(a->frames, b->frames, sizeof a->frames) == 0;
-    const size_t from = offsetof(sc_seat, level), to = offsetof(sc_seat, spread) + 1;
+    const size_t from = offsetof(sc_seat, level), to = offsetof(sc_seat, swell_curve) + 1;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const sc_seat *x = &a->seats[i], *y = &b->seats[i];
         same = same && memcmp(&x->patch, &y->patch, sizeof x->patch) == 0 &&
@@ -144,6 +144,9 @@ static void test_every_field(test_engine *t)
     s->drums_next = 1;
     s->swing_ease = 1;
     s->hardware = 1;
+    s->pump = -20;
+    s->pump_release = 110;
+    s->pump_four = 1;
     s->seed = 0xFEDCBA9876543210ull;
     s->chord_count = 1;
     const sc_slot f = { 5, SC_ACC_FLAT, 1, 0, SC_TRIAD_SUS4, SC_SEV_MAJ7, 0xFF, 7 };
@@ -169,6 +172,12 @@ static void test_every_field(test_engine *t)
         st->room = 23;
         st->pan = -24;
         st->spread = 25;
+        st->pump = 44;
+        st->swell_from = 70;
+        st->swell_to = 5;
+        st->swell_beats = 16;
+        st->swell_turn = 60;
+        st->swell_curve = SC_SWELL_LATE;
         st->patch.engine = (uint8_t)(1 + i % (SC_ENGINE_COUNT - 1));
         st->patch.character = SC_CHAR_CLEAN;
         st->patch.ensemble = 26;
