@@ -101,6 +101,8 @@ static const sc_patch *seat_patch(sc_engine *e, uint8_t seat, sc_patch *fallback
 /* The role whose voice the seat plays, for note_on. */
 static uint8_t voice_role(const sc_engine *e, uint8_t seat)
 {
+    if (e->slice.effect)
+        return e->slice.effect;
     return e->has_song ? sc_seat_voice(&e->songs[e->play_slot].seats[seat])
                        : sc__default_role(seat);
 }
@@ -395,6 +397,7 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
     sc_voice *v = sc_voice_start(&e->pool, patch, seat, voice_role(e, seat), seat_cap(e, seat), pitch,
                                  velocity, off, true, note_place(e, seat, pitch, 0));
     sc_voice_set_hardware(v, seat_hardware(e, seat));
+    sc_voice_set_span(v, voice_role(e, seat), off == INT64_MAX ? 0 : off - frame);
     v->room = sc__drum_room(pitch);
     sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, velocity, frame, SC_UI_FLAG_LIVE);
 }
@@ -408,6 +411,7 @@ void sc__engine_play_note(sc_engine *e, const sc_event *ev)
                                  seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false,
                                  note_place(e, ev->seat, ev->pitch, ev->place));
     sc_voice_set_hardware(v, seat_hardware(e, ev->seat));
+    sc_voice_set_span(v, voice_role(e, ev->seat), ev->off_frame == INT64_MAX ? 0 : ev->off_frame - ev->frame);
     v->room = sc__drum_room(ev->pitch);
     sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
 }

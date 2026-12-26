@@ -28,6 +28,7 @@ add_library(sc_core STATIC
   src/sc_registry.c
   src/sc_song.c
   src/sc_voices.c
+  src/sc_fx.c
   src/sc_print.c
   src/sc_print_file.c
   src/sc_print_replay.c

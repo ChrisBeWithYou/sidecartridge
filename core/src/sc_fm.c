@@ -14,6 +14,7 @@
  *  - Instruments and extra kits (sc_voices.h) are more patches of the same kind: sc_fm_bank.h.
  *  - The signature sounds, what this chip is known for, are bank patches with a line in k_more:
  *    their envelopes and feedback behave as on the chip. See "Signature sounds" below.
+ *  - Effect sounds (sc_fx.h) are patches too, tuned or in Hz as in the kit: sc_fx_fm.h.
  *
  * Macros, each neutral at the seat's default patch value:
  *   Tone    modulation depth and feedback: mellow to bright
@@ -28,6 +29,7 @@
 #include "sc_chip.h"       /* SC__CHAR_FM */
 #include "sc_fm.h"
 #include "sc_fm_sine.h"
+#include "sc_fx.h"
 #include "sc_pcm.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
 
@@ -136,7 +138,10 @@ typedef struct fm_voice {
     float    y1, y2;          /* last two outputs of operator 0 */
     float    lfo_phase;
     float    sweep;
-    float    sweep_mul;
+    union {
+        float    sweep_mul;
+        uint32_t span;        /* a timed effect, which has no sweep: frames in all */
+    };
     float    bend;            /* pitch factor for this tick */
     uint32_t age;             /* ticks since note on */
     uint16_t macros[SC_MACROS];
@@ -147,6 +152,7 @@ typedef struct fm_voice {
     uint8_t  released;
     uint8_t  dead;            /* carriers that have landed on silence, bit per operator */
     uint8_t  ended;
+    uint8_t  fx;              /* the id of an effect sound, else 0 */
 } fm_voice;
 
 _Static_assert(sizeof(fm_voice) <= SC_VOICE_STATE_MAX, "FM voice state too large");
@@ -260,6 +266,17 @@ static const fm_patch k_kit[KIT_COUNT] = {
 };
 
 #include "sc_fm_bank.h"
+
+/* An effect sound: a one-shot that ignores note off. In a timed one `open` moves the depth of every
+ * modulator, and with the first one its feedback. */
+typedef struct fm_fx {
+    uint8_t    hit;    /* 1: the ratios are in Hz, as in the kit */
+    sc_fx_ride ride;
+    fm_more    more;
+    fm_patch   p;
+} fm_fx;
+
+#include "sc_fx_fm.h"
 
 /* A role, or an instrument id this engine has. */
 static const fm_patch *patch_for(uint8_t voice)
@@ -466,6 +483,23 @@ static void fm_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
         v->fall[i] = 1.0f;
         v->slow[i] = 1.0f;
     }
+    if (SC_VOICE_IS_FX(role)) {
+        const fm_fx *fx = &k_fx[role - SC_VOICE_FX];
+        v->fx = role;
+        v->p = &fx->p;
+        v->more = fx->more.tone_top > 0.0f ? &fx->more : NULL;
+        v->is_drum = fx->hit ? HIT_FM : 0;
+        v->sweep = fx->p.sweep;
+        if (fx->hit) {
+            apply_hit(v);
+            return;
+        }
+        v->sweep_mul = fall_factor(fx->p.sweep_ms * 0.001f, v->sr);
+        apply_note(v);
+        if (SC_FX_TIMED(role))
+            v->span = 2u * (uint32_t)v->sr;
+        return;
+    }
     const sc_pcm_hit *hit = v->is_drum ? sc__pcm_hit(role, pitch) : NULL;
     if (hit) {
         v->is_drum = HIT_SAMPLED;
@@ -486,7 +520,7 @@ static void fm_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
 static void fm_note_off(void *vs)
 {
     fm_voice *v = (fm_voice *)vs;
-    if (v->is_drum && v->pitch != SC_BAND_DV_HH_OPEN)
+    if (v->fx || (v->is_drum && v->pitch != SC_BAND_DV_HH_OPEN))
         return;
     v->released = 1;
     const float longer = v->is_drum ? 1.0f : 1.0f + 4.0f * macro_get(v, SC_MACRO_SPACE);
@@ -494,6 +528,11 @@ static void fm_note_off(void *vs)
         float s = v->p->op[i].release_ms * 0.001f * longer;
         v->slow_mul[i] = fall_factor(s < FM_REL_MAX_S ? s : FM_REL_MAX_S, v->sr);
     }
+}
+
+static void fm_set_span(void *vs, uint32_t frames)
+{
+    ((fm_voice *)vs)->span = frames;
 }
 
 static void fm_set_macro(void *vs, uint8_t macro, float value)
@@ -523,9 +562,9 @@ static void fm_tick(fm_voice *v)
 
     float level = 1.0f;
     v->bend = 1.0f;
-    if (v->sweep > 0.0f) {
+    if (v->sweep != 0.0f) { /* below 0: from under the note */
         v->bend = 1.0f + v->sweep;
-        v->sweep = v->sweep > 0.002f ? v->sweep * v->sweep_mul : 0.0f;
+        v->sweep = v->sweep > 0.002f || v->sweep < -0.002f ? v->sweep * v->sweep_mul : 0.0f;
     }
     if (!v->is_drum) {
         const float motion = macro_get(v, SC_MACRO_MOTION);
@@ -543,6 +582,18 @@ static void fm_tick(fm_voice *v)
         }
     }
     v->age++;
+    const bool timed = SC_FX_TIMED(v->fx);
+    float deep = 1.0f;
+    if (timed) { /* on zero at the last tick that ends within the span */
+        sc_fx_now now;
+        const uint32_t span = v->span > FM_TICK ? v->span - FM_TICK : 0u;
+        sc__fx_at(&k_fx[v->fx - SC_VOICE_FX].ride, v->age * FM_TICK, span, (uint32_t)v->sr, &now);
+        v->bend *= sc__fx_exp2(now.semi * (1.0f / 12.0f));
+        deep = sc__fx_exp2(now.open);
+        level = now.level * now.land;
+        if (now.land <= 0.0f)
+            v->dead = carriers;
+    }
 
     for (int i = 0; i < FM_OPS; ++i) {
         const fm_op_def *d = &p->op[i];
@@ -570,6 +621,8 @@ static void fm_tick(fm_voice *v)
             if (to < FM_SILENT && (v->released || a >= 1.0f))
                 v->dead |= (uint8_t)(1u << i);
             to = (v->dead >> i) & 1u ? 0.0f : to * level;
+        } else if (timed) {
+            to *= deep;
         }
         v->step[i] = (to - v->out[i]) * (1.0f / (float)FM_TICK);
     }
@@ -702,7 +755,8 @@ const sc_engine_api sc_fm_engine = {
     fm_note_off,
     fm_set_macro,
     fm_render,
-    NULL /* set_hardware */
+    NULL, /* set_hardware */
+    fm_set_span
 };
 
 /* ---- Native character: the converter and the filter behind it ------------------------
