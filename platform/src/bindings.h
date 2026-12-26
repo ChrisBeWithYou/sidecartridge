@@ -20,6 +20,7 @@ typedef enum {
     CTX_SONGS, CTX_LIST, /* the sheets with the saved songs and with the progressions (song_sheet.h) */
     CTX_DELETE, CTX_NAME, /* and those with the question and with the name */
     CTX_SWITCH, /* the EFFECTS row pointing at its switch and not at an amount */
+    CTX_PRINT_FX, /* the Print page while it is about the effect hits, which it can play */
     CTX_PRINTING, /* until its end is heard; after that any button leaves its screen */
     CTX_TITLE,
     CTX_COUNT
@@ -50,6 +51,7 @@ typedef enum {
     /* the Chords screen; ui_state.gesture says which button and what was held with it */
     ACT_PLACE, ACT_SLOT, ACT_PART, ACT_BANK, ACT_DELETE, ACT_UNDO, ACT_REDO,
     ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
+    ACT_HEAR,                        /* plays the effect hits, or stops them (hear_fx.h) */
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
     ACT_PRINT_STOP,                  /* ends a live print, or leaves its last screen */
     ACT_SONG,                        /* what the SONG row points at */
@@ -73,7 +75,7 @@ typedef enum {
 /* For ui_binding.hold: any one of the four directions. */
 #define HOLD_DPAD (BTN_COUNT + 1)
 
-typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND, ALT_FROZEN } binding_alt;
+typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND, ALT_FROZEN, ALT_HEARING } binding_alt;
 
 typedef struct ui_binding {
     uint32_t    where;   /* a bit per binding_context */
@@ -102,7 +104,8 @@ const ui_binding *binding_hint(int ctx, int n);
 const ui_binding *binding_layer(int ctx, int with, int n);
 /* The i-th entry of a context that has something to show, or NULL past the last. */
 const ui_binding *binding_shown(int ctx, int i);
-/* band: bit 0, there is a style; bit 1, the melody's scale is frozen. */
+/* band: bit 0, there is a style; bit 1, the melody's scale is frozen; bit 2, the effect hits are
+ * being played. */
 const char *binding_label(const ui_binding *b, int playing, int band);
 /* The keys in words, for the debug readout: "L1", "hold Select", "Select+Up". */
 void binding_keys(const ui_binding *b, char *out, size_t cap);

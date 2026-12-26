@@ -6,6 +6,7 @@
 #include "font.h"
 #include "picker.h"
 #include "print_page.h"
+#include "tryout.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,7 +72,8 @@ static void test_rows(void)
             CHECK(print_page_to_file(&p) == (file || always));
             CHECK(print_row_applies(&p, PROW_WHAT));
             CHECK(print_page_shots(&p) == shots && print_page_notes(&p) == (w >= WHAT_LEAD_NOTES));
-            CHECK(print_row_applies(&p, PROW_AMOUNT) == !shots);
+            CHECK(print_row_applies(&p, PROW_AMOUNT) == (w != WHAT_CHORD_NOTES));
+            CHECK(print_page_effects(&p) == (w == WHAT_EFFECTS));
             CHECK(print_row_applies(&p, PROW_DRUMS) == !shots);
             CHECK(print_row_applies(&p, PROW_COUNT_IN) == !(file || always));
             CHECK(print_row_applies(&p, PROW_TO) == !always);
@@ -118,6 +120,19 @@ static void test_rows(void)
     p.what = WHAT_LOOP;
     print_row_value(&p, PROW_AMOUNT, v, sizeof v);
     CHECK(!strcmp(v, "4"));
+
+    /* one-shots have AS there: hits start with a file each, notes in one, and each kind keeps its choice */
+    for (int turn = 0; turn < 3; ++turn)
+        for (p.what = WHAT_DRUM_SHOTS; p.what < WHAT_COUNT; ++p.what) {
+            const int starts = p.what == WHAT_DRUM_SHOTS || p.what == WHAT_EFFECTS;
+            const int apart = p.what != WHAT_CHORD_NOTES && (starts != (turn == 1));
+            CHECK(!strcmp(print_row_name(&p, PROW_AMOUNT), "AS") && print_page_apart(&p) == apart);
+            print_row_value(&p, PROW_AMOUNT, v, sizeof v);
+            CHECK(!strcmp(v, p.what == WHAT_CHORD_NOTES ? "-" : apart ? "SEPARATE" : "ONE FILE"));
+            CHECK(148 + font_measure(FONT_UI_L, v) + 8 + font_measure(FONT_UI_M, print_row_note(&p, PROW_AMOUNT)) + 44 <= 608);
+            if (p.what != WHAT_CHORD_NOTES) /* there the row cannot be reached */
+                print_page_change(&p, turn ? -1 : 1, 0.0);
+        }
 }
 
 /* ---- What it promises ----------------------------------------------------------------- */
@@ -181,7 +196,17 @@ static void test_summary(void)
     CHECK(m.ok && m.loops == 8 && m.seconds > 8.0 * 10.0 && strstr(m.name, "_32bar_8sl_takes"));
     p.what = WHAT_DRUM_SHOTS;
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
-    CHECK(m.ok && m.loops == 16 && m.seconds > 32.0 && m.seat[DRUMMER] == IN_PRINT); /* with its room */
+    CHECK(m.ok && m.files == 16 && m.folders == 1 && m.seconds == 0.0 && !strcmp(m.name, "soul_93_Cmaj_drum"));
+    p.what = WHAT_EFFECTS;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.files == 8 && m.folders == 1 && !strcmp(m.name, "soul_93_Cmaj_fx") && m.seat[SC_SEAT_LEAD] == IN_PRINT);
+    p.apart = 0;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.files == 2 && !m.folders && m.loops == 8 && m.more_loops == 4 && m.seconds > 26.0);
+    CHECK(!strcmp(m.name, "soul_93_Cmaj_8sl_fx"));
+    p.what = WHAT_DRUM_SHOTS;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && !m.more_loops && m.loops == 16 && m.seconds > 32.0 && m.seat[DRUMMER] == IN_PRINT); /* with its room */
     const uint8_t space = sc_song_space_home(&s);
     sc_song_set_space(&s, 0);
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
@@ -216,6 +241,9 @@ static void test_summary(void)
     p.what = WHAT_LEAD_NOTES;
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
     CHECK(m.ok && m.loops == 16);
+    p.what = WHAT_EFFECTS;
+    print_page_summary(&p, &s, 0, "soul", 48000, &m);
+    CHECK(m.ok && m.files == 2);
 }
 
 /* ---- A live print ------------------------------------------------------------------------- */
@@ -455,6 +483,12 @@ static void test_many_hits(void)
         sc_song_compile(&s);
         print_page_summary(&p, &s, 0, "soul", 48000, &m);
         CHECK(m.ok && m.loops == k[i].slices);
+        p.apart = ~0u; /* no more than 16 files in a folder */
+        print_page_summary(&p, &s, 0, "soul", 48000, &m);
+        CHECK(m.ok && m.files == (k[i].chords <= 8 ? 2 * k[i].chords : k[i].chords) && m.folders == (m.files > 16 ? 2 : 1));
+        CHECK(!strcmp(m.name, m.folders == 2 ? "soul_112_Cmaj_chrd_1-16" : "soul_112_Cmaj_chrd"));
+        p.apart = 0;
+        print_page_summary(&p, &s, 0, "soul", 48000, &m);
         CHECK(strstr(m.name, k[i].slices == 32 ? "_32sl_" : k[i].slices == 16 ? "_16sl_" : "_8sl_"));
     }
 }
@@ -486,8 +520,9 @@ static void test_notes(void)
         { WHAT_LOOP, " | 8 bars | 2 loops" }, { WHAT_CHOPS, " | 4 bars | 1 loop | 16 slices" },
         { WHAT_SESSION, " | 32 bars | 8 takes" }, { WHAT_DRUM_SHOTS, " | 16 slices, drum hits" },
         { WHAT_CHORD_SHOTS, " slices, chord hits" }, { WHAT_LEAD_NOTES, " | 16 slices, lead notes" },
-        { WHAT_CHORD_NOTES, " | 8 slices, notes for Fadd9, chord 2" },
+        { WHAT_CHORD_NOTES, " | 8 slices, notes for Fadd9, chord 2" }, { WHAT_EFFECTS, " | 4 slices, riser and fall" },
     };
+    p.apart = 0;
     for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
         p.what = k[i].what;
         print_page_job(&p, &s, 0, "soul", &j);
@@ -679,6 +714,8 @@ static void test_same_as_render(const char *render)
         { WHAT_DRUM_SHOTS, 1, SC_ENGINE_FM, "--print drum-shots --engine fm --space 1" },
         { WHAT_LEAD_NOTES, 0, SC_ENGINE_SID, "--print lead-notes --engine sid" },
         { WHAT_LEAD_NOTES, 1, SC_ENGINE_QUAD, "--print lead-notes --engine quad --space 1" },
+        { WHAT_EFFECTS, 0, SC_ENGINE_SID, "--print effect-shots --engine sid" }, /* two files */
+        { WHAT_EFFECTS, 1, SC_ENGINE_WAVE, "--print effect-shots --engine wave --space 1" },
     };
     static sc_song s;
     static save_job a;
@@ -692,6 +729,7 @@ static void test_same_as_render(const char *render)
         p.drums = k[i].drums;
         p.takes = 0;
         p.to_file = 1;
+        p.apart = 0;
         if (k[i].what >= WHAT_DRUM_SHOTS) { /* what the page says of it */
             print_summary up, down;
             sc_song_set_space(&s, 0);
@@ -719,8 +757,245 @@ static void test_same_as_render(const char *render)
         CHECK(note[0] && !strcmp(note, text_of(DIR_OTHER "/" PRINT_NOTES)));
         remove(pa);
         remove(pb);
+        CHECK(a.files == (k[i].what == WHAT_EFFECTS ? 2 : 1));
+        if (a.files == 2) {
+            char name[SC_PRINT_NAME_MAX];
+            a.job.file = 1;
+            print_job_name(name, &a.job, &a.song, PRINT_FILE_RATE, NULL);
+            snprintf(pa, sizeof pa, "%s/%s.wav", DIR_OUT, name);
+            snprintf(pb, sizeof pb, "%s/%s.wav", DIR_OTHER, name);
+            CHECK(!strcmp(name, "soul_112_Cmaj_4sl_rise") && same_file(pa, pb));
+            remove(pa);
+            remove(pb);
+        }
         remove(DIR_OTHER "/" PRINT_NOTES);
     }
+}
+
+/* A file per sound: a folder of its own, never one that is there, the same files as sc_render makes and the
+ * same line in the notes; stopped, there is neither file nor folder. The effects are what the page plays. */
+static int never(void *user, double done)
+{
+    *(double *)user = done;
+    return done < 0.5;
+}
+
+static int count_sounds(void *user, int n)
+{
+    int *most = user;
+    CHECK(n >= *most && n <= *most + 1); /* one after another */
+    *most = n;
+    return 1;
+}
+
+static int no_more(void *user, int n)
+{
+    (void)user;
+    return n < 2;
+}
+
+static void test_apart(const char *render)
+{
+    static const struct { int what, engine, all, files; const char *folder, *first, *args; } k[] = {
+        { WHAT_DRUM_SHOTS, SC_ENGINE_CHIP, 0, 16, "soul_112_Cmaj_drum", "01-kick_112_Cmaj", "--print drum-shots" },
+        { WHAT_CHORD_SHOTS, SC_ENGINE_FM, 0, 8, "soul_112_Cmaj_chrd", "01-Am_112_Cmaj", "--print chord-shots --engine fm" },
+        { WHAT_LEAD_NOTES, SC_ENGINE_SID, 0, 16, "soul_112_Cmaj_lead", "01-C3_112_Cmaj", "--print lead-notes --engine sid" },
+        { WHAT_EFFECTS, SC_ENGINE_CHIP, 0, 8, "soul_112_Cmaj_fx", "01-zap_112_Cmaj", "--print effect-shots" },
+        { WHAT_EFFECTS, SC_ENGINE_FM, 1, 8, "soul_112_Cmaj_fx", "01-zap_112_Cmaj",
+          "--print effect-shots --engine fm --vinyl 50 --song-tone 1 --space 1 --width 1" },
+        { WHAT_EFFECTS, SC_ENGINE_WAVE, 0, 8, "soul_112_Cmaj_fx", "01-zap_112_Cmaj", "--print effect-shots --engine wave" },
+        { WHAT_EFFECTS, SC_ENGINE_SID, 0, 8, "soul_112_Cmaj_fx", "01-zap_112_Cmaj", "--print effect-shots --engine sid" },
+        { WHAT_EFFECTS, SC_ENGINE_QUAD, 0, 8, "soul_112_Cmaj_fx", "01-zap_112_Cmaj", "--print effect-shots --engine quad" },
+    };
+    static sc_song s;
+    static save_job a;
+    static tryout t;
+    char pa[PRINT_PATH_MAX], pb[PRINT_PATH_MAX], name[SC_PRINT_NAME_MAX], want[64];
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
+        print_page p;
+        band(&s, "soul", k[i].engine);
+        if (k[i].all) {
+            s.vinyl = 50;
+            s.width = 100;
+            sc_song_set_tone(&s, 100);
+            sc_song_set_space(&s, 100);
+        }
+        print_page_init(&p);
+        p.what = k[i].what;
+        p.apart = 1u << p.what;
+        remove(NOTES);
+        for (int turn = 0; turn < 2; ++turn) { /* the same again goes into another folder */
+            save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+            CHECK(save_job_run(&a) == SAVE_OK && a.files == k[i].files && a.folders == 1 && !a.no_note);
+            snprintf(want, sizeof want, "%s%s/", k[i].folder, turn ? "-2" : "");
+            CHECK(!strcmp(a.name, want));
+        }
+        CHECK(strstr(text_of(NOTES), k[i].folder) && strstr(text_of(NOTES), "-2/ | Am Fadd9 C G7 | C major | 112 BPM | "));
+        snprintf(want, sizeof want, "%d files, ", k[i].files);
+        CHECK(strstr(text_of(NOTES), want));
+        CHECK(!strstr(text_of(NOTES), ", sparkle on Am\n") == !(k[i].what == WHAT_EFFECTS && k[i].engine == SC_ENGINE_CHIP));
+        char note[PRINT_NOTE_MAX];
+        snprintf(note, sizeof note, "%.*s", (int)strcspn(text_of(NOTES), "\n") + 1, text_of(NOTES));
+        if (render) {
+            char cmd[1024];
+            make_dir(DIR_OTHER);
+            FILE *f = fopen(DIR_OTHER "/" PRINT_NOTES, "wb");
+            if (f)
+                fclose(f);
+            snprintf(cmd, sizeof cmd, "\"%s\" --style soul %s --separate --out-dir %s", render, k[i].args, DIR_OTHER);
+            CHECK(system(cmd) == 0 && !strcmp(note, text_of(DIR_OTHER "/" PRINT_NOTES)));
+            remove(DIR_OTHER "/" PRINT_NOTES);
+        }
+        const int fx = k[i].what == WHAT_EFFECTS;
+        if (fx) { /* what the page plays, at the rate of the files */
+            int most = 0;
+            CHECK(tryout_set(&t, &p, &s, 0, "soul", PRINT_FILE_RATE) && tryout_make(&t, count_sounds, &most) && most == 8);
+            CHECK(!tryout_set(&t, &p, &s, 0, "soul", PRINT_FILE_RATE)); /* the same: it need not be made again */
+            p.apart = 0;
+            CHECK(!tryout_set(&t, &p, &s, 0, "soul", PRINT_FILE_RATE)); /* the sounds do not depend on that */
+            CHECK(!strcmp(t.word[0], "zap") && !strcmp(t.word[7], "fall"));
+            p.apart = 1u << p.what;
+        }
+        for (int n = 0; n < k[i].files; ++n) {
+            a.job.file = (uint32_t)n;
+            print_job_name(name, &a.job, &a.song, PRINT_FILE_RATE, NULL);
+            CHECK(strlen(name) <= PRINT_SOUND_LEN && (n || !strcmp(name, k[i].first)));
+            snprintf(pa, sizeof pa, "%s/%s/%s.wav", DIR_OUT, k[i].folder, name);
+            snprintf(pb, sizeof pb, "%s/%s-2/%s.wav", DIR_OUT, k[i].folder, name);
+            CHECK(size_of(pa) > 44 && same_file(pa, pb));
+            remove(pb);
+            if (fx) {
+                static wav_file w;
+                remove(DIR_OUT "/heard.wav");
+                CHECK(size_of(pa) == 44 + 6 * (long)t.len[n]);
+                CHECK(wav_open(&w, DIR_OUT "/heard.wav", PRINT_FILE_RATE, PRINT_FILE_BITS, 1) == WAV_OK);
+                for (uint32_t at = 0; at < t.len[n]; at += 256u)
+                    CHECK(wav_put(&w, t.pcm + 2u * (t.from[n] + at), t.len[n] - at < 256u ? t.len[n] - at : 256u));
+                CHECK(wav_close(&w) == 0);
+                CHECK(same_file(pa, DIR_OUT "/heard.wav"));
+                remove(DIR_OUT "/heard.wav");
+            }
+            if (render) {
+                snprintf(pb, sizeof pb, "%s/%s/%s.wav", DIR_OTHER, k[i].folder, name);
+                CHECK(same_file(pa, pb));
+                remove(pb);
+            }
+            remove(pa);
+        }
+        snprintf(pa, sizeof pa, "%s/%s", DIR_OUT, k[i].folder);
+        CHECK(rmdir(pa) == 0); /* there was nothing else in it */
+        snprintf(pa, sizeof pa, "%s/%s-2", DIR_OUT, k[i].folder);
+        CHECK(rmdir(pa) == 0);
+        snprintf(pa, sizeof pa, "%s/%s", DIR_OTHER, k[i].folder);
+        CHECK(!render || rmdir(pa) == 0);
+
+        const size_t had = strlen(text_of(NOTES));
+        double seen = 0.0;
+        save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+        a.progress = never;
+        a.user = &seen;
+        CHECK(save_job_run(&a) == SAVE_STOPPED && seen >= 0.5 && seen < 0.7);
+        snprintf(pa, sizeof pa, "%s/%s", DIR_OUT, k[i].folder);
+        make_dir(pa);
+        CHECK(rmdir(pa) == 0 && strlen(text_of(NOTES)) == had); /* it was empty, or not there */
+    }
+    remove(NOTES);
+
+    /* more than 16 chords: two folders, a line for each */
+    print_page p;
+    static sc_song many;
+    print_page_init(&p);
+    p.what = WHAT_CHORD_SHOTS;
+    p.apart = 1u << p.what;
+    band(&many, "soul", SC_ENGINE_CHIP);
+    many.chord_count = 18;
+    for (int c = 0; c < 18; ++c) {
+        static const uint8_t degree[12] = { 0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6 }, flat[12] = { 0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0 };
+        sc_slot f;
+        memset(&f, 0, sizeof f);
+        f.degree = degree[c % 12];
+        f.accidental = flat[c % 12] ? SC_ACC_FLAT : SC_ACC_NATURAL;
+        f.triad_explicit = 1;
+        f.triad = c / 12 ? SC_TRIAD_MIN : SC_TRIAD_MAJ;
+        many.chords[c] = chord_make(&f);
+    }
+    sc_song_compile(&many);
+    save_job_set(&a, &p, &many, 0, "soul", DIR_OUT);
+    CHECK(save_job_run(&a) == SAVE_OK && a.files == 18 && a.folders == 2 && !strcmp(a.name, "soul_112_Cmaj_chrd_1-16/"));
+    CHECK(strstr(text_of(NOTES), "_1-16/ | ") && strstr(text_of(NOTES), "| 16 files, chord hits\n"));
+    CHECK(strstr(text_of(NOTES), "_17-18/ | ") && strstr(text_of(NOTES), "| 2 files, chord hits\n"));
+    for (int n = 0; n < 18; ++n) {
+        a.job.file = (uint32_t)n;
+        print_job_name(name, &a.job, &a.song, PRINT_FILE_RATE, NULL);
+        snprintf(pa, sizeof pa, "%s/soul_112_Cmaj_chrd_%s/%s.wav", DIR_OUT, n < 16 ? "1-16" : "17-18", name);
+        CHECK(size_of(pa) > 44);
+        remove(pa);
+    }
+    CHECK(rmdir(DIR_OUT "/soul_112_Cmaj_chrd_1-16") == 0 && rmdir(DIR_OUT "/soul_112_Cmaj_chrd_17-18") == 0);
+    remove(NOTES);
+
+    /* stopped while they are being made */
+    band(&s, "soul", SC_ENGINE_CHIP);
+    p.what = WHAT_EFFECTS;
+    CHECK(tryout_set(&t, &p, &s, 0, "soul", 48000u) && !tryout_make(&t, no_more, NULL));
+    tryout_free(&t);
+}
+
+/* Playing them: the band goes and comes without a jump and untouched, every sound is whole, with silence
+ * between them; the size of a block does not matter. */
+#define PLAY_RATE 48000
+static void test_tryout_mix(void)
+{
+    enum { ALL = 60000 };
+    static float pcm[2 * 5000], out[2][2 * ALL];
+    static tryout t;
+    t.n = 2;
+    t.pcm = pcm;
+    t.len[0] = 2000;
+    t.from[1] = 2000;
+    t.len[1] = 3000;
+    for (int i = 0; i < 2 * 5000; ++i)
+        pcm[i] = i < 4000 ? 0.25f : -0.5f;
+    for (int turn = 0; turn < 2; ++turn) {
+        tryout_play p;
+        memset(&p, 0, sizeof p);
+        for (int i = 0; i < 2 * ALL; ++i)
+            out[turn][i] = 0.75f;
+        for (int at = 0; at < ALL;) {
+            const int n = turn ? 100 : 500;
+            /* asked for from frame 1000, the first ready at 2000, the second not before 20000 */
+            tryout_mix(&p, &t, at >= 1000, at < 2000 ? 0 : at < 20000 ? 1 : 2, out[turn] + 2 * at, (uint32_t)n, PLAY_RATE);
+            at += n;
+        }
+        CHECK(p.sound == 2 && tryout_rests(&p));
+        tryout_mix(&p, &t, 0, 2, out[turn], 0, PLAY_RATE);
+        CHECK(p.sound == 0);
+    }
+    CHECK(!memcmp(out[0], out[1], sizeof out[0]));
+    const float *x = out[0];
+    int first = 0, second = 0, back = 0;
+    for (int i = 0; i < ALL; ++i) {
+        const float v = x[2 * i];
+        CHECK(v == x[2 * i + 1]);
+        first += v == 0.25f && i > 2400;
+        second += v == -0.5f;
+        CHECK(i >= 2000 || v == 0.75f); /* the band stays until there is something to hear */
+        CHECK(i < 2600 || i > 3000 || v == 0.25f);
+        back += i > 30000 && v == 0.75f;
+    }
+    CHECK(first >= 1999 && first <= 2001 && second == 3000 && back > 20000 && x[2 * ALL - 1] == 0.75f);
+
+    /* let go in the middle of a sound: it fades, then the band comes back */
+    tryout_play p;
+    memset(&p, 0, sizeof p);
+    float was = 0.75f;
+    for (int i = 0; i < 6000; ++i) {
+        float f[2] = { 0.75f, 0.75f };
+        tryout_mix(&p, &t, i < 1000, 2, f, 1, PLAY_RATE);
+        CHECK((f[0] > was ? f[0] - was : was - f[0]) < 0.01f || i == 480 || i == 481); /* the sound's own start */
+        was = f[0];
+    }
+    CHECK(was == 0.75f && tryout_rests(&p) && p.sound == 0);
 }
 
 /* One-shots are those of the take: the noise on its drums and how it voices its chords, as the app has
@@ -753,6 +1028,7 @@ static void test_shots_of_take(const char *render)
         sc_song_compile(&s);
         print_page_init(&p);
         p.what = k[i].what;
+        p.apart = 0;
         print_page_summary(&p, &s, 0, "soul", 48000u, &m);
         save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
         CHECK(save_job_run(&a) == SAVE_OK);
@@ -1032,6 +1308,8 @@ int main(int argc, char **argv)
     test_notes();
     test_many_hits();
     test_note_files(argc > 1 ? argv[1] : NULL);
+    test_apart(argc > 1 ? argv[1] : NULL);
+    test_tryout_mix();
     test_live_files();
     test_hand_files();
     test_stray_printed();

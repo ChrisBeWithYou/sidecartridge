@@ -52,7 +52,7 @@ static int context(const ui_state *u)
     if (!with_band(u->screen))
         return u->screen;
     if (u->print.open)
-        return CTX_PRINT;
+        return print_page_effects(&u->print) ? CTX_PRINT_FX : CTX_PRINT;
     if (u->pick.open)
         return u->pick.row == ROW_EFFECTS && u->pick.fx == FX_HARD ? CTX_SWITCH : CTX_SONG + u->pick.row;
     return u->screen == SCREEN_STAGE ? CTX_STAGE : u->chords->detail ? CTX_DETAIL : CTX_CHORDS;
@@ -1496,10 +1496,11 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
     else if (with_band(screen) && (u->printing || !u->print.open) && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
         hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing,
                         (band->style >= 0) | (band->frozen ? 2 : 0));
-    else if (with_band(screen) && u->pick.open && !u->sheet.kind && note_shows(u, now_ms(u)))
+    else if (with_band(screen) && (u->pick.open || (u->print.open && !u->printing)) && !u->sheet.kind && note_shows(u, now_ms(u)))
         note_bar_draw(&u->g, l->out_w, l->out_h, u->note);
     else
-        hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing, band->style >= 0);
+        hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing,
+                      (band->style >= 0) | (band->print->hearing ? 4 : 0));
 }
 
 /* ---- Screenshots --------------------------------------------------------------- */

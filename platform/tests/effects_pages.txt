@@ -1,0 +1,41 @@
+# The Print page with one-shots: AS, the effect hits, hearing them, and printing them both ways.
+#   sidecartridge --screen stage --style soul --script effects_pages.txt --prints-dir DIR
+100 Start
+1500 R1
+1700 Right
+1800 Right
+1900 Right
+2500 shot fx-1-drum-hits.bmp
+2600 Down
+2700 Right
+3200 shot fx-2-drums-one-file.bmp
+3300 Left
+3400 Up
+3500 Right
+4000 shot fx-3-chord-hits.bmp
+4100 Right
+4700 shot fx-4-effects.bmp
+4800 West
+4830 shot fx-5-making.bmp
+6000 shot fx-6-hearing.bmp
+8000 shot fx-7-hearing-on.bmp
+8100 West
+8400 shot fx-8-band-back.bmp
+8600 West
+9200 shot fx-9-again.bmp
+9300 South
+9340 shot fx-10-saving.bmp
+12500 shot fx-11-saved.bmp
+12600 Down
+12700 Right
+13200 shot fx-12-one-file.bmp
+13300 South
+16500 shot fx-13-saved-one-file.bmp
+16600 Select+
+17400 Select-
+17600 shot fx-14-help.bmp
+17700 East
+17900 West
+18600 West
+18700 East
+19200 shot fx-15-closed.bmp

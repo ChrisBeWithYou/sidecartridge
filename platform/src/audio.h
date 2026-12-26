@@ -3,6 +3,7 @@
 #define SC_AUDIO_H
 
 #include "app.h"
+#include "hear_fx.h"
 #include "sc/sc.h"
 
 #include <SDL.h>
@@ -34,6 +35,7 @@ typedef struct audio_state {
     void     *engine_mem;
     size_t    engine_mem_size;
     sc_engine *engine;
+    hear_fx   *hear;               /* set before the device starts, or NULL */
 
     /* shared with the callback */
     SDL_atomic_t test_mode;

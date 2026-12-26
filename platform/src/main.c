@@ -29,6 +29,7 @@
 #include "melody.h"
 #include "midi_in.h"
 #include "motion.h"
+#include "hear_fx.h"
 #include "printer.h"
 #include "route.h"
 #include "song_view.h"
@@ -173,6 +174,7 @@ typedef struct app {
     print_job     print_req;
     print_status  print;
     printer       printer;
+    hear_fx       effects;                   /* the effect hits, played by the Print page */
     uint32_t      prints_seen;             /* live prints that have ended, as far as was looked */
     uint32_t      print_cut;               /* one was stopped after so many 16ths, whole bars; 0 = none */
     double        result_row, result_nudge;  /* the page as it was when a file was done */
@@ -257,10 +259,11 @@ static void lead_hide(const app *a, sc_song *song)
         lead_make(a, s);
 }
 
-/* The song the Print page is about. A print of the melody's notes needs its player too. */
+/* The song the Print page is about. A print of the melody's notes needs its player too, and
+ * the effects are on his chip and go through his echo and room. */
 static const sc_song *song_to_print(app *a)
 {
-    if (!a->lead_hidden || !print_page_notes(&a->ui.print))
+    if (!a->lead_hidden || (!print_page_notes(&a->ui.print) && !print_page_effects(&a->ui.print)))
         return &a->edit;
     a->notes_song = a->edit;
     lead_hide(a, &a->notes_song);
@@ -1547,6 +1550,14 @@ static void print_service(app *a)
 
     printer *w = &a->printer;
     const print_page *p = &a->ui.print;
+    const char *const style = sc_style_id(a->band.style);
+    if (!p->open || !print_page_effects(p) || !a->audio_ok)
+        hear_fx_stop(&a->effects);
+    if (a->audio_ok && hear_fx_service(&a->effects, p, song_to_print(a), a->mute_want, style,
+                                       (uint32_t)a->audio.have.freq) != 0)
+        ui_say(&a->ui, "CANNOT PLAY THE EFFECTS");
+    a->print.hearing = a->effects.wanted;
+    a->print.sound = a->effects.wanted ? hear_fx_at(&a->effects, &a->print.word, &a->print.sounds) : 0;
     if (printer_poll(w)) {
         a->result_row = p->t_row;
         a->result_nudge = p->t_nudge;
@@ -1566,6 +1577,7 @@ static void print_service(app *a)
     a->print.how = (int)w->job.result;
     a->print.name = w->job.name;
     a->print.files = w->job.files;
+    a->print.folders = w->job.folders;
     a->print.line = w->job.live && w->job.line[0];
 }
 
@@ -1610,6 +1622,8 @@ static void button_act(app *a, const input_event *e)
             chords_button(a, act, e->button); /* only the Chords screen acts on a button let go */
         return;
     }
+    if (act != ACT_HEAR) /* whatever else is pressed, the band is wanted back */
+        hear_fx_stop(&a->effects);
     /* What the button does here comes from the binding table (bindings.c). */
     switch (act) {
     case ACT_NOTE:
@@ -1641,6 +1655,12 @@ static void button_act(app *a, const input_event *e)
         desk_let_go(&a->desk);
         a->mute_want = 0;
         ui_say(&a->ui, "EVERYONE IS BACK IN");
+        break;
+    case ACT_HEAR:
+        if (!a->audio_ok)
+            ui_say(&a->ui, "NO SOUND OUTPUT");
+        else if (!a->printer.running) /* one thing at a time for the processor */
+            hear_fx_toggle(&a->effects);
         break;
     case ACT_PRINT_GO:   print_go(a); break;
     case ACT_PRINT_STOP:
@@ -2463,6 +2483,7 @@ int main(int argc, char **argv)
     a.audio_ok = audio_open(&a.audio, &a.opt) == 0;
     if (a.audio_ok) {
         a.desk.audio = &a.audio;
+        a.audio.hear = &a.effects;
         a.song_dirty = 1;
         song_service(&a); /* first song goes in before the device starts */
         ui_attach(&a.ui, a.audio.engine, a.audio.have.freq, a.audio.have.samples);
@@ -2614,6 +2635,7 @@ int main(int argc, char **argv)
         SDL_PauseAudioDevice(a.audio.dev, 1);
         audio_close(&a.audio);
     }
+    hear_fx_close(&a.effects);
     input_shutdown(&a.input);
     if (alone)
         desk_close(&a.desk);

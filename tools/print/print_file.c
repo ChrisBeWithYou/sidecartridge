@@ -7,8 +7,15 @@
 #include <errno.h>
 #include <math.h>
 #include <string.h>
-#ifndef _WIN32
+#ifdef _WIN32
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#define drop_dir(p) _rmdir(p)
+#else
+#include <sys/stat.h>
 #include <unistd.h>
+#define make_dir(p) mkdir(p, 0777)
+#define drop_dir(p) rmdir(p)
 #endif
 
 /* ---- WAV --------------------------------------------------------------------------- */
@@ -119,14 +126,21 @@ int print_job_shots(print_kind kind, uint8_t *shots)
     }
 }
 
-/* The same for a job, which may be one effect. */
-static int job_shots(const print_job *j, uint8_t *shots)
+/* Chord notes stay a file per chord: they could be 256. */
+static bool apart(const print_job *j)
 {
-    if (!print_job_shots(j->kind, shots))
-        return 0;
-    if (j->kind == PRINT_EFFECTS && j->effect)
-        *shots = j->effect;
-    return 1;
+    uint8_t shots;
+    return j->apart && print_job_shots(j->kind, &shots) && shots != SC_SHOTS_CHORD_NOTES;
+}
+
+/* The effects are two sets, one after the other, because their slices differ in length. */
+static uint32_t job_sets(const print_job *j) { return j->kind == PRINT_EFFECTS && !j->effect ? 2u : 1u; }
+
+static uint8_t set_kind(const print_job *j, uint32_t set)
+{
+    uint8_t shots = SC_SHOTS_COUNT;
+    (void)print_job_shots(j->kind, &shots);
+    return j->kind != PRINT_EFFECTS ? shots : j->effect ? j->effect : set ? (uint8_t)SC_SHOTS_TIMED : shots;
 }
 
 /* What an effect print is called: "fx", "rise", or the effect. */
@@ -149,20 +163,50 @@ static void shots_song(const print_job *j, const sc_song *song, sc_song *out)
     sc_song_set_take(out, j->take);
 }
 
-bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate, sc_shots_plan *out)
+static bool set_plan(const print_job *j, uint32_t set, const sc_song *song, uint32_t rate, sc_shots_plan *out)
 {
     sc_song take;
-    uint8_t kind = 0;
-    if (!job_shots(j, &kind))
-        return false;
     shots_song(j, song, &take);
-    return sc_shots_plan_make(&take, kind, rate, out);
+    if (!sc_shots_plan_make(&take, set_kind(j, set), rate, out))
+        return false;
+    if (apart(j) && j->kind == PRINT_LEAD_NOTES && j->note) {
+        out->slices = out->hits = 1;
+        out->frames = out->slice_frames;
+    }
+    return true;
+}
+
+static uint32_t set_files(const print_job *j, const sc_shots_plan *p) { return apart(j) ? p->hits : p->files; }
+
+/* The set the job's file is of, and its place in it. */
+static uint32_t file_set(const print_job *j, const sc_song *song, uint32_t rate, uint32_t *place)
+{
+    sc_shots_plan p;
+    *place = j->file;
+    if (job_sets(j) < 2u || !set_plan(j, 0, song, rate, &p) || j->file < set_files(j, &p))
+        return 0;
+    *place -= set_files(j, &p);
+    return 1;
+}
+
+bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate, sc_shots_plan *out)
+{
+    uint8_t kind;
+    uint32_t place;
+    return print_job_shots(j->kind, &kind) && set_plan(j, file_set(j, song, rate, &place), song, rate, out);
 }
 
 uint32_t print_job_files(const print_job *j, const sc_song *song, uint32_t rate)
 {
     sc_shots_plan shots;
-    return print_job_shots_plan(j, song, rate, &shots) ? shots.files : 1u;
+    uint8_t kind;
+    uint32_t n = 0;
+    if (!print_job_shots(j->kind, &kind))
+        return 1;
+    for (uint32_t set = 0; set < job_sets(j); ++set)
+        if (set_plan(j, set, song, rate, &shots))
+            n += set_files(j, &shots);
+    return n || apart(j) ? n : 1u;
 }
 
 /* The symbol of the chord the job's file is for. Returns its slot; -1: it is not for one chord. */
@@ -183,8 +227,43 @@ static uint32_t file_16ths(const print_job *j, const sc_print_plan *plan)
     return plan->loop_16ths * plan->loops * (j->kind == PRINT_SESSION ? j->takes : 1u);
 }
 
-void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song,
-                    uint32_t rate, const char *seat)
+/* A sound's name in its folder. */
+static void sound_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song, uint32_t rate)
+{
+    char all[SC_PRINT_NAME_MAX], word[PRINT_SOUND_LEN + 1];
+    sc_print_name name;
+    sc_song take;
+    uint32_t place;
+    const uint8_t kind = set_kind(j, file_set(j, song, rate, &place));
+    shots_song(j, song, &take);
+    memset(&name, 0, sizeof name);
+    name.style = "x";
+    name.tempo_bpm = song->tempo_bpm;
+    name.key_root = song->key_root;
+    name.key_mode = song->key_mode;
+    name.take = -1;
+    sc_print_name_make(all, &name);
+    const char *const rest = all + 1; /* "_90_Cmin", at most ten */
+    if (!sc_shots_word(&take, kind, place, j->note, word, (size_t)(PRINT_SOUND_LEN + 1 - 3 - (int)strlen(rest))))
+        snprintf(word, sizeof word, "sound");
+    snprintf(out, SC_PRINT_NAME_MAX, "%02u-%.20s%.11s", (unsigned)(j->file + 1u) % 100u, word, rest);
+}
+
+static void set_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song, uint32_t rate,
+                     const char *seat);
+
+void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song, uint32_t rate,
+                    const char *seat)
+{
+    if (apart(j))
+        sound_name(out, j, song, rate);
+    else
+        set_name(out, j, song, rate, seat);
+}
+
+/* The name of a file, or of the folder of a print with apart. */
+static void set_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song, uint32_t rate,
+                     const char *seat)
 {
     sc_print_name name;
     sc_print_plan plan;
@@ -199,8 +278,11 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
     name.seat = seat;
     name.hand = j->hand != 0;
     name.take = j->take > 0 ? (int32_t)j->take : -1;
-    if (job_shots(j, &kind)) {
-        if (print_job_shots_plan(j, song, rate, &shots))
+    if (print_job_shots(j->kind, &kind)) {
+        uint32_t place;
+        const uint32_t set = file_set(j, song, rate, &place);
+        kind = set_kind(j, set);
+        if (!apart(j) && set_plan(j, set, song, rate, &shots))
             name.slices = shots.slices / shots.files;
         name.seat = kind == SC_SHOTS_DRUMS ? "drum" : kind == SC_SHOTS_CHORDS ? "chrd"
                     : kind == SC_SHOTS_LEAD_NOTES ? "lead" : effect_word(kind);
@@ -232,8 +314,13 @@ uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate
     sc_print_plan plan;
     sc_shots_plan shots;
     uint8_t kind = 0;
-    if (job_shots(j, &kind))
-        return print_job_shots_plan(j, song, rate, &shots) ? shots.frames : 0;
+    if (print_job_shots(j->kind, &kind)) {
+        uint64_t n = 0;
+        for (uint32_t set = 0; set < job_sets(j); ++set)
+            if (set_plan(j, set, song, rate, &shots))
+                n += apart(j) ? shots.hits * shots.slice_frames : shots.frames;
+        return n;
+    }
     if (!sc_print_plan_make(song, &j->p, rate, &plan))
         return 0;
     if (j->cut_16ths && plan.loop_16ths) {
@@ -243,17 +330,120 @@ uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate
     return plan.frames * (j->kind == PRINT_SESSION ? j->takes : 1u);
 }
 
-uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
-                          sc_print_sink sink, void *user)
+/* Between the engine and the caller: tells it where a file begins. */
+typedef struct split {
+    print_begin   begin;
+    sc_print_sink sink;
+    void         *user;
+    uint32_t      file, files;
+    uint64_t      each, at;    /* frames of a file of this set, 0: each its own; how far into one */
+    bool          stopped;
+} split;
+
+static bool split_begin(split *s)
 {
-    uint8_t kind = 0;
-    if (job_shots(j, &kind)) {
-        sc_song take;
-        shots_song(j, song, &take);
-        return sc_shots_render(e, &take, kind, sink, user);
+    s->stopped = s->stopped || (s->begin && !s->begin(s->user, s->file++, s->files));
+    return !s->stopped;
+}
+
+static bool split_apart(void *user, uint32_t number, uint32_t of)
+{
+    (void)number;
+    (void)of;
+    return split_begin(user);
+}
+
+static bool split_put(void *user, const float *x, uint32_t n)
+{
+    split *s = user;
+    if (s->each) { /* files of equal length */
+        if (n && s->at == 0 && !split_begin(s))
+            return false;
+        s->at = s->at + n < s->each ? s->at + n : 0;
     }
-    return sc_print_session(e, song, &j->p, j->take, j->kind == PRINT_SESSION ? j->takes : 1u, sink,
-                            user);
+    s->stopped = s->stopped || !s->sink(s->user, x, n);
+    return !s->stopped;
+}
+
+uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song, uint32_t rate,
+                          print_begin begin, sc_print_sink sink, void *user)
+{
+    split s = { begin, sink, user, 0, print_job_files(j, song, rate), UINT64_MAX, 0, false };
+    uint8_t kind = 0;
+    if (!print_job_shots(j->kind, &kind))
+        return sc_print_session(e, song, &j->p, j->take, j->kind == PRINT_SESSION ? j->takes : 1u, split_put, &s);
+    sc_song take;
+    uint64_t n = 0;
+    shots_song(j, song, &take);
+    for (uint32_t set = 0; set < job_sets(j) && !s.stopped; ++set) {
+        sc_shots_plan p;
+        if (!set_plan(j, set, song, rate, &p) || !p.slices)
+            continue;
+        s.each = apart(j) ? 0 : p.frames / p.files;
+        if (apart(j))
+            n += sc_shots_render_apart(e, &take, set_kind(j, set), j->kind == PRINT_LEAD_NOTES ? j->note : 0, split_apart,
+                                       split_put, &s);
+        else
+            n += sc_shots_render(e, &take, set_kind(j, set), split_put, &s);
+    }
+    return n;
+}
+
+/* ---- Folders -------------------------------------------------------------------------- */
+
+int print_make_dir(const char *path)
+{
+    errno = 0;
+    return make_dir(path) == 0 ? 0 : errno == EEXIST ? 1 : -1;
+}
+
+void print_folders_name(print_folders *f, const print_job *j, const sc_song *song, uint32_t rate, int counter)
+{
+    char base[SC_PRINT_NAME_MAX], part[16] = "", count[8] = "";
+    print_job first = *j;
+    first.file = 0;
+    set_name(base, &first, song, rate, NULL);
+    f->files = print_job_files(j, song, rate);
+    f->n = (int)((f->files + PRINT_FOLDER_FILES - 1u) / PRINT_FOLDER_FILES);
+    if (f->n > PRINT_FOLDERS_MAX)
+        f->n = PRINT_FOLDERS_MAX;
+    if (counter > 1)
+        snprintf(count, sizeof count, "-%d", counter % 1000);
+    for (int i = 0; i < f->n; ++i) {
+        const unsigned from = (unsigned)i * PRINT_FOLDER_FILES, to = from + PRINT_FOLDER_FILES;
+        if (f->n > 1)
+            snprintf(part, sizeof part, "_%u-%u", from + 1u, to < f->files ? to : (unsigned)f->files);
+        snprintf(f->name[i], sizeof f->name[i], "%s%s%s", base, part, count);
+    }
+}
+
+bool print_folders_make(print_folders *f, const char *dir, const print_job *j, const sc_song *song, uint32_t rate)
+{
+    char path[1024];
+    for (int counter = 1; counter < 1000; ++counter) {
+        int made = 0, how = 0;
+        print_folders_name(f, j, song, rate, counter);
+        for (; made < f->n && how == 0; made += how == 0) {
+            const int k = snprintf(path, sizeof path, "%s/%s", dir, f->name[made]);
+            how = k < 0 || (size_t)k >= sizeof path ? -1 : print_make_dir(path);
+        }
+        if (made == f->n)
+            return f->n > 0;
+        f->n = made; /* one is taken: back to the start with the next counter */
+        print_folders_remove(f, dir);
+        if (how < 0)
+            return false;
+    }
+    return false;
+}
+
+void print_folders_remove(const print_folders *f, const char *dir)
+{
+    char path[1024];
+    for (int i = 0; i < f->n; ++i) {
+        snprintf(path, sizeof path, "%s/%s", dir, f->name[i]);
+        (void)drop_dir(path);
+    }
 }
 
 /* ---- Notes --------------------------------------------------------------------------- */
@@ -276,6 +466,28 @@ static void add_count(note_text *t, unsigned n, const char *one, const char *mor
     add(t, s);
 }
 
+/* What is in the folder the job's file is in. */
+static void folder_note(note_text *t, const print_job *j, const sc_song *song, uint32_t rate)
+{
+    static const char *const what[PRINT_KINDS] = { [PRINT_DRUM_SHOTS] = "drum hits", [PRINT_CHORD_SHOTS] = "chord hits",
+        [PRINT_LEAD_NOTES] = "lead notes", [PRINT_EFFECTS] = "effect hits", [PRINT_EFFECT_BARS] = "riser and fall" };
+    const uint32_t files = print_job_files(j, song, rate), from = j->file / PRINT_FOLDER_FILES * PRINT_FOLDER_FILES;
+    const uint32_t n = files - from < PRINT_FOLDER_FILES ? files - from : PRINT_FOLDER_FILES;
+    char line[64], word[24], sym[SC_SYMBOL_MAX];
+    snprintf(line, sizeof line, " | %u %s, %s", (unsigned)n, n == 1u ? "file" : "files", what[j->kind] ? what[j->kind] : "sounds");
+    add(t, line);
+    if (j->kind != PRINT_EFFECTS || j->effect)
+        return;
+    for (uint32_t k = 0; sc_shots_word(song, SC_SHOTS_EFFECTS, k, 0, word, sizeof word) > 0; ++k)
+        for (int i = 0; i < song->chord_count && !strcmp(word, "sparkle"); ++i)
+            if (song->chords[i].length_16ths > 0) {
+                sc_chord_symbol(&song->chords[i], song->key_root, song->key_mode, SC_SYMBOL_GRID, sym, NULL);
+                add(t, ", sparkle on ");
+                add(t, sym);
+                return;
+            }
+}
+
 size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *song, uint32_t rate,
                       const char *seat, const char *file)
 {
@@ -288,7 +500,11 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
     sc_slot root;
     sc_chord tonic;
     uint8_t kind = 0;
-    const bool one_shots = job_shots(j, &kind) != 0;
+    const bool one_shots = print_job_shots(j->kind, &kind) != 0;
+    if (one_shots) {
+        uint32_t place;
+        kind = set_kind(j, file_set(j, song, rate, &place));
+    }
     memset(&plan, 0, sizeof plan);
     const bool planned = !one_shots && sc_print_plan_make(song, &j->p, rate, &plan);
     if (cap)
@@ -317,7 +533,9 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
     snprintf(line, sizeof line, " | %s %s | %.7g BPM", sym, mode[song->key_mode < SC_MODE_COUNT ? song->key_mode : 0],
              (double)(planned ? plan.tempo_bpm : song->tempo_bpm));
     add(&t, line);
-    if (one_shots) {
+    if (one_shots && apart(j)) {
+        folder_note(&t, j, song, rate);
+    } else if (one_shots) {
         const unsigned n = print_job_shots_plan(j, song, rate, &shots) ? (unsigned)(shots.slices / shots.files) : 0;
         if (kind == SC_SHOTS_DRUMS) {
             add_count(&t, n, "slice, drum hits", "slices, drum hits");

@@ -39,6 +39,7 @@
 10500 Right
 10530 Right
 10560 Right
+10580 Right
 10600 Down
 10700 Down
 10800 Right

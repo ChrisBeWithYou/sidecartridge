@@ -1144,6 +1144,14 @@ static void test_hardware_switch(void)
     CHECK(hard_who(&s) == HARD_NONE);
     CHECK(binding_find(CTX_SWITCH, BTN_SOUTH, -1)->action == ACT_FX_MORE && binding_find(CTX_SWITCH, BTN_NORTH, -1)->action == ACT_FX_LESS);
     CHECK(!binding_find(CTX_SWITCH, BTN_WEST, -1)); /* no style has a say in it */
+    /* the Print page plays the effect hits and nothing else; the rest of it is the same */
+    const ui_binding *hear = binding_find(CTX_PRINT_FX, BTN_WEST, -1);
+    CHECK(hear && hear->action == ACT_HEAR && !binding_find(CTX_PRINT, BTN_WEST, -1));
+    CHECK(!strcmp(binding_label(hear, 1, 3), "hear") && !strcmp(binding_label(hear, 0, 4), "stop"));
+    for (int with = -1; with <= PRESS_SPENT; ++with)
+        for (int k = 0; k < 256; ++k)
+            CHECK((k == BTN_WEST && with == -1) || binding_find(CTX_PRINT_FX, k, with) == binding_find(CTX_PRINT, k, with));
+    CHECK(hinted_at(CTX_PRINT_FX, 640, 1, ACT_HEAR) && hinted_at(CTX_PRINT_FX, 640, 1, ACT_HELP) && hinted_at(CTX_PRINT_FX, 640, 1, ACT_PICKER));
     for (int k = 0; k < BTN_COUNT; ++k)
         for (int with = -1; with < BTN_COUNT; ++with)
             if (k != BTN_SOUTH && k != BTN_NORTH && k != BTN_WEST)

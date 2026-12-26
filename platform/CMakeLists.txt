@@ -110,6 +110,8 @@ add_executable(sidecartridge
   src/print_page.c
   src/print_view.c
   src/printer.c
+  src/tryout.c
+  src/hear_fx.c
   src/overlay.c
   src/title_shape.c
   src/title.c
@@ -307,7 +309,7 @@ if(SC_BUILD_TESTS)
 
   # The Print page: rows, summary, progress, and files compared with those of sc_render, with
   # sounds picked as on the band page. That one is run as a program, so not when it was built for another machine. No SDL.
-  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/picker.c src/chip_order.c
+  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/tryout.c src/picker.c src/chip_order.c
     src/stage_model.c src/motion.c src/chord_edit.c src/font.c src/font_data.c)
   target_include_directories(test_print_page PRIVATE src)
   target_link_libraries(test_print_page PRIVATE sc_print_file sc_warnings)

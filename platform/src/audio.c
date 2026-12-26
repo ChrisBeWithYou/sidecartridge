@@ -116,6 +116,9 @@ static void SDLCALL audio_callback(void *userdata, Uint8 *stream, int len)
         done += n;
     }
 
+    if (a->hear) /* the effect hits, when the Print page plays them */
+        hear_fx_mix(a->hear, out, frames, (uint32_t)a->have.freq);
+
     int mode = SDL_AtomicGet(&a->test_mode);
     if (mode == TEST_TONE) {
         double ph = a->phase, inc = a->phase_inc;
