@@ -831,7 +831,7 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         sc_band_touch_drums(&sp->touch, &sp->drummer, &sp->take.drums, false, out, n, sample_rate);
         scale_velocity(out, n, sp->vel_pct);
         swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), NULL, out, n);
-        return n;
+        return sc_band_drums_unroll(out, n, max);
     case SC_BAND_PLAY_BARE_DRUMS:
         n = sc_band_bare_drums_notes(&sp->take.bare, &sp->drummer, from, to, out, max);
         sc_band_touch_accents(&sp->touch, out, n);

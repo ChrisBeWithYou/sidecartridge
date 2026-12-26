@@ -2233,3 +2233,6 @@ const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2] = {
     { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 }, { 0, 0 },
 };
 
+const uint8_t sc_band_drum_rolls[SC_BAND_DRUM_POOL] = {
+    0,
+};

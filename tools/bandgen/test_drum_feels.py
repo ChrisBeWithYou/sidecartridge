@@ -52,7 +52,41 @@ class PlainGrooves(unittest.TestCase):
         self.assertTrue(self.errors(lanes=[{"lane": "hand", "div": 4, "pat": ".... a..g .... a..."}])[0])
 
 
+class Rolls(unittest.TestCase):
+    @staticmethod
+    def groove(**lane):
+        rep = df.Report()
+        kick = {"lane": "kick", "div": 4, "pat": "n... .... n... ...."}
+        hat = {"lane": "time", "div": 4, "pat": "n.n.n.n.n.n.n.n.", **lane}
+        g = df.expand("r", {"div": 4, "bars": 1, "lanes": [kick, hat]}, {}, rep)
+        for tier in range(3):
+            rep.errors += df.check_rolls(g, tier)
+        return g, rep.errors
+
+    def test_bytes(self):
+        g, errors = self.groove(roll="4.t.............", ramp="u...............")
+        self.assertEqual(errors, [])
+        self.assertEqual(g.lanes[1].roll[:4], [3 | 1 << 3, 0, 5, 0])
+
+    def test_what_does_not_divide_is_refused(self):
+        for roll in "36ts":
+            with self.assertRaises(df.FeelError):
+                self.groove(div=3, pat="n..n..n..n..", roll=roll + "...........")
+
+    def test_a_roll_needs_its_hit_and_its_limb(self):
+        self.assertTrue(self.groove(roll=".4..............")[1])
+        self.assertTrue(self.groove(ramp="u...............")[1])
+        self.assertTrue(self.groove(pat="nnn.n.n.n.n.n.n.", roll="t...............")[1])
+        self.assertTrue(self.groove(pat="n.n.n.n.n.n.n.nn", roll="...............s")[1])
+
+
 class OneFileStyles(unittest.TestCase):
+    def test_a_move_with_a_roll(self):
+        bad = lambda msg: self.fail(msg)
+        self.assertEqual(NewStyles.edit("drums", "g", ["hat", 15, "n", "4u"], 16, bad),
+                         ["{ 42, SC_BAND_HIT_NORMAL | 11 << 3, SC_BAND_DV_HH_CLOSED }"])
+        self.assertEqual(NewStyles.edit("drums", "g", ["hat", 15, "n"], 16, bad),
+                         ["{ 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_CLOSED }"])
     @staticmethod
     def style(**more):
         moves = [["any", [3, "-"]]] * 4 + [["end", [15, "approach", "n"]]]

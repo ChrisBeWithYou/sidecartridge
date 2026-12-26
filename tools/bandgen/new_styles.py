@@ -29,7 +29,9 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
                          comp   [step, target, articulation, accent 0|1]  or [step, "-"]: left out
                          bass   [16th, semitones above the root | "approach", "g"|"n"|"a"]  or [16th, "-"]
                          drums  [voice, step, "n"|"a"|"g" | "-"], or ["open", step] for an open hat
-                                instead of the closed one; steps are 16ths, or 8th triplets
+                                instead of the closed one; steps are 16ths, or 8th triplets.
+                                [voice, step, "n"|"a"|"g", ROLL]: the hit as a roll, one of 2 3 4 6 t s
+                                and u or d for its ramp: "4u"; without a ROLL the hit is a single one
 
 Standard library only."""
 from __future__ import annotations
@@ -37,6 +39,8 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+
+from drum_feels import FeelError, roll_code
 
 NATURALS = "CDEFGAB"
 KEYS = {"id", "label", "key", "depth", "richness", "progressions", "leadScales", "section", "feels", "plain",
@@ -173,7 +177,14 @@ class NewStyles:
             where = at(e[1]) * (48 // per_bar)
             if len(e) == 2 and e[0] == "open":
                 return [f"{{ {where}, 0, SC_BAND_DV_HH_CLOSED }}", f"{{ {where}, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN }}"]
-            return [f"{{ {where}, {0 if gone else 'SC_BAND_HIT_' + HIT[e[2]]}, SC_BAND_DV_{VOICE[e[0]]} }}"]
+            hit = "0" if gone else "SC_BAND_HIT_" + HIT[e[2]]
+            if len(e) == 4 and not gone:
+                hit += f" | {roll_code(pid, e[3][0], e[3][1:] or '.', per_bar // 4)} << 3"
+                if e[3][0] in "ts" and e[1] == per_bar:
+                    bad(f"{pid}: the roll in {e} passes the bar line")
+            return [f"{{ {where}, {hit}, SC_BAND_DV_{VOICE[e[0]]} }}"]
+        except FeelError as err:
+            bad(str(err))
         except (KeyError, IndexError, TypeError, ValueError):
             bad(f"{pid}: the edit {e} is not understood")
 

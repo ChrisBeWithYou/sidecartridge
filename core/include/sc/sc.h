@@ -51,6 +51,9 @@ enum {
     SC_NOTE_LEGATO = 1 << 1,
     SC_NOTE_GHOST  = 1 << 2
 };
+/* The upper five bits of a drum note's flags: the roll it stands for (sc_band_roll and its ramp) until
+ * its hits are written out, then set on every hit but the first. 0 on any other note. */
+#define SC_NOTE_ROLL_SHIFT 3
 
 /* One note as the sequencer hands it to the voices. Grid position and feel offset
  * are kept apart so a tempo change recomputes correctly. */

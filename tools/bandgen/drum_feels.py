@@ -6,7 +6,8 @@ Lane characters: `.` rest, `n a g` normal, accent, ghost, `x` feathered. A `hand
 `s S q` (cross-stick) and `h m l f`, `H M L F` (toms); a `time` lane has `o` (open hat) and
 `f F` (floor tom), and its base voice is the closed hat or the ride. `from` holds one digit per
 hit: the first tier it plays in. `lock` holds the kick's tie to the bass: A anchor, f fixed,
-m may move, p optional on an empty step.
+m may move, p optional on an empty step. `roll` splits a hit into even ones over its own step: 2, 3, 4
+or 6 of them, or over two steps: t for three, s for six. `ramp` makes them louder (u) or softer (d).
 
 Drum step byte: bits 0-2 hit, 3-4 from, 5-7 lock. Standard library only."""
 
@@ -18,6 +19,10 @@ from pathlib import Path
 HITS = ".angx"
 TIERS = ["sparse", "groove", "full"]
 LOCKS = " Afmp"
+ROLLS = {"2": (1, 2, 1), "3": (2, 3, 1), "4": (3, 4, 1), "6": (4, 6, 1), "t": (5, 3, 2), "s": (6, 6, 2)}
+                       # code, hits, steps: sc_band_roll in band_tables.h
+RAMPS = ".ud"
+PPQ = 960
 HAND = {"n": ("snare", 2), "a": ("snare", 1), "g": ("snare", 3),
         "s": ("snare_xstick", 2), "S": ("snare_xstick", 1), "q": ("snare_xstick", 3),
         "h": ("tom_hi", 2), "m": ("tom_mid", 2), "l": ("tom_low", 2), "f": ("tom_floor", 2),
@@ -52,6 +57,16 @@ def clean(s: str) -> str:
     return s.replace(" ", "").replace("|", "")
 
 
+def roll_code(where: str, roll: str, ramp: str, div: int) -> int:
+    """The roll byte of a hit: bits 0-2 the kind, 3-4 the ramp."""
+    if roll not in ROLLS or ramp not in RAMPS:
+        fail(f"{where}: roll {roll!r} with ramp {ramp!r}")
+    code, hits, steps = ROLLS[roll]
+    if PPQ // div * steps % hits:
+        fail(f"{where}: {hits} hits do not divide {steps} step(s) of a grid of {div} a beat")
+    return code | RAMPS.index(ramp) << 3
+
+
 class Report:
     def __init__(self) -> None:
         self.errors: list[str] = []
@@ -74,6 +89,7 @@ class Lane:
         self.hit = [0] * steps
         self.frm = [0] * steps
         self.lock = [0] * steps
+        self.roll = [0] * steps
 
     def bytes(self) -> list[int]:
         return [h | (f << 3) | (k << 5) for h, f, k in zip(self.hit, self.frm, self.lock)]
@@ -105,7 +121,8 @@ def split_lane(gid: str, ln: dict, bars: int, src: int, rep: Report) -> list[Lan
     frm, lock = ln.get("from"), ln.get("lock")
     frm = clean(frm) if frm is not None else None
     lock = clean(lock) if lock is not None else None
-    for name, s in (("from", frm), ("lock", lock)):
+    roll, ramp = (clean(ln[k]) if k in ln else None for k in ("roll", "ramp"))
+    for name, s in (("from", frm), ("lock", lock), ("roll", roll), ("ramp", ramp)):
         if s is not None and len(s) != n:
             rep.error(where, f"{name} has {len(s)} steps, pat {n}")
             return []
@@ -128,6 +145,10 @@ def split_lane(gid: str, ln: dict, bars: int, src: int, rep: Report) -> list[Lan
             rep.error(where, f"lock p on a hit at step {k + 1}")
         if lk in "Afm" and ch == ".":
             rep.error(where, f"lock {lk} on a rest at step {k + 1}")
+        rl, up = roll[k] if roll else ".", ramp[k] if ramp else "."
+        if (rl != "." and ch == ".") or (up != "." and rl == "."):
+            rep.error(where, f"a roll without a hit or a ramp without a roll at step {k + 1}")
+            continue
         if ch == "." and lk == ".":
             continue
         if ch == ".":
@@ -151,6 +172,7 @@ def split_lane(gid: str, ln: dict, bars: int, src: int, rep: Report) -> list[Lan
         out[voice].hit[i] = hit
         out[voice].frm[i] = int(d) if d in "012" and ch != "." else 0
         out[voice].lock[i] = LOCKS.index(lk) if lk != "." else 0
+        out[voice].roll[i] = roll_code(where, rl, up, div) if rl != "." else 0
         if lk == "." and kind == "kick" and lock is None and ch != ".":
             out[voice].lock[i] = LOCKS.index("f")
         elif lk == "." and kind == "kick" and ch != ".":
@@ -306,6 +328,22 @@ def check_hits(events: dict, total: int, *, double=False, extra_kicks=(), row=2)
     return bad
 
 
+def check_rolls(g: Groove, tier: int) -> list[str]:
+    """A roll is one limb's for as long as it lasts. How fast a limb is does not count: it is a machine's."""
+    bad, total, ev = [], SLOTS * g.bars, g.slots(tier)
+    for ln in g.lanes:
+        for i in range(ln.steps):
+            if not ln.plays(tier, i) or not ln.roll[i]:
+                continue
+            steps = next(n for code, _, n in ROLLS.values() if code == ln.roll[i] & 7)
+            at, last = i * 12 // ln.div, (i + steps) * 12 // ln.div
+            if last > (at // SLOTS + 1) * SLOTS:
+                bad.append(f"a roll over the bar line at step {i + 1} of {ln.voice}")
+            if any(e[0] == ln.limb for s in range(at + 1, last) for e in ev.get(s % total, [])):
+                bad.append(f"the {ln.limb} has a hit inside its roll at step {i + 1} of {ln.voice}")
+    return bad
+
+
 def optional_kicks(g: Groove, tier: int) -> set[int]:
     return {i * 12 // ln.div for ln in g.lanes if ln.limb == "kick" and ln.tiers >> tier & 1
             for i in range(ln.steps) if ln.lock[i] == 4}
@@ -322,6 +360,8 @@ def check_groove(g: Groove, high: float, rep: Report) -> None:
         judge = rep.error if g.new else rep.note
         for b in check_hits(ev, total, double=g.double, row=g.row):
             (rep.note if b in own else rep.error)(where, b)
+        for b in check_rolls(g, t):
+            rep.error(where, b)
         opt = optional_kicks(g, t)
         if t > 0 and opt and not g.double:
             before = check_hits(ev, total, row=g.row)
@@ -359,12 +399,12 @@ def check_groove(g: Groove, high: float, rep: Report) -> None:
                     f"{g.id}", f"{limb} thins from {TIERS[t]} to {TIERS[t + 1]}: "
                     f"{limbs[t][limb]} to {limbs[t + 1][limb]}")
     if g.marked:
-        prints = [sorted((s, e[1], e[2]) for s, es in g.slots(t).items() for e in es)
+        prints = [sorted((s, e[1], e[2], *([r] if (r := e[3].roll[s * e[3].div // 12]) else [])) for s, es in g.slots(t).items() for e in es)
                   for t in range(3)]
         if g.plain:
             if (prints[0] == prints[1]) != (prints[1] == prints[2]):
                 rep.error(g.id, "a plain groove has one part for all tiers, or three")
-            if any(hit == 3 for tier in prints for _, _, hit in tier):
+            if any(e[2] == 3 for tier in prints for e in tier):
                 rep.error(g.id, "a plain groove has no ghost notes")
             g.marked = prints[0] != prints[1]
         elif prints[0] == prints[1] or prints[1] == prints[2]:

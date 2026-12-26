@@ -553,6 +553,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
 
     # -- drum grooves
     dpool: list[int] = []
+    drolls: dict[int, int] = {}                        # step in the pool -> roll byte
     dlanes: list[tuple[int, int, int, int, int]] = []  # offset, voice, div, steps, vel
     dover: list[tuple[int, int]] = []                  # lane offset, lane count
     drows = []
@@ -587,6 +588,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
             dlanes.append((len(dpool), index_of(DRUM_VOICES, L.voice, "drum voice"), L.div,
                            L.steps, L.vel))
             dtiers.extend([0] * (len(dlanes) - 1 - len(dtiers)) + [L.tiers])
+            drolls.update({len(dpool) + i: r for i, r in enumerate(L.roll) if r})
             dpool.extend(L.bytes())
         return first, len(dlanes) - first
 
@@ -788,6 +790,10 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
     }
     if stage2:
         emit_stage2(o, stage2, style_ids, drum_ids, feels, dtiers, comp_ids, bass, bass_ids)
+    C.append("const uint8_t sc_band_drum_rolls[SC_BAND_DRUM_POOL] = {")
+    C.extend(wrap_numbers([f"[{k}] = {v}" for k, v in sorted(drolls.items())] or ["0"]))
+    C.append("};")
+    o.table("drum rolls", len(drolls), 0)
     return o
 
 
@@ -934,6 +940,23 @@ typedef struct sc_band_feel_next {
 } sc_band_feel_next;
 
 extern const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT]; /* bit per sc_band_tier */
+
+/* A roll: one written hit split into even ones. Bits 0-2 the kind, bits 3-4 the ramp; 0 = a single
+ * hit. Beside sc_band_drum_steps, and above the hit in the edits of a take. */
+typedef enum {
+    SC_BAND_ROLL_NONE = 0, SC_BAND_ROLL_2, SC_BAND_ROLL_3, SC_BAND_ROLL_4, SC_BAND_ROLL_6,
+    SC_BAND_ROLL_3_OVER_2, SC_BAND_ROLL_6_OVER_2, /* over two steps */
+    SC_BAND_ROLL_COUNT
+} sc_band_roll;
+enum { SC_BAND_RAMP_FLAT = 0, SC_BAND_RAMP_UP, SC_BAND_RAMP_DOWN };
+extern const uint8_t sc_band_drum_rolls[SC_BAND_DRUM_POOL];
+static inline int sc_band_roll_hits(uint8_t r)
+{
+    static const uint8_t hits[8] = { 1, 2, 3, 4, 6, 3, 6, 1 };
+    return hits[r & 7u];
+}
+static inline int sc_band_roll_steps(uint8_t r) { return (r & 7u) == 5u || (r & 7u) == 6u ? 2 : 1; }
+static inline int sc_band_roll_ramp(uint8_t r)  { return r >> 3 & 3; }
 extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
 /* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
  * Beside sc_band_bass_steps. */

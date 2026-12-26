@@ -304,7 +304,7 @@ static const move k_bass[] = {
 };
 #undef B
 
-/* Drums: `at` in 48ths of a bar, `what` the hit (0: left out), `arg` the voice. The backbeat
+/* Drums: `at` in 48ths of a bar, `what` the hit (0: left out) and above it its roll, `arg` the voice. The backbeat
  * and a clave stay; an END move is a pickup inside the groove. */
 #define S(k) ((k) * 3) /* 16ths */
 #define T(k) ((k) * 4) /* triplet 8ths */
@@ -491,7 +491,7 @@ static bool fits_tier(const drum_tier *t, int bar, const edit *e)
 {
     if (e->what == SC_BAND_HIT_REST)
         return true;
-    if (t->tier == SC_BAND_TIER_SPARSE && e->what == SC_BAND_HIT_GHOST &&
+    if (t->tier == SC_BAND_TIER_SPARSE && sc_band_drum_step_hit(e->what) == SC_BAND_HIT_GHOST &&
         e->arg != SC_BAND_DV_KICK)
         return false;
     const uint8_t limb = e->arg == OH ? HH : e->arg;
@@ -516,8 +516,8 @@ static bool changes_tier(const drum_tier *t, const move *m)
         bool here = false;
         for (int k = 0; k < m->n; ++k)
             here = here || (fits_tier(t, bar, &m->e[k]) &&
-                            sc_band_drum_voice_hit(t->g, t->tier, m->e[k].arg,
-                                                   bar * 48 + m->e[k].at) != m->e[k].what);
+                            sc_band_drum_voice_stroke(t->g, t->tier, m->e[k].arg,
+                                                      bar * 48 + m->e[k].at) != m->e[k].what);
         if (!here)
             return false;
     }

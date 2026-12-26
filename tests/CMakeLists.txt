@@ -63,6 +63,19 @@ foreach(t IN LISTS SC_TESTS)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# What a style can ask of the band, before one does: these tests change the band's tables, which are
+# compiled into them for that and take the place of the ones in the library.
+set_source_files_properties(${PROJECT_SOURCE_DIR}/core/src/band_tables.c PROPERTIES COMPILE_DEFINITIONS
+  "sc_band_drum_rolls=written_drum_rolls;sc_band_comp_patterns=written_comp_patterns")
+foreach(t test_band_rolls)
+  add_executable(${t} ${t}.c open_tables.c ${PROJECT_SOURCE_DIR}/core/src/band_tables.c)
+  target_link_libraries(${t} PRIVATE sc_core sc_core_internal sc_warnings)
+  if(NOT MSVC)
+    target_link_libraries(${t} PRIVATE m)
+  endif()
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
 # Songs as files. With sc_render to try it as a program, so not when that was built for another
 # machine; the test then also renders less, because it runs under an emulator.
 add_executable(test_song_file test_song_file.c)
