@@ -118,7 +118,7 @@ static const quad_patch k_bank[SC_VOICE_BANK_COUNT] = {
         .tone_mid = 0.3f, .shape_mid = 0.25f }
 };
 
-static const quad_drum k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT] = {
+static const quad_drum k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT] = {
     [SC_KIT_TIGHT] = {
         [SC_BAND_DV_KICK] = { BLIP(D50, 58.0f, 26.0f, 9.0f, 0.6473f, 150.0f, 8),
             HISS(32768.0f, LONG, 0.2832f, 10.0f, 1, 1) },

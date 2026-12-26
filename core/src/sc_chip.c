@@ -16,6 +16,7 @@
  */
 #include "sc_internal.h"
 #include "sc_chip.h"
+#include "sc_pcm.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -69,7 +70,8 @@ typedef struct chip_voice {
     uint8_t  role;         /* sc_seat_role, instrument or kit id from note_on */
     uint8_t  pitch;
     uint8_t  is_prog;      /* plays a bank patch */
-    uint8_t  is_drum;      /* which member of the union below is in use */
+    uint8_t  is_drum;      /* with is_prog: which member of the union below is in use */
+    uint8_t  is_pcm;       /* a drum that is a sample */
     union {
         struct {
             float    phase;        /* 0..1 */
@@ -97,6 +99,7 @@ typedef struct chip_voice {
             uint8_t  released;
         };
         drum_layer layers[DRUM_LAYERS];
+        sc_pcm_voice pcm;
         struct {                   /* a bank patch: see "Programs" */
             const struct chip_patch *p;
             float    phase, dt;
@@ -253,6 +256,9 @@ static float pulse_wave(float t, float dt, float duty)
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes:
  * the drummer ends its open hat notes at the next hat hit.
+ *
+ * The sampled kits take kick, snare and toms from sc_pcm.c, one bit a step as on this chip's sample
+ * channel, and the rest from one of the kits here.
  */
 enum { DRUM_OFF = 0, DRUM_TRI, DRUM_PULSE, DRUM_NOISE, DRUM_METAL };
 
@@ -353,6 +359,8 @@ static uint16_t ms_to_ticks(float ms)
 static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velocity,
                          const float macros[SC_MACROS])
 {
+    const sc_pcm_hit *hit = sc__pcm_hit(voice, id);
+    voice = sc__pcm_base(voice);
     if (id > DRUM_UNKNOWN)
         id = DRUM_UNKNOWN;
     const drum_layer_def *def = SC_VOICE_IS_KIT(voice) && id < SC_BAND_DV_COUNT
@@ -372,6 +380,11 @@ static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velo
     v->declick = v->last_out;
     v->declick_step = (v->declick < 0.0f ? -v->declick : v->declick) / (DECLICK_S * sr);
     v->is_drum = 1;
+    v->is_pcm = hit != NULL;
+    if (hit) {
+        sc__pcm_start(&v->pcm, hit, SC_PCM_DELTA, sr, velocity, macros);
+        return;
+    }
     memset(v->layers, 0, sizeof v->layers);
 
     for (int i = 0; i < DRUM_LAYERS; ++i) {
@@ -791,7 +804,8 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
 {
     chip_voice *v = (chip_voice *)vs;
     if (v->is_drum) {
-        bool sounding = drum_render(v, buf, frames);
+        bool sounding = v->is_pcm ? sc__pcm_render(&v->pcm, buf, frames, &v->last_out)
+                                  : drum_render(v, buf, frames);
         bool fading = v->declick != 0.0f && declick_render(v, buf, frames);
         return sounding || fading;
     }

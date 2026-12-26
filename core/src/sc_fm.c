@@ -26,6 +26,7 @@
 #include "sc_chip.h"       /* SC__CHAR_FM */
 #include "sc_fm.h"
 #include "sc_fm_sine.h"
+#include "sc_pcm.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -83,16 +84,23 @@ typedef struct fm_patch {
     fm_op_def op[FM_OPS];
 } fm_patch;
 
+enum { HIT_FM = 1, HIT_SAMPLED };
+
 typedef struct fm_voice {
     const fm_patch *p;
     float    sr;
     float    last_out;        /* last sample this voice added to the mix */
     float    declick;         /* remainder of a taken-over sound, fading to 0 */
     float    declick_step;
-    uint32_t phase[FM_OPS];
-    uint32_t inc[FM_OPS];     /* phase step at the nominal pitch */
-    float    out[FM_OPS];     /* operator level now, ramping by step */
-    float    step[FM_OPS];
+    union {
+        struct {
+            uint32_t phase[FM_OPS];
+            uint32_t inc[FM_OPS]; /* phase step at the nominal pitch */
+            float    out[FM_OPS]; /* operator level now, ramping by step */
+            float    step[FM_OPS];
+        };
+        sc_pcm_voice pcm;         /* a sampled drum: is_drum is HIT_SAMPLED */
+    };
     float    attack[FM_OPS];  /* 0..1 */
     float    fall[FM_OPS];    /* 1 falling toward 0: the part above sustain */
     float    slow[FM_OPS];    /* slow decay, then release */
@@ -109,7 +117,7 @@ typedef struct fm_voice {
     uint16_t macros[SC_MACROS];
     uint16_t velocity;
     uint8_t  pitch;
-    uint8_t  is_drum;
+    uint8_t  is_drum;         /* 0, or a HIT_ */
     uint8_t  left;            /* samples left in this tick */
     uint8_t  released;
     uint8_t  dead;            /* carriers that have landed on silence, bit per operator */
@@ -174,6 +182,9 @@ static const fm_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *   Space   length up to x1.8, for a roomier hit
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
+ *
+ * The sampled kits have no table here: kick, snare and toms come from sc_pcm.c, 8 bits and held, as
+ * the chip played them on the channel it gave up for it; the rest is one of the kits below.
  */
 #define N_OP(hz, level, ms) { hz, 0.0f, 0.0f, level, 0.0f, 0.0f, ms, 0.0f, 0.0f, 2.0f }
 #define KIT(mask, fb, sweep, sweep_ms) \
@@ -239,6 +250,7 @@ static const fm_patch *kit_for(uint8_t voice, uint8_t id)
 {
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
+    voice = sc__pcm_base(voice);
     return SC_VOICE_IS_KIT(voice)
                ? &k_kits[voice - SC_VOICE_KIT][id] : &k_kit[id];
 }
@@ -413,7 +425,11 @@ static void fm_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
         v->fall[i] = 1.0f;
         v->slow[i] = 1.0f;
     }
-    if (v->is_drum) {
+    const sc_pcm_hit *hit = v->is_drum ? sc__pcm_hit(role, pitch) : NULL;
+    if (hit) {
+        v->is_drum = HIT_SAMPLED;
+        sc__pcm_start(&v->pcm, hit, SC_PCM_HELD8, v->sr, velocity, macros);
+    } else if (v->is_drum) {
         v->p = kit_for(role, pitch);
         v->sweep = v->p->sweep;
         apply_hit(v);
@@ -585,6 +601,10 @@ static bool fm_render(void *vs, float *buf, uint32_t frames)
     fm_voice *v = (fm_voice *)vs;
     float *const start = buf;
     uint32_t left = frames;
+    if (v->is_drum == HIT_SAMPLED && !v->ended) {
+        v->ended = !sc__pcm_render(&v->pcm, buf, frames, &v->last_out);
+        left = 0;
+    }
     while (left > 0 && !v->ended) {
         if (v->left == 0) {
             fm_tick(v);

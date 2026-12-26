@@ -404,7 +404,7 @@ static const sid_patch k_bank[SC_VOICE_BANK_COUNT] = {
         .tone_mid = 0.3f, .shape_mid = 0.25f }
 };
 
-static const sid_drum k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT] = {
+static const sid_drum k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT] = {
     [SC_KIT_TIGHT] = {
         [SC_BAND_DV_KICK] = { .body = { { OSC_PULSE, 3.0f, 70.0f }, { OSC_TRI, 0.0f, 55.0f } }, BODY(0.7182f, 260.0f, 28.0f, 9.0f),
             .noise = { { OSC_NOISE, 0.0f, 1400.0f } }, HISS(0.4536f, 16.0f),

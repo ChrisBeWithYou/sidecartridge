@@ -43,6 +43,7 @@
 #include "sc_chip.h" /* SC__CHAR_QUAD */
 #include "sc_quad.h"
 #include "sc_quad_waves.h"
+#include "sc_pcm.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -121,6 +122,8 @@ typedef struct quad_voice {
     uint8_t  second;            /* a drum's noise is on its second clock */
     uint8_t  left;              /* samples left in this tick */
     uint8_t  landing, ended, pitch;
+    uint8_t  is_pcm;            /* a drum that is a sample */
+    sc_pcm_voice pcm;
 } quad_voice;
 
 _Static_assert(sizeof(quad_voice) <= SC_VOICE_STATE_MAX, "voice state too large");
@@ -164,6 +167,9 @@ static const quad_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *   Space   length up to x1.8
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
+ *
+ * The sampled kits take kick, snare and toms from sc_pcm.c, on sixteen levels: a loop of 32 steps that
+ * is written anew before it comes round. The rest is one of the kits here.
  */
 enum { BODY_NONE = 0, BODY_WAVE, BODY_PULSE };
 enum { LONG = 0, SHORT = 1 };          /* register */
@@ -314,6 +320,7 @@ static const quad_drum *kit_for(uint8_t voice, uint8_t id)
 {
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
+    voice = sc__pcm_base(voice);
     return SC_VOICE_IS_KIT(voice) ? &k_kits[voice - SC_VOICE_KIT][id] : &k_kit[id];
 }
 
@@ -387,7 +394,12 @@ static void quad_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
         v->macros[i] = unit(macros[i]);
 
     if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role)) {
+        const sc_pcm_hit *hit = sc__pcm_hit(role, pitch);
         start_hit(v, role, pitch, velocity);
+        if (hit) {
+            v->is_pcm = 1;
+            sc__pcm_start(&v->pcm, hit, SC_PCM_HELD4, (float)v->sr, velocity, macros);
+        }
         return;
     }
     const quad_patch *p = v->p = patch_for(role);
@@ -745,6 +757,10 @@ static bool quad_render(void *vs, float *buf, uint32_t frames)
     quad_voice *v = (quad_voice *)vs;
     float *const start = buf;
     uint32_t left = frames;
+    if (v->is_pcm && !v->ended) {
+        v->ended = !sc__pcm_render(&v->pcm, buf, frames, &v->last_out);
+        left = 0;
+    }
     while (left > 0 && !v->ended) {
         if (v->left == 0) {
             if (v->landing) { /* the last ramp has reached zero */

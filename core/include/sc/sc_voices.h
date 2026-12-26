@@ -5,6 +5,7 @@
 #define SC_VOICE_BANK 16 /* first instrument id in sc_patch.voice */
 #define SC_VOICE_KIT  64 /* first extra kit; only a drums seat plays them */
 #define SC_VOICE_BANK2 80 /* the instruments go on here */
+#define SC_KIT_BANKED 4   /* kits in the tables of every engine */
 
 /* The instrument list: one id means the same kind of instrument on every engine. Append only:
  * the numbers are stored in songs. Ids below 16 are the role voices (0..6), 64 to 79 are kits,
@@ -81,7 +82,10 @@ typedef enum {
 #define SC_VOICE_AT(index) ((index) < SC_VOICE_BANK_END - SC_VOICE_BANK ? (index) + SC_VOICE_BANK \
                             : (index) - (SC_VOICE_BANK_END - SC_VOICE_BANK) + SC_VOICE_BANK2)
 
-typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND, SC_KIT_COUNT } sc_kit_id;
+/* The first ones are in every engine's tables. The others are samples, with one of the first behind
+ * them for the drums that have none; sc_voice_name() is NULL where an engine plays another kit instead. */
+typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND,
+               SC_KIT_SAMPLED = SC_KIT_BANKED, SC_KIT_REAL, SC_KIT_COUNT } sc_kit_id;
 
 typedef enum { SC_FAMILY_KEYS = 0, SC_FAMILY_MALLET, SC_FAMILY_PLUCK, SC_FAMILY_STRINGS, SC_FAMILY_WIND,
                SC_FAMILY_BASS, SC_FAMILY_LEAD, SC_FAMILY_COUNT } sc_voice_family;

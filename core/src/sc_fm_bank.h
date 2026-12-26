@@ -254,7 +254,7 @@ static const fm_patch k_bank[SC_VOICE_BANK_COUNT] = {
         { 1.0f, 0.0f, 0.0f, 0.52f, 0.0f, 18.0f, 300.0f, 0.95f, 0.0f, 36.0f } } }
 };
 
-static const fm_patch k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT] = {
+static const fm_patch k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT] = {
     [SC_KIT_TIGHT] = {
         [SC_BAND_DV_KICK] = { KIT(0xC, 0.9f, 3.0f, 13.0f), {
             N_OP(2600.0f, 0.6f, 4.0f), N_OP(1900.0f, 0.1704f, 4.0f),
