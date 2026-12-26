@@ -306,9 +306,7 @@ static void test_versions(void)
     song_doc d;
     CHECK(!reads(&d, "sidecartridge song 2.0\nanything\n") && g_rep.newer && g_rep.error.line == 1);
     CHECK(strstr(g_rep.error.text, "newer") != NULL);
-    CHECK(!reads(&d, "sidecartridge song 0.9\n") && !g_rep.newer);
-    CHECK(!reads(&d, "sidecartridge song\n") && !reads(&d, "sidecartridge song 1\n") && !reads(&d, "sidecartridge"));
-    CHECK(!reads(&d, "") && !reads(&d, "\n" HEAD CHORDS "end\n"));
+    CHECK(!reads(&d, "sidecartridge song 0.9\n") && !g_rep.newer); /* more of these in test_wrong() */
 
     /* a later 1.x: what is new in it is left out, with a word about each */
     CHECK(reads(&d, "sidecartridge song 1.7\ntempo = 100\nkey = C hyperlydian\nmood = blue\nstyle = zydeco-2090\n"
@@ -329,69 +327,139 @@ static void test_versions(void)
 
 /* ---- Files that are wrong --------------------------------------------------------------------- */
 
-static void refused(const char *text, int line)
+/* Refused at that line and for that reason, which `says` is a part of, and *d is left alone. */
+static void refused(const char *text, int line, const char *says)
 {
     song_doc d, before;
     memset(&d, 0x5A, sizeof d);
     before = d;
-    CHECK_MSG(!reads(&d, text), "taken: %.60s", text);
-    CHECK_MSG(g_rep.error.line == line && g_rep.error.text[0], "line %d for %d: %s (%.60s)", g_rep.error.line, line,
-              g_rep.error.text, text);
+    CHECK_MSG(!reads(&d, text), "taken: %.80s", text);
+    CHECK_MSG(g_rep.error.line == line && g_rep.error.text[0] && strstr(g_rep.error.text, says),
+              "line %d for %d: \"%s\" for \"%s\" (%.80s)", g_rep.error.line, line, g_rep.error.text, says, text);
     CHECK(!memcmp(&d, &before, sizeof d));
 }
 
 static void test_wrong(void)
 {
-    static const char *const lines[] = {
-        "swing = 49", "swing = 76", "swing = 99999999999999999999999", "swing = -", "swing =", "swing = 5x", "swing",
-        "swing-grid = 12", "width = 101", "width = -1", "tone = -101", "seed = 5", "seed = 0x", "seed = 0x12345678901234567",
-        "seed = 0xg", "swing-ease = 1", "tempo = 90", "key = C major", "[chords", "[seat 0]", "[seat 9]", "[seat]", "]", "=",
-        "[band]\nset-tone = 101", "[band]\ntake = 1000000000", "[band]\nrichness = 5", "[band]\nset-tone = 1\nset-tone = 1",
-        "[band]\nmuted-seats = 0", "[band]\nmuted-seats = 9", "[band]\nmuted-seats =", "[band]\nmuted-seats = 2,",
-        "[band]\nmuted-seats = ,2", "[band]\nmuted-seats = 2,2", "[band]\nmuted-seats = 2 3",
-        "[band]\nmuted-seats = none,2", "[band]\nmuted-seats = -1", "[band]\nmuted-seats = yes",
-        "[band]\nmuted-seats = 99999999999999999999", "[band]\nmuted-seats = 1\nmuted-seats = 1",
-        "[seat 1]\nlevel = 4.01", "[seat 1]\nlevel = nan", "[seat 1]\nlevel = inf", "[seat 1]\nlevel = 1e999",
-        "[seat 1]\nlevel = 0x1", "[seat 1]\nlevel = 1.0.0", "[seat 1]\nmacro-tone = -0.1", "[seat 1]\nvoice = 256",
-        "[seat 1]\nbusy = 101", "[seat 1]\npan = 128", "[seat 1]\ntiming = -129", "[seat 1]\nsweep = 33",
-        "[seat 1]\n[seat 1]", "[seat 1]\npicked = role=lead", "[seat 1]\npicked = role=lead role=lead style=none",
-        "[seat 1]\ntake-seed = 0x123456789", "[chords]\nchord = 8", "[chords]\nchord = 0", "[chords]\nchord =",
-        "[chords]\nchord = bb2", "[chords]\nchord = 1 triad=big", "[chords]\nchord = 1 triad=maj triad=maj",
-        "[chords]\nchord = 1 tensions=", "[chords]\nchord = 1 tensions=9,9", "[chords]\nchord = 1 tensions=9,",
-        "[chords]\nchord = 1 length=513", "[chords]\nchord = 1 length=-1", "[chords]\nchord = 1 top=7",
-        "[chords]\nchord = 1 top-octave=10", "[chords]\nchord = 1 bass=8", "[chords]\nchord = 1 push=32nd",
-        "[chords]\nchord = 1 loud", "end\ntempo = 100", "bell\a = 1", "nul\x7f = 1"
+    /* One wrong thing each, in a file that is whole but for it. */
+    static const struct { const char *lines, *says; } wrong[] = {
+        { "swing = 49", "swing must be 50 to 75" },
+        { "swing = 76", "swing must be 50 to 75" },
+        { "swing = 99999999999999999999999", "swing must be 50 to 75" },
+        { "swing = -", "swing must be 50 to 75" },
+        { "swing =", "swing must be 50 to 75" },
+        { "swing = 5x", "swing must be 50 to 75" },
+        { "swing", "'swing' is not a setting" },
+        { "swing-grid = 12", "swing-grid must be 8 or 16" },
+        { "width = 101", "width must be 0 to 100" },
+        { "width = -1", "width must be 0 to 100" },
+        { "tone = -101", "tone must be -100 to 100" },
+        { "seed = 5", "seed must be 0x and up to 16 digits" },
+        { "seed = 0x", "seed must be 0x and up to 16 digits" },
+        { "seed = 0x12345678901234567", "seed must be 0x and up to 16 digits" },
+        { "seed = 0xg", "seed must be 0x and up to 16 digits" },
+        { "swing-ease = 1", "swing-ease must be yes or no" },
+        { "tempo = 90", "tempo is there twice" },
+        { "key = C major", "key is there twice" },
+        { "[chords", "a section must end with ]" },
+        { "[seat 0]", "seats are numbered 1 to 8" },
+        { "[seat 9]", "seats are numbered 1 to 8" },
+        { "[seat]", "seats are numbered 1 to 8" },
+        { "]", "']' is not a setting" },
+        { "=", "'=' is not a setting" },
+        { "[band]\nset-tone = 101", "set-tone must be 0 to 100 or style" },
+        { "[band]\ntake = 1000000000", "take must be 0 to 999999999" },
+        { "[band]\nrichness = 5", "richness must be 0 to 4 or style" },
+        { "[band]\nset-tone = 1\nset-tone = 1", "set-tone is there twice" },
+        { "[band]\nmuted-seats = 0", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = 9", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats =", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = 2,", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = ,2", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = 2,2", "seat 2 is in muted-seats twice" },
+        { "[band]\nmuted-seats = 2 3", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = none,2", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = -1", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = yes", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = 99999999999999999999", "muted-seats must be none, or numbers from 1 to 8 like 2,8" },
+        { "[band]\nmuted-seats = 1\nmuted-seats = 1", "muted-seats is there twice" },
+        { "[seat 1]\nlevel = 4.01", "level must be 0 to 4" },
+        { "[seat 1]\nlevel = nan", "level must be 0 to 4" },
+        { "[seat 1]\nlevel = inf", "level must be 0 to 4" },
+        { "[seat 1]\nlevel = 1e999", "level must be 0 to 4" },
+        { "[seat 1]\nlevel = 0x1", "level must be 0 to 4" },
+        { "[seat 1]\nlevel = 1.0.0", "level must be 0 to 4" },
+        { "[seat 1]\nmacro-tone = -0.1", "macro-tone must be 0 to 1" },
+        { "[seat 1]\nvoice = 256", "voice must be 0 to 255" },
+        { "[seat 1]\nbusy = 101", "busy must be 0 to 100 or bare" },
+        { "[seat 1]\npan = 128", "pan must be -100 to 100" },
+        { "[seat 1]\ntiming = -129", "timing must be -128 to 127" },
+        { "[seat 1]\nsweep = 33", "sweep must be 0 to 32" },
+        { "[seat 1]\n[seat 1]", "section 'seat 1' is there twice" },
+        { "[seat 1]\npicked = role=lead", "picked needs a role and a style" },
+        { "[seat 1]\npicked = role=lead role=lead style=none", "'role=lead' does not belong in picked" },
+        { "[seat 1]\ntake-seed = 0x123456789", "take-seed must be 0x and up to 8 digits" },
+        { "[chords]\nchord = 8", "a chord starts with its degree, 1 to 7, b or # before it" },
+        { "[chords]\nchord = 0", "a chord starts with its degree, 1 to 7, b or # before it" },
+        { "[chords]\nchord =", "a chord starts with its degree, 1 to 7, b or # before it" },
+        { "[chords]\nchord = bb2", "a chord starts with its degree, 1 to 7, b or # before it" },
+        { "[chords]\nchord = 1 triad=big", "unknown triad 'big' in a chord" },
+        { "[chords]\nchord = 1 triad=maj triad=maj", "triad twice in one chord" },
+        { "[chords]\nchord = 1 tensions=", "unknown tension ''" },
+        { "[chords]\nchord = 1 tensions=9,9", "tension 9 twice" },
+        { "[chords]\nchord = 1 tensions=9,", "unknown tension ''" },
+        { "[chords]\nchord = 1 length=513", "a chord's length must be 0 to 512" },
+        { "[chords]\nchord = 1 length=-1", "a chord's length must be 0 to 512" },
+        { "[chords]\nchord = 1 top=7", "top must be 1 to 6" },
+        { "[chords]\nchord = 1 top-octave=10", "top-octave must be -1 to 9" },
+        { "[chords]\nchord = 1 bass=8", "unknown bass '8' in a chord" },
+        { "[chords]\nchord = 1 push=32nd", "unknown push '32nd' in a chord" },
+        { "[chords]\nchord = 1 loud", "'loud' is not part of a chord" },
+        { "end\ntempo = 100", "there is more after the end" },
+        { "bell\a = 1", "there is something in it that is not text" },
+        { "nul\x7f = 1", "there is something in it that is not text" },
     };
-    for (size_t i = 0; i < sizeof lines / sizeof lines[0]; ++i) {
+    song_doc d;
+    CHECK(reads(&d, HEAD CHORDS "end\n") && g_rep.warnings == 0); /* the file around them */
+    for (size_t i = 0; i < sizeof wrong / sizeof wrong[0]; ++i) {
         char text[256];
         int line = 4;
-        for (const char *p = lines[i]; *p; ++p)
+        for (const char *p = wrong[i].lines; *p; ++p)
             line += *p == '\n';
-        snprintf(text, sizeof text, HEAD "%s\n", lines[i]);
-        refused(text, line);
+        const bool chords = !strncmp(wrong[i].lines, "[chords]", 8);
+        snprintf(text, sizeof text, HEAD "%s\n%send\n", wrong[i].lines, chords ? "" : CHORDS);
+        refused(text, line, wrong[i].says);
     }
-    refused("sidecartridge song 1.0\ntempo = 19.9\n", 2);
-    refused("sidecartridge song 1.0\ntempo = 400.1\n", 2);
-    refused("sidecartridge song 1.0\nkey = H major\n", 2);
-    refused("sidecartridge song 1.0\nkey = Cbb major\n", 2);
-    refused("sidecartridge song 1.0\nkey = C\n", 2);
-    refused("sidecartridge song 1.0\nkey = C major\n" CHORDS "end\n", 0); /* no tempo */
-    refused("sidecartridge song 1.0\ntempo = 100\n" CHORDS "end\n", 0);
-    refused(HEAD "end\n", 0);
-    refused("RIFF\x01\x02\x03", 1);
+#define TITLE "sidecartridge song 1.0\n"
+    refused(TITLE "tempo = 19.9\nkey = C major\n" CHORDS "end\n", 2, "tempo must be 20 to 400");
+    refused(TITLE "tempo = 400.1\nkey = C major\n" CHORDS "end\n", 2, "tempo must be 20 to 400");
+    refused(TITLE "key = H major\ntempo = 100\n" CHORDS "end\n", 2, "key must be a note and a mode");
+    refused(TITLE "key = Cbb major\ntempo = 100\n" CHORDS "end\n", 2, "key must be a note and a mode");
+    refused(TITLE "key = C\ntempo = 100\n" CHORDS "end\n", 2, "key must be a note and a mode");
+    refused(TITLE "key = C major\n" CHORDS "end\n", 0, "tempo is missing");
+    refused(TITLE "tempo = 100\n" CHORDS "end\n", 0, "key is missing");
+    refused(HEAD "end\n", 0, "chords are missing");
+    refused(HEAD CHORDS, 5, "cut short");
+#define REST "\ntempo = 100\nkey = C major\n" CHORDS "end\n"
+    refused("RIFF\x01\x02\x03" REST, 1, "not a song file");
+    refused("sidecartridge" REST, 1, "not a song file");
+    refused("sidecartridge song" REST, 1, "version cannot be read");
+    refused("sidecartridge song 1" REST, 1, "version cannot be read");
+    refused("sidecartridge song 0.9" REST, 1, "version cannot be read");
+    refused("\n" HEAD CHORDS "end\n", 1, "not a song file");
+    refused("", 0, "empty");
 
-    song_doc d;
     song_doc_init(&d);
     size_t n = 0;
     n += (size_t)snprintf(g_text, sizeof g_text, HEAD "[chords]\n");
     for (int i = 0; i < SC_MAX_CHORDS + 1; ++i)
         n += (size_t)snprintf(g_text + n, sizeof g_text - n, "chord = 1\n");
-    refused(g_text, 4 + SC_MAX_CHORDS + 1);
-    memset(g_text + 66, 'x', 4000); /* a line without an end */
-    g_text[4066] = 0;
-    memcpy(g_text, HEAD, strlen(HEAD));
-    memset(g_text + strlen(HEAD), 'x', 66);
-    refused(g_text, 4);
+    snprintf(g_text + n, sizeof g_text - n, "end\n");
+    refused(g_text, 4 + SC_MAX_CHORDS + 1, "more than");
+    static char xs[4001];
+    memset(xs, 'x', sizeof xs - 1);
+    snprintf(g_text, sizeof g_text, HEAD "# %s\n" CHORDS "end\n", xs);
+    refused(g_text, 4, "the line is too long");
 
     /* cut off anywhere, a file is refused; only the last line feed may be missing */
     style_doc(&d, 0, SC_ENGINE_FM, 0, SC_TIER_GROOVE);

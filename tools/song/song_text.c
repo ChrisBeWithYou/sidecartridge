@@ -982,7 +982,7 @@ static bool read_line(reader *r, span s)
         return read_section(r, s);
     if (r->section == IN_UNKNOWN)
         return true;
-    if (!split(s, '=', &key, &val))
+    if (!split(s, '=', &key, &val) || trim(key).n == 0)
         return fail(r, "'%s' is not a setting", shown(s, b));
     key = trim(key);
     val = trim(val);
