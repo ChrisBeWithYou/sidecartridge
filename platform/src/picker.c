@@ -300,7 +300,7 @@ void shelf_make(shelf *s, int engine, int role, int style)
         if (first != SC_SEAT_DRUMS)
             s->voice[s->count++] = SC_SEAT_DRUMS;
         for (int id = SC_VOICE_KIT; id < SC_VOICE_KIT + SC_KIT_COUNT; ++id)
-            if (id != first)
+            if (id != first && sc_voice_name((uint8_t)engine, (uint8_t)id)) /* not every chip plays samples */
                 s->voice[s->count++] = (uint8_t)id;
         s->family[0] = SHELF_KITS;
         s->start[1] = (uint8_t)s->count;

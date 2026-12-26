@@ -132,7 +132,7 @@ static const chip_patch k_bank[SC_VOICE_BANK_COUNT] = {
         .vib = 0.0f, .vib_motion = 0.5f, .slide_semi = 14.0f, .slide_ms = 9.0f, .gain = 0.8976f }
 };
 
-static const drum_layer_def k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT][DRUM_LAYERS] = {
+static const drum_layer_def k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT][DRUM_LAYERS] = {
     [SC_KIT_TIGHT] = {
         [SC_BAND_DV_KICK] = { { DRUM_TRI, 2, 0.9296f, 50.0f, 3.8f, 18.0f, 156.0f, 27.0f, 0.0f },
             { DRUM_NOISE, 1, 0.1771f, 13983.0f, 0.0f, 10.0f, 7.2f, 0.0f, 0.3f } },

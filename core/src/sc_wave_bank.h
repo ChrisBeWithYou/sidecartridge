@@ -235,7 +235,7 @@ static const wave_patch k_bank[SC_VOICE_BANK_COUNT] = {
         .tone_mid = 0.3f, .shape_mid = 0.25f, .scatter = 1 }
 };
 
-static const wave_patch k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT] = {
+static const wave_patch k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT] = {
     [SC_KIT_TIGHT] = {
         [SC_BAND_DV_KICK] = { BODY(54.0f, 0.9247f, 56.0f, 26.0f, 9.0f),
             HISS(0.5548f, 3.5f, FILT_LOW, 2.6f, 1.0f) },

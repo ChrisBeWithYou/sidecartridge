@@ -43,6 +43,7 @@
 #include "sc_chip.h" /* SC__CHAR_SID */
 #include "sc_sid.h"
 #include "sc_sid_waves.h"
+#include "sc_pcm.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -119,10 +120,15 @@ typedef struct sid_voice {
     float    sr;
     float    last_out;          /* last sample this voice added to the mix */
     float    declick, declick_step;
-    uint32_t phase[SID_OSCS], inc[SID_OSCS]; /* inc at the nominal pitch */
-    uint32_t now[SID_OSCS];     /* in this tick */
-    uint32_t width[SID_OSCS];
-    float    carry[SID_OSCS];   /* edge correction owed to the next sample */
+    union {
+        struct {
+            uint32_t phase[SID_OSCS], inc[SID_OSCS]; /* inc at the nominal pitch */
+            uint32_t now[SID_OSCS];     /* in this tick */
+            uint32_t width[SID_OSCS];
+            float    carry[SID_OSCS];   /* edge correction owed to the next sample */
+        };
+        sc_pcm_voice pcm;       /* a sampled drum */
+    };
     uint32_t lfsr[2];           /* oscillator 1, and the others */
     uint32_t tick_phase, tick_inc; /* oscillator 1 in its first moment; tick_inc 0 = over */
     sid_env  env[2];            /* the second only for the body of a drum */
@@ -145,6 +151,7 @@ typedef struct sid_voice {
     uint8_t  sustain;           /* 0..255 */
     uint8_t  left;              /* samples left in this tick */
     uint8_t  falling, released, landing, ended;
+    uint8_t  is_pcm;
 } sid_voice;
 
 _Static_assert(sizeof(sid_voice) <= SC_VOICE_STATE_MAX, "voice state too large");
@@ -213,6 +220,9 @@ static const sid_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *   Space   length up to x1.8
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
+ *
+ * The sampled kits take kick, snare and toms from sc_pcm.c, on sixteen levels: that is what came of
+ * moving the chip's volume register fast enough. They go around the filter. The rest is a kit here.
  */
 #define DRUM_STEPS 3
 
@@ -383,6 +393,7 @@ static const sid_drum *kit_for(uint8_t voice, uint8_t id)
 {
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
+    voice = sc__pcm_base(voice);
     return SC_VOICE_IS_KIT(voice) ? &k_kits[voice - SC_VOICE_KIT][id] : &k_kit[id];
 }
 
@@ -497,6 +508,12 @@ static void sid_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity
 
     if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role)) {
         v->d = kit_for(role, pitch);
+        const sc_pcm_hit *hit = sc__pcm_hit(role, pitch);
+        if (hit) {
+            v->is_pcm = 1;
+            sc__pcm_start(&v->pcm, hit, SC_PCM_HELD4, v->sr, velocity, macros);
+            return;
+        }
         v->lfsr[1] ^= (uint32_t)(pitch < SC_BAND_DV_COUNT ? pitch : SC_BAND_DV_COUNT) * 0x01249u;
         v->env_up = 1.0f;
         v->falling = 1;
@@ -993,6 +1010,10 @@ static bool sid_render(void *vs, float *buf, uint32_t frames)
     sid_voice *v = (sid_voice *)vs;
     float *const start = buf;
     uint32_t left = frames;
+    if (v->is_pcm && !v->ended) {
+        v->ended = !sc__pcm_render(&v->pcm, buf, frames, &v->last_out);
+        left = 0;
+    }
     while (left > 0 && !v->ended) {
         if (v->left == 0) {
             if (v->landing) { /* the last ramp has reached zero */

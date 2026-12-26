@@ -708,7 +708,8 @@ static void test_shelf(void)
                 CHECK(sh.start[0] == 0 && sh.start[sh.families] == sh.count && sh.count <= SHELF_MAX);
                 CHECK(shelf_find(&sh, 255) == 0);
                 if (role == SC_SEAT_DRUMS)
-                    CHECK(sh.families == 1 && sh.family[0] == SHELF_KITS && sh.count == 1 + SC_KIT_COUNT);
+                    CHECK(sh.families == 1 && sh.family[0] == SHELF_KITS &&
+                          sh.count == 1 + (e == SC_ENGINE_WAVE ? SC_KIT_BANKED : SC_KIT_COUNT));
                 else
                     CHECK(sh.families == SC_FAMILY_COUNT && sh.family[0] == sc_voice_family_of(sh.voice[0]));
                 for (int i = 0; i < sh.count; ++i) { /* each once, named, playable, among its own */

@@ -30,6 +30,7 @@
 #include "sc_internal.h"
 #include "sc_wave.h"
 #include "sc_wave_tables.h"
+#include "sc_pcm.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -350,6 +351,7 @@ static const wave_patch *kit_for(uint8_t voice, uint8_t id)
 {
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
+    voice = sc__pcm_base(voice); /* no samples here: the core asks for another kit before this */
     return SC_VOICE_IS_KIT(voice)
                ? &k_kits[voice - SC_VOICE_KIT][id] : &k_kit[id];
 }
