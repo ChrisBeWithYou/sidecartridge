@@ -440,8 +440,7 @@ static void test_load(void)
             CHECK(ed.now.source == source && chord_edit_as_loaded(&ed));
             ed.now.chord[0].length_16ths++;
             CHECK(!chord_edit_as_loaded(&ed));
-            CHECK(chord_source_next(source, 1) == CHORD_SOURCE_EMPTY &&
-                  chord_source_next(source, -1) == sc_progression_count() - 1);
+            CHECK(chord_source_find(p.id) == source);
         }
     CHECK(own > 127);
 

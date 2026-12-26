@@ -282,11 +282,8 @@ void ui_sheet(ui_state *u, int kind)
     }
     if (kind == SHEET_CHORDS) {
         chord_line l[CHORD_LINES_MAX];
-        const int n = chord_lines(u->songs, l);
-        s->chords = 0;
-        for (int i = 0; i < n && chord_edit_as_loaded(u->chords); ++i)
-            if (l[i].song < 0 && l[i].source == u->chords->now.source)
-                s->chords = i;
+        const int n = chord_lines(u->songs, *u->style, l);
+        s->chords = chord_lines_at(l, n, u->chords);
     }
     sheet_open(s, kind, now_ms(u));
 }
@@ -294,7 +291,7 @@ void ui_sheet(ui_state *u, int kind)
 chord_line ui_chord_line(const ui_state *u)
 {
     chord_line l[CHORD_LINES_MAX];
-    const int n = chord_lines(u->songs, l);
+    const int n = chord_lines(u->songs, *u->style, l);
     return l[u->sheet.chords < n ? u->sheet.chords : n - 1];
 }
 
@@ -314,7 +311,7 @@ void ui_find(ui_state *u, const sheet_mark *m)
 {
     const song_session *s = u->songs;
     chord_line l[CHORD_LINES_MAX];
-    const int n = chord_lines(s, l);
+    const int n = chord_lines(s, *u->style, l);
     for (int i = 0; i < s->count; ++i)
         if (!strcmp(s->list[i].file, m->song))
             u->sheet.song = i;
@@ -333,7 +330,7 @@ static void sheet_go(ui_state *u, int button)
         sheet_name_key(s, button);
     } else if (s->kind == SHEET_CHORDS) {
         chord_line l[CHORD_LINES_MAX];
-        const int n = chord_lines(u->songs, l);
+        const int n = chord_lines(u->songs, *u->style, l);
         chord_lines_move(l, n, &s->chords, button);
     } else {
         sheet_move(&s->song, button, u->songs->count, song_sheet_rows(s->kind, u->out_h));
@@ -990,6 +987,19 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     print_page_draw(&u->g, &u->print, &v);
 }
 
+/* The name of the progression the chords are, NULL when they are nobody's but the player's. Worked out when
+ * they have changed. */
+static const char *chords_title(const chord_edit *e)
+{
+    static chord_song seen;
+    static const char *name;
+    if (memcmp(&seen, &e->now, sizeof seen) != 0) {
+        seen = e->now;
+        name = e->now.source >= 0 && chord_edit_as_loaded(e) ? chord_source_title(e->now.source) : NULL;
+    }
+    return name;
+}
+
 static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, double tick)
 {
     chords_view v;
@@ -1006,6 +1016,7 @@ static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, 
     v.direction = u->help ? -1 : chord_keys_direction(&u->keys);
     v.moves = chord_keys_moves(&u->keys, (uint32_t)(u->now_us / CHORD_POLL_US));
     v.modifier = u->help ? -1 : chord_keys_modifier(&u->keys);
+    v.title = chords_title(u->chords);
     chords_draw(&u->g, &v);
 }
 
@@ -1236,7 +1247,8 @@ static void draw_sheet(ui_state *u, const layout *l)
     v.songs = u->songs;
     v.folder = u->songs_dir;
     v.lines = lines;
-    v.line_count = chord_lines(u->songs, lines);
+    v.style = *u->style;
+    v.line_count = chord_lines(u->songs, v.style, lines);
     v.key = chord_edit_key(u->chords);
     v.source = chord_edit_as_loaded(u->chords) ? u->chords->now.source : CHORD_SOURCE_EMPTY - 1;
     song_sheet_draw(&u->g, &u->sheet, &v);

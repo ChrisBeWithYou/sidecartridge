@@ -280,12 +280,12 @@ static void test_chord_list(void)
     static song_info many[SONGS_MAX];
     const int all = sc_progression_count() + 2; /* with "empty" and the starter */
     fresh("mine.song", "Mine", 0);
-    int n = chord_lines(&s, l), used[128] = { 0 }, at = 0;
+    int n = chord_lines(&s, -1, l), used[128] = { 0 }, at = 0;
     CHECK(n == all && l[0].source == CHORD_SOURCE_EMPTY && chord_names_faults() == 0);
     for (int i = 0; i < n; ++i) {
         CHECK(!used[l[i].source + 2]++ && l[i].group == chord_source_group(l[i].source) && l[i].song == -1);
         CHECK(i == 0 || l[i].group >= l[i - 1].group); /* each group in one piece, in order */
-        CHECK(i == 0 || (l[i].group != GROUP_EMPTY && l[i].group != GROUP_YOURS && chord_group_name(l[i].group)[0]));
+        CHECK(i == 0 || (l[i].group != GROUP_EMPTY && l[i].group != GROUP_YOURS && chord_group_name(l[i].group, -1)[0]));
         CHECK(!strchr(chord_source_title(l[i].source), '_'));
         CHECK(l[i].source == CHORD_SOURCE_EMPTY ? !chord_source_16ths(l[i].source) : chord_source_16ths(l[i].source) >= 16);
     }
@@ -298,7 +298,7 @@ static void test_chord_list(void)
         list[i].chords = i == 3 ? 0 : 4;
     list[2].bad = 1;
     session_listed(&s, list, 5);
-    n = chord_lines(&s, l);
+    n = chord_lines(&s, -1, l);
     CHECK(n == all + 2 && l[1].group == GROUP_YOURS && l[1].song == 0 && l[2].song == 4 && l[3].group == GROUP_FOUR);
 
     /* right goes from group to group and stops at the last; left the same way back */
@@ -308,7 +308,7 @@ static void test_chord_list(void)
         chord_lines_move(l, n, &at, BTN_RIGHT);
         CHECK(at == was || (l[at].group > l[was].group && l[at - 1].group == l[was].group));
     }
-    CHECK(groups - 1 == GROUP_COUNT && l[at].group == GROUP_SCALE);
+    CHECK(groups - 1 == GROUP_COUNT - 1 && l[at].group == GROUP_SCALE);
     chord_lines_move(l, n, &at, BTN_DOWN);
     CHECK(at == n - 1);
     chord_lines_move(l, n, &at, BTN_LEFT); /* first to the start of its own */
@@ -325,7 +325,7 @@ static void test_chord_list(void)
 
     /* rows: one more for every heading passed */
     CHECK(chord_lines_row(l, n, 0) == 0 && chord_lines_row(l, n, 1) == 2 && chord_lines_row(l, n, 2) == 3);
-    CHECK(chord_lines_row(l, n, 3) == 5 && chord_lines_row(l, n, n) == n + GROUP_COUNT - 1);
+    CHECK(chord_lines_row(l, n, 3) == 5 && chord_lines_row(l, n, n) == n + GROUP_COUNT - 2);
 
     for (int i = 0; i < SONGS_MAX; ++i) {
         char f[16];
@@ -334,7 +334,10 @@ static void test_chord_list(void)
         many[i].chords = 1;
     }
     session_listed(&s, many, SONGS_MAX);
-    CHECK(chord_lines(&s, l) == all + SONGS_MAX && all + SONGS_MAX <= CHORD_LINES_MAX);
+    CHECK(chord_lines(&s, -1, l) == all + SONGS_MAX);
+    for (int style = 0; style < sc_style_count(); ++style) /* and all of them have room with any style */
+        CHECK(chord_lines(&s, style, l) == all + SONGS_MAX + sc_style_prog_count(style));
+    CHECK(all + SONGS_MAX < CHORD_LINES_MAX);
 
     char t[24];
     bars_text(16, t, sizeof t);
@@ -343,6 +346,72 @@ static void test_chord_list(void)
     CHECK(!strcmp(t, "12 bars"));
     bars_text(24, t, sizeof t);
     CHECK(!strcmp(t, "1 bar 2 beats"));
+}
+
+/* The progressions of the band's style on it, between the player's songs and the general ones. */
+static void test_style_lines(void)
+{
+    static chord_line l[CHORD_LINES_MAX], none[CHORD_LINES_MAX];
+    static chord_edit e;
+    fresh("mine.song", "Mine", 0);
+    song_info list[2] = { info("new.song", "New"), info("old.song", "Old") };
+    list[0].chords = list[1].chords = 4;
+    session_listed(&s, list, 2);
+    const int plain = chord_lines(&s, -1, none);
+    for (int style = 0; style < sc_style_count(); ++style) {
+        const int own = sc_style_prog_count(style), n = chord_lines(&s, style, l);
+        CHECK(own > 0 && n == plain + own && !strcmp(chord_group_name(GROUP_STYLE, style), sc_style_label(style)));
+        CHECK(l[1].group == GROUP_YOURS && l[2].group == GROUP_YOURS);
+        for (int i = 0; i < n; ++i)
+            if (i >= 3 && i < 3 + own)
+                CHECK(l[i].group == GROUP_STYLE && l[i].source == sc_style_prog_at(style, i - 3) && l[i].song == -1);
+            else
+                CHECK(!memcmp(&l[i], &none[i < 3 ? i : i - own], sizeof l[0]));
+        int at = 0; /* two steps to it, however many songs there are */
+        chord_lines_move(l, n, &at, BTN_RIGHT);
+        chord_lines_move(l, n, &at, BTN_RIGHT);
+        CHECK(at == 3);
+        chord_lines_move(l, n, &at, BTN_RIGHT);
+        CHECK(at == 3 + own && l[at].group == GROUP_FOUR);
+
+        /* every one can be taken, has a name, and the list opens at it */
+        for (int i = 0; i < own; ++i) {
+            const int source = sc_style_prog_at(style, i);
+            sc_style_prog p;
+            char key[32], tempo[16];
+            CHECK(sc_style_prog_info(source, &p));
+            chord_edit_init(&e);
+            e.now.key_root = 5;
+            chord_load(&e, source);
+            CHECK(e.now.source == source && e.now.count == p.chord_count && e.now.key_root == 5 && e.now.key_mode == p.key_mode);
+            CHECK(chord_edit_as_loaded(&e) && chord_lines_at(l, n, &e) == 3 + i && !chord_lines_at(none, plain, &e));
+            CHECK(!strcmp(chord_source_title(source), p.name) && chord_source_group(source) == GROUP_STYLE);
+            CHECK(chord_source_home(source, key, tempo) && atoi(tempo) == p.tempo_bpm && strchr(key, ' '));
+            const chord_look *look = chord_source_look((chord_key){ 5, SC_MODE_MAJOR }, source);
+            char bars[24], want[320];
+            bars_text(p.bars * 16, bars, sizeof bars);
+            CHECK(look->sixteenths == p.bars * 16 && bars[0] && look->chords[0] && look->source == source);
+            chord_symbols((chord_key){ 5, p.key_mode }, e.now.chord, e.now.count, want, sizeof want);
+            CHECK(!strcmp(want, look->chords)); /* what it says is what one gets */
+            CHECK(chord_undo(&e) && e.now.source == CHORD_SOURCE_DEMO);
+        }
+    }
+    char key[32], tempo[16];
+    CHECK(!chord_source_home(3, key, tempo) && !chord_source_home(CHORD_SOURCE_DEMO, key, tempo));
+    CHECK(chord_source_look((chord_key){ 0, SC_MODE_MAJOR }, 1)->chords[0] == 'C');
+    CHECK(chord_source_look((chord_key){ 7, SC_MODE_MAJOR }, 1)->chords[0] == 'G'); /* another key is not the same */
+
+    /* where the list opens: also after a change; not for the player's own chords, which have the demo's number */
+    const int n = chord_lines(&s, 0, l), third = sc_style_prog_at(0, 2);
+    chord_edit_init(&e);
+    CHECK(l[chord_lines_at(l, n, &e)].source == CHORD_SOURCE_DEMO && chord_lines_at(l, n, &e) > 0);
+    chord_load(&e, third);
+    e.cursor = 0;
+    CHECK(chord_delete(&e) == CHORD_DONE && !chord_edit_as_loaded(&e) && chord_lines_at(l, n, &e) == 5);
+    chord_take(&e, e.now.chord, 2, SC_MODE_MINOR);
+    CHECK(chord_lines_at(l, n, &e) == 0);
+    chord_load(&e, CHORD_SOURCE_EMPTY);
+    CHECK(chord_lines_at(l, n, &e) == 0);
 }
 
 static void put_name(const char *file, const char *name)
@@ -680,12 +749,30 @@ static void test_band(void)
     /* the round of progressions has an empty stop, and leaving it can be undone */
     int stops = 0, empty = 0, source = CHORD_SOURCE_DEMO;
     do {
-        source = chord_source_next(source, 1);
-        CHECK(chord_source_next(chord_source_next(source, -1), 1) == source && chord_source_name(source)[0]);
+        source = chord_source_next(source, -1, 1);
+        CHECK(chord_source_next(chord_source_next(source, -1, -1), -1, 1) == source && chord_source_name(source)[0]);
         empty += source == CHORD_SOURCE_EMPTY;
         ++stops;
     } while (source != CHORD_SOURCE_DEMO && stops < 1000);
     CHECK(stops == sc_progression_count() + 2 && empty == 1);
+    /* with a style its own come first, each once, then the general ones with the empty stop, then again */
+    for (int style = 0; style < sc_style_count(); ++style) {
+        const int own = sc_style_prog_count(style), first = sc_style_prog_at(style, 0);
+        source = first;
+        for (int i = 0; i < own; ++i, source = chord_source_next(source, style, 1))
+            CHECK(source == sc_style_prog_at(style, i));
+        CHECK(source == CHORD_SOURCE_EMPTY);
+        for (int i = 0; i < sc_progression_count() + 2; ++i, source = chord_source_next(source, style, 1))
+            CHECK(source == CHORD_SOURCE_EMPTY + i && chord_source_next(chord_source_next(source, style, -1), style, 1) == source);
+        CHECK(source == first && chord_source_next(first, style, -1) == sc_progression_count() - 1);
+        /* the band has changed since: out of the old style's set first, then on to the new one's */
+        const int other = (style + 1) % sc_style_count(), last = sc_style_prog_at(style, own - 1);
+        CHECK(chord_source_next(first, other, 1) == sc_style_prog_at(style, 1) && chord_source_next(last, other, 1) == CHORD_SOURCE_EMPTY);
+        CHECK(chord_source_next(sc_progression_count() - 1, other, 1) == sc_style_prog_at(other, 0));
+    }
+    CHECK(!strcmp(sc_progression_id(chord_source_find("I-V-vi-IV")), "I-V-vi-IV"));
+    CHECK(chord_source_find("nothing") == CHORD_SOURCE_DEMO);
+
     const int count = e.now.count;
     chord_edit_open(&e, &now, 11);
     chord_load(&e, CHORD_SOURCE_EMPTY);
@@ -712,6 +799,38 @@ static void test_band(void)
     band_to_doc(&b, &e, &now, 0, "Blank", &d);
     band_from_doc(&d, &b2, &e2, &back, &muted);
     CHECK(back.chord_count == 0 && e2.now.source == CHORD_SOURCE_EMPTY);
+}
+
+/* A style's progression in a song: as it was opened with, and in another key. */
+static void test_style_song(void)
+{
+    static char text[SONG_TEXT_MAX];
+    static chord_edit e, e2;
+    static song_doc d, d2;
+    static sc_song now, back;
+    static chord_line l[CHORD_LINES_MAX];
+    song_report r;
+    band_state b, b2;
+    uint32_t muted;
+    fresh("", "", 0);
+    for (int style = 0; style < sc_style_count(); ++style)
+        for (int i = 0; i < sc_style_prog_count(style); ++i) {
+            const int source = sc_style_prog_at(style, i);
+            chord_edit_init(&e);
+            chord_load(&e, source);
+            e.now.key_root = (uint8_t)(i % 12);
+            band_init(&b, i % SC_ENGINE_COUNT);
+            band_restyle(&b, style);
+            memset(&now, 0, sizeof now);
+            now.tempo_bpm = 101.0f;
+            band_build(&b, &e, 0, &now);
+            band_to_doc(&b, &e, &now, 0, "One", &d);
+            const size_t n = song_write(&d, text, sizeof text);
+            CHECK(n > 0 && song_read(&d2, text, n, &r) && !r.warnings);
+            band_from_doc(&d2, &b2, &e2, &back, &muted);
+            CHECK(e2.now.source == source && chord_edit_as_loaded(&e2) && e2.now.key_root == i % 12);
+            CHECK(chord_lines_at(l, chord_lines(&s, b2.style, l), &e2) == 1 + i);
+        }
 }
 
 /* ---- With files -------------------------------------------------------------------------- */
@@ -1095,9 +1214,11 @@ int main(int argc, char **argv)
     test_home();
     test_loose();
     test_chord_list();
+    test_style_lines();
     test_names();
     test_sheets();
     test_band();
+    test_style_song();
     test_left_over();
     test_files(argc > 1 ? argv[1] : NULL);
     printf("test_songs: %d checks, %d failures\n", checks, failures);

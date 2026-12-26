@@ -16,6 +16,7 @@ typedef struct chords_view {
     int    direction;        /* held on the D-pad, -1 = none */
     int    moves;            /* letting go of it would still move the cursor */
     int    modifier;         /* BTN_L2 or BTN_SELECT held, else -1 */
+    const char *title;       /* of the built-in progression this is, NULL = it is none, or changed */
 } chords_view;
 
 /* Clears the screen and draws it, all but the hint bar. */

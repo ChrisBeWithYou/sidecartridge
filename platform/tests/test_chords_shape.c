@@ -4,6 +4,7 @@
 #include "chord_list.h"
 #include "chords_shape.h"
 #include "font.h"
+#include "style_prog_notes.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -108,6 +109,35 @@ static void test_texts(const chords_places *p)
         }
 }
 
+static int lines_of(const char *s, int w)
+{
+    int n = 0;
+    for (; *s; ++n)
+        for (s += font_line(FONT_UI_M, s, w); *s == ' '; ++s) {}
+    return n;
+}
+
+/* The list of progressions at 640 wide: no name is cut, the columns stay apart, and the sentence below
+ * fits in its lines. */
+static void test_list(void)
+{
+    const int w = 640 - 44, end = w - CHORD_END - CHORD_BARS_W - CHORD_GAP;
+    char key[32], tempo[16], bars[24];
+    for (int source = CHORD_SOURCE_EMPTY; source < sc_progression_count(); ++source)
+        CHECK(font_measure(FONT_UI_M, chord_source_title(source)) <= CHORD_NAME_W);
+    for (int style = 0; style < sc_style_count(); ++style)
+        for (int i = 0; i < sc_style_prog_count(style); ++i) {
+            const int source = sc_style_prog_at(style, i);
+            CHECK(font_measure(FONT_UI_M, chord_source_title(source)) <= CHORD_NAME_W);
+            CHECK(chord_source_home(source, key, tempo));
+            CHECK(CHORD_SIDE_X + font_measure(FONT_UI_M, key) + 12 <= end - font_measure(FONT_UI_M, tempo));
+            bars_text(chord_source_16ths(source), bars, sizeof bars);
+            CHECK(font_measure(FONT_UI_M, bars) <= CHORD_BARS_W);
+            CHECK(style_prog_note(source) && lines_of(style_prog_note(source), 640 - 60) <= CHORD_NOTE_LINES);
+        }
+    CHECK(!style_prog_note(0) && !style_prog_note(CHORD_SOURCE_EMPTY));
+}
+
 int main(void)
 {
     static const int size[][2] = { { 640, 480 }, { 720, 480 }, { 720, 720 } };
@@ -118,6 +148,7 @@ int main(void)
         test_slots(&p);
         test_texts(&p);
     }
+    test_list();
     printf("test_chords_shape: %d checks, %d failures\n", checks, failures);
     return failures != 0;
 }

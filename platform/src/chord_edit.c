@@ -6,7 +6,7 @@
 #include <string.h>
 
 enum { PART_SUS = 1, PART_POWER = 2, PART_NINTH = 4, PART_LEAD = 8 };
-enum { MERGE_NONE = 0, MERGE_LOAD, MERGE_KEY, MERGE_MODE, MERGE_HALF, MERGE_CELL = 0x100 };
+enum { MERGE_NONE = 0, MERGE_LOAD, MERGE_STYLE, MERGE_KEY, MERGE_MODE, MERGE_HALF, MERGE_CELL = 0x100 };
 
 /* ---- What a slot sounds like --------------------------------------------------------------- */
 
@@ -817,12 +817,25 @@ int chord_edit_as_loaded(const chord_edit *e)
     return s.count == e->now.count && !memcmp(s.chord, e->now.chord, s.count * sizeof s.chord[0]);
 }
 
-int chord_source_next(int source, int dir)
+int chord_source_next(int source, int style, int dir)
 {
-    const int first = CHORD_SOURCE_EMPTY, n = sc_progression_count() - first;
-    if (source >= sc_progression_count()) /* a style's: the round begins again */
-        return dir < 0 ? sc_progression_count() - 1 : first;
-    return ((source - first + (dir < 0 ? n - 1 : 1)) % n + n) % n + first;
+    const int first = CHORD_SOURCE_EMPTY, last = sc_progression_count() - 1;
+    const int step = dir < 0 ? -1 : 1;
+    sc_style_prog p, q;
+    if (sc_style_prog_info(source, &p)) /* its neighbour, while that is the same style's */
+        return sc_style_prog_info(source + step, &q) && q.style == p.style ? source + step : dir < 0 ? last : first;
+    if (source + step >= first && source + step <= last)
+        return source + step;
+    const int own = sc_style_prog_at(style, dir < 0 ? sc_style_prog_count(style) - 1 : 0);
+    return own >= 0 ? own : dir < 0 ? last : first;
+}
+
+int chord_source_find(const char *id)
+{
+    for (int i = 0; i < sc_progression_count(); ++i)
+        if (!strcmp(id, sc_progression_id(i)))
+            return i;
+    return sc_style_prog_find(id); /* -1 as well when there is none */
 }
 
 const char *chord_source_name(int source)
@@ -849,6 +862,14 @@ int chord_source_16ths(int source)
     return chord_loop_16ths(s.chord, s.count);
 }
 
+int chord_source_mode(int source)
+{
+    chord_song s;
+    memset(&s, 0, sizeof s);
+    take_source(&s, source);
+    return s.key_mode;
+}
+
 void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, size_t cap)
 {
     size_t n = 0;
@@ -862,15 +883,20 @@ void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, 
     }
 }
 
-void chord_load(chord_edit *e, int source)
+static void load(chord_edit *e, int source, int key_root, int merge)
 {
-    step_begin(e, -1, MERGE_LOAD);
+    step_begin(e, -1, merge);
     take_source(&e->now, source);
+    e->now.key_root = (uint8_t)key_root;
     e->cursor = 0;
     e->advance = 0;
     step_end(e);
     cursor_keep(e);
 }
+
+void chord_load(chord_edit *e, int source) { load(e, source, e->now.key_root, MERGE_LOAD); }
+
+void chord_load_with_style(chord_edit *e, int source, int key_root) { load(e, source, key_root, MERGE_STYLE); }
 
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode)
 {

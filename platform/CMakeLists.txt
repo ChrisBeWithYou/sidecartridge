@@ -106,7 +106,7 @@ add_executable(sidecartridge
   src/ui.c)
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
-target_link_libraries(sidecartridge PRIVATE sc_print_file sc_song_file sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
+target_link_libraries(sidecartridge PRIVATE sc_print_file sc_song_file sc_style_notes sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
 if(NOT WIN32)
   target_link_libraries(sidecartridge PRIVATE m)
 endif()
@@ -208,7 +208,7 @@ if(SC_BUILD_TESTS)
   add_executable(test_chords_shape tests/test_chords_shape.c src/chords_shape.c src/chord_edit.c src/chord_list.c
     src/font.c src/font_data.c)
   target_include_directories(test_chords_shape PRIVATE src)
-  target_link_libraries(test_chords_shape PRIVATE sc_song_file sc_core sc_warnings)
+  target_link_libraries(test_chords_shape PRIVATE sc_song_file sc_style_notes sc_core sc_warnings)
   if(NOT WIN32)
     target_link_libraries(test_chords_shape PRIVATE m)
   endif()

@@ -1406,7 +1406,7 @@ static void on_button(app *a, const input_event *e)
         band_apply(a);
         break;
     case ACT_CHORDS:
-        chord_load(&a->chords, chord_source_next(a->chords.now.source, 1));
+        chord_load(&a->chords, chord_source_next(a->chords.now.source, a->band.style, 1));
         band_apply(a);
         break;
     case ACT_TEST_PREV:
@@ -2043,6 +2043,7 @@ int main(int argc, char **argv)
 
     a.ui.chords = &a.chords;
     a.ui.songs = &a.songs;
+    a.ui.style = &a.band.style;
     a.ui.songs_dir = a.opt.songs_dir;
     title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */
 

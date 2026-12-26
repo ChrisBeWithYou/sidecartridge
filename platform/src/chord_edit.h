@@ -151,15 +151,23 @@ void chord_lock(chord_edit *e);             /* the other bank from now on; not a
 /* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
  * the mode is the progression's. Leafing through several is one step to undo. */
 void chord_load(chord_edit *e, int source);
+/* The same with a key, for what a style brings along: leafing through styles is one step to undo, and
+ * not the same one as a progression that is picked afterwards. */
+void chord_load_with_style(chord_edit *e, int source, int key_root);
 /* The same with the chords of another song: with their lengths, pushes and pinned tops, and its mode. */
 void chord_take(chord_edit *e, const sc_chord *chords, int count, int mode);
 /* 1 while the chords are still those they began as. */
 int  chord_edit_as_loaded(const chord_edit *e);
-int  chord_source_next(int source, int dir); /* the general ones round: empty, the demo's, 0, 1... */
+/* Round through a style's own, then the general ones: empty, the demo's, 0, 1... and the style's again.
+ * Out of the set of another style it goes on through that one first. style -1: only the general ones. */
+int  chord_source_next(int source, int style, int dir);
+/* The number of an id, of either list; CHORD_SOURCE_DEMO = there is none. */
+int  chord_source_find(const char *id);
 const char *chord_source_name(int source);
 /* Its chords as symbols in a key, "C Am F G"; those that do not fit are left out. */
 void chord_source_text(chord_key key, int source, char *out, size_t cap);
 int  chord_source_16ths(int source); /* how long it is */
+int  chord_source_mode(int source);
 /* The same for any chords. */
 void chord_symbols(chord_key key, const sc_chord *chords, int count, char *out, size_t cap);
 
