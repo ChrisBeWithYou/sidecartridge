@@ -108,10 +108,13 @@ int wav_close(wav_file *w)
 
 int print_job_shots(print_kind kind, uint8_t *shots)
 {
-    if (kind != PRINT_DRUM_SHOTS && kind != PRINT_CHORD_SHOTS)
-        return 0;
-    *shots = kind == PRINT_DRUM_SHOTS ? SC_SHOTS_DRUMS : SC_SHOTS_CHORDS;
-    return 1;
+    switch (kind) {
+    case PRINT_DRUM_SHOTS:  *shots = SC_SHOTS_DRUMS; return 1;
+    case PRINT_CHORD_SHOTS: *shots = SC_SHOTS_CHORDS; return 1;
+    case PRINT_LEAD_NOTES:  *shots = SC_SHOTS_LEAD_NOTES; return 1;
+    case PRINT_CHORD_NOTES: *shots = SC_SHOTS_CHORD_NOTES; return 1;
+    default:                return 0;
+    }
 }
 
 /* The one-shots of the job's take, which has chords voiced in its own way. */
@@ -131,6 +134,22 @@ bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate
     return sc_shots_plan_make(&take, kind, rate, out);
 }
 
+uint32_t print_job_files(const print_job *j, const sc_song *song, uint32_t rate)
+{
+    sc_shots_plan shots;
+    return print_job_shots_plan(j, song, rate, &shots) ? shots.files : 1u;
+}
+
+/* The symbol of the chord the job's file is for. Returns its slot; -1: it is not for one chord. */
+static int file_chord(const print_job *j, const sc_song *song, char sym[SC_SYMBOL_MAX])
+{
+    uint8_t pitch[SC_SHOTS_NOTES_MAX];
+    int slot = -1;
+    if (j->kind == PRINT_CHORD_NOTES && sc_shots_notes(song, SC_SHOTS_CHORD_NOTES, j->file, pitch, &slot) > 0)
+        sc_chord_symbol(&song->chords[slot], song->key_root, song->key_mode, SC_SYMBOL_FULL, sym, NULL);
+    return slot;
+}
+
 /* How long the whole file is, a ringing end not counted. */
 static uint32_t file_16ths(const print_job *j, const sc_print_plan *plan)
 {
@@ -144,6 +163,7 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
     sc_print_plan plan;
     sc_shots_plan shots;
     uint8_t kind = 0;
+    char sym[SC_SYMBOL_MAX];
     memset(&name, 0, sizeof name);
     name.style = j->style;
     name.tempo_bpm = song->tempo_bpm;
@@ -153,10 +173,16 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
     name.take = j->take > 0 ? (int32_t)j->take : -1;
     if (print_job_shots(j->kind, &kind)) {
         if (print_job_shots_plan(j, song, rate, &shots))
-            name.slices = shots.slices;
-        name.seat = kind == SC_SHOTS_DRUMS ? "drum" : "chrd";
-        if (kind == SC_SHOTS_DRUMS && !song->tape && !song->vinyl)
-            name.take = -1; /* every take has the same drums */
+            name.slices = shots.slices / shots.files;
+        name.seat = kind == SC_SHOTS_DRUMS ? "drum" : kind == SC_SHOTS_CHORDS ? "chrd"
+                    : kind == SC_SHOTS_LEAD_NOTES ? "lead" : NULL;
+        const int slot = file_chord(j, song, sym);
+        if (slot >= 0) {
+            name.chord = sym;
+            name.place = (uint32_t)slot + 1u;
+        }
+        if (kind != SC_SHOTS_CHORDS && !song->tape && !song->vinyl)
+            name.take = -1; /* every take has the same drums and the same notes */
     } else {
         const uint32_t bars16 = sc_print_plan_make(song, &j->p, rate, &plan) ? file_16ths(j, &plan) : 0;
         name.bars = bars16 % 16u == 0 && bars16 < 16u * 1000u ? bars16 / 16u : 0; /* three digits fit */
@@ -253,11 +279,21 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
              (double)(planned ? plan.tempo_bpm : song->tempo_bpm));
     add(&t, line);
     if (one_shots) {
-        const unsigned n = print_job_shots_plan(j, song, rate, &shots) ? (unsigned)shots.slices : 0;
-        if (kind == SC_SHOTS_DRUMS)
+        const unsigned n = print_job_shots_plan(j, song, rate, &shots) ? (unsigned)(shots.slices / shots.files) : 0;
+        if (kind == SC_SHOTS_DRUMS) {
             add_count(&t, n, "slice, drum hits", "slices, drum hits");
-        else
+        } else if (kind == SC_SHOTS_CHORDS) {
             add_count(&t, n, "slice, chord hits", "slices, chord hits");
+        } else if (kind == SC_SHOTS_LEAD_NOTES) {
+            add_count(&t, n, "slice, lead notes", "slices, lead notes");
+        } else {
+            const int slot = file_chord(j, song, sym);
+            add_count(&t, n, "slice, notes for ", "slices, notes for ");
+            add(&t, slot >= 0 ? sym : "no chord");
+            snprintf(line, sizeof line, ", chord %d", slot + 1);
+            if (slot >= 0)
+                add(&t, line);
+        }
     } else if (planned) {
         const uint32_t n16 = file_16ths(j, &plan);
         snprintf(line, sizeof line, " | %.6g %s", n16 / 16.0, n16 == 16 ? "bar" : "bars");
