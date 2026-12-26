@@ -514,9 +514,8 @@ static void check_commands(void)
     CHECK(st.print_frames_to_go == 7u * 96000 - 512);
     const uint32_t serial = st.song_serial;
 
-    /* A song and notes sent during a print do not touch it. */
+    /* A song sent during a print does not touch it. For notes see test_print_live. */
     te_post_song(&t, &b);
-    te_post_note(&t, SC_CMD_NOTE_ON, 0, 60, 60000);
     float *x = te_render(&t, 7u * 96000 - 512, 512);
     take_buf f = file_print(48000u, &a, &p);
     CHECK(first_diff(x, f.x + 2 * (96000 + 512), 7u * 96000 - 512) == (size_t)-1);

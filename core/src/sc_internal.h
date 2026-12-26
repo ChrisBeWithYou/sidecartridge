@@ -228,9 +228,16 @@ typedef struct sc_print_state {
     uint8_t  phase;         /* sc_print_phase */
     uint8_t  fading;
     uint8_t  mix_mask;      /* seats that reach the mix; 0xFF outside prints */
+    uint8_t  joined;        /* those of them that are in it for played notes only */
     uint8_t  solo;          /* stem: only these are written out; 0 = the mix */
     uint8_t  base_slot;     /* song slot to go back to afterwards */
 } sc_print_state;
+
+/* The live notes of the last print (sc_print_replay.c). */
+typedef struct sc_print_log {
+    sc_played   note[SC_PLAYED_MAX];
+    atomic_uint count;      /* SC_PLAYED_MAX + 1: too many */
+} sc_print_log;
 
 struct sc_engine {
     uint32_t magic;
@@ -280,6 +287,7 @@ struct sc_engine {
 
     sc_print_state print;
     sc_live        live;
+    sc_print_log   played;
 
     /* Interface events (sc_events.c); NULL when no ring is attached. */
     sc_ui_ring *ui_ring;
@@ -318,6 +326,8 @@ bool    sc__live_drops(const sc_engine *e, const sc_event *ev);
 void    sc__live_stats(const sc_engine *e, sc_stats *s);
 /* A live note waits for its point; false if it is to be played now. */
 bool    sc__live_hold(sc_engine *e, uint8_t seat, uint8_t pitch, const sc_cmd *c);
+/* The downbeat of a print: the live notes that waited for it are due now. */
+void    sc__live_strike(sc_engine *e, int64_t pos);
 /* Takes a waiting note back; seat SC_MAX_SEATS: all of them. */
 void    sc__live_unhold(sc_engine *e, uint8_t seat, uint8_t pitch);
 /* Plays a live note at `frame`, for length_16ths or until it is let go (0). */
@@ -332,6 +342,9 @@ static inline bool sc__printing(const sc_engine *e)
 void    sc__print_request(sc_engine *e, const sc_print *p, int64_t file_preroll);
 /* Ends a print, cut dead, and goes back to the song as it was. */
 void    sc__print_leave(sc_engine *e, uint8_t phase);
+/* A live note is about to start on this seat: if the print leaves the seat out, the seat comes in
+ * for played notes alone. */
+void    sc__print_join(sc_engine *e, uint8_t seat);
 /* Runs every change due at the cursor; returns the frame of the next one. */
 int64_t sc__print_step(sc_engine *e);
 /* Silences, fades or adds clicks to a chunk that has just been rendered from frame `at`. */
@@ -339,11 +352,17 @@ void    sc__print_shape(const sc_engine *e, float *out, uint32_t n, int64_t at,
                          float peak[SC_CHANNELS]);
 void    sc__print_stats(const sc_engine *e, sc_stats *s);
 
+/* The log of played notes (sc_print_replay.c), audio thread. */
+void    sc__played_clear(sc_engine *e);
+void    sc__played_command(sc_engine *e, const sc_cmd *c);
+void    sc__played_struck(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t velocity,
+                          uint8_t length_16ths);
+
 /* Engine pieces prints need (sc_engine.c). */
 void sc__engine_cut(sc_engine *e);        /* every voice, filter, line and the limiter to rest */
 void sc__engine_settle_songs(sc_engine *e); /* while stopped: adopts what still waits */
 void sc__engine_snap_gains(sc_engine *e);
-void sc__engine_release(sc_engine *e);    /* releases the sequenced voices */
+void sc__engine_release(sc_engine *e);    /* releases every voice */
 /* Starts the voice of a note with the audible song's sound and reports it. */
 void sc__engine_play_note(sc_engine *e, const sc_event *ev);
 

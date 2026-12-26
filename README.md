@@ -82,8 +82,8 @@ All screenshots are from the desktop build at 640x480, the size of the main targ
 
 - **Chord entry:** one-button chords on the handheld. The
   [button map](docs/design/chord-input.md) is designed, the screen is not built.
-- **Recording a melody.** You can play one over the band, but it is not kept and is not part of
-  a print.
+- **Keeping a melody in the song.** What you play is in a live print, but it is not saved with the
+  song, and a file print holds only the band.
 - **Stems from the app.** They are made on the command line only.
 - **Arp and lead players** with parts of their own.
 - **More effects:** tape and vinyl.
@@ -240,9 +240,12 @@ pick the lead's chair.
 | South | Print, or stop a file that is being saved |
 | East, or R1 (tap) | Close the page |
 | L1 (tap) | Go to the band page |
-| Any button during a live print | Stop it |
+| Start during a live print | Stop it. Hold R1 and play: the melody is in the print. The other buttons do nothing |
 
-Files go into a `prints` folder beside the program and never replace an older one.
+Files go into a `prints` folder beside the program and never replace an older one. If you play a
+melody during a live print, two files are saved there afterwards: the print as you heard it, and
+your line alone (`..._lead.wav`), as long and in step. A print you stop is kept up to its last whole
+bar. If you play nothing, a live print leaves no file.
 
 <img src="docs/images/help-stage.png" width="400" alt="The help page for the Stage: two columns that list each button and what it does">
 

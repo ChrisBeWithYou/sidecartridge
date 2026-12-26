@@ -463,6 +463,11 @@ static int hinted_at(int ctx, int w, int playing, int action)
     return 0;
 }
 
+static int melody_button_of(int k)
+{
+    return (k >= BTN_UP && k <= BTN_RIGHT) || (k >= BTN_NORTH && k <= BTN_WEST);
+}
+
 static void test_bindings(void)
 {
     /* the test readout is out of reach until the debug setting puts Select's tap in the table; on the
@@ -491,7 +496,20 @@ static void test_bindings(void)
     for (int b = 0; b < BTN_COUNT; ++b)
         CHECK(!binding_find(CTX_TITLE, b, -1) == (b > BTN_RIGHT && b != BTN_L1 && b != BTN_R1) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
 
-    for (int c = 0; c < CTX_TITLE; ++c) {
+    /* a live print: Start ends it whatever shoulder is held, R1 plays as on the Stage, no other button
+     * does anything, and the way out is the usual one */
+    for (int with = -1; with <= PRESS_SPENT; ++with)
+        for (int k = 0; k < 256; ++k) {
+            const ui_binding *p = binding_find(CTX_PRINTING, k, with), *s = binding_find(CTX_STAGE, k, with);
+            const int stop = k == BTN_START && (with == -1 || with == BTN_R1 || with == BTN_L1);
+            const int played = with == BTN_R1 && (melody_button_of(k) || k == BTN_L1 || k == BTN_L2);
+            const int quit = k == BTN_START && with == BTN_MENU;
+            CHECK(stop ? p && p->action == ACT_PRINT_STOP : played || quit ? p && p == s : !p);
+        }
+    CHECK(binding_hint(CTX_PRINTING, 1)->action == ACT_PRINT_STOP && binding_layer(CTX_PRINTING, BTN_R1, 1));
+    CHECK(binding_place(CTX_PRINTING)[0]);
+
+    for (int c = 0; c < CTX_PRINTING; ++c) { /* a print has no help page */
         /* whatever does something is on the help page: with its own picture, or with that of
          * an entry of the same context and hold whose picture has its button lit */
         for (int i = 0; i < binding_count(); ++i) {

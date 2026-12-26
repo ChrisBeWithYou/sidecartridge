@@ -300,6 +300,78 @@ static int stop_at_half(void *user, double done)
     return done < 0.5;
 }
 
+#define LIVE_DIR "test_print_live_files"
+/* A live print somebody played in: the print and the line alone, one pair of names, as long as each
+ * other, a line each in the notes; none of it if nobody played, neither if it was stopped. */
+static void test_live_files(void)
+{
+    static sc_song s;
+    static save_job j;
+    static const sc_played k[] = { { -1, SC_CMD_NOTE_ON, SC_SEAT_LEAD, 72, 0, 0, 50000 },
+                                   { 9000, SC_CMD_NOTE_OFF, SC_SEAT_LEAD, 72, 0, 0, 0 } };
+    print_page p;
+    print_job job;
+    char mix[2][PRINT_PATH_MAX], line[2][PRINT_PATH_MAX];
+    band(&s, "soul", SC_ENGINE_CHIP);
+    sc_seat_default(&s.seats[SC_SEAT_LEAD], SC_SEAT_LEAD);
+    s.seats[SC_SEAT_LEAD].level = 0.3f;
+    s.seats[SC_SEAT_LEAD].print = 0;
+    sc_song_compile(&s);
+    print_page_init(&p);
+    print_page_job(&p, &s, 0, NULL, &job);
+    CHECK(!save_job_live(&j, &job, &s, 48000u, 0, "soul", LIVE_DIR));
+    CHECK(!save_job_live(&j, &job, &s, 48000u, -1, "soul", LIVE_DIR));
+    for (int i = 0; i < 2; ++i) {
+        memcpy(j.played, k, sizeof k);
+        j.files = 3; /* left over from a print of chord notes */
+        CHECK(save_job_live(&j, &job, &s, 48000u, 2, "soul", LIVE_DIR) && j.files == 1);
+        CHECK(save_job_run(&j) == SAVE_OK && !j.no_note && j.files == 1);
+        printf("live files: %s and %s\n", j.name, j.line);
+        CHECK(strstr(j.line, "lead") && !strstr(j.name, "lead"));
+        CHECK((strstr(j.name, "-2.wav") != NULL) == (i == 1) && (strstr(j.line, "-2.wav") != NULL) == (i == 1));
+        snprintf(mix[i], sizeof mix[i], "%s/%s", j.dir, j.name);
+        snprintf(line[i], sizeof line[i], "%s/%s", j.dir, j.line);
+        CHECK(size_of(mix[i]) == (long)(44 + 6 * print_job_frames(&job, &s, 48000u)));
+        CHECK(size_of(line[i]) == size_of(mix[i]));
+    }
+    CHECK(same_file(mix[0], mix[1]) && same_file(line[0], line[1]) && !same_file(mix[0], line[0]));
+    /* One that was stopped after two bars is as long as those, and begins like the whole one. */
+    print_job cut = job;
+    cut.cut_16ths = 32;
+    j.played[1].at = 96000 * 4; /* let go after the stop */
+    j.played_n = 2;
+    CHECK(save_job_live(&j, &cut, &s, 48000u, 2, "soul", LIVE_DIR) && j.played_n == 1);
+    CHECK(save_job_run(&j) == SAVE_OK && strstr(j.name, "2bar") && strstr(j.line, "2bar_lead"));
+    char part[2][PRINT_PATH_MAX];
+    snprintf(part[0], sizeof part[0], "%s/%s", j.dir, j.name);
+    snprintf(part[1], sizeof part[1], "%s/%s", j.dir, j.line);
+    CHECK(print_job_frames(&cut, &s, 48000u) == print_job_frames(&job, &s, 48000u) / 4);
+    for (int i = 0; i < 2; ++i) {
+        CHECK(size_of(part[i]) == (long)(44 + 6 * print_job_frames(&cut, &s, 48000u)));
+        (void)remove(part[i]);
+    }
+    memcpy(j.played, k, sizeof k);
+    j.played[0].at = 96000 * 4; /* nothing was played before the stop */
+    CHECK(!save_job_live(&j, &cut, &s, 48000u, 1, "soul", LIVE_DIR));
+    memcpy(j.played, k, sizeof k);
+    double seen = 0.0;
+    save_job_live(&j, &job, &s, 48000u, 2, "soul", LIVE_DIR);
+    j.progress = stop_at_half;
+    j.user = &seen;
+    CHECK(save_job_run(&j) == SAVE_STOPPED);
+    char path[PRINT_PATH_MAX];
+    snprintf(path, sizeof path, "%s/%s", j.dir, j.name);
+    CHECK(size_of(path) == -1);
+    snprintf(path, sizeof path, "%s/%s", j.dir, j.line);
+    CHECK(size_of(path) == -1);
+    for (int i = 0; i < 2; ++i) {
+        (void)remove(mix[i]);
+        (void)remove(line[i]);
+    }
+    (void)remove(LIVE_DIR "/" PRINT_NOTES);
+    rmdir(LIVE_DIR);
+}
+
 /* Chord hits: how many slices the page promises for so many different chords. */
 static void test_many_hits(void)
 {
@@ -903,6 +975,7 @@ int main(int argc, char **argv)
     test_notes();
     test_many_hits();
     test_note_files(argc > 1 ? argv[1] : NULL);
+    test_live_files();
     test_stray_printed();
     test_written_chords(argc > 1 ? argv[1] : NULL);
     if (argc > 1) {

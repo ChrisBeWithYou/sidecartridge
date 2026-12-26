@@ -12,13 +12,14 @@
 
 /* Where a binding holds: the screens in the order of ui_screen, then the rows of the picker
  * in the order of picker_row, then the Print page, then the Chords screen and its detail view, then
- * the song sheets, and the start screen last. */
+ * the song sheets, then a live print under way, and the start screen last. */
 typedef enum {
     CTX_HUD = 0, CTX_DEMO, CTX_BLOOM, CTX_STAGE,
     CTX_SONG, CTX_CHIP, CTX_STYLE, CTX_FLIP, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
     CTX_CHORDS, CTX_DETAIL,
     CTX_SONGS, CTX_LIST, /* the sheets with the saved songs and with the progressions (song_sheet.h) */
     CTX_DELETE, CTX_NAME, /* and those with the question and with the name */
+    CTX_PRINTING, /* until its end is heard; after that any button leaves its screen */
     CTX_TITLE,
     CTX_COUNT
 } binding_context;
@@ -48,7 +49,7 @@ typedef enum {
     ACT_PLACE, ACT_SLOT, ACT_PART, ACT_BANK, ACT_DELETE, ACT_UNDO, ACT_REDO,
     ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
-    ACT_PRINT_STOP,                  /* any button during a live print; not in the table */
+    ACT_PRINT_STOP,                  /* ends a live print, or leaves its last screen */
     ACT_SONG,                        /* what the SONG row points at */
     ACT_FLIP_BACK, ACT_LIST,         /* on the CHORDS row: before the flipping, and the list of all */
     ACT_SHEET_GO,                    /* what the open sheet points at */

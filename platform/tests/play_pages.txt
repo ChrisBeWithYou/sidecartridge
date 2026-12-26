@@ -102,7 +102,7 @@
 64600 Right
 64700 South
 65900 shot live-count-in.bmp
-66000 East
+66000 Start
 66200 Up
 66300 Up
 66400 Up

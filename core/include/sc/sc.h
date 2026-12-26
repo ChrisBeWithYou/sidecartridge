@@ -558,8 +558,9 @@ typedef enum {
                              posted before this command is used even if its bar line has not
                              come yet; one posted during the print waits until it is over (keep
                              it valid). SC_CMD_STOP cancels, SC_CMD_PLAY cancels and plays,
-                             another SC_CMD_PRINT starts over; notes are ignored. The engine
-                             is stopped afterwards. Nothing happens if no song is loaded. */
+                             another SC_CMD_PRINT starts over. Notes played during it are
+                             printed, see "Live notes in a print" below. The engine is stopped
+                             afterwards. Nothing happens if no song is loaded. */
     SC_CMD_SEAT_MUTE,     /* u.mute: a performance move, like the two below */
     SC_CMD_FILL,          /* u.fill: the drummer plays a fill */
     SC_CMD_LIVE_RESET     /* every seat back in at once, nothing waiting, no fill */
@@ -588,6 +589,20 @@ typedef enum {
  * (u.live.length_16ths). SC_CMD_NOTE_OFF for a note still waiting takes it back, and so do
  * SC_CMD_ALL_NOTES_OFF, SC_CMD_STOP, SC_CMD_PLAY and a print. At most SC_LIVE_NOTES wait; one more
  * is not played. A waiting note starts after the band's own notes of the same frame.
+ *
+ * Live notes in a print: a live print holds what is played during it, sample for sample what the
+ * same notes give in playback.
+ *  - What sounded or was held before SC_CMD_PRINT fades out with the rest and does not come back.
+ *  - The pre-roll and count-in stay silent. A note struck in them and still held at the downbeat
+ *    starts there, on that exact frame, after the band's own; one let go before is not in the print.
+ *  - From the downbeat to the end a note starts and ends where it is played. It is not moved to
+ *    a region line and rings across one, and it is in that pass of the loop only.
+ *  - At the end a held note is cut there (SC_PRINT_END_STOP) or let go there (SC_PRINT_END_RING).
+ *    A note struck after the end is not played, until SC_CMD_STOP, PLAY or the next print.
+ *  - The instrument of a seat that is left out can be played: its notes are printed, its player's
+ *    still are not. In a stem they belong to their seat, so the stems of the same notes add up.
+ *  - SC_CMD_ALL_NOTES_OFF during a print ends the live notes only.
+ * File prints have nobody playing and hold the band alone.
  *
  * A fill replaces the drummer's part from now on and ends on the next line with a hit there;
  * the first hit comes on the next 16th (swung as the groove is). Which fill it is depends only
@@ -779,10 +794,41 @@ typedef bool (*sc_print_sink)(void *user, const float *stereo, uint32_t frames);
 /* The print from the downbeat on: plan.frames, then the tail if it rings (up to
  * plan.tail_max more). `preroll_*` and `count_in` do not apply. A wrapped start runs whole
  * passes of the loop first (at least four seconds, and the length of echo or room on top), so loop 1
- * equals the later loops. The live print gives the same samples whenever nothing that sounds at
+ * equals the later loops. The live print, if nobody plays along, gives the same samples whenever
+ * nothing that sounds at
  * the loop point, or is still in the echo or room there, began earlier than its pre-roll. Returns the
  * frames delivered. */
 uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
+                         sc_print_sink sink, void *user);
+
+/* ---- What was played during a live print -------------------------------------------------------- */
+
+/* The engine keeps the live notes of the last print, so that the same print can be made again as a
+ * file: whole, or only the line that was played (sc_print.stem). */
+#define SC_PLAYED_MAX 4096
+typedef struct sc_played {
+    int64_t  at;             /* frames from the downbeat; -1: struck before it, starts on it */
+    uint8_t  type;           /* SC_CMD_NOTE_ON, SC_CMD_NOTE_OFF or SC_CMD_ALL_NOTES_OFF */
+    uint8_t  seat, pitch, quantize, length_16ths;
+    uint16_t velocity;
+} sc_played;
+
+/* Copies them. 0: nobody played; -1: more than SC_PLAYED_MAX or `cap`, and then nothing is copied.
+ * On the control thread, once sc_stats.prints_done has gone up, or print_phase is off again after
+ * SC_CMD_STOP, and before the next SC_CMD_PRINT. */
+int sc_engine_played(sc_engine *e, sc_played *out, int cap);
+/* The seats notes were played on. */
+uint8_t sc_played_seats(const sc_played *k, int n);
+/* The same as a value for sc_print.stem that holds the played line and nothing else. 0 if there is
+ * none, or if a player of the band is in the print on one of these seats. A lead has no part of his
+ * own. */
+uint8_t sc_played_line(const sc_song *song, const sc_print *p, const sc_played *k, int n);
+/* The live print again, from the downbeat on, with an engine of the caller's own at the sample rate
+ * of the live one: `song` and `p` as they were posted, `k` as sc_engine_played() gave it. The same
+ * samples as the live print, or with p->stem the part of them those seats have. The stems
+ * add up to the mix: each has its own echo and room, the limiter, tape and record go by the whole
+ * mix, and tape and record noise goes to the first seat whose player is in the print. */
+uint64_t sc_print_replay(sc_engine *e, const sc_song *song, const sc_print *p, const sc_played *k, int n,
                          sc_print_sink sink, void *user);
 
 /* `takes` prints one after the other, takes first_take, first_take + 1 and so on of the
