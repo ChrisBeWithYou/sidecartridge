@@ -238,6 +238,8 @@ static void test_position(void)
     stage_position_at(&s, 3.5 * bar, &p);
     CHECK(p.chord == 3 && p.next == 0 && approx(p.to_next, 0.5 * bar, 1e-6));
     stage_position_at(&s, 9.25 * bar, &p); /* wraps */
+    CHECK(p.loop > 0.0 && p.at >= 0.0 && p.at < p.loop); /* and says where in the loop that is */
+    CHECK(fabs(9.25 * bar - p.at - p.loop * floor(9.25 * bar / p.loop)) < 1e-6);
     CHECK(p.chord == 1 && approx(p.since, 0.25 * bar, 1e-6));
 
     /* pushes: a chord starts early, also over the loop seam */
@@ -409,6 +411,32 @@ static void test_events(void)
     CHECK(m.t_change == 1000.0);
     stage_show_chord(&m, 1, &b, 2000.0);
     CHECK(m.t_change == 2000.0 && m.old.petals == a.petals && m.cur.petals == b.petals);
+    b.style = 3; /* the same chord as another style's flower: the old one goes as what it was */
+    stage_show_chord(&m, 1, &b, 3000.0);
+    CHECK(m.t_change == 3000.0 && m.old.style == 0 && m.cur.style == 3);
+
+    /* the hits of a fill are counted from its start, and what comes after it does not count */
+    static const uint8_t drums[1] = { SC_SEAT_DRUMS };
+    lineup(&s, drums, 1);
+    e = note(0, 1);
+    stage_event(&m, &e, &s, 3100.0);
+    CHECK(m.fill_hits == 0);
+    for (int round = 0; round < 2; ++round) {
+        memset(&e, 0, sizeof e);
+        e.type = SC_UI_FILL;
+        e.pitch = 1;
+        stage_event(&m, &e, &s, 3200.0);
+        e = note(0, 1);
+        for (int i = 0; i < 3; ++i)
+            stage_event(&m, &e, &s, 3300.0 + 100.0 * i);
+        CHECK(m.fill_hits == 3 && m.t_fill_hit[2] == 3500.0);
+        memset(&e, 0, sizeof e);
+        e.type = SC_UI_FILL;
+        stage_event(&m, &e, &s, 3600.0);
+        e = note(0, 1);
+        stage_event(&m, &e, &s, 3700.0);
+        CHECK(m.fill_hits == 3);
+    }
 }
 
 static void test_levels(void)

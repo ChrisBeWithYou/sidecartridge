@@ -81,6 +81,10 @@ static void usage(FILE *f)
         "                           and scripts read and write none unless this is given\n"
         "  --bench                  time the heaviest band the engine can play (all seats, all\n"
         "                           effects, full voice pool), print the result and exit\n"
+        "  --stills DIR             save the Stage of every style that has a flower of its own, on every\n"
+        "                           chip, as pictures in this folder and exit (--size, --style)\n"
+        "  --still-frames N         and N more of each as a run, 40 ms apart\n"
+        "  --stage-cost             time drawing them and exit (--size, --style)\n"
         "  --capture-prints         also keep every live print as a WAV file: what was sent to\n"
         "                           the sound output, silence included\n"
         "  --captures-dir DIR       where those go (default: captures/ beside the program)\n"
@@ -367,6 +371,12 @@ int options_parse(app_options *o, int argc, char **argv)
             copy_str(o->songs_dir, sizeof o->songs_dir, argv[++i]);
         } else if (!strcmp(a, "--bench")) {
             o->bench = 1;
+        } else if (!strcmp(a, "--stills") && next) {
+            copy_str(o->stills, sizeof o->stills, argv[++i]);
+        } else if (!strcmp(a, "--still-frames") && next) {
+            bad = parse_int(argv[++i], 0, 999, &o->still_frames);
+        } else if (!strcmp(a, "--stage-cost")) {
+            o->stage_cost = 1;
         } else if (!strcmp(a, "--capture-prints")) {
             o->capture_prints = 1;
         } else if (!strcmp(a, "--captures-dir") && next) {

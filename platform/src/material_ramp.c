@@ -410,6 +410,49 @@ static void ramp_back(gfx *g, const mat_scene *c)
     gfx_rect(g, 0, hz, c->w, PX, material_mix(c->glow, SC_RGB(0x63287A), 0.45));
 }
 
+/* Three tones from the night to the horizon, each dithered into the next. */
+static void ramp_sky(gfx *g, const mat_sky *s)
+{
+    const int hz = (int)s->horizon / PX * PX;
+    const int from[2] = { hz * 9 / 20 / PX * PX, hz - 20 - GLOW_H * PX };
+    gfx_clear(g, s->night);
+    for (int i = 0; i < 2; ++i) {
+        const uint32_t c = material_mix(s->night, s->far, i ? 1.0 : 0.5);
+        tiles(g, &art.glow, s->w, from[i], 0.0, c);
+        gfx_rect(g, 0, from[i] + GLOW_H * PX, s->w, hz - from[i] - GLOW_H * PX, c);
+    }
+}
+
+/* Two tones, the light from the top left. */
+static void ramp_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
+{
+    block_rows rows;
+    block_rect q[BLOCK_MAX_RECTS];
+    block_style st;
+    float y0 = pts[1], y1 = y0;
+    for (int i = 1; i < n; ++i) {
+        if (pts[2 * i + 1] < y0) y0 = pts[2 * i + 1];
+        if (pts[2 * i + 1] > y1) y1 = pts[2 * i + 1];
+    }
+    if (y1 - y0 > (float)(2 * PX * (BLOCK_MAX_ROWS - 1)) || (n == 3 && y1 - y0 > 200.0f)) {
+        gfx_poly(g, pts, n, argb); /* light and land over half the screen: like the floor, without pixels */
+        return;
+    }
+    const int px = land || y1 - y0 > 100.0f ? 2 * PX : PX; /* a tall one in larger pixels: a rectangle a row */
+    block_cover(pts, n, px, &rows);
+    memset(&st, 0, sizeof st);
+    st.tiers = 1;
+    const int count = block_fill(&rows, &st, q, BLOCK_MAX_RECTS);
+    const uint32_t body = land ? argb : material_mix(argb, ground, 0.32);
+    for (int i = 0; i < count; ++i) {
+        gfx_rect(g, q[i].x, q[i].y, q[i].w, q[i].h, body);
+        if (!land && q[i].w > 2 * PX)
+            gfx_rect(g, q[i].x, q[i].y, PX, q[i].h, argb);
+    }
+    if (!land && count > 1)
+        gfx_rect(g, q[0].x, q[0].y, q[0].w, PX, argb);
+}
+
 static void ramp_shadow(gfx *g, float cx, float feet, float size, float lift)
 {
     int i = 0;
@@ -491,5 +534,5 @@ static void ramp_effect(gfx *g, const mat_effect *e)
 
 const material material_ramp = {
     "ramp", ramp_pose, ramp_fill, ramp_edge, ramp_ring, ramp_burst, ramp_back, ramp_shadow,
-    NULL, NULL, NULL, NULL, ramp_effect, NULL, LETTERS_THIN, PLATE_BEVEL, SC_RGB(0x141230), SC_RGB(0xC8467E)
+    NULL, NULL, NULL, NULL, ramp_effect, NULL, ramp_sky, ramp_flat, 0, LETTERS_THIN, PLATE_BEVEL, SC_RGB(0x141230), SC_RGB(0xC8467E)
 };

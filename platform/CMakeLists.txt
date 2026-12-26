@@ -78,6 +78,12 @@ add_executable(sidecartridge
   src/glow_shape.c
   src/stage_model.c
   src/stage.c
+  src/stage_flower.c
+  src/flower_look.c
+  src/flower_table.c
+  src/flower_world.c
+  src/offline_band.c
+  src/stage_stills.c
   src/press.c
   src/bindings.c
   src/keys.c
@@ -161,6 +167,16 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_stage PRIVATE m)
   endif()
   add_test(NAME test_stage COMMAND test_stage)
+
+  # The chord flower of every style: its table, geometry, motion, and the world behind it. No SDL.
+  add_executable(test_flower tests/test_flower.c src/flower_look.c src/flower_table.c src/flower_world.c
+    src/stage_model.c src/motion.c)
+  target_include_directories(test_flower PRIVATE src)
+  target_link_libraries(test_flower PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_flower PRIVATE m)
+  endif()
+  add_test(NAME test_flower COMMAND test_flower)
 
   # The glow material's geometry. No SDL.
   add_executable(test_glow tests/test_glow.c src/glow_shape.c)
