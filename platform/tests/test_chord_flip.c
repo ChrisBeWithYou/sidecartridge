@@ -368,7 +368,7 @@ static void test_room(void)
 {
     static const int size[][2] = { { 640, 480 }, { 720, 480 }, { 720, 720 } };
     static flip_spots s;
-    int large = 0, all = 0, tight = 0;
+    int large = 0, all = 0, tight = 0, over = 0;
     for (size_t z = 0; z < sizeof size / sizeof size[0]; ++z) {
         picker p;
         picker_box box[ROW_COUNT];
@@ -399,6 +399,19 @@ static void test_room(void)
                     const int side = font_measure(FONT_UI_M, waits ? "FROM THE NEXT BAR" : "32 bars");
                     const int room = flip_from_room(w, name, side), drawn = label < room ? label : room;
                     CHECK(!drawn || name + drawn + side + 2 * FLIP_FROM_GAP <= w);
+                    /* while it slides, too: the end of the slide each way, half of it, and where it stands */
+                    const slide_room line = flip_name_room(w, side);
+                    for (int dx = -SLIDE_SPAN; dx <= SLIDE_SPAN; dx += SLIDE_SPAN / 2) {
+                        const int x[2] = { 0, name + FLIP_FROM_GAP }, wide[2] = { name, drawn };
+                        for (int k = 0; k < 2; ++k) {
+                            int x0, x1;
+                            if (!slide_shown(line, x[k], wide[k], dx, &x0, &x1))
+                                continue;
+                            CHECK(x0 >= 0 && x1 + SLIDE_GAP <= w - side);
+                            CHECK(dx || (x0 == x[k] && x1 == x[k] + wide[k])); /* nothing is cut at rest */
+                            over += x[k] + dx + wide[k] > w - side;
+                        }
+                    }
                     if (!waits && drawn != label)
                         printf("%d wide: %s %s: %d of %d\n", size[z][0], flip_name(&f, &e), from, drawn, label);
                     CHECK(waits || drawn == label);
@@ -418,7 +431,7 @@ static void test_room(void)
             }
     }
     printf("%d of %d in the large face\n", large, all);
-    CHECK(2 * large > all && tight > 0); /* there are some that need the cut */
+    CHECK(2 * large > all && tight > 0 && over > 0); /* there are some that need the cut, at rest and sliding */
 }
 
 int main(void)
