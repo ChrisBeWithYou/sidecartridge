@@ -61,11 +61,11 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
 
 | Pick a chip | Each chip has its own look |
 |---|---|
-| ![The band page with the CHIP row open on 16-bit FM, and rows for style, busy, players and effects below it](docs/images/picker-chip-16bit.png) | ![The band page with the CHIP row open on the 6581-style chip: its flower in a lavender frame in front of raster bars, and the name 6581 SYNTH in wide pixel letters](docs/images/picker-chip-6581.png) |
+| ![The band page with the CHIP row open on 16-bit FM, and rows for style, chords, players and effects below it](docs/images/picker-chip-16bit.png) | ![The band page with the CHIP row open on the 6581-style chip: its flower in a lavender frame in front of raster bars, and the name 6581 SYNTH in wide pixel letters](docs/images/picker-chip-6581.png) |
 
 | Pick a style | Play a melody |
 |---|---|
-| ![The band page with the STYLE row open on soul, showing its drum pattern as a ring of kick, snare and hats](docs/images/picker-style-8bit.png) | ![The Stage with the melody strip: eight notes, four on the D-pad and four on the face buttons, two of them lit](docs/images/melody-8bit.png) |
+| ![The band page with the STYLE row open on soul, showing its drum pattern as a ring of kick, snare and hats, and how busy the band is](docs/images/picker-style-8bit.png) | ![The Stage with the melody strip: eight notes, four on the D-pad and four on the face buttons, two of them lit](docs/images/melody-8bit.png) |
 
 | Print it |
 |---|
