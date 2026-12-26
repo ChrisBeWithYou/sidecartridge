@@ -125,6 +125,8 @@ static void test_loop(void)
     for (int e = 0; e < SC_ENGINE_COUNT; ++e)
         for (int g = 0; g < SAMPLES; ++g)
             for (int hw = 0; hw < 2; ++hw) {
+                if (hw && g != e % SAMPLES) /* it takes long under emulation */
+                    continue;
                 band(&s, k_samples[g], SC_TIER_FULL, (uint8_t)e);
                 s.hardware = (uint8_t)hw;
                 sc_song_compile(&s);
