@@ -35,7 +35,7 @@ typedef struct app_options {
     char   screenshot[APP_PATH_MAX];   /* BMP written by --self-test */
     char   config_path[APP_PATH_MAX];
     char   style[48];                  /* band style id to start with; empty = demo */
-    int    start_screen;               /* 0 debug HUD, 1 graphics demo, 2 BLOOM, 3 Stage */
+    int    start_screen;               /* 0 debug HUD, 1 graphics demo, 2 BLOOM, 3 Stage, 4 Chords */
     int    motion;                     /* 0 off, 1 calm, 2 full (motion_level) */
     char   progression[48];            /* chord progression id to start with; empty = demo */
     int    lineup;                     /* testing: players to fill the band to, 0 = as is */

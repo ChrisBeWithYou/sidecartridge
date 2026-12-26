@@ -1,6 +1,7 @@
 /* The Print page and a live print under way. See print_view.h. */
 #include "print_view.h"
 #include "app.h"
+#include "chord_edit.h"
 #include "keys.h"
 #include "motion.h"
 #include "stage.h"
@@ -16,13 +17,6 @@
 #define TAB_W 30
 #define BIT(b) (1u << (b))
 #define DARK  0x08090C
-
-static const char *const key_names[12] = { "C", "Db", "D", "Eb", "E", "F",
-                                           "F#", "G", "Ab", "A", "Bb", "B" };
-static const char *const mode_names[SC_MODE_COUNT] = {
-    "MAJOR", "MINOR", "DORIAN", "MIXOLYDIAN", "PHRYGIAN", "LYDIAN", "HARM. MINOR", "MEL. MINOR",
-    "LOCRIAN"
-};
 
 int print_page_visible(const print_page *p, const print_view *v)
 {
@@ -125,9 +119,10 @@ static void summary(gfx *g, const print_page *p, const print_view *v, int x, int
 
     /* the band's own numbers, for the sampler's settings */
     number((double)s->tempo, a, sizeof a);
+    char key[SC_SYMBOL_MAX];
+    chord_key_name((chord_key){ v->song->key_root, v->song->key_mode }, key);
     snprintf(line, sizeof line, "%s%s%s BPM   %s %s", v->style, *v->style ? "   " : "", a,
-             key_names[v->song->key_root % 12],
-             mode_names[v->song->key_mode < SC_MODE_COUNT ? v->song->key_mode : 0]);
+             key, chord_mode_name(v->song->key_mode));
     pen = left + gfx_text(g, FONT_UI_M, left, y + 30, th->ink, line) + 12;
     if (s->moved && !one_shot) {
         snprintf(line, sizeof line, "exact: %.4f", (double)s->fitted);

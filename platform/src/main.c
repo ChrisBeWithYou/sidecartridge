@@ -15,6 +15,7 @@
 #include "app.h"
 #include "audio.h"
 #include "bindings.h"
+#include "chord_edit.h"
 #include "sc_bench.h"
 #include "hud.h"
 #include "input.h"
@@ -51,6 +52,15 @@
 #define LIVE_PART    SC_SEAT_LEAD
 #define LIVE_LEVEL   0.30f
 #define LIVE_TONE    0.50f /* square wave, against the narrower pulse of the chords */
+
+/* A chord played so that it is heard, outside the loop. */
+typedef struct audition {
+    uint8_t  note[CHORD_VOICES], seat;
+    int      n;
+    int      button;    /* it lasts at least as long as this one is held */
+    int      by_itself; /* the band plays: it waits for the beat and ends on its own */
+    uint64_t until_us;  /* and at least until then */
+} audition;
 
 typedef struct app {
     app_options   opt;
@@ -110,7 +120,11 @@ typedef struct app {
     int           guide_held;
 
     /* Band audition (debug screen): style -1 is the plain demo. */
-    int           band_style, band_tier, band_rich, band_drums, band_prog, band_take;
+    int           band_style, band_tier, band_rich, band_drums, band_take;
+    /* The progression, the key and the mode, with their history: the one place they are kept. A
+     * song file has to hold what is in `chords.now`. */
+    chord_edit    chords;
+    audition      hear;
     /* Picked on the Stage, on top of the style. The chairs and mutes belong to the band that
      * is playing: another style brings its own players, all of them heard. */
     int           band_engine;               /* sc_engine_id for every seat */
@@ -331,8 +345,8 @@ static void band_apply(app *a)
         a->edit.tempo_bpm = tempo;
     if (a->band_tone >= 0.0f)
         a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE] = a->band_tone;
-    if (a->band_prog >= 0)
-        sc_song_apply_progression(&a->edit, a->band_prog);
+    chord_edit_apply(&a->chords, &a->edit);
+    sc_song_compile(&a->edit);
     if (a->band_style >= 0) {
         sc_song_apply_style(&a->edit, a->band_style, 0, a->band_tier, false);
         a->edit.seats[SC_SEAT_ARP].enabled = 0; /* the arp has no band patterns yet */
@@ -360,7 +374,7 @@ static void band_apply(app *a)
     printf("band: %s, style %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
            sc_engine_label((uint8_t)a->band_engine), a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)", a->band_tier,
            a->band_rich, a->band_drums ? "on" : "off", a->band_take,
-           a->band_prog >= 0 ? sc_progression_id(a->band_prog) : "(demo)");
+           a->chords.now.source >= 0 ? sc_progression_id(a->chords.now.source) : "(demo)");
     for (int i = 0; i < FX_COUNT; ++i)
         printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", i == FX_SPACE ? "space" : "tone",
                a->fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
@@ -531,6 +545,120 @@ static void melody_up(app *a, int button)
     for (int i = 0; i < MELODY_SLOTS; ++i) /* R1 itself ends them all */
         if ((button == BTN_R1 || melody_button(i) == button) && melody_release(&a->melody, i, &end))
             post_live(a, SC_CMD_NOTE_OFF, end.seat, end.pitch);
+}
+
+/* ---- Writing chords ------------------------------------------------------------ */
+
+static void hear_end(app *a)
+{
+    for (int i = 0; i < a->hear.n; ++i) /* one that still waits for its beat is taken back */
+        post_live(a, SC_CMD_NOTE_OFF, a->hear.seat, a->hear.note[i]);
+    a->hear.n = 0;
+}
+
+/* Lets a chord be heard on the chords seat: at once and while `button` is held when the band is
+ * stopped, for a beat on the next beat when it plays. No print has it: the engine sees to that. */
+static void hear_chord(app *a, const sc_chord *c, int button)
+{
+    audition *h = &a->hear;
+    sc_harmony_frame f;
+    int seat = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
+    const int rich = seat >= 0 ? sc_seat_richness(&a->edit, seat) : 0;
+    if (seat < 0 || a->edit.seats[seat].muted)
+        seat = a->lead; /* nobody at the keys: the lead's sound, which is always there */
+    hear_end(a);
+    sc_harmony_compile_one(a->edit.key_root, a->edit.key_mode, c, NULL, &f);
+    h->n = chord_voicing(&f, rich, h->note);
+    h->seat = (uint8_t)seat;
+    h->button = button;
+    h->by_itself = a->transport_playing;
+    const uint64_t beat = (uint64_t)(1000.0 * motion_beat_ms(a->edit.tempo_bpm));
+    h->until_us = clock_us() + (h->by_itself ? 2 * beat : beat);
+    for (int i = 0; i < h->n; ++i) {
+        sc_cmd cmd;
+        memset(&cmd, 0, sizeof cmd);
+        cmd.type = SC_CMD_NOTE_ON;
+        cmd.u.live.seat = h->seat;
+        cmd.u.live.pitch = h->note[i];
+        cmd.u.live.velocity = LIVE_VEL;
+        cmd.u.live.quantize = h->by_itself ? SC_QUANT_BEAT : SC_QUANT_NOW;
+        cmd.u.live.length_16ths = h->by_itself ? 4 : 0;
+        post(a, &cmd);
+    }
+}
+
+static void hear_service(app *a)
+{
+    audition *h = &a->hear;
+    if (!h->n || clock_us() < h->until_us)
+        return;
+    if (h->by_itself)
+        h->n = 0;
+    else if (!input_held(&a->input, h->button))
+        hear_end(a);
+}
+
+/* A press on the Chords screen; ui.gesture says which button it was and what was held with it. */
+static void chords_button(app *a, int act, int button)
+{
+    chord_edit *e = &a->chords;
+    const chord_press *p = &a->ui.gesture;
+    const int key = KEY_BUTTON(p->key), up = key == BTN_UP ? 1 : -1;
+    chord_result r = CHORD_NOTHING;
+    sc_chord heard;
+    memset(&heard, 0, sizeof heard);
+
+    switch (act) {
+    case ACT_PLACE:
+        r = p->late ? chord_recolour(e, chord_colour_of(p->hold), &heard)
+                    : chord_place(e, key, p->hold == BTN_L2 ? !e->bank : e->bank, p->hold == BTN_SELECT,
+                                  chord_colour_of(p->hold), &heard);
+        if (r == CHORD_NOTHING)
+            return;
+        if (r == CHORD_FULL)
+            ui_say(&a->ui, "LOOP FULL: MOVE THE CURSOR TO REPLACE");
+        else
+            band_apply(a);
+        hear_chord(a, &heard, key); /* the face button, also when a late direction coloured it */
+        return;
+    case ACT_SLOT:     chord_move(e, key); return;
+    case ACT_BANK:     chord_lock(e); return;
+    case ACT_DETAIL:   chord_detail_toggle(e); return;
+    case ACT_POINT:    chord_detail_move(e, key); return;
+    case ACT_KEY_LINE: chord_detail_key(e); return;
+    case ACT_UNDO:
+    case ACT_REDO:
+        if (act == ACT_UNDO ? chord_undo(e) : chord_redo(e)) {
+            hear_end(a);
+            band_apply(a);
+        } else {
+            ui_say(&a->ui, act == ACT_UNDO ? "NOTHING TO UNDO" : "NOTHING TO REDO");
+        }
+        return;
+    case ACT_DELETE:
+        r = chord_delete(e);
+        if (r == CHORD_DONE) {
+            hear_end(a);
+            band_apply(a);
+            return;
+        }
+        break;
+    case ACT_PART:  r = chord_part(e, chord_colour_of(key)); break;
+    case ACT_VALUE: r = chord_detail_change(e, up); break;
+    case ACT_HALF:  r = chord_detail_half(e, up); break;
+    case ACT_AUTO:  r = chord_detail_reset(e); break;
+    case ACT_COPY:  r = chord_detail_copy(e); break;
+    default: return;
+    }
+    if (r == CHORD_NO_SLOT)
+        ui_say(&a->ui, "NOTHING TO EDIT");
+    if (r == CHORD_FULL)
+        ui_say(&a->ui, "LOOP FULL: DELETE A CHORD FIRST");
+    if (r != CHORD_DONE)
+        return;
+    band_apply(a);
+    if (e->now.count) /* another key is heard on the first chord */
+        hear_chord(a, &e->now.chord[e->detail && e->on_key ? 0 : e->cursor], button);
 }
 
 /* ---- Prints ------------------------------------------------------------------ */
@@ -800,6 +928,8 @@ static void on_button(app *a, const input_event *e)
             a->chord_on[fi] = 0;
             post_live(a, SC_CMD_NOTE_OFF, a->chord_seat[fi], a->chord_notes[fi]);
         }
+        if (act != ACT_NONE)
+            chords_button(a, act, e->button); /* only the Chords screen acts on a button let go */
         return;
     }
     /* What the button does here comes from the binding table (bindings.c). */
@@ -837,6 +967,7 @@ static void on_button(app *a, const input_event *e)
             break;
         }
         a->transport_playing = !a->transport_playing;
+        hear_end(a);
         post_simple(a, a->transport_playing ? SC_CMD_PLAY : SC_CMD_STOP);
         break;
     case ACT_TEMPO_UP:
@@ -885,7 +1016,7 @@ static void on_button(app *a, const input_event *e)
         band_apply(a);
         break;
     case ACT_CHORDS:
-        a->band_prog = step_wrap(a->band_prog, 1, -1, sc_progression_count() - 1);
+        chord_load(&a->chords, step_wrap(a->chords.now.source, 1, -1, sc_progression_count() - 1));
         band_apply(a);
         break;
     case ACT_TEST_PREV:
@@ -895,7 +1026,8 @@ static void on_button(app *a, const input_event *e)
         if (a->audio_ok) SDL_AtomicSet(&a->audio.test_mode, a->test_mode);
         break;
     default:
-        break; /* the interface's own, or nothing */
+        chords_button(a, act, e->button); /* or the interface's own, or nothing */
+        break;
     }
 }
 
@@ -1113,7 +1245,7 @@ static void draw_hud(app *a)
                  a->band_style >= 0 ? sc_style_id(a->band_style) : "(demo)",
                  tiers[a->band_tier], a->band_rich, a->band_drums ? "on" : "off", a->band_take);
         hud_text(h, 0, r++, C_LABEL, "chords %s",
-                 a->band_prog >= 0 ? sc_progression_id(a->band_prog) : "(demo)");
+                 a->chords.now.source >= 0 ? sc_progression_id(a->chords.now.source) : "(demo)");
     }
     hud_text(h, 0, r++, a->test_mode ? C_HOT : C_VALUE, "tone %.2f  test %s",
              (double)a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE], modes[a->test_mode]);
@@ -1494,7 +1626,7 @@ int main(int argc, char **argv)
     a.band_tier = 1;
     a.band_drums = 1;
     a.band_rich = -1; /* the style's own fullness until changed */
-    a.band_prog = -1;
+    chord_edit_init(&a.chords);
     a.band_tone = -1.0f;
     memset(a.fx_pick, FX_FOLLOW, sizeof a.fx_pick);
     memset(a.chair_role, CHAIR_AS_STYLE, sizeof a.chair_role);
@@ -1516,9 +1648,11 @@ int main(int argc, char **argv)
     if (a.opt.style[0] && a.band_style < 0)
         fprintf(stderr, "band: unknown style '%s', using the demo\n", a.opt.style);
     for (int i = 0; a.opt.progression[0] && i < sc_progression_count(); ++i)
-        if (!strcmp(a.opt.progression, sc_progression_id(i)))
-            a.band_prog = i;
-    if (a.opt.progression[0] && a.band_prog < 0)
+        if (!strcmp(a.opt.progression, sc_progression_id(i))) {
+            chord_load(&a.chords, i);
+            a.chords.undos = 0; /* that is how it begins */
+        }
+    if (a.opt.progression[0] && a.chords.now.source < 0)
         fprintf(stderr, "band: unknown progression '%s', using the demo\n", a.opt.progression);
     band_apply(&a);
     printf("live notes: South %u, West %u, North %u, East %u (seat %d)\n", a.chord_notes[0],
@@ -1530,6 +1664,8 @@ int main(int argc, char **argv)
         SDL_Quit();
         return 1;
     }
+
+    a.ui.chords = &a.chords;
 
     a.audio_ok = audio_open(&a.audio, &a.opt) == 0;
     if (a.audio_ok) {
@@ -1585,6 +1721,7 @@ int main(int argc, char **argv)
         band_requests(&a); /* from a direction held on a page */
         song_service(&a);
         fill_service(&a);
+        hear_service(&a);
         print_service(&a);
         ui_band band;
         memset(&band, 0, sizeof band);

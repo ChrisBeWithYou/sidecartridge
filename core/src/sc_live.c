@@ -190,6 +190,56 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
     }
 }
 
+/* ---- Notes that wait ----------------------------------------------------------------- */
+
+static int64_t line_ticks(uint8_t quantize)
+{
+    return quantize == SC_QUANT_16TH ? SC_STEP_TICKS : quantize == SC_QUANT_BEAT ? SC_PPQ : SC_TICKS_PER_BAR;
+}
+
+bool sc__live_hold(sc_engine *e, uint8_t seat, uint8_t pitch, const sc_cmd *c)
+{
+    sc_live *l = &e->live;
+    const uint8_t q = c->u.live.quantize;
+    if (q == SC_QUANT_NOW || q > SC_QUANT_BAR || !running(e))
+        return false;
+    const place p = locate(e, e->cursor);
+    sc__live_unhold(e, seat, pitch);
+    if (l->notes == SC_LIVE_NOTES)
+        return true;
+    l->note[l->notes].at = tick_frame(e, &p, line_after(e, &p, line_ticks(q)));
+    l->note[l->notes].velocity = c->u.live.velocity;
+    l->note[l->notes].seat = seat;
+    l->note[l->notes].pitch = pitch;
+    l->note[l->notes].length_16ths = c->u.live.length_16ths;
+    l->notes++;
+    return true;
+}
+
+void sc__live_unhold(sc_engine *e, uint8_t seat, uint8_t pitch)
+{
+    sc_live *l = &e->live;
+    int keep = 0;
+    for (int i = 0; i < l->notes; ++i)
+        if (seat != SC_MAX_SEATS && (l->note[i].seat != seat || l->note[i].pitch != pitch))
+            l->note[keep++] = l->note[i];
+    l->notes = keep;
+}
+
+static void play_held(sc_engine *e, int64_t pos)
+{
+    sc_live *l = &e->live;
+    int keep = 0;
+    for (int i = 0; i < l->notes; ++i) {
+        if (l->note[i].at > pos)
+            l->note[keep++] = l->note[i];
+        else
+            sc__engine_live_note(e, l->note[i].seat, l->note[i].pitch, l->note[i].velocity,
+                                 l->note[i].length_16ths, pos);
+    }
+    l->notes = keep;
+}
+
 /* ---- Mutes ---------------------------------------------------------------------- */
 
 static uint32_t mute_ms(uint8_t role)
@@ -276,9 +326,7 @@ void sc__live_command(sc_engine *e, const sc_cmd *c)
         l->want = with_bit(l->want, seat, c->u.mute.on != 0);
         l->at[seat] = bit(l->want, seat) == bit(l->muted, seat)
                           ? SC_NEVER /* takes back a change that was waiting */
-                          : tick_frame(e, &p, line_after(e, &p, q == SC_QUANT_16TH ? SC_STEP_TICKS
-                                                              : q == SC_QUANT_BEAT ? SC_PPQ
-                                                                                   : SC_TICKS_PER_BAR));
+                          : tick_frame(e, &p, line_after(e, &p, line_ticks(q)));
     } else if (c->type == SC_CMD_FILL) {
         l->armed = SC_NEVER;
         if (running(e))
@@ -296,6 +344,7 @@ void sc__live_settle(sc_engine *e)
 {
     sc_live *l = &e->live;
     cancel_fills(e, e->cursor);
+    l->notes = 0;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (l->at[i] != SC_NEVER)
             set_mute(e, i, bit(l->want, i), e->cursor, INT64_MIN);
@@ -310,8 +359,13 @@ int64_t sc__live_next(const sc_engine *e)
             next = l->at[i];
     if (l->next < l->count && l->ev[l->next].frame < next)
         next = l->ev[l->next].frame;
+    for (int i = 0; i < l->notes; ++i)
+        if (l->note[i].at < next)
+            next = l->note[i].at;
     return next;
 }
+
+static void play_fill(sc_engine *e, int64_t pos);
 
 void sc__live_due(sc_engine *e, int64_t pos)
 {
@@ -320,13 +374,13 @@ void sc__live_due(sc_engine *e, int64_t pos)
         if (l->at[i] <= pos)
             set_mute(e, i, bit(l->want, i), pos, l->at[i]);
     if (l->armed <= pos) {
-        sc__live_play(e, pos); /* the landing of the fill before it */
+        play_fill(e, pos); /* the landing of the fill before it; notes that wait come after the queue */
         l->armed = SC_NEVER;
         start_fill(e, pos, SC_FILL_ONE_BAR, l->armed_energy);
     }
 }
 
-void sc__live_play(sc_engine *e, int64_t pos)
+static void play_fill(sc_engine *e, int64_t pos)
 {
     sc_live *l = &e->live;
     while (l->next < l->count && l->ev[l->next].frame <= pos) {
@@ -344,6 +398,13 @@ void sc__live_play(sc_engine *e, int64_t pos)
         l->landed_mask = l->land_mask;
         end_fill(e, pos);
     }
+}
+
+void sc__live_play(sc_engine *e, int64_t pos)
+{
+    play_fill(e, pos);
+    if (e->live.notes > 0)
+        play_held(e, pos);
 }
 
 bool sc__live_drops(const sc_engine *e, const sc_event *ev)

@@ -400,7 +400,7 @@ static void test_bindings(void)
                 if ((s->show >> k) & 1u)
                     CHECK(s->hold == BTN_MENU || binding_find(c, (s->key & 0xC0) | k, s->hold));
         }
-        CHECK(n >= 5 && n <= 20); /* two columns of ten rows of two lines */
+        CHECK(n >= 5 && n <= 22); /* two columns of eleven rows of two lines */
         CHECK(binding_place(c)[0]);
 
         /* help opens everywhere, and the way there is in the hint bar */
@@ -469,6 +469,41 @@ static void test_bindings(void)
     CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
     CHECK(binding_find(CTX_EFFECTS, BTN_WEST, -1)->action == ACT_FX_STYLE);
 
+    /* the Chords screen and its detail view: what means the same everywhere means it here */
+    for (int c = CTX_CHORDS; c <= CTX_DETAIL; ++c) {
+        CHECK(binding_find(c, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
+        CHECK(binding_find(c, KEY_TAP | BTN_R1, -1)->action == ACT_PRINT);
+        CHECK(!binding_find(c, BTN_L1, -1) && !binding_find(c, BTN_R1, -1));
+        for (int seat = 0; seat < SC_MAX_SEATS; ++seat) {
+            CHECK(binding_find(c, picker_mute_button(seat), BTN_L1)->action == ACT_MUTE);
+            CHECK(binding_find(c, picker_mute_button(seat), BTN_R1)->action == ACT_MELODY);
+        }
+        CHECK(binding_find(c, BTN_L1, BTN_R1)->action == ACT_OCTAVE && binding_find(c, BTN_L2, BTN_R1)->action == ACT_OCTAVE);
+        for (int with = -1; with <= BTN_COUNT; ++with)
+            if (with == -1 || with == BTN_L1 || with == BTN_R1)
+                CHECK(binding_find(c, BTN_START, with)->action == ACT_PLAY);
+        CHECK(binding_find(c, BTN_START, BTN_SELECT)->action == ACT_TAKE);
+        CHECK(binding_find(c, BTN_L1, BTN_SELECT)->action == ACT_HOME);
+        CHECK(binding_find(c, BTN_R1, BTN_SELECT)->action == ACT_WRITE);
+        CHECK(binding_find(c, KEY_TAP | BTN_SELECT, -1)->action == ACT_DETAIL);
+        /* the fill gives its own place to undo and keeps the one under the shoulders */
+        CHECK(binding_find(c, BTN_R2, -1)->action == ACT_UNDO && binding_find(c, BTN_R2, BTN_SELECT)->action == ACT_REDO);
+        CHECK(binding_find(c, BTN_R2, BTN_L2)->action == ACT_DELETE);
+        CHECK(binding_find(c, BTN_R2, BTN_L1)->action == ACT_FILL && binding_find(c, BTN_R2, BTN_R1)->action == ACT_FILL);
+        for (int k = 0; k < BTN_COUNT; ++k)
+            CHECK(!binding_find(c, k, PRESS_SPENT));
+    }
+    CHECK(binding_find(CTX_STAGE, BTN_R1, BTN_SELECT)->action == ACT_WRITE);
+    for (int f = BTN_NORTH; f <= BTN_WEST; ++f) {
+        CHECK(binding_find(CTX_CHORDS, f, -1)->action == ACT_PLACE && binding_find(CTX_CHORDS, f, HOLD_DPAD)->action == ACT_PLACE);
+        CHECK(binding_find(CTX_CHORDS, f, BTN_L2)->action == ACT_PLACE && binding_find(CTX_CHORDS, f, BTN_SELECT)->action == ACT_PLACE);
+    }
+    for (int d = BTN_UP; d <= BTN_RIGHT; ++d) {
+        CHECK(binding_find(CTX_CHORDS, KEY_TAP | d, -1)->action == ACT_SLOT && !binding_find(CTX_CHORDS, d, -1));
+        CHECK(binding_find(CTX_CHORDS, d, BTN_L2)->action == ACT_PART && !binding_find(CTX_CHORDS, d, BTN_SELECT));
+        CHECK(binding_find(CTX_DETAIL, d, -1)->action == ACT_POINT);
+    }
+
     const ui_binding *b = binding_find(CTX_STAGE, BTN_START, -1);
     CHECK(!strcmp(binding_label(b, 0, 0), "play") && !strcmp(binding_label(b, 1, 0), "stop"));
     char keys[24];
@@ -476,6 +511,8 @@ static void test_bindings(void)
     CHECK(!strcmp(keys, "hold Select"));
     binding_keys(binding_find(CTX_STAGE, BTN_UP, BTN_L1), keys, sizeof keys);
     CHECK(!strcmp(keys, "L1+D-pad or faces"));
+    binding_keys(binding_find(CTX_CHORDS, BTN_SOUTH, HOLD_DPAD), keys, sizeof keys);
+    CHECK(!strcmp(keys, "D-pad+faces"));
     binding_keys(binding_find(CTX_HUD, BTN_L1, -1), keys, 4); /* cut off, never past the end */
     CHECK(!strcmp(keys, "L1/"));
 }

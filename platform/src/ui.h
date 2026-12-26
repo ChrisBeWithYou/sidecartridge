@@ -1,6 +1,7 @@
 /* Interface screens on top of the drawing layer: the Stage, the graphics demo
  * (cartridges, type, the swap) and BLOOM, alongside the debug HUD that main.c still
- * draws. Select switches the HUD and the Stage; the other two only open by option.
+ * draws, and the Chords screen, where the progression is written. Select switches the HUD and the
+ * Stage, Select with R1 the Stage and the chords; the other two only open by option.
  *
  * The interface never touches engine state. It reads sc_stats snapshots and the
  * audio-to-interface event ring, delays events to when they are heard, and
@@ -13,6 +14,8 @@
 #include "bindings.h"
 #include "bloom.h"
 #include "cart.h"
+#include "chord_edit.h"
+#include "chord_keys.h"
 #include "gfx.h"
 #include "input.h"
 #include "melody.h"
@@ -24,7 +27,8 @@
 #include "sc/sc.h"
 #include "sc/sc_events.h"
 
-typedef enum { SCREEN_HUD = 0, SCREEN_DEMO, SCREEN_BLOOM, SCREEN_STAGE, SCREEN_COUNT } ui_screen;
+typedef enum { SCREEN_HUD = 0, SCREEN_DEMO, SCREEN_BLOOM, SCREEN_STAGE, SCREEN_CHORDS,
+               SCREEN_COUNT } ui_screen;
 
 #define UI_PENDING 1024
 
@@ -78,6 +82,11 @@ typedef struct ui_state {
     int        select_armed;
     uint64_t   now_us;       /* of the frame, on the clock of the button events */
     int        out_h;        /* of the screen */
+
+    /* the Chords screen */
+    const chord_edit *chords; /* main.c's; it makes every change */
+    chord_keys keys;
+    chord_press gesture;     /* the last press that meant something there */
 
     /* the help page lies over any screen; any button closes it */
     int        help;
