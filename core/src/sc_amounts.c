@@ -10,6 +10,7 @@
  * only what can be heard: SPACE is then the echo alone, and TONE has nothing to do. */
 #include "sc_amounts.h"
 #include "sc_internal.h"
+#include "band_new_styles.h"
 #include "band_tables.h"
 
 #include <string.h>
@@ -33,7 +34,8 @@ static const amounts k_full[SC_SEAT_ROLE_COUNT] = {
 typedef struct style_tone { uint8_t chords, section, arp, sweep; } style_tone;
 static const style_tone k_style_tone[SC_BAND_STYLE_COUNT] = {
     [SC_BAND_STYLE_synthwave] = { 0, 45, 45, 4 }, /* pads and arps opening over the loop */
-    [SC_BAND_STYLE_shoegaze]  = { 30, 0,  0, 0 }  /* a wall, not a jangle */
+    [SC_BAND_STYLE_shoegaze]  = { 30, 0,  0, 0 }, /* a wall, not a jangle */
+    SC_NEW_STYLES_TONE
 };
 
 /* The room a style starts with, little: a missing style is dry. Styles that live from tight
@@ -49,7 +51,8 @@ static const style_room k_style_room[SC_BAND_STYLE_COUNT] = {
     [SC_BAND_STYLE_surf]          = { 25, 20, 25, 30, 20 },
     [SC_BAND_STYLE_shoegaze]      = { 35, 50, 35, 40, 30 },
     [SC_BAND_STYLE_synthwave]     = { 15, 40, 20, 25, 30 },
-    [SC_BAND_STYLE_city_pop]      = { 10, 35, 15, 25, 20 }
+    [SC_BAND_STYLE_city_pop]      = { 10, 35, 15, 25, 20 },
+    SC_NEW_STYLES_ROOM
 };
 
 /* The room each kit has in its own sound: the role's kit, then the extra ones. It is taken off

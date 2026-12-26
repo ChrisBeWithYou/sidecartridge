@@ -121,6 +121,18 @@ else()
   add_test(NAME test_hardware COMMAND test_hardware all)
 endif()
 
+# The plain drummer. Under an emulator one style is heard; the notes are checked in all of them.
+add_executable(test_plain_drummer test_plain_drummer.c)
+target_link_libraries(test_plain_drummer PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_plain_drummer PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_plain_drummer COMMAND test_plain_drummer)
+else()
+  add_test(NAME test_plain_drummer COMMAND test_plain_drummer all)
+endif()
+
 # Notes played during a live print. Under an emulator a sample of the engines and styles.
 add_executable(test_print_live test_print_live.c)
 target_link_libraries(test_print_live PRIVATE sc_core sc_core_internal sc_warnings)

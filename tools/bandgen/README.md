@@ -67,6 +67,26 @@ python tools/bandgen/gen_drum_vectors.py --in <folder with vectors/ and scrubbed
 python tools/bandgen/gen_comp_vectors.py --in <folder with vectors/>
 ```
 
+## Styles added later
+
+The first 31 styles are spread over the files above. A later one is a single file, `ID.json`, in a
+folder with an `order.txt`; `new_styles.py` states what is in it. Its patterns, feels and grooves are
+appended to the tables with `--styles <folder>`, and `core/src/band_new_styles.h` (generated, committed)
+holds the rest as macros, which the hand-written tables end with: fullness, effect amounts, width,
+the measured loudness of new patterns and what another take may change in them. Its sounds are in the
+same file; its progressions are a text file as below. `regen_styles.py` runs all the
+generators in order, measures patterns that have no loudness yet, and updates the expected counts:
+
+```
+python tools/bandgen/regen_styles.py --private <folder with the private data> --build build/win
+```
+
+`sc_loudness STYLE` is the measuring tool. A groove with `"plain": true` is the style's plain
+drummer (`sc_song_plain_drummer()`).
+
+`same_sound.py` proves that the styles there were before still sound the same: `record` hashes some
+4800 renders and prints with the `sc_render` of the old commit, `check` compares a new one with them.
+
 ## Progressions of the styles
 
 `gen_style_progs.py` writes the set each style has of its own, from one text file per style (also
@@ -74,7 +94,7 @@ private): `core/src/band_style_progs.c` and `.h`, and `tools/stylenotes/style_pr
 sentence on each, which the engine does not need. All three are committed; do not edit them by hand.
 
 ```
-python tools/bandgen/gen_style_progs.py --in <folder with the text files> --reader build/win/tools/bandgen/Release/sc_prog_read.exe
+python tools/bandgen/gen_style_progs.py --in <folder with the text files> [--in <another>] --reader build/win/tools/bandgen/Release/sc_prog_read.exe
 ```
 
 `sc_prog_read` comes with a build that has `SC_BUILD_TOOLS` on, which is the default. It hands the chord lines to the song

@@ -2685,6 +2685,22 @@ const sc_chord sc_band_sprog_chords[SC_BAND_SPROG_CHORDS] = {
     /* synthwave_minor_flat_six */
     { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
     { { 0x25, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Fm */
+    /* house_minor_lift */
+    { { 0x40, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am7 */
+    { { 0x06, 0x00, 0x00, 0x00 }, 2, -1, 4, 0, 16 }, /* G */
+    { { 0x45, 0x00, 0x00, 0x00 }, 2, -1, 4, 0, 16 }, /* Fmaj7 */
+    /* house_parallel_sevenths */
+    { { 0x20, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 12 }, /* Am7 */
+    { { 0x22, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 12 }, /* Cm7 */
+    { { 0x23, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 4 }, /* Dm7 */
+    { { 0x26, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 4 }, /* Gm7 */
+    /* house_major_piano_climb */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x00, 0x00, 0x00, 0x04 }, 0, -1, 4, 0, 16 }, /* C/E */
+    /* house_one_chord_nine */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 64 }, /* Am9 */
 };
 
 const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
@@ -3424,6 +3440,14 @@ const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
       SC_BAND_STYLE_synthwave, 3, 2309, 104, 2, 9, 3, 0, 2, { 0, 1 } },
     { "synthwave_minor_flat_six", "i to a minor bvi",
       SC_BAND_STYLE_synthwave, 2, 2312, 108, 4, 9, 1, 0, 2, { 3, 2 } },
+    { "house_minor_lift", "i, bVII and bVI pushed",
+      SC_BAND_STYLE_house, 3, 2314, 124, 4, 9, 1, 1, 2, { 0, 1 } },
+    { "house_parallel_sevenths", "one shape moved about",
+      SC_BAND_STYLE_house, 4, 2317, 122, 2, 9, 1, 0, 2, { 0, 1 } },
+    { "house_major_piano_climb", "IV-V-vi, home late",
+      SC_BAND_STYLE_house, 4, 2321, 126, 4, 0, 0, 0, 2, { 2, 0 } },
+    { "house_one_chord_nine", "one minor ninth, held",
+      SC_BAND_STYLE_house, 1, 2325, 120, 4, 9, 2, 0, 2, { 1, 0 } },
 };
 
 const sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT] = {
@@ -3458,4 +3482,5 @@ const sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT] = {
     [SC_BAND_STYLE_prog] = { 333, 14 },
     [SC_BAND_STYLE_western_swing] = { 347, 11 },
     [SC_BAND_STYLE_synthwave] = { 358, 10 },
+    [SC_BAND_STYLE_house] = { 368, 4 },
 };

@@ -902,6 +902,52 @@ static void test_band(void)
             CHECK(!strcmp(text_a, text_b));
         }
 
+    /* the drummer's switch: full, plain where the style has one, out */
+    int plain_styles = 0;
+    for (int style = -1; style < sc_style_count(); ++style) {
+        const bool has = sc_style_has_plain_drummer(style);
+        plain_styles += has;
+        chord_edit_init(&e);
+        band_init(&b, SC_ENGINE_CHIP);
+        band_restyle(&b, style);
+        band_build(&b, &e, 0, &was);
+        const int seat = sc_song_find_seat(&was, SC_SEAT_DRUMS);
+        band_next_drummer(&b);
+        CHECK(b.drums == (has ? DRUMMER_PLAIN : DRUMMER_OUT));
+        if (has && seat >= 0) {
+            memset(&now, 0, sizeof now);
+            band_build(&b, &e, 0, &now);
+            const sc_seat *full = &was.seats[seat], *plain = &now.seats[seat];
+            CHECK(plain->enabled && plain->feel.pattern != full->feel.pattern && plain->level == full->level);
+            CHECK(plain->patch.voice == full->patch.voice && plain->feel.loose_ms == 0);
+            for (int i = 0; i < SC_MAX_SEATS; ++i) /* the others play what they played */
+                CHECK(i == seat || !memcmp(&was.seats[i], &now.seats[i], sizeof was.seats[i]));
+            band_to_doc(&b, &e, &now, 0, "Plain", &d); /* and he comes back from a file */
+            uint32_t muted;
+            band_from_doc(&d, &b2, &e2, &back, &muted);
+            CHECK(b2.drums == DRUMMER_PLAIN && back.seats[seat].feel.pattern == plain->feel.pattern);
+            b.chair_role[seat] = SC_SEAT_DRUMS; /* seated by hand he stays the plain one */
+            band_build(&b, &e, 0, &now);
+            CHECK(now.seats[seat].feel.pattern == back.seats[seat].feel.pattern);
+            b.chair_role[seat] = CHAIR_AS_STYLE;
+            band_next_drummer(&b);
+        }
+        CHECK(b.drums == DRUMMER_OUT);
+        band_build(&b, &e, 0, &now);
+        CHECK(sc_song_find_seat(&now, SC_SEAT_DRUMS) < 0);
+        band_next_drummer(&b);
+        CHECK(b.drums == DRUMMER_FULL);
+    }
+    CHECK(plain_styles > 0);
+    band_init(&b, SC_ENGINE_CHIP); /* the wish waits in a style that has none */
+    band_restyle(&b, 0);
+    b.drums = DRUMMER_PLAIN;
+    chord_edit_init(&e);
+    band_build(&b, &e, 0, &now);
+    b.drums = DRUMMER_FULL;
+    band_build(&b, &e, 0, &was);
+    CHECK(!memcmp(now.seats, was.seats, sizeof now.seats));
+
     /* what a song has of its own is still there after the next press */
     band_init(&b, SC_ENGINE_FM);
     b.style = 0;

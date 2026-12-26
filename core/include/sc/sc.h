@@ -1092,6 +1092,15 @@ const char *sc_tier_id(int tier); /* "sparse", ...; NULL out of range */
  * False (song untouched) for an unknown style. Control thread. */
 bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_default_key);
 
+/* The plain drummer of the styles where a sampler usually brings the beat: one steady bar in the
+ * style, the same in every bar, take and feel, with no fills, turns or lean. He lies well under a
+ * beat made elsewhere and is easy to take out. A fill asked for (SC_CMD_FILL) is still played. Puts him
+ * in place of the drummer the song has from its style, at that one's level and on his kit; the rest
+ * of the band plays on as it was. Call it after sc_song_apply_style() and
+ * sc_song_seat_player(). False (song untouched) where the style has none or nobody drums. */
+bool sc_song_plain_drummer(sc_song *song, int style);
+bool sc_style_has_plain_drummer(int style);
+
 /* Feels a style has, at least 1 (0 for an unknown style), their ids ("default", "ballad") and names
  * for a screen ("Slow 12/8", at most 12 characters); NULL out of range. The number of a feel never
  * changes. */

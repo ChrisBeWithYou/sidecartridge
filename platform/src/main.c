@@ -195,6 +195,11 @@ typedef enum { LIVE_OFF = 0, LIVE_ASKED, LIVE_RUNNING } live_state;
 /* ---- Engine commands -------------------------------------------------------- */
 
 /* 0: the engine has not taken it. */
+static const char *drummer_word(const band_state *b)
+{
+    return b->drums == DRUMMER_OUT ? "off" : b->drums == DRUMMER_PLAIN ? "plain" : "on";
+}
+
 static int post(app *a, const sc_cmd *c)
 {
     return desk_post(&a->desk, c);
@@ -382,7 +387,7 @@ static void band_apply(app *a)
     a->song_dirty = 1;
     printf("band: %s, style %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
            sc_engine_label((uint8_t)a->band.engine), a->band.style >= 0 ? sc_style_id(a->band.style) : "(demo)", a->band.tier,
-           a->band.rich, a->band.drums ? "on" : "off", a->band.take, chord_source_name(a->chords.now.source));
+           a->band.rich, drummer_word(&a->band), a->band.take, chord_source_name(a->chords.now.source));
     for (int i = 0; i < FX_COUNT; ++i)
         printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", i == FX_SPACE ? "space" : "tone",
                a->band.fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
@@ -1752,8 +1757,10 @@ static void button_act(app *a, const input_event *e)
         band_apply(a);
         break;
     case ACT_DRUMS:
-        a->band.drums = !a->band.drums;
+        band_next_drummer(&a->band);
         band_apply(a);
+        ui_say(&a->ui, a->band.drums == DRUMMER_OUT ? "DRUMMER OUT"
+                       : a->band.drums == DRUMMER_PLAIN ? "PLAIN DRUMMER: NO FILLS" : "DRUMMER IN");
         break;
     case ACT_FLIP:
         if (chords_flip(a, 1)) { /* until it is heard the Stage says NEXT before it */
@@ -2035,7 +2042,7 @@ static void draw_hud(app *a)
         static const char *tiers[] = { "sparse", "groove", "full" };
         hud_text(h, 0, r++, C_TITLE, "band %s %s rich %d drums %s take %d",
                  a->band.style >= 0 ? sc_style_id(a->band.style) : "(demo)",
-                 tiers[a->band.tier], a->band.rich, a->band.drums ? "on" : "off", a->band.take);
+                 tiers[a->band.tier], a->band.rich, drummer_word(&a->band), a->band.take);
         hud_text(h, 0, r++, C_LABEL, "chords %s",
                  chord_source_name(a->chords.now.source));
     }

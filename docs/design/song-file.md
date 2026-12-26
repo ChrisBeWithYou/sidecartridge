@@ -1,6 +1,6 @@
 # Song files
 
-Status: specification, format version 1.1. The code is `tools/song/` (`song_file.h`), shared by the
+Status: specification, format version 1.2. The code is `tools/song/` (`song_file.h`), shared by the
 application and `sc_render`; `tests/test_song_file.c` tests it. A complete example is
 [song-example.song](song-example.song). That test loads it and checks that saving it again gives the
 same bytes.
@@ -12,7 +12,7 @@ names end in `.song`.
 ## 1. The file
 
 ```
-sidecartridge song 1.1
+sidecartridge song 1.2
 name = Rainy street
 key = C minor
 style = soul
@@ -88,6 +88,7 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 | Version | New |
 |---|---|
 | 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept. `melody-frozen`. A file without it has the melody buttons follow the chord |
+| 1.2 | `plain-drummer`. A file without it has the full drummer |
 
 ## 4. Every field
 
@@ -188,6 +189,7 @@ The application needs the others to rebuild the band when the player goes on cha
 | `[band]` | `engine` | The band's chip; a seat may have another | `chip` |
 | `[band]` | `richness` | 0 to 4, or `style` | `style` |
 | `[band]` | `drummer` | no: the drummer was sent home | yes |
+| `[band]` | `plain-drummer` | yes: the style's plain drummer plays, for a beat made elsewhere. What he plays is in his seat like everything else (`pattern`, `timing`, `loose`); this says that he is to come back when the band is built anew. In a style without one it is only a wish | no |
 | `[band]` | `muted-seats` | The players who were muted on the Stage: seat numbers with commas between them, like `2,8`, or `none` | `none` |
 | `[band]` | `take` | Which take the seats' seeds belong to, 0 is the first | 0 |
 | `[band]` | `chords-tone` | 0 to 1: the chords' Tone set by hand, or `style` | `style` |

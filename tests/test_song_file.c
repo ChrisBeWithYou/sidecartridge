@@ -193,6 +193,7 @@ static void test_every_field(test_engine *t)
     d.band.engine = SC_ENGINE_SID;
     d.band.richness = 2;
     d.band.drummer = 0;
+    d.band.plain_drummer = 1;
     d.band.muted = 0x86;
     d.band.take = 12;
     d.band.chords_tone = 0.35f;
@@ -204,7 +205,7 @@ static void test_every_field(test_engine *t)
     CHECK(sound_of(t, s, RATE / 2) == sound_of(t, &back.song, RATE / 2));
     const song_band *a = &d.band, *b = &back.band;
     CHECK(a->style == b->style && a->progression == b->progression && a->tier == b->tier && a->engine == b->engine &&
-          a->richness == b->richness && a->drummer == b->drummer && a->muted == b->muted && a->take == b->take &&
+          a->richness == b->richness && a->drummer == b->drummer && a->plain_drummer == b->plain_drummer && a->muted == b->muted && a->take == b->take &&
           a->chords_tone == b->chords_tone && a->set_tone == b->set_tone && a->set_space == b->set_space &&
           a->melody_frozen == b->melody_frozen &&
           !memcmp(a->chair, b->chair, sizeof a->chair));

@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define COUNT 368
+#define COUNT 372
 
 /* in the order of the engine's table */
 static const char *const k_note[COUNT] = {
@@ -745,6 +745,14 @@ static const char *const k_note[COUNT] = {
     "Brass stab chords over one held bass note; the flat seven comes an 8th early and the four falls home.",
     /* synthwave_minor_flat_six */
     "Two minor chords that share only the note C. The sixth chord should be major; making it minor turns the room cold.",
+    /* house_minor_lift */
+    "Two bars at home, then two chords that each land an 8th early, so the stabs lean into the turn.",
+    /* house_parallel_sevenths */
+    "The same minor seventh chord on four notes, as if one sampled chord were played up and down the keys.",
+    /* house_major_piano_climb */
+    "Climbs from the four and only touches home on the way back round. Bright, for the piano.",
+    /* house_one_chord_nine */
+    "Nothing changes but the players. The ninth is the colour of the whole tune.",
 };
 
 const char *style_prog_note(int prog)
@@ -753,4 +761,4 @@ const char *style_prog_note(int prog)
          ? k_note[prog - SC_STYLE_PROG_FIRST] : NULL;
 }
 
-uint32_t style_prog_notes_hash(void) { return 0x937A7F7Bu; }
+uint32_t style_prog_notes_hash(void) { return 0xF02162B3u; }

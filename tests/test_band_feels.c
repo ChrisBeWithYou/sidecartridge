@@ -62,7 +62,7 @@ static void test_numbers(void)
         { "prog", "default fusion half groups" }, { "country", "default train shuffle ballad" },
         { "norteno", "default cumbia vals huapango" }, { "tango", "default 332 milonga walk" },
         { "surf", "default toms moody slow128" }, { "punk", "default dbeat double post" },
-        { "western_swing", "default two boogie ballad" } };
+        { "western_swing", "default two boogie ballad" }, { "house", "default deep piano" } };
     for (size_t i = 0; i < sizeof T / sizeof T[0]; ++i)
         for (int k = 0; k < sc_style_count(); ++k) {
             char all[128] = "";

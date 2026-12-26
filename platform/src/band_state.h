@@ -15,10 +15,13 @@
 #define LIVE_TONE  0.50f /* square wave, against the narrower pulse of the chords */
 
 enum { CHAIR_AS_STYLE = -1, CHAIR_NOBODY = -2 };
+/* The plain one is for a beat made elsewhere (sc_song_plain_drummer). In a style that has none he is
+ * the full one, and the wish is kept for the next style. */
+typedef enum { DRUMMER_OUT, DRUMMER_FULL, DRUMMER_PLAIN } drummer_state;
 
 typedef struct band_state {
     int        style;                    /* -1 = the plain demo */
-    int        tier, rich, drums, take;  /* rich -1: as the style has it */
+    int        tier, rich, drums, take;  /* rich -1: as the style has it; drums: a drummer_state */
     int        feel;                     /* which of the style's feels */
     int        drums_next;               /* the newer parts, where a feel has some */
     int        tape, vinyl;              /* 0..100; no button sets them yet, a file may */
@@ -37,6 +40,9 @@ typedef struct band_state {
 void band_init(band_state *b, int engine);
 /* Another style: its own players in its usual feel. */
 void band_restyle(band_state *b, int style);
+/* The next drummer: full, plain where the style has one, out. The plain wish of a style without one
+ * counts as full. */
+void band_next_drummer(band_state *b);
 /* Builds the song from the band and the chords, compiled. Only the tempo is kept of what was there.
  * lineup: for testing, players to fill the band up to, 0 = as it is. */
 void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_song *song);

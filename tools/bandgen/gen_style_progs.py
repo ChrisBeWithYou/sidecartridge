@@ -379,7 +379,8 @@ def shipped_ids() -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--in", dest="inp", required=True, help="folder with one text file per style")
+    ap.add_argument("--in", dest="inp", required=True, action="append",
+                    help="folder with one text file per style; may be given again for more styles")
     ap.add_argument("--reader", required=True, help="the sc_prog_read of a build")
     ap.add_argument("--check", action="store_true", help="validate and report, write nothing")
     ap.add_argument("--drop", action="append", default=[], metavar="ID", help="an id that may go though it shipped")
@@ -387,7 +388,11 @@ def main() -> int:
 
     args.reader = str(Path(args.reader).resolve())
     facts = Facts(args.reader)
-    files = {p.stem: p for p in sorted(Path(args.inp).glob("*.txt")) if not p.name.startswith("_")}
+    files: dict[str, Path] = {}
+    for p in (p for folder in args.inp for p in sorted(Path(folder).glob("*.txt")) if not p.name.startswith("_")):
+        if p.stem in files:
+            raise SystemExit(f"error: {p.name} is in two folders")
+        files[p.stem] = p
     bad = 0
     notes: list[str] = []
     everything: list[dict] = []

@@ -84,6 +84,7 @@ static const field k_band[] = {
     { "richness", K_U8, offsetof(song_band, richness), 0, SC_RICHNESS_LEVELS - 1, 0, "style",
       SONG_AS_STYLE, NULL },
     BAND("drummer", K_YESNO, drummer, 0, 1),
+    BAND("plain-drummer", K_YESNO, plain_drummer, 0, 1),
     BAND("take", K_COUNT, take, 0, 999999999),
     { "chords-tone", K_FLOAT, offsetof(song_band, chords_tone), 0, 1, 1, "style", -1, NULL },
     { "set-tone", K_U8, offsetof(song_band, set_tone), 0, 100, 100, "style", SONG_AS_STYLE, NULL },
@@ -1152,7 +1153,7 @@ static bool read_line(reader *r, span s)
     return read_field(r, &f[at - extras], base, val);
 }
 
-/* "sidecartridge song 1.1" */
+/* "sidecartridge song 1.2" */
 static bool read_version(reader *r, span s)
 {
     span major, minor;

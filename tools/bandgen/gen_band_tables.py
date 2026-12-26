@@ -19,6 +19,10 @@ entries, because songs store indexes. Without the two files the output does not 
 drum_feels.py expands and checks them; an error there stops the tool, and --check prints
 what every limb plays per groove and tier.
 
+Styles after the first 31 come from the folder given by --styles, one file each (new_styles.py says
+what is in one). They need the second stage, and they too go after everything else. Those runs also
+print the counts at the top of tests/test_band_tables.c.
+
 Encodings (see band_tables.h for the C side):
   comp step   1 byte:  bits 0-3 target (0 = rest), bits 4-6 articulation, bit 7 accent
   bass step   2 bytes: int8 semitones above the chord root, flags (present, accent,
@@ -39,10 +43,12 @@ import sys
 from pathlib import Path
 
 import drum_feels
+from new_styles import NewStyles, StyleError
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUT_C = ROOT / "core" / "src" / "band_tables.c"
 OUT_H = ROOT / "core" / "src" / "band_tables.h"
+OUT_NEW = ROOT / "core" / "src" / "band_new_styles.h"
 
 PPQ = 960
 
@@ -323,7 +329,7 @@ def wrap_numbers(values: list[str], indent: str = "    ", width: int = 88) -> li
     return lines
 
 
-def generate(folder: Path, feels_dir: Path | None = None) -> Out:
+def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | None = None) -> Out:
     comp = load(folder, "comp_patterns.json")
     bass = load(folder, "bass_figures.json")
     arr = load(folder, "arrangements.json")
@@ -344,15 +350,22 @@ def generate(folder: Path, feels_dir: Path | None = None) -> Out:
 
     o = Out()
     stage2, o.report = None, None
+    o.new = NewStyles(styles_dir)
+    if set(o.new.styles) & set(styles):
+        fail("a new style has the id of an old one")
+    styles = {**styles, **o.new.styles}
+    arr = {**arr, **o.new.recipes}
     if feels_dir is None and (folder / "feels.json").is_file():
         feels_dir = folder
     if feels_dir is not None:
-        stage2, o.report = drum_feels.load(feels_dir, comp, bass, drums, arr, list(styles))
+        stage2, o.report = drum_feels.load(feels_dir, comp, bass, drums, arr, list(styles), o.new)
         if o.report.errors:
             return o
         comp = {**comp, **stage2.comp}
         bass = {**bass, **stage2.bass}
         arr = {**arr, **stage2.recipes}
+    elif o.new.styles:
+        fail("new styles need --feels")
     comp_ids, bass_ids = list(comp), list(bass)
     style_ids, prog_ids, scale_ids = list(styles), list(progs), list(scales)
     minor_spelled = set(p_rules.get("minor_spelled_progressions", []))
@@ -803,7 +816,7 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
         fl = [n for n, on in (("TIERED", g.marked), ("FLOW", g.flow),
                               ("CLAVE", g.timeline == "hand"), ("BELL", g.timeline == "time"),
                               ("COMPOUND", g.compound), ("BRUSH", g.brush),
-                              ("TWO_KICKS", g.double)) if on]
+                              ("TWO_KICKS", g.double), ("PLAIN", g.plain)) if on]
         bank = f"SC_BAND_BANK_{c_ident(g.bank)}" if g.bank else "SC_BAND_NONE"
         mset = f"SC_BAND_MOVES_{c_ident(g.moves)}" if g.moves else "SC_BAND_NONE"
         C.append(f"    {{ {{ {', '.join(map(str, g.fill_every))} }}, "
@@ -844,6 +857,10 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
     C.append("const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT] = {")
     C.extend(nexts)
     C.append("};")
+    C.append("const uint8_t sc_band_style_plain[SC_BAND_STYLE_COUNT] = {")
+    plain = [s.plain.get(st) for st in style_ids]
+    C.extend(wrap_numbers([str(drum_ids.index(g)) if g else "SC_BAND_NONE" for g in plain]))
+    C.append("};")
     C.append("const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2] = {")
     C.extend(wrap_numbers([f"{{ {', '.join(map(str, s.first.get(st, [0, 0])))} }}" for st in style_ids]))
     C.append("};")
@@ -875,7 +892,8 @@ enum {
     SC_BAND_INFO_BELL      = 1 << 3, /* the same for the hat or ride hand */
     SC_BAND_INFO_COMPOUND  = 1 << 4, /* 12/8: all three triplets count */
     SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
-    SC_BAND_INFO_TWO_KICKS = 1 << 6  /* two kick pedals */
+    SC_BAND_INFO_TWO_KICKS = 1 << 6, /* two kick pedals */
+    SC_BAND_INFO_PLAIN     = 1 << 7  /* the plain drummer's: the same bar all the way, no fills */
 };
 /* Two more comp targets, one note of the seat's voicing: its lowest, and the one at count / 2. */
 enum { SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LAST = SC_BAND_T_MID };
@@ -922,6 +940,8 @@ extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
 extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
+/* The groove of a style's plain drummer (sc_band_drum_id), SC_BAND_NONE if it has none. */
+extern const uint8_t sc_band_style_plain[SC_BAND_STYLE_COUNT];
 /* The feel a style starts with, by its own number: now, and with sc_song.drums_next. */
 extern const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2];
 """
@@ -1145,7 +1165,7 @@ def write_outputs(o: Out) -> None:
     c = ["/* GENERATED by tools/bandgen/gen_band_tables.py from the scrubbed band data. "
          "Do not\n * edit by hand. */\n#include \"band_tables.h\"\n\n"]
     c.extend(line + "\n" for line in o.c)
-    for path, text in ((OUT_H, "".join(h)), (OUT_C, "".join(c))):
+    for path, text in ((OUT_H, "".join(h)), (OUT_C, "".join(c)), (OUT_NEW, o.new.header())):
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
@@ -1158,14 +1178,15 @@ def main() -> int:
                     help="generate in memory and report, write nothing")
     ap.add_argument("--feels", help="folder with feels.json and fills.json (default: the --in "
                     "folder, if it has them)")
+    ap.add_argument("--styles", help="folder with order.txt and a file for every style after the first 31")
     args = ap.parse_args()
     folder = Path(args.inp)
     if not folder.is_dir():
         print(f"error: {folder} is not a folder", file=sys.stderr)
         return 2
     try:
-        o = generate(folder, Path(args.feels) if args.feels else None)
-    except (GenError, drum_feels.FeelError, OSError, KeyError, ValueError, TypeError) as e:
+        o = generate(folder, Path(args.feels) if args.feels else None, Path(args.styles) if args.styles else None)
+    except (GenError, StyleError, drum_feels.FeelError, OSError, KeyError, ValueError, TypeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
     if o.report:
@@ -1181,10 +1202,27 @@ def main() -> int:
             return 1
     if not args.check:
         write_outputs(o)
+        for n in o.new.notes:
+            print(f"note: {n}")
     print("band tables:")
     for name, count, nbytes in o.summary:
         extra = f", {nbytes} bytes" if nbytes else ""
         print(f"  {name:32s} {count:5d}{extra}")
+    if args.styles:
+        print("for the top of tests/test_band_tables.c:")
+        n, k = {name: count for name, count, _ in o.summary}, o.counts
+        for name, v in (("COMP", n["comp patterns"]), ("COMP_POOL", k["SC_BAND_COMP_POOL"]),
+                        ("BASS", n["bass figures"]), ("BASS_POOL", k["SC_BAND_BASS_POOL"]),
+                        ("STYLE", n["styles"]), ("RECIPE", n["arrangement recipes"]),
+                        ("FEEL", n["arrangement feel variants"]), ("DRUM", n["drum grooves"]),
+                        ("DRUM_LANES", n["drum lanes"]), ("DRUM_POOL", k["SC_BAND_DRUM_POOL"]),
+                        ("STYLE_FEELS", n["style feels"])):
+            print(f"#define EXPECT_{name} {v}")
+        for name, v in (("comps", n["comp patterns"]), ("bass figures", n["bass figures"]),
+                        ("grooves", n["drum grooves"])):
+            if v > 254: # sc_feel.pattern is a byte, 0 is the placeholder
+                print(f"error: {v} {name}, a song can name 254", file=sys.stderr)
+                return 1
     print(f"wrote {OUT_C.relative_to(ROOT)} and {OUT_H.relative_to(ROOT)}"
           if not args.check else "check only: nothing written")
     return 0

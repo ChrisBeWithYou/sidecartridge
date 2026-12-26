@@ -281,6 +281,12 @@ typedef enum {
     SC_BAND_COMP_emo_cross7,
     SC_BAND_COMP_brass_push,
     SC_BAND_COMP_post_scratch,
+    SC_BAND_COMP_house_offbeat,
+    SC_BAND_COMP_house_stab,
+    SC_BAND_COMP_house_stab_full,
+    SC_BAND_COMP_house_late,
+    SC_BAND_COMP_house_late_full,
+    SC_BAND_COMP_house_piano_riff,
     SC_BAND_COMP_COUNT
 } sc_band_comp_id;
 
@@ -355,6 +361,11 @@ typedef enum {
     SC_BAND_BASS_emo_tenor,
     SC_BAND_BASS_pulse_16,
     SC_BAND_BASS_post_riff,
+    SC_BAND_BASS_house_root,
+    SC_BAND_BASS_house_organ,
+    SC_BAND_BASS_house_organ_full,
+    SC_BAND_BASS_house_deep_line,
+    SC_BAND_BASS_house_offbeat_bass,
     SC_BAND_BASS_COUNT
 } sc_band_bass_id;
 
@@ -478,6 +489,7 @@ typedef enum {
     SC_BAND_STYLE_prog,
     SC_BAND_STYLE_western_swing,
     SC_BAND_STYLE_synthwave,
+    SC_BAND_STYLE_house,
     SC_BAND_STYLE_COUNT
 } sc_band_style_id;
 
@@ -590,6 +602,10 @@ typedef enum {
     SC_BAND_DRUM_nola_roll,
     SC_BAND_DRUM_surf_moody,
     SC_BAND_DRUM_punk_post,
+    SC_BAND_DRUM_house_four,
+    SC_BAND_DRUM_house_deep,
+    SC_BAND_DRUM_house_ride,
+    SC_BAND_DRUM_house_plain,
     SC_BAND_DRUM_COUNT
 } sc_band_drum_id;
 
@@ -659,6 +675,7 @@ typedef enum {
     SC_BAND_FEEL_groups,
     SC_BAND_FEEL_back,
     SC_BAND_FEEL_dark,
+    SC_BAND_FEEL_piano,
     SC_BAND_FEEL_COUNT
 } sc_band_feel_id;
 
@@ -676,20 +693,20 @@ typedef enum {
     SC_BAND_CELL_COUNT
 } sc_band_cell_id;
 
-#define SC_BAND_RECIPE_COUNT 317
+#define SC_BAND_RECIPE_COUNT 326
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
-#define SC_BAND_COMP_POOL 1584
-#define SC_BAND_BASS_POOL 1052
+#define SC_BAND_COMP_POOL 1728
+#define SC_BAND_BASS_POOL 1164
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
-#define SC_BAND_STYLE_PROG_POOL 128
-#define SC_BAND_STYLE_SCALE_POOL 101
-#define SC_BAND_DRUM_POOL 12796
-#define SC_BAND_DRUM_LANE_COUNT 563
+#define SC_BAND_STYLE_PROG_POOL 132
+#define SC_BAND_STYLE_SCALE_POOL 104
+#define SC_BAND_DRUM_POOL 13148
+#define SC_BAND_DRUM_LANE_COUNT 585
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
-#define SC_BAND_STYLE_FEEL_COUNT 123
+#define SC_BAND_STYLE_FEEL_COUNT 126
 
 /* ---- Density tiers and feels ---- */
 
@@ -777,7 +794,8 @@ enum {
     SC_BAND_INFO_BELL      = 1 << 3, /* the same for the hat or ride hand */
     SC_BAND_INFO_COMPOUND  = 1 << 4, /* 12/8: all three triplets count */
     SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
-    SC_BAND_INFO_TWO_KICKS = 1 << 6  /* two kick pedals */
+    SC_BAND_INFO_TWO_KICKS = 1 << 6, /* two kick pedals */
+    SC_BAND_INFO_PLAIN     = 1 << 7  /* the plain drummer's: the same bar all the way, no fills */
 };
 /* Two more comp targets, one note of the seat's voicing: its lowest, and the one at count / 2. */
 enum { SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LAST = SC_BAND_T_MID };
@@ -824,6 +842,8 @@ extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
 extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
+/* The groove of a style's plain drummer (sc_band_drum_id), SC_BAND_NONE if it has none. */
+extern const uint8_t sc_band_style_plain[SC_BAND_STYLE_COUNT];
 /* The feel a style starts with, by its own number: now, and with sc_song.drums_next. */
 extern const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2];
 

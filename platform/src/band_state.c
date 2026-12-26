@@ -10,7 +10,7 @@ void band_init(band_state *b, int engine)
     b->style = -1;
     b->engine = engine;
     b->tier = SC_TIER_GROOVE;
-    b->drums = 1;
+    b->drums = DRUMMER_FULL;
     b->rich = -1; /* the style's own fullness until changed */
     b->tone = -1.0f;
     memset(b->fx_pick, FX_FOLLOW, sizeof b->fx_pick);
@@ -24,6 +24,13 @@ void band_restyle(band_state *b, int style)
     b->style = style;
     b->feel = 0;
     memset(b->chair_role, CHAIR_AS_STYLE, sizeof b->chair_role);
+}
+
+void band_next_drummer(band_state *b)
+{
+    const bool plain = sc_style_has_plain_drummer(b->style);
+    b->drums = b->drums == DRUMMER_OUT ? DRUMMER_FULL
+             : b->drums == DRUMMER_FULL && plain ? DRUMMER_PLAIN : DRUMMER_OUT;
 }
 
 /* Testing (--lineup): fills the band to 4, 6 or 8 players, so the Stage can be looked at
@@ -105,6 +112,8 @@ void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_so
     song->seats[SC_SEAT_LEAD].patch.macros[SC_MACRO_TONE] = LIVE_TONE;
     lineup_fill(song, lineup);
     apply_picks(b, song);
+    if (b->drums == DRUMMER_PLAIN)
+        sc_song_plain_drummer(song, b->style); /* after the picks: they seat the full one */
     fx_apply(b->fx_pick, song); /* last: it goes by what all seats have of their own */
     sc_song_compile(song);
 }
@@ -151,7 +160,8 @@ void band_to_doc(const band_state *b, const chord_edit *chords, const sc_song *s
     o->tier = (uint8_t)b->tier;
     o->engine = (uint8_t)b->engine;
     o->richness = b->rich < 0 ? (uint8_t)SONG_AS_STYLE : (uint8_t)b->rich;
-    o->drummer = (uint8_t)(b->drums != 0);
+    o->drummer = (uint8_t)(b->drums != DRUMMER_OUT);
+    o->plain_drummer = (uint8_t)(b->drums == DRUMMER_PLAIN);
     o->muted = (uint8_t)muted;
     o->take = (uint32_t)b->take;
     o->chords_tone = b->tone;
@@ -178,7 +188,7 @@ void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song
     b->style = o->style;
     b->tier = o->tier > SC_TIER_FULL ? SC_TIER_SPARSE : o->tier; /* the page has no barer one */
     b->rich = o->richness == SONG_AS_STYLE ? -1 : o->richness;
-    b->drums = o->drummer;
+    b->drums = !o->drummer ? DRUMMER_OUT : o->plain_drummer ? DRUMMER_PLAIN : DRUMMER_FULL;
     b->take = (int)o->take;
     b->feel = d->song.feel;
     b->drums_next = d->song.drums_next;

@@ -303,7 +303,7 @@ static void test_accents(void)
                 hi = g_b.v[i].velocity > hi ? g_b.v[i].velocity : hi;
                 ++n;
             }
-            if (n > 0)
+            if (n > 0 && !(sc_band_drum_infos[g].flags & SC_BAND_INFO_PLAIN)) /* he is meant to be even */
                 CHECK_MSG(lo * 100 <= hi * 93, "%s voice %d is flat: %d to %d",
                           sc_band_drum_grooves[g].id, voice, lo, hi);
         }

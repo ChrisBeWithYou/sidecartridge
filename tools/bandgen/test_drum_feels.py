@@ -4,6 +4,7 @@ Standard library only."""
 import unittest
 
 import drum_feels as df
+from new_styles import NewStyles, StyleError
 
 SNARE, HAT = ("hand", "snare", 1), ("time", "hh_closed", 2)
 CRASH, KICK = ("crash", "crash", 1), ("kick", "kick", 2)
@@ -32,6 +33,56 @@ class BassLengths(unittest.TestCase):
         for length in (25.6, 32):
             with self.assertRaises(df.FeelError):
                 self.one_note(length)
+
+
+class PlainGrooves(unittest.TestCase):
+    @staticmethod
+    def errors(**more):
+        rep = df.Report()
+        kick = {"lane": "kick", "div": 4, "pat": "n... n... n... n..."}
+        g = df.expand("p", {"div": 4, "bars": 1, "plain": True, "lanes": [kick], **more}, {}, rep)
+        df.check_groove(g, 128, rep)
+        return rep.errors, g.marked
+
+    def test_one_part_for_all_tiers(self):
+        self.assertEqual(self.errors(), ([], False))
+
+    def test_fills_and_ghosts_are_refused(self):
+        self.assertTrue(self.errors(fillEvery=[0, 16, 8])[0])
+        self.assertTrue(self.errors(lanes=[{"lane": "hand", "div": 4, "pat": ".... a..g .... a..."}])[0])
+
+
+class OneFileStyles(unittest.TestCase):
+    @staticmethod
+    def style(**more):
+        moves = [["any", [3, "-"]]] * 4 + [["end", [15, "approach", "n"]]]
+        d = {"id": "made_up", "label": "Made up", "key": "A", "depth": "triad", "richness": 1, "progressions": [],
+             "leadScales": [], "section": False, "plain": None, "sounds": {}, "newComp": {}, "grooves": {},
+             "feels": [{"id": "default", "comp": ["a", "a", "a"], "bass": ["b", "b", "b"], "drums": "g"}],
+             "effects": {"echo": [1, 2, 3, 4], "ensemble": [5, 6], "tone": [7, 8, 9, 10], "room": [1, 1, 1, 1, 1],
+                         "width": 50},
+             "newBass": {"b": {"div": 4, "bars": 1, "hits": [[1, 0, "a"]]}}, "moves": {"bass": {"b": moves}}}
+        n = NewStyles(None)
+        n.add("made_up", {**d, **more})
+        return n
+
+    def test_what_it_becomes(self):
+        n = self.style()
+        self.assertEqual(sorted(n.recipes), [f"made_up:default:{t}" for t in ("full", "groove", "sparse")])
+        text = n.header()
+        self.assertIn("[SC_BAND_STYLE_made_up] = { 7, 8, 9, 10 },", text)
+        self.assertIn("{ SC_BAND_BASS_b, END, 1, { { 14, APPR, 1 } } },", text)
+
+    def test_a_pattern_without_moves_is_refused(self):
+        for moves in ({}, {"bass": {"b": [["any", [1, "-"]]] * 5}}, {"bass": {"x": []}}):
+            with self.assertRaises(StyleError):
+                self.style(moves=moves)
+
+    def test_a_missing_part_is_refused(self):
+        with self.assertRaises(StyleError):
+            self.style(key="Bb")
+        with self.assertRaises(StyleError):
+            self.style(tempo=120)
 
 
 if __name__ == "__main__":

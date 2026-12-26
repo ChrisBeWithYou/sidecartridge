@@ -1,4 +1,4 @@
-sidecartridge song 1.1
+sidecartridge song 1.2
 name = Rainy street
 key = C minor
 style = soul
@@ -29,6 +29,7 @@ muted-seats = 5,8
 engine = sid
 richness = style
 drummer = yes
+plain-drummer = no
 take = 3
 chords-tone = style
 set-tone = style
