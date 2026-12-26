@@ -589,7 +589,7 @@ typedef enum {
  *  - From the downbeat to the end a note starts and ends where it is played. It is not moved to
  *    a region line and rings across one, and it is in that pass of the loop only.
  *  - At the end a held note is cut there (SC_PRINT_END_STOP) or let go there (SC_PRINT_END_RING).
- *    A note struck in the tail is not played.
+ *    A note struck after the end is not played, until SC_CMD_STOP, PLAY or the next print.
  *  - The instrument of a seat that is left out can be played: its notes are printed, its player's
  *    still are not. In a stem they belong to their seat, so the stems of the same notes add up.
  *  - SC_CMD_ALL_NOTES_OFF during a print ends the live notes only.
@@ -804,7 +804,8 @@ typedef struct sc_played {
 } sc_played;
 
 /* Copies them. 0: nobody played; -1: more than SC_PLAYED_MAX or `cap`, and then nothing is copied.
- * On the control thread, once sc_stats.prints_done has gone up and before the next SC_CMD_PRINT. */
+ * On the control thread, once sc_stats.prints_done has gone up, or print_phase is off again after
+ * SC_CMD_STOP, and before the next SC_CMD_PRINT. */
 int sc_engine_played(sc_engine *e, sc_played *out, int cap);
 /* The seats notes were played on. */
 uint8_t sc_played_seats(const sc_played *k, int n);

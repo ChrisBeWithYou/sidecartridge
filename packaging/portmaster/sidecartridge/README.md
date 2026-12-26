@@ -153,7 +153,10 @@ On the Print page Up and Down choose a row and Left and Right change it.
 | TO | Live, for a sampler to record, or a file |
 
 South prints. A live print starts with silence: arm your sampler while the screen counts down.
-Any button stops it. Players you have muted are left out. East or a tap of R1 closes the page.
+Start stops it. Hold R1 and play, and your melody is in the print; every other button does nothing.
+A note you strike just before the first beat and hold starts on the beat. Afterwards `prints` has two
+files: the print as you heard it, and your line alone (`..._lead.wav`), as long and in step. A print
+you stop is kept up to its last whole bar. If you play nothing there are no files. Players you have muted are left out. East or a tap of R1 closes the page.
 
 A tap is a press shorter than a quarter of a second with no other button in between; set
 `tap_ms` in the settings file if that does not suit your hands.

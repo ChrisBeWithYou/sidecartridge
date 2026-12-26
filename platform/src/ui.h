@@ -111,7 +111,8 @@ typedef struct ui_state {
 
     print_page print;        /* the Print page, never open with the picker */
     print_summary sum;       /* what it would make now */
-    int        printing;     /* a live print has the screen: any button ends it */
+    int        printing;     /* a live print has the screen: CTX_PRINTING */
+    int        print_over;   /* its end has been heard: any button goes back */
 
     char       note[56];     /* a line over the players for a moment */
     double     t_note;

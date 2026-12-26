@@ -28,6 +28,7 @@
 #define DELETE  B(CTX_DELETE)
 #define NAME    B(CTX_NAME)
 #define SHEETS  (SONGS | LIST | DELETE | NAME)
+#define PRINTING B(CTX_PRINTING)
 #define TITLE   B(CTX_TITLE)
 #define PICKER  (SONG | CHIP | STYLE | BUSY | PLAYERS | EFFECTS)
 #define LIVE    (STAGE | PICKER)
@@ -81,6 +82,10 @@ const ui_binding ui_bindings[] = {
       "As the style has it", 0, NULL },
     { PRINT,  -1, BTN_SOUTH, ACT_PRINT_GO, B(BTN_SOUTH), 4, "print", "Start the print", 0, NULL },
     { PRINT,  -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 6, "close", "Close this page", 0, NULL },
+    /* a live print has the output: Start ends it, R1 plays over it (below), the rest does nothing */
+    { PRINTING, -1, BTN_START, ACT_PRINT_STOP, B(BTN_START), 1, "stop", "Stop the print", 0, NULL },
+    { PRINTING, BTN_R1, BTN_START, ACT_PRINT_STOP, SAME },
+    { PRINTING, BTN_L1, BTN_START, ACT_PRINT_STOP, SAME },
     { PICKER, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 7, "close", "Close this page", 0, NULL },
     { PRINT,  -1, BTN_EAST, ACT_PRINT, B(BTN_EAST), 0, "close", "Close this page", 0, NULL },
     { PICKER, -1, BTN_EAST, ACT_PICKER, B(BTN_EAST), 0, "close", "Close this page", 0, NULL },
@@ -168,20 +173,20 @@ const ui_binding ui_bindings[] = {
     { LIVE, BTN_L1, BTN_R2,    ACT_FILL, SAME },
     { PLAYED, -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 11, "print",
       "Print page: record the loop", 0, NULL },
-    { PLAYED, BTN_R1, BTN_DOWN,  ACT_MELODY, DPAD | FACES, 12, "melody",
+    { PLAYED | PRINTING, BTN_R1, BTN_DOWN,  ACT_MELODY, DPAD | FACES, 12, "melody",
       "Melody: eight notes that fit", 0, NULL },
-    { PLAYED, BTN_R1, BTN_LEFT,  ACT_MELODY, SAME },
-    { PLAYED, BTN_R1, BTN_UP,    ACT_MELODY, SAME },
-    { PLAYED, BTN_R1, BTN_RIGHT, ACT_MELODY, SAME },
-    { PLAYED, BTN_R1, BTN_SOUTH, ACT_MELODY, SAME },
-    { PLAYED, BTN_R1, BTN_WEST,  ACT_MELODY, SAME },
-    { PLAYED, BTN_R1, BTN_NORTH, ACT_MELODY, SAME },
-    { PLAYED, BTN_R1, BTN_EAST,  ACT_MELODY, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_LEFT,  ACT_MELODY, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_UP,    ACT_MELODY, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_RIGHT, ACT_MELODY, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_SOUTH, ACT_MELODY, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_WEST,  ACT_MELODY, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_NORTH, ACT_MELODY, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_EAST,  ACT_MELODY, SAME },
     { PLAYED, BTN_R1, BTN_START, ACT_PLAY, SAME },
     { PLAYED, BTN_R1, BTN_R2,    ACT_FILL, SAME },
-    { PLAYED, BTN_R1, BTN_L2, ACT_OCTAVE, B(BTN_L1) | B(BTN_L2), 0, "octave",
+    { PLAYED | PRINTING, BTN_R1, BTN_L2, ACT_OCTAVE, B(BTN_L1) | B(BTN_L2), 0, "octave",
       "Melody up (L1) or down (L2)", 0, NULL },
-    { PLAYED, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
+    { PLAYED | PRINTING, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
     { LIVE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
     { WRITE, BTN_L1, BTN_R2, ACT_FILL, B(BTN_R2), 0, "fill", "Drum fill; hold for more", 0, NULL },
 
@@ -240,7 +245,7 @@ const ui_binding ui_bindings[] = {
     { TITLE, -1, BTN_L1, ACT_PLUG_PREV, B(BTN_L1) | B(BTN_R1), 2, "chip",
       "Plug in another chip", 0, NULL },
     { TITLE, -1, BTN_R1, ACT_PLUG_NEXT, SAME },
-    { EVERY | TITLE, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
+    { EVERY | PRINTING | TITLE, BTN_MENU, BTN_START, ACT_QUIT, B(BTN_START), 0, "quit", "Quit", 0, NULL },
 };
 
 int binding_count(void)
@@ -368,6 +373,7 @@ const char *binding_place(int ctx)
         "BAND, PLAYERS ROW", "BAND, EFFECTS ROW", "PRINT",
         "CHORDS", "CHORD DETAIL",
         "SAVED SONGS", "CHORDS", "DELETE A SONG", "NAME OF THE SONG",
+        "A LIVE PRINT",
         "START"
     };
     return ctx >= 0 && ctx < CTX_COUNT ? place[ctx] : "";

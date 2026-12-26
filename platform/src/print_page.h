@@ -136,7 +136,8 @@ typedef struct save_job {
 void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_t muted,
                   const char *style, const char *dir);
 /* Sets up the files of a live print that is over. `job` and `song` are what the engine had, `n` what
- * sc_engine_played() said with `s->played` filled by it. Returns 0 if there is nothing to save. */
+ * sc_engine_played() said with `s->played` filled by it. One that was stopped has job->cut_16ths, and
+ * what was played after that is left away. Returns 0 if there is nothing to save. */
 int save_job_live(save_job *s, const print_job *job, const sc_song *song, uint32_t rate, int n,
                   const char *style, const char *dir);
 /* Renders and writes the file; takes as long as it takes, so call it from a worker. Makes the

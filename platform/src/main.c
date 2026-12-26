@@ -158,6 +158,7 @@ typedef struct app {
     print_status  print;
     printer       printer;
     uint32_t      prints_seen;             /* live prints that have ended, as far as was looked */
+    uint32_t      print_cut;               /* one was stopped after so many 16ths, whole bars; 0 = none */
     double        result_row, result_nudge;  /* the page as it was when a file was done */
 
     int           out_index;     /* -1 = system default, else index in SDL's output list */
@@ -539,7 +540,7 @@ static void hear_end(app *a)
 
 /* Lets a chord be heard on the chords seat: at once and while `button` is held when the band is
  * stopped, for a beat on the next beat when it plays. Never during a live print, which would have
- * it: any button ends that first. */
+ * it: the buttons that ask for one do nothing then. */
 static void hear_chord(app *a, const sc_chord *c, int button)
 {
     audition *h = &a->hear;
@@ -1267,24 +1268,36 @@ static void print_live_end(app *a)
            a->live_print == LIVE_ASKED ? "waiting to start" :
            a->live_print == LIVE_RUNNING ? "running" : "off",
            print_phase_name(a->stats.print_phase));
+    const sc_print_plan *plan = &a->print.plan;
+    if (a->live_print == LIVE_RUNNING && a->stats.print_phase == SC_PRINT_LOOP && plan->loop_frames)
+        a->print_cut = (uint32_t)((a->stats.frames_rendered - a->stats.print_downbeat) * plan->loop_16ths /
+                                  plan->loop_frames / 16u * 16u);
     post_simple(a, SC_CMD_STOP);
     a->live_print = LIVE_OFF;
     a->song_dirty = 1; /* the engine still has the print's song */
 }
 
-/* A live print has reached its end: if somebody played in it, it is saved, and the line alone too.
+/* A live print has reached its end, or was stopped after a bar or more: if somebody played in it, it
+ * is saved as far as it went in whole bars, and the line alone too.
  * The worker renders both again from the notes, so the audio thread has nothing to do with it. */
 static void print_keep(app *a)
 {
-    if (a->stats.prints_done == a->prints_seen)
+    const uint8_t phase = a->stats.print_phase;
+    print_job job = a->print_req;
+    if (a->stats.prints_done != a->prints_seen) {
+        a->prints_seen = a->stats.prints_done;
+    } else if (a->print_cut && phase != SC_PRINT_PREROLL && phase != SC_PRINT_LOOP && phase != SC_PRINT_TAIL) {
+        job.cut_16ths = a->print_cut;
+    } else {
         return;
-    a->prints_seen = a->stats.prints_done;
+    }
+    a->print_cut = 0;
     if (a->printer.running)
         return; /* never: a live print does not start before the worker is done */
     const int n = sc_engine_played(a->audio.engine, a->printer.job.played, SC_PLAYED_MAX);
     if (n < 0)
         printf("print: too many notes were played to save them\n");
-    if (printer_start_live(&a->printer, &a->print_req, &a->print_song, (uint32_t)a->audio.have.freq, n,
+    if (printer_start_live(&a->printer, &job, &a->print_song, (uint32_t)a->audio.have.freq, n,
                            sc_style_id(a->band.style), a->opt.prints_dir))
         printf("print: %d notes and releases were played, saving the print and the line alone\n", n);
 }
@@ -1343,6 +1356,7 @@ static void print_service(app *a)
     a->print.result = w->has_result;
     a->print.how = (int)w->job.result;
     a->print.name = w->job.name;
+    a->print.line = w->job.live && w->job.line[0];
 }
 
 /* title_sound: the first chord's tones, one after another, when the cartridge sits. */
@@ -1400,7 +1414,12 @@ static void button_act(app *a, const input_event *e)
         ui_say(&a->ui, "EVERYONE IS BACK IN");
         break;
     case ACT_PRINT_GO:   print_go(a); break;
-    case ACT_PRINT_STOP: print_live_end(a); break;
+    case ACT_PRINT_STOP:
+        if (a->guide_held && e->button == BTN_START)
+            a->running = 0; /* exit chord */
+        else
+            print_live_end(a);
+        break;
     case ACT_PLAY:
         if (a->guide_held) {
             a->running = 0; /* exit chord */

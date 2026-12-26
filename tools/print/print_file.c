@@ -134,6 +134,8 @@ bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate
 /* How long the whole file is, a ringing end not counted. */
 static uint32_t file_16ths(const print_job *j, const sc_print_plan *plan)
 {
+    if (j->cut_16ths)
+        return j->cut_16ths;
     return plan->loop_16ths * plan->loops * (j->kind == PRINT_SESSION ? j->takes : 1u);
 }
 
@@ -160,7 +162,7 @@ void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_so
     } else {
         const uint32_t bars16 = sc_print_plan_make(song, &j->p, rate, &plan) ? file_16ths(j, &plan) : 0;
         name.bars = bars16 % 16u == 0 && bars16 < 16u * 1000u ? bars16 / 16u : 0; /* three digits fit */
-        if (j->kind == PRINT_CHOP)
+        if (j->kind == PRINT_CHOP && !j->cut_16ths)
             name.slices = j->p.regions;
         if (j->kind == PRINT_SESSION) {
             name.slices = j->takes;
@@ -180,6 +182,10 @@ uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate
         return print_job_shots_plan(j, song, rate, &shots) ? shots.frames : 0;
     if (!sc_print_plan_make(song, &j->p, rate, &plan))
         return 0;
+    if (j->cut_16ths && plan.loop_16ths) {
+        const uint64_t cut = plan.loop_frames * j->cut_16ths / plan.loop_16ths;
+        return cut < plan.frames ? cut : plan.frames;
+    }
     return plan.frames * (j->kind == PRINT_SESSION ? j->takes : 1u);
 }
 
@@ -262,11 +268,13 @@ size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *
         const uint32_t n16 = file_16ths(j, &plan);
         snprintf(line, sizeof line, " | %.6g %s", n16 / 16.0, n16 == 16 ? "bar" : "bars");
         add(&t, line);
-        if (j->kind == PRINT_SESSION)
+        if (j->cut_16ths)
+            add(&t, " | stopped there");
+        else if (j->kind == PRINT_SESSION)
             add_count(&t, j->takes, "take", "takes");
         else
             add_count(&t, plan.loops, "loop", "loops");
-        if (j->p.regions > 1)
+        if (j->p.regions > 1 && !j->cut_16ths)
             add_count(&t, j->p.regions, "slice", "slices");
     }
     if (j->take > 0) {

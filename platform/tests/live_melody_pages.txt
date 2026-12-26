@@ -1,0 +1,54 @@
+# Playing along with a live print: a note struck in the count-down and held over the first beat, a
+# melody, stray buttons; the same print with nobody playing; and one stopped with Start.
+#   sidecartridge --screen stage --script live_melody_pages.txt --capture-prints --captures-dir DIR/captures --prints-dir DIR/prints
+#   python live_melody_check.py DIR
+# The demo at 112 BPM: a bar is 2143 ms, the count-down of a print two bars. Give the app a quiet
+# machine: each step has a second or more to spare, not more.
+100 Start
+1500 R1
+2000 Down
+2300 Left
+2600 South
+4500 shot live-count.bmp
+5500 R1+
+6000 South+
+6300 shot live-count-melody.bmp
+7600 South-
+7900 Up+
+8300 North+
+8500 shot live-melody.bmp
+8700 Up-
+9000 North-
+9200 L1+
+9300 East+
+9700 East-
+9800 L1-
+10000 R1-
+10300 Left
+10500 R2
+10700 L1
+10900 Select
+11100 R1
+11300 South
+11500 shot live-stray.bmp
+11900 R1+
+12100 West+
+12900 West-
+13100 R1-
+17500 shot live-over.bmp
+18000 East
+20500 shot live-saved.bmp
+21000 South
+36500 East
+37500 South
+42500 R1+
+43000 South+
+43600 South-
+44500 East+
+45100 East-
+45500 R1-
+48000 Start
+50500 shot live-stopped.bmp
+51000 East
+51800 Start
+54000 shot live-playing.bmp

@@ -63,6 +63,8 @@ typedef struct take { float *x; int64_t pre, len, after; sc_stats st; } take; /*
 
 #define AFTER 6000
 
+static int g_all; /* 0: under an emulator, a sample on two bars instead of four */
+
 static take print_live(const sc_song *s, const sc_print *p, const move *m, int n, uint32_t block)
 {
     take k;
@@ -105,6 +107,8 @@ static void band(sc_song *s, const char *style, uint8_t engine)
     sc_song_set_engine(s, engine);
     CHECK(sc_song_apply_style_sounds(s, id));
     s->tempo_bpm = 90.0f;
+    if (!g_all)
+        s->chord_count = 2;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (s->seats[i].role == SC_SEAT_DRUMS) s->seats[i].print = 1;
     sc_seat *l = &s->seats[LEAD];
@@ -161,7 +165,7 @@ static void check_playback(const char *style, uint8_t engine)
     take none = print_live(&s, &p, NULL, 0, 256);
     for (int left_out = 0; left_out < 2; ++left_out) { /* the seat is in the print, or its flag is off */
         s.seats[LEAD].print = (uint8_t)!left_out;
-        for (int i = 2 * left_out; i < 3; ++i) {
+        for (int i = g_all && !left_out ? 0 : 2; i < 3; ++i) {
             take k = print_live(&s, &p, m, MELODY + 1, blocks[i]);
             const int64_t d = first_diff(k.x + 2 * k.pre, want, k.len);
             CHECK(k.len == 2 * L);
@@ -319,6 +323,10 @@ static void check_end(void)
     CHECK(first_diff(stop.x, ring.x, stop.pre + L) < 0);
     CHECK(first_sound(ring.x, ring.pre + L, ring.pre + L + 100) == ring.pre + L);
     CHECK(ring.st.print_phase == SC_PRINT_DONE && ring.st.voices_active == 0);
+    const move over = note(L + 2000, 1, LEAD, 72); /* the print is over, a sampler may still run */
+    take quiet = print_live(&s, (sc_print[]){ { .loops = 1, .preroll_bars = 1 } }, &over, 1, 256);
+    CHECK(first_sound(quiet.x, 0, quiet.pre + L + quiet.after) < 0);
+    free(quiet.x);
     CHECK(first_sound(ring.x, ring.pre + L + ring.after - AFTER, ring.pre + L + ring.after) < 0);
     CHECK(first_diff(ring.x, late.x, ring.pre + L + ring.after) < 0); /* nothing begins in the tail */
     free(stop.x);
@@ -516,7 +524,7 @@ static void check_log(void)
  * changes nothing, and neither does letting all notes go. */
 static void check_nobody(void)
 {
-    for (int id = 0; id < sc_style_count(); ++id) { /* every style, the engines in turn */
+    for (int id = 0; id < sc_style_count(); id += g_all ? 1 : 11) { /* every style, the engines in turn */
         const uint8_t engine = (uint8_t)(id % SC_ENGINE_COUNT);
         sc_song s, bare;
         sc_print p;
@@ -580,9 +588,17 @@ static void check_events(void)
     free(mem);
 }
 
-int main(void)
+/* "all": every engine and style on whole loops; else, under an emulator, a sample of them. */
+int main(int argc, char **argv)
 {
-    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
+    g_all = argc > 1 && !strcmp(argv[1], "all");
+    if (!g_all) {
+        check_playback("soul", SC_ENGINE_CHIP);
+        check_muted_player(SC_ENGINE_FM);
+        (void)check_line(SC_ENGINE_WAVE, 1, 1, 0);
+        (void)check_line(SC_ENGINE_SID, 0, 0, 50);
+    }
+    for (uint8_t engine = 0; g_all && engine < SC_ENGINE_COUNT; ++engine) {
         check_playback("soul", engine);
         check_playback("rock", engine);
         check_muted_player(engine);
@@ -593,9 +609,10 @@ int main(void)
     check_stems();
     check_nobody();
     check_events();
-    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+    for (uint8_t engine = 0; g_all && engine < SC_ENGINE_COUNT; ++engine)
         (void)check_line(engine, engine & 1, engine & 2, 0);
-    (void)check_line(SC_ENGINE_CHIP, 0, 1, 50);
+    if (g_all)
+        (void)check_line(SC_ENGINE_CHIP, 0, 1, 50);
     check_log();
     return test_finish("test_print_live");
 }

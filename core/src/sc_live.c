@@ -202,8 +202,8 @@ bool sc__live_hold(sc_engine *e, uint8_t seat, uint8_t pitch, const sc_cmd *c)
     sc_live *l = &e->live;
     const uint8_t q = c->u.live.quantize;
     const bool preroll = e->print.phase == SC_PRINT_PREROLL;
-    if (e->print.phase == SC_PRINT_TAIL)
-        return true; /* the last bar is over: nothing new begins */
+    if (e->print.phase == SC_PRINT_TAIL || e->print.phase == SC_PRINT_DONE)
+        return true; /* the last bar is over: nothing new begins while a sampler may still run */
     if (!preroll && (q == SC_QUANT_NOW || q > SC_QUANT_BAR || !e->playing || !e->has_song))
         return false;
     sc__live_unhold(e, seat, pitch);

@@ -42,6 +42,7 @@ typedef struct print_job {
     uint32_t    takes;   /* PRINT_SESSION */
     uint32_t    take;    /* the first one */
     const char *style;   /* id, or NULL */
+    uint32_t    cut_16ths; /* a live print that was stopped: its file ends here; 0 = the whole */
 } print_job;
 
 /* The name without extension. seat: sc_print_seat_name() of a stem, else NULL. */

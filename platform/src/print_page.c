@@ -315,6 +315,9 @@ void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_
 int save_job_live(save_job *s, const print_job *job, const sc_song *song, uint32_t rate, int n,
                   const char *style, const char *dir)
 {
+    const int64_t end = (int64_t)print_job_frames(job, song, rate);
+    while (n > 0 && s->played[n - 1].at >= end)
+        --n;
     s->live = 1;
     s->rate = rate;
     s->played_n = n;
@@ -338,18 +341,21 @@ typedef struct save_sink {
     save_job *s;
     uint64_t  before;        /* frames of the files before this one */
     uint64_t  total;
+    uint64_t  limit;         /* the file ends here; 0 = with the print */
     int       stopped;
 } save_sink;
 
 static bool save_put(void *user, const float *x, uint32_t frames)
 {
     save_sink *k = user;
+    if (k->limit && frames > k->limit - k->w.frames)
+        frames = (uint32_t)(k->limit - k->w.frames);
     if (!wav_put(&k->w, x, frames))
         return false;
     if (k->s->progress && k->total &&
         !k->s->progress(k->s->user, (double)(k->before + k->w.frames) / (double)k->total))
         k->stopped = 1;
-    return !k->stopped;
+    return !k->stopped && !(k->limit && k->w.frames >= k->limit);
 }
 
 static save_result save_open(save_job *s, save_sink *k, char *path, size_t cap)
@@ -430,7 +436,10 @@ static save_result live_run(save_job *s, sc_engine *e)
         k[i].s = s;
         k[i].before = (uint64_t)i * each;
         k[i].total = (uint64_t)files * each;
-        const uint64_t got = r == SAVE_OK ? sc_print_replay(e, &s->song, &p, s->played, s->played_n, save_put, &k[i]) : 0;
+        k[i].limit = s->job.cut_16ths ? each : 0;
+        if (r == SAVE_OK)
+            (void)sc_print_replay(e, &s->song, &p, s->played, s->played_n, save_put, &k[i]);
+        const uint64_t got = k[i].w.frames;
         const int bad = wav_close(&k[i].w) != 0;
         if (r == SAVE_OK)
             r = k[i].stopped ? SAVE_STOPPED : bad || got < each ? SAVE_CANNOT_WRITE : SAVE_OK;
