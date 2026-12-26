@@ -14,7 +14,10 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
     section            true: a pad or strings is in the usual lineup
     feels              1 to 4, the first is "default". As in feels.json, but every one of them says its
                        chords, bass and drums, and its swing and lean count from the first feel on.
-                       "lane": a second chords pattern, for a second keys player
+                       "lane": a second chords pattern, for a second keys player who is seated by hand
+                       "second": {"comp": [sparse, groove, full], "level": percent}: a second chords
+                       part that is there from the start; "drag", "drone", "drummer": see check_parts
+                       in drum_feels.py
     plain              the groove of the plain drummer (its groove has "plain": true), or null
     effects            echo [chords section arp lead], ensemble [section chords],
                        tone [chords section arp, bars of a sweep], room [chords section arp lead drums],
@@ -38,6 +41,8 @@ import json
 import re
 from pathlib import Path
 
+from drum_feels import is_drone
+
 NATURALS = "CDEFGAB"
 KEYS = {"id", "label", "key", "depth", "richness", "progressions", "leadScales", "section", "feels", "plain",
         "effects", "loud", "moves", "sounds", "newComp", "newBass", "cells", "grooves", "note"}
@@ -45,8 +50,8 @@ EFFECTS = {"echo": 4, "ensemble": 2, "tone": 4, "room": 5}
 TIERS = ["sparse", "groove", "full"]
 LOUD_UNKNOWN = 170  # until it is measured
 MOVES_MAX, ANY_MIN, END_MIN = 12, 4, 1  # of one pattern
-TARGET = {"chord": 1, "shell": 2, "root5": 3, "pedal": 4, "top": 5}
-ARTIC = {"stab": 0, "chug": 1, "sus": 2, "ring": 3, "chuck": 4}
+TARGET = {"chord": 1, "shell": 2, "root5": 3, "pedal": 4, "top": 5, "low": 10, "mid": 11, "low2": 12, "pair": 13}
+ARTIC = {"stab": 0, "chug": 1, "sus": 2, "ring": 3, "chuck": 4, "cut": 5, "long": 6}
 VOICE = {"kick": "KICK", "snare": "SNARE", "xstick": "XSTICK", "hat": "HH_CLOSED", "open": "HH_OPEN",
          "ride": "RIDE", "tom_hi": "TOM_HI", "tom_mid": "TOM_MID"}
 HIT = {"n": "NORMAL", "a": "ACCENT", "g": "GHOST"}
@@ -136,6 +141,8 @@ class NewStyles:
         for kind, patterns in new.items():
             for pid, p in patterns.items():
                 moves = d["moves"].get(kind, {}).get(pid, [])
+                if kind == "bass" and is_drone(p) and not moves:
+                    continue
                 if p.get("plain"):
                     if moves:
                         bad(f"{pid}: a plain groove is the same in every take")

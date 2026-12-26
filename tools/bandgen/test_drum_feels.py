@@ -35,6 +35,44 @@ class BassLengths(unittest.TestCase):
                 self.one_note(length)
 
 
+class Parts(unittest.TestCase):
+    """What a feel brings beside its patterns, and the notes that are held under it."""
+    COMP = {"a": {}, "b": {}, "guitar": {"category": "drop"}}
+
+    def errors(self, **feel):
+        rep = df.Report()
+        df.check_parts("f", {"comp": ["a", "a", "a"], **feel}, self.COMP, rep)
+        return rep.errors
+
+    def test_what_a_feel_may_say(self):
+        self.assertEqual(self.errors(), [])
+        self.assertEqual(self.errors(second={"comp": [None, "b", "b"], "level": 60}, drone="fifth", drummer="out",
+                                     drag={"chords": [15, 40], "bass": [0, 12]}), [])
+
+    def test_what_it_may_not(self):
+        for bad in ({"second": {"comp": ["b", None, "b"], "level": 60}}, {"second": {"comp": ["b", "b"], "level": 60}},
+                    {"second": {"comp": ["b", "x", "b"], "level": 60}}, {"second": {"comp": ["b"] * 3}},
+                    {"second": {"comp": ["guitar"] * 3, "level": 60}}, {"second": {"comp": ["b"] * 3, "level": 150}},
+                    {"drag": {"chords": [40, 15]}}, {"drag": {"chords": [10, 61]}}, {"drag": {"drums": [1, 2]}},
+                    {"drag": {"bass": [0, 0]}}, {"drone": "third"}, {"drummer": "late"}):
+            self.assertTrue(self.errors(**bad), bad)
+
+    @staticmethod
+    def bass(*hits, **more):
+        return df.short_bass("x", {"label": "x", "div": 4, "bars": 1, "hits": list(hits), **more})
+
+    def test_tied_notes_and_pedals(self):
+        self.bass([1, "tonic", "t"])
+        self.bass([1, 0, "t"], [9, "fifth", ""])
+        for bad in ([1, "third", "t"], [1, 0, "z"]):
+            with self.assertRaises(df.FeelError):
+                self.bass(bad)
+        with self.assertRaises(df.FeelError):
+            self.bass([1, 0, "t"], len=[4])
+        self.assertTrue(df.is_drone({"hits": [[1, "tonic", "t"]]}))
+        self.assertFalse(df.is_drone({"hits": [[1, 0, "t"], [9, 7, ""]]}))
+
+
 class PlainGrooves(unittest.TestCase):
     @staticmethod
     def errors(**more):

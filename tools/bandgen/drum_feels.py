@@ -31,6 +31,8 @@ FAMILY = {"rock": "rock_tom", "metal": "rock_tom", "dance": "rock_tom", "country
           "funk": "funk_snare", "street": "funk_snare", "afro": "funk_snare",
           "jazz": "jazz_tom", "shuffle": "jazz_tom", "punk": "rock_tom", "light": None, "latin": None,
           "reggae": None, "box": None}
+PEDALS = ("tonic", "fifth")
+SECOND_PCT, DRAG_MAX = (20, 100), 60
 SPEED_ONE_HAND = 110   # BPM: all 16ths with one hand
 SPEED_ONE_FOOT = 150   # BPM: two kicks on neighbouring 16ths
 GHOSTS_A_BAR = 5
@@ -549,11 +551,13 @@ def short_comp(k: str, v: dict) -> dict:
         if target in ("drone", "deg_root", "deg_third", "deg_fifth"):
             fail(f"comp {k}: the target {target} makes no sound")
         grid[step - 1] = {"t": target, "a": artic, "acc": acc}
+    if v.get("octave", 0) not in (-1, 0, 1, 2):
+        fail(f"comp {k}: octave {v['octave']}, not -1 to 2")
     if set(v.get("flags", [])) - {"retarget"}:
         fail(f"comp {k}: flags {v['flags']}")
     return {"label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
             "category": v.get("category", "keys_or_synth"), "noSwing": v["div"] == 3,
-            "retarget": "retarget" in v.get("flags", [])}
+            "retarget": "retarget" in v.get("flags", []), "octave": v.get("octave", 0)}
 
 
 def short_bass(k: str, v: dict) -> dict:
@@ -570,11 +574,48 @@ def short_bass(k: str, v: dict) -> dict:
         if lens[step - 1] > LEN_MAX:
             fail(f"bass {k}: the note on {step} lasts {length} steps, a table entry holds "
                  f"{LEN_MAX / 10:g}; flag it h to hold it to the next note")
-        if grid[step - 1] != "." or set(fl) - set("angh"):
+        if grid[step - 1] != "." or set(fl) - set("anght"):
             fail(f"bass {k}: step {step}")
-        grid[step - 1] = {"iv": iv, "acc": "a" in fl, "g": "g" in fl, "hold": "h" in fl}
+        if "t" in fl and length:
+            fail(f"bass {k}: the note on {step} is tied and has a length of {length}")
+        if isinstance(iv, str) and iv not in PEDALS:
+            fail(f"bass {k}: the note on {step} is {iv!r}, a pedal is one of {PEDALS}")
+        pedal = iv if isinstance(iv, str) else None
+        grid[step - 1] = {"iv": 0 if pedal else iv, "acc": "a" in fl, "g": "g" in fl,
+                          "hold": "h" in fl or "t" in fl, "tie": "t" in fl, "pedal": pedal}
     return {"kind": "pattern", "label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
             "lens": lens}
+
+
+def is_drone(v: dict) -> bool:
+    """A bass figure of tied notes alone. It is the same in every take."""
+    return bool(v["hits"]) and all("t" in h[2] for h in v["hits"])
+
+
+def check_parts(w: str, f: dict, comp: dict, rep: Report) -> None:
+    """What a feel brings beside its patterns: a second chords part, drag, a drone, the drummer waiting."""
+    if "second" in f:
+        s = f["second"]
+        if set(s) != {"comp", "level"} or len(s["comp"]) != 3:
+            rep.error(w, 'second needs {"comp": [sparse, groove, full], "level": percent}')
+            return
+        if any(x is not None and x not in comp for x in s["comp"]) or s["comp"][1] is None:
+            rep.error(w, f"second {s['comp']}: ids of chords patterns; null only in sparse and full")
+        elif any(x and comp[x].get("category") == "drop" for x in s["comp"]):
+            rep.error(w, f"second {s['comp']}: one is not playable on keys")
+        if not SECOND_PCT[0] <= s["level"] <= SECOND_PCT[1]:
+            rep.error(w, f"second level {s['level']}, not {SECOND_PCT[0]} to {SECOND_PCT[1]}")
+        if any(a and a == b for a, b in zip(s["comp"], f.get("comp", []))):
+            rep.note(w, "the second part plays the pattern of the first")
+    drag = f.get("drag", {})
+    if set(drag) - {"chords", "bass"} or any(
+            len(v) != 2 or any(type(x) is not int for x in v) or not 0 <= v[0] <= v[1] <= DRAG_MAX or v[1] == 0
+            for v in drag.values()):
+        rep.error(w, f'drag {drag}: {{"chords": [least, most], "bass": [...]}} in whole ms, 0 to {DRAG_MAX}')
+    if f.get("drone") not in (None, "tonic", "fifth"):
+        rep.error(w, f"drone {f['drone']!r}: tonic or fifth")
+    if f.get("drummer", "in") not in ("in", "out"):
+        rep.error(w, f"drummer {f['drummer']!r}: out, or leave it away")
 
 
 def same_band(st: str, rows: list, s, arr: dict, rep: Report) -> None:
@@ -657,13 +698,15 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             w = f"{st}:{f['id']}"
             extra = set(f) - {"id", "name", "recipe", "comp", "bass", "drums", "drumsNext", "bpm",
                               "swing", "grid", "lean", "kitLevel", "compNext", "bassNext", "swingNext", "leanNext", "bpmNext", "nameNext",
-                              "easeNext", "hold", "loose", "looseNext", "strum", "strumNext"}
+                              "easeNext", "hold", "loose", "looseNext", "strum", "strumNext",
+                              "second", "drag", "drone", "drummer"}
             if extra:
                 rep.error(w, f"unknown fields {sorted(extra)}")
             if len(f.get("nameNext", "")) > NAME_MAX or f.get("nameNext") in names:
                 rep.error(w, f"name {f['nameNext']!r} is too long or used twice")
             if len(f["name"]) > NAME_MAX or f["name"] in names or f["id"] in ids:
                 rep.error(w, f"name {f['name']!r} is too long or used twice")
+            check_parts(w, f, all_comp, rep)
             names.add(f["name"])
             ids.add(f["id"])
             lo, start, hi = f["bpm"]
