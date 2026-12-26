@@ -107,7 +107,23 @@ add_executable(sidecartridge
   src/overlay.c
   src/title_shape.c
   src/title.c
-  src/ui.c)
+  src/ui.c
+  src/midi_event.c
+  src/midi_keys.c
+  src/midi_ports.c
+  src/midi_in.c
+  src/chord_hand.c
+  src/desk.c)
+
+# MIDI keyboards: one reader per system, and none where there is no reader yet.
+if(WIN32)
+  target_sources(sidecartridge PRIVATE src/midi_win.c)
+  target_link_libraries(sidecartridge PRIVATE winmm cfgmgr32)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_sources(sidecartridge PRIVATE src/midi_linux.c)
+else()
+  target_sources(sidecartridge PRIVATE src/midi_none.c)
+endif()
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
 target_link_libraries(sidecartridge PRIVATE sc_print_file sc_song_file sc_style_notes sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
@@ -198,6 +214,27 @@ if(SC_BUILD_TESTS)
   target_include_directories(test_melody PRIVATE src)
   target_link_libraries(test_melody PRIVATE sc_core sc_warnings)
   add_test(NAME test_melody COMMAND test_melody)
+
+  # MIDI keyboards: messages, what the keys mean, and which ports are listened to. No SDL.
+  add_executable(test_midi tests/test_midi.c src/midi_event.c src/midi_keys.c src/midi_ports.c)
+  target_include_directories(test_midi PRIVATE src)
+  target_link_libraries(test_midi PRIVATE sc_warnings)
+  add_test(NAME test_midi COMMAND test_midi)
+
+  # When a chord held on the low keys is read, and what replaces what. No SDL.
+  add_executable(test_chord_hand tests/test_chord_hand.c src/chord_hand.c src/midi_keys.c)
+  target_include_directories(test_chord_hand PRIVATE src)
+  target_link_libraries(test_chord_hand PRIVATE sc_core sc_warnings)
+  add_test(NAME test_chord_hand COMMAND test_chord_hand)
+  if(NOT CMAKE_CROSSCOMPILING) # the whole app, with no screen, no sound and a scripted keyboard
+    add_test(NAME midi_script COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_pages.txt -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_script.cmake)
+    set_tests_properties(midi_script PROPERTIES TIMEOUT 60)
+    add_test(NAME midi_chords COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_chords.txt -DDIR=${CMAKE_CURRENT_BINARY_DIR}/midi_chords
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_chords.cmake)
+    set_tests_properties(midi_chords PROPERTIES TIMEOUT 150)
+  endif()
 
   # Writing a progression: the model with its undo, and what a press means there. No SDL.
   add_executable(test_chord_edit tests/test_chord_edit.c src/chord_edit.c src/chord_keys.c)

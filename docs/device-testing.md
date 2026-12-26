@@ -152,11 +152,51 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    it listed in the log's `audio:` device lines? Did you need `conf/sidecartridge.cfg`?
    Result: ____________________
 
-7. **USB MIDI devices appear.** Plug a USB MIDI keyboard in before launching. The app
-   does not use MIDI yet. The log section printed before the app's first line (the
-   contents of `/proc/asound` and `/dev/snd`) should show the keyboard, and entries
-   named `midiC1D0` or similar under `/dev/snd`.
-   Result: ____________________
+7. **USB MIDI keyboard.** The port must be the one that takes devices (USB host); if the keyboard
+   has another plug, use an adapter for connecting devices, not a charging cable. Start the app, press
+   Start so the band plays, then plug the keyboard in.
+   - A small keyboard appears at the top left of the Stage. Keys from middle C up play the melody.
+   - Hold one key below middle C: from the next beat the band plays that chord, and its name is shown with
+     a line under it. The key itself is silent. Hold three or four for a chord of your own. Let go: the
+     chord lasts to the end of the bar, then the loop is back where it would have been.
+   - Change chords on the beat for a minute, as you would when playing. Does each land on the beat you
+     meant? If one comes a beat late, was it played late?
+   - Hold a chord with the band stopped: it sounds while you hold it.
+   - Does a note start the instant you press? Does soft and hard playing sound different?
+   - Hold a high key and pull the plug: the note must end. Plug it in again: it must play again.
+   - Hold ten keys at once, then play fast for a minute. Does the sound ever crackle?
+   - Quit and look at `log.txt` for the lines that start with `midi:`:
+
+   | Line | What it means |
+   |---|---|
+   | `the sequencer is open` | the firmware can do it |
+   | `/dev/snd/seq: No such file or directory` | this firmware's kernel has no MIDI sequencer |
+   | `/dev/snd/seq: Permission denied` | it has one, but not for the user the app runs as |
+   | `keyboard 1: NAME` | found; the lines after it show each key. For what was played see the lines that start with `play:`, which are written with `--log-input` |
+   | `ignored, it also plays sound: NAME` | it has a sound output too; set `midi_audio_devices = 1` in `conf/sidecartridge.cfg` and start again |
+   | `keyboard 1 is gone` | unplugged, or the port gave it too little power |
+   | only `the sequencer is open` | the firmware does not see the keyboard: go on below |
+
+   If the keyboard does not show up, log in over SSH with it plugged in and run these:
+
+   ```sh
+   id; ls -l /dev/snd            # want: seq, and a midiC1D0 or similar for the keyboard
+   cat /proc/asound/cards        # want: the keyboard's name as a card of its own
+   cat /proc/asound/seq/clients  # want: a "Client" with its name, marked Kernel
+   cat /proc/asound/card*/midi0  # its byte count must grow while keys are pressed and the app runs
+   dmesg | tail -30              # what happened when it was plugged in
+   ```
+
+   No new card, and nothing in `dmesg`: the port is not in host mode, or the adapter is the wrong kind.
+   `over-current`, or a card that comes and goes: too little power, so try a hub with its own power
+   supply. A card, but no `seq` and no client: the kernel lacks the sequencer, so report the
+   firmware's name and version.
+
+   Then the same through a hub, together with a USB sound device or your sampler: does the sound still
+   go to that device, and is the keyboard found? The log should say that the other device is ignored.
+   With `midi_audio_devices = 1` its pads should play too.
+   Result: port ____________, adapter or hub ____________, longest time "after the key" ____ ms,
+   notes ____________________
 
 8. **Input timing log captured.** Press each button a few times, including fast
    repeated taps, quit, and check that `conf/input-log.csv` has one line per press and

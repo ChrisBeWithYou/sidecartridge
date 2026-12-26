@@ -90,6 +90,8 @@ typedef struct sc_voice {
     float    move_step;       /* on the way there for move_left more frames */
     uint32_t move_left;
     float    room;            /* a drum: how much of it its seat sends to the room (sc_room.h) */
+    int64_t  grid;            /* of a sequenced note, as in its sc_event */
+    uint8_t  layer;
 } sc_voice;
 
 typedef struct sc_voice_pool {
@@ -134,6 +136,9 @@ typedef struct sc_event {
     uint8_t  slot;          /* SC_EV_MARKER: song slot becoming audible */
     uint8_t  from_top;      /* SC_EV_MARKER: its loop starts here, the old song's notes end */
     int8_t   place;         /* SC_EV_NOTE: of a note in its chord; a drum has its own */
+    uint8_t  layer;         /* SC_EV_NOTE: 0 = the loop, else the id of a held chord (sc_hold.c) */
+    uint8_t  added;         /* SC_EV_NOTE: struck because the chord changes there, not by the part */
+    int64_t  order;         /* among events of one frame: the step and seat it was made for */
 } sc_event;
 
 typedef struct sc_event_queue {
@@ -143,7 +148,9 @@ typedef struct sc_event_queue {
 } sc_event_queue;
 
 void sc_queue_clear(sc_event_queue *q);
-bool sc_queue_push(sc_event_queue *q, const sc_event *ev); /* stable by frame */
+/* Sorted by frame, then by `order`, then as they came. The generator makes the loop's notes in that
+ * order anyway; those of a held chord come later or earlier depending on the block size. */
+bool sc_queue_push(sc_event_queue *q, const sc_event *ev);
 void sc_queue_pop(sc_event_queue *q);
 /* Takes out every note that would sound at `frame` or later. */
 void sc_queue_cut(sc_event_queue *q, int64_t frame);
@@ -193,6 +200,34 @@ typedef struct sc_live {
     struct { int64_t at; uint16_t velocity; uint8_t seat, pitch, length_16ths; } note[SC_LIVE_NOTES];
     int      notes;
 } sc_live;
+
+/* A place in the loop that is heard at a frame. */
+typedef struct sc_spot {
+    const sc_song *song;
+    int64_t base;  /* frame the loop pass being heard began at */
+    int64_t rel;   /* pos from there */
+    int64_t tick;  /* last tick at or before pos */
+    int64_t total;
+} sc_spot;
+
+/* ---- The held chord (sc_hold.c) -------------------------------------------- */
+
+/* A stretch of the grid: the loop (id 0) or a chord, in buffer `buf`. */
+typedef struct sc_hold_part {
+    uint8_t       id, buf;
+    sc_held_chord chord;
+} sc_hold_part;
+
+typedef struct sc_hold {
+    sc_hold_part  now, next;
+    int64_t       from;      /* grid frame `now` began at */
+    int64_t       at;        /* and that `next` begins at; SC_NEVER = nothing waits */
+    sc_held_chord held;      /* the player's, while `down` */
+    uint8_t       down;
+    uint8_t       ids;       /* the last one given */
+    sc_song       song[2];
+    sc_band_plan  plan[2];
+} sc_hold;
 
 /* ---- Engine -------------------------------------------------------------- */
 
@@ -289,6 +324,7 @@ struct sc_engine {
 
     sc_print_state print;
     sc_live        live;
+    sc_hold        hold;
     sc_print_log   played;
 
     /* Interface events (sc_events.c); NULL when no ring is attached. */
@@ -315,6 +351,32 @@ struct sc_engine {
 void sc_gen_start(sc_engine *e, int64_t origin);
 void sc_gen_run(sc_engine *e, int64_t horizon);
 void sc_gen_adopt_now(sc_engine *e, const sc_song *s); /* while stopped */
+
+/* One step of a held chord's part, for the seats that follow the chords. */
+void sc__gen_held_step(sc_engine *e, const sc_song *s, const sc_band_plan *plan, int64_t origin,
+                       int64_t tick, uint8_t layer);
+/* Queues notes of seat `p` made for the step at `tick`. */
+void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, uint8_t p,
+                  const sc_note *notes, int n, uint8_t layer, bool added);
+
+/* The held chord (sc_hold.c), audio thread. */
+static inline bool sc__holding(const sc_engine *e) { return e->hold.now.id || e->hold.at != SC_NEVER; }
+void sc__hold_command(sc_engine *e, const sc_cmd *c);
+void sc__hold_step(sc_engine *e);              /* while sc__holding(): the generator's step again */
+void sc__hold_song(sc_engine *e, int64_t line); /* the generator has taken a new song for this bar line */
+void sc__hold_due(sc_engine *e, int64_t pos);   /* a change due */
+/* While sc__holding(): this note belongs to the chord that is not heard there. */
+bool sc__hold_drops(const sc_engine *e, const sc_event *ev);
+void sc__hold_start(sc_engine *e, int64_t pos); /* the loop starts here, on the chord if it is held */
+void sc__hold_stop(sc_engine *e);               /* it stops; a chord still held waits for the next start */
+void sc__hold_clear(sc_engine *e);              /* nobody holds anything */
+void sc__hold_stats(const sc_engine *e, sc_stats *s);
+
+/* The song heard from frame `pos` on. One whose bar line is this very frame counts already. */
+sc_spot sc__spot_at(const sc_engine *e, int64_t pos);
+int64_t sc__spot_frame(const sc_engine *e, const sc_spot *p, int64_t tick);
+/* First multiple of `every` ticks at or after the spot, at most the loop end. */
+int64_t sc__spot_line(const sc_engine *e, const sc_spot *p, int64_t every);
 
 /* Performance moves (sc_live.c), audio thread. */
 void    sc__live_clear(sc_engine *e);     /* to the state of a new engine, no events */
@@ -360,6 +422,10 @@ void    sc__played_clear(sc_engine *e);
 void    sc__played_command(sc_engine *e, const sc_cmd *c);
 void    sc__played_struck(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t velocity,
                           uint8_t length_16ths);
+/* A chord held or let go, first touched `before` frames ago. */
+void    sc__played_chord(sc_engine *e, const sc_cmd *c, int64_t before);
+/* The downbeat of a print, with this chord held. */
+void    sc__played_held(sc_engine *e, const sc_held_chord *c);
 
 /* Engine pieces prints need (sc_engine.c). */
 void sc__engine_cut(sc_engine *e);        /* every voice, filter, line and the limiter to rest */

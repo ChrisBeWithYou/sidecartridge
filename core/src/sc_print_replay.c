@@ -56,6 +56,38 @@ void sc__played_struck(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t veloc
     put(e, &k);
 }
 
+static void put_chord(sc_engine *e, uint8_t type, const uint8_t h[4], uint8_t root, uint8_t mode,
+                      uint8_t late_ms, int64_t at, int64_t before)
+{
+    sc_played k;
+    memset(&k, 0, sizeof k);
+    k.at = at;
+    k.type = type;
+    k.seat = root;
+    k.pitch = mode;
+    k.length_16ths = late_ms;
+    k.before = (int32_t)(before < INT32_MAX ? before : INT32_MAX);
+    memcpy(k.h, h, sizeof k.h);
+    put(e, &k);
+}
+
+void sc__played_chord(sc_engine *e, const sc_cmd *c, int64_t before)
+{
+    static const uint8_t none[4] = { 0 };
+    if (e->print.phase != SC_PRINT_LOOP)
+        return;
+    const int64_t at = e->cursor - e->print.downbeat;
+    if (c->type == SC_CMD_HOLD_CHORD)
+        put_chord(e, c->type, c->u.hold.h, c->u.hold.key_root, c->u.hold.key_mode, c->u.hold.late_ms, at, before);
+    else
+        put_chord(e, SC_CMD_RELEASE_CHORD, none, 0, 0, 0, at, 0);
+}
+
+void sc__played_held(sc_engine *e, const sc_held_chord *c)
+{
+    put_chord(e, SC_CMD_HOLD_CHORD, c->h, c->key_root, c->key_mode, 0, -1, 0);
+}
+
 /* ---- Control thread --------------------------------------------------------------------------- */
 
 int sc_engine_played(sc_engine *e, sc_played *out, int cap)
@@ -76,6 +108,14 @@ uint8_t sc_played_seats(const sc_played *k, int n)
         if (k[i].type == SC_CMD_NOTE_ON && k[i].velocity && k[i].seat < SC_MAX_SEATS)
             mask |= 1u << k[i].seat;
     return (uint8_t)mask;
+}
+
+int sc_played_chords(const sc_played *k, int n)
+{
+    int count = 0;
+    for (int i = 0; i < n; ++i)
+        count += k[i].type == SC_CMD_HOLD_CHORD;
+    return count;
 }
 
 uint8_t sc_played_line(const sc_song *song, const sc_print *p, const sc_played *k, int n)
@@ -104,6 +144,15 @@ static void post_played(sc_engine *e, const sc_played *k)
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = k->type;
+    if (k->type == SC_CMD_HOLD_CHORD) {
+        memcpy(c.u.hold.h, k->h, sizeof c.u.hold.h);
+        c.u.hold.key_root = k->seat;
+        c.u.hold.key_mode = k->pitch;
+        c.u.hold.late_ms = k->length_16ths;
+        c.u.hold.pressed = k->before ? e->cursor - k->before : 0;
+        post(e, &c);
+        return;
+    }
     c.u.live.seat = k->seat;
     c.u.live.pitch = k->pitch;
     c.u.live.velocity = k->velocity;
@@ -119,6 +168,7 @@ uint64_t sc_print_replay(sc_engine *e, const sc_song *song, const sc_print *p, c
     sc_cmd c;
     if (!e || e->magic != SC_ENGINE_MAGIC || !song || !p || !sink || (n > 0 && !k))
         return 0;
+    sc__hold_clear(e); /* from a print before this one */
     memset(&c, 0, sizeof c);
     c.type = SC_CMD_STOP;
     post(e, &c);

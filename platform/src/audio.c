@@ -45,12 +45,68 @@ static float bits_float(int i)
     return f;
 }
 
+/* The clock follows the callbacks slowly, because single ones come a little early or late. */
+static void clock_follow(audio_state *a, uint64_t now_us)
+{
+    const double rate = (double)a->have.freq / 1e6, off = (double)a->frames - (double)now_us * rate;
+    const double by = a->clock_known ? off - a->clock_off : 0.0;
+    int half[2];
+    if (!a->clock_known || by > 3.0 * a->period_us * rate || by < -3.0 * a->period_us * rate)
+        a->clock_off = off; /* the start, another device, or a gap */
+    else
+        a->clock_off += 0.05 * by;
+    a->clock_known = 1;
+    atomic_max(&a->clock_early_us, by > 0.0 && by < 3.0 * a->period_us * rate ? (int)(by / rate) : 0);
+    memcpy(half, &a->clock_off, sizeof half);
+    const int seq = SDL_AtomicGet(&a->clock_seq);
+    SDL_AtomicSet(&a->clock_seq, seq + 1);
+    SDL_AtomicSet(&a->clock_bits[0], half[0]);
+    SDL_AtomicSet(&a->clock_bits[1], half[1]);
+    SDL_AtomicSet(&a->clock_seq, seq + 2);
+}
+
+static int clock_read(audio_state *a, double *off)
+{
+    int half[2], seq;
+    do {
+        seq = SDL_AtomicGet(&a->clock_seq);
+        half[0] = SDL_AtomicGet(&a->clock_bits[0]);
+        half[1] = SDL_AtomicGet(&a->clock_bits[1]);
+    } while ((seq & 1) || seq != SDL_AtomicGet(&a->clock_seq));
+    memcpy(off, half, sizeof *off);
+    return seq != 0;
+}
+
+int64_t audio_frame_at(audio_state *a, uint64_t t_us)
+{
+    double off;
+    if (!clock_read(a, &off))
+        return 0;
+    const double f = off + (double)t_us * (double)a->have.freq / 1e6;
+    return f > 1.0 ? (int64_t)(f + 0.5) : 1; /* 0 means now */
+}
+
+double audio_time_of(audio_state *a, double frame)
+{
+    double off;
+    return clock_read(a, &off) ? (frame - off) * 1e6 / (double)a->have.freq : 0.0;
+}
+
+uint64_t audio_note_frame(audio_state *a, uint64_t t_us)
+{
+    const int64_t f = audio_frame_at(a, t_us + (uint64_t)a->period_us + AUDIO_AHEAD_US);
+    return f > 0 ? (uint64_t)f : 0u;
+}
+
 static void SDLCALL audio_callback(void *userdata, Uint8 *stream, int len)
 {
     audio_state *a = (audio_state *)userdata;
     Uint64 t0 = SDL_GetPerformanceCounter();
     float *out = (float *)(void *)stream;
     uint32_t frames = (uint32_t)len / (uint32_t)(sizeof(float) * SC_CHANNELS);
+
+    clock_follow(a, clock_us());
+    a->frames += frames;
 
     /* The engine always runs, so timing stays comparable across test modes. */
     for (uint32_t done = 0; done < frames;) {

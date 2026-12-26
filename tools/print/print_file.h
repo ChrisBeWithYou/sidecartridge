@@ -48,6 +48,8 @@ typedef struct print_job {
     uint8_t     effect;  /* PRINT_EFFECTS: this one alone (sc_fx_id), of either set; 0 = the set */
     const char *style;   /* id, or NULL */
     uint32_t    cut_16ths; /* a live print that was stopped: its file ends here; 0 = the whole */
+    int         hand;    /* a live print with chords held by hand: "_hand" in its name */
+    const char *by_hand; /* and those chords as print_hand_add() wrote them, for its note; or NULL */
 } print_job;
 
 /* The name without extension. seat: sc_print_seat_name() of a stem, else NULL. */
@@ -74,12 +76,19 @@ bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate
 /* PRINT_NOTES in the folder of the prints has a line for every file, so that one can still tell
  * later what was played:
  *   soul_112_Cmaj_8bar.wav | Am Fadd9 C G7 | C major | 112 BPM | 8 bars | 2 loops
+ * A live print in which chords were held has those first, with the bar and beat each was heard from:
+ *   soul_104_Cmaj_4bar_hand.wav | by hand: Am7 1.1, Fm7 2.3, loop 4.1 | written: Am F C G | C major | ...
  * The chords are those of one loop as the Chords screen shows them, the tempo is the one printed at. */
 #define PRINT_NOTES    "prints.txt"
 #define PRINT_NOTE_MAX 1024
 /* The line without its end. file: with extension. seat: as for print_job_name. Returns its length. */
 size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *song, uint32_t rate,
                       const char *seat, const char *file);
+/* Adds a chord that is heard from this frame on (NULL: the loop's own again) to the list for by_hand. The beat
+ * counts from the downbeat, 0, through all loops. After PRINT_HAND_MAX it only counts. */
+#define PRINT_HAND_MAX 16
+typedef struct print_hand { char s[512]; int n; } print_hand;
+void print_hand_add(print_hand *h, const sc_held_chord *c, uint32_t beat);
 /* Adds a line at the end; those before it are never written again, and one that was cut off by a
  * crash stays on a line of its own. create: begin the file when there is none; else it is then left
  * alone, which is no failure. */

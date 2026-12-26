@@ -646,6 +646,8 @@ static void name_fields(text *t, const sc_print_name *n, const text *chord, bool
         put_num(t, n->slices % 1000u);
         put(t, "sl");
     }
+    if (n->hand)
+        put(t, "_hand");
     if (n->seat) {
         put(t, "_");
         put_word(t, n->seat, 7);

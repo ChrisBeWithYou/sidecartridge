@@ -28,6 +28,7 @@
 #include "song_session.h"
 #include "song_sheet.h"
 #include "chord_list.h"
+#include "stage.h"
 #include "stage_model.h"
 #include "title_shape.h"
 #include "sc/sc.h"
@@ -67,6 +68,10 @@ typedef struct ui_band {
     int            lead;       /* seat that plays the melody */
     const char    *lead_sound; /* what it sounds like */
     int            lead_hidden; /* nobody sits there: only the sound is there */
+    int            keys;       /* MIDI keyboards: KEYS_* (stage.h), 0 = none */
+    int            hand_lost;  /* the low keys held make no chord */
+    int            hand_alone; /* `hand` sounds by itself: it is held and the band is stopped */
+    sc_held_chord  hand;
     unsigned       fx_set;     /* effects set by hand, a bit per fx_id */
     unsigned       melody;     /* slots of melody.h being held */
     int            frozen;     /* they play the key's scale, whatever the chord */
@@ -143,6 +148,20 @@ typedef struct ui_state {
     double     heard_frame;               /* engine frame being heard now */
     double     beat_frame, beat_tick;     /* the last beat heard: where and when */
     uint32_t   heard_mutes;               /* seats muted live, as heard */
+
+    /* the chord held on the low keys of a keyboard (sc.h, "Held chords") */
+    int        hand_heard;                /* it is what one hears, in place of the loop's */
+    sc_held_chord hand;
+    sc_harmony_frame hand_frame;
+    double     hand_at;                   /* ms, since when */
+    int        hand_alone;                /* or by itself, with the band stopped */
+    int        hand_log;                  /* a landing to write to the log */
+    int        hand_count;                /* landings so far */
+    uint8_t    chord_waits;               /* as in sc_stats */
+    sc_held_chord chord_next;
+    uint64_t   chord_at;
+    sc_song    hand_song;                 /* what is drawn meanwhile: the band, that chord and the one after it */
+    int        log_notes;                 /* where live notes sounded, for the log */
 
     /* the Stage */
     stage_model stage;

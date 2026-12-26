@@ -303,12 +303,69 @@ static int stop_at_half(void *user, double done)
 #define LIVE_DIR "test_print_live_files"
 /* A live print somebody played in: the print and the line alone, one pair of names, as long as each
  * other, a line each in the notes; none of it if nobody played, neither if it was stopped. */
+/* Chords held by hand in a live print: saved also without a melody, named and noted by bar and beat. */
+static void test_hand_files(void)
+{
+    static sc_song s;
+    static save_job j;
+    static sc_played k[3];
+    static print_hand h;
+    print_page p;
+    print_job job;
+    sc_found_chord f;
+    sc_held_chord held;
+    char path[PRINT_PATH_MAX], text[PRINT_NOTE_MAX] = "";
+    const uint8_t keys[3] = { 41, 45, 48 };
+    band(&s, "soul", SC_ENGINE_CHIP);
+    sc_song_compile(&s);
+    print_page_init(&p);
+    print_page_job(&p, &s, 0, NULL, &job);
+    sc_print_plan plan;
+    CHECK(sc_print_plan_make(&s, &job.p, 48000u, &plan));
+    const double beat = (double)plan.loop_frames * 4.0 / (double)plan.loop_16ths;
+    CHECK(sc_chord_find(s.key_root, s.key_mode, keys, 3, 1, &f) == SC_FIND_CHORD);
+    memset(k, 0, sizeof k);
+    k[0].type = SC_CMD_HOLD_CHORD;
+    k[0].at = (int64_t)(5.5 * beat); /* lands on the third beat of bar 2 */
+    memcpy(k[0].h, f.h, sizeof f.h);
+    k[0].seat = s.key_root;
+    k[0].pitch = s.key_mode;
+    k[0].length_16ths = SC_LATE_MS;
+    k[1].type = SC_CMD_RELEASE_CHORD;
+    k[1].at = (int64_t)(6.5 * beat);
+    memcpy(j.played, k, sizeof k);
+    CHECK(save_job_live(&j, &job, &s, 48000u, 2, "soul", LIVE_DIR));
+    CHECK(save_job_run(&j) == SAVE_OK && !j.no_note);
+    printf("by hand: %s, %s\n", j.name, j.hand.s);
+    CHECK(strstr(j.name, "bar_hand.wav") && !j.line[0]);
+    CHECK(strstr(j.hand.s, " 2.3, loop 3.1") && j.hand.n == 2);
+    FILE *in = fopen(LIVE_DIR "/" PRINT_NOTES, "r");
+    CHECK(in && fgets(text, sizeof text, in) && strstr(text, "_hand.wav | by hand: ") && strstr(text, " | written: "));
+    if (in)
+        fclose(in);
+    snprintf(path, sizeof path, "%s/%s", j.dir, j.name);
+    (void)remove(path);
+    (void)remove(LIVE_DIR "/" PRINT_NOTES);
+    rmdir(LIVE_DIR);
+    /* stopped before it lands: nothing to save */
+    job.cut_16ths = 16;
+    memcpy(j.played, k, sizeof k);
+    j.played[0].at = (int64_t)(3.5 * beat);
+    CHECK(!save_job_live(&j, &job, &s, 48000u, 1, "soul", LIVE_DIR));
+    memcpy(held.h, f.h, sizeof f.h);
+    held.key_root = s.key_root;
+    held.key_mode = s.key_mode;
+    for (int i = 0; i < 20; ++i)
+        print_hand_add(&h, i % 2 ? NULL : &held, (uint32_t)i);
+    CHECK(h.n == 20 && strstr(h.s, "loop 4.4 and 4 more") && !strstr(h.s, "and 3"));
+}
+
 static void test_live_files(void)
 {
     static sc_song s;
     static save_job j;
-    static const sc_played k[] = { { -1, SC_CMD_NOTE_ON, SC_SEAT_LEAD, 72, 0, 0, 50000 },
-                                   { 9000, SC_CMD_NOTE_OFF, SC_SEAT_LEAD, 72, 0, 0, 0 } };
+    static const sc_played k[] = { { -1, SC_CMD_NOTE_ON, SC_SEAT_LEAD, 72, 0, 0, 50000, { 0 }, 0 },
+                                   { 9000, SC_CMD_NOTE_OFF, SC_SEAT_LEAD, 72, 0, 0, 0, { 0 }, 0 } };
     print_page p;
     print_job job;
     char mix[2][PRINT_PATH_MAX], line[2][PRINT_PATH_MAX];
@@ -976,6 +1033,7 @@ int main(int argc, char **argv)
     test_many_hits();
     test_note_files(argc > 1 ? argv[1] : NULL);
     test_live_files();
+    test_hand_files();
     test_stray_printed();
     test_written_chords(argc > 1 ? argv[1] : NULL);
     if (argc > 1) {

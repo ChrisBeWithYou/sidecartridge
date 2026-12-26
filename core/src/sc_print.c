@@ -21,7 +21,9 @@
  * if it is still held then. From the downbeat on they are plain live notes. At the end they are cut
  * or let go with everything else, and none begins in the tail. A seat the print leaves out, because
  * its player is muted, comes in with the first note played on it: its instrument is heard, its
- * player still is not. Until then not a sample differs from a print nobody plays in. */
+ * player still is not. Until then not a sample differs from a print nobody plays in.
+ *
+ * A chord held at the downbeat (sc_hold.c) lands there; one pressed later lands on its beat, as ever. */
 #include "sc_internal.h"
 
 #include <string.h>
@@ -242,6 +244,7 @@ static void begin(sc_engine *e)
     const int64_t preroll = ps->file_preroll >= 0 ? ps->file_preroll
                                                   : preroll_frames(s, &ps->p, rate);
     ps->fading = 0;
+    sc__hold_stop(e); /* a chord still held comes back on the downbeat */
     sc__played_clear(e);
     ps->mix_mask = print_seats(s, &ps->p);
     ps->joined = 0;
@@ -314,6 +317,7 @@ void sc__print_leave(sc_engine *e, uint8_t phase)
     sc_print_state *ps = &e->print;
     if (sc__printing(e)) {
         sc__engine_cut(e);
+        sc__hold_stop(e);
         e->playing = 0;
         e->gen.running = 0;
         if (ps->base_slot != NO_SLOT) /* none yet while the old sound fades */
@@ -357,6 +361,9 @@ int64_t sc__print_step(sc_engine *e)
             e->playing = 1;
             ps->phase = SC_PRINT_LOOP;
             sc__live_strike(e, ps->downbeat);
+            if (e->hold.down)
+                sc__played_held(e, &e->hold.held);
+            sc__hold_start(e, ps->downbeat);
             sc__ui_note(e, SC_UI_TRANSPORT, 0, 1, 0, e->cursor, 0);
             break;
         case SC_PRINT_LOOP:
@@ -367,6 +374,7 @@ int64_t sc__print_step(sc_engine *e)
                 finish(e);
                 break;
             }
+            sc__hold_stop(e);
             e->playing = 0;
             e->gen.running = 0;
             sc_queue_clear(&e->queue);

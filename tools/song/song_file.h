@@ -97,6 +97,9 @@ size_t song_write(const song_doc *d, char *out, size_t cap);
  * cannot be used, and *d is then untouched. `report` may be NULL. */
 bool song_read(song_doc *d, const char *text, size_t len, song_report *report);
 
+/* One chord as a song file has it after "chord =": "5 seventh=dom7". False with the reason in *why. */
+bool song_chord_read(const char *text, sc_chord *out, song_note *why);
+
 /* ---- Files -------------------------------------------------------------------------- */
 
 typedef enum {

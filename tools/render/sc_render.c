@@ -18,6 +18,7 @@
  * made here matches live playback sample for sample.
  */
 #include "print_file.h"
+#include "note_script.h"
 #include "sc/sc.h"
 #include "song_file.h"
 #include "style_prog_notes.h"
@@ -123,6 +124,16 @@ static void usage(void)
             "              --print or --session is there too\n"
             "  --replace   let --save-song write over a file that is there\n");
     fprintf(stderr,
+            "playing along:\n"
+            "  --notes FILE  play these notes and hold these chords over the band. One event a line, a time in\n"
+            "              ms first, counted from the first downbeat (also with --print live, the only print\n"
+            "              kind it goes with):\n"
+            "                1500 90 3C 64         MIDI bytes in hex, for the lead: keys from 3C (middle C) up\n"
+            "                1000 hold 5 seventh=dom7   a chord as in a song file; then: 3000 release\n"
+            "                3500 pedal down       or: pedal up; gone (unplugged); # is a comment\n"
+            "  --late-ms N how long after a beat a chord still lands at once, 0 to 255 (default 90);\n"
+            "              0 = it always waits for the next beat\n"
+            "  --settle-ms N  time between a chord's first key and the moment it is known (default 0)\n"
             "print kinds (named files, 44100 Hz and 24 bits unless told otherwise):\n"
             "  loop        the loop, bar-exact, from the downbeat (--loops N, default 1)\n"
             "  live        what a live print puts on the audio output, pre-roll included\n"
@@ -675,6 +686,30 @@ static const char *print_id(int k)
     return id[k];
 }
 
+/* The seat played notes go to, as the app has it: the lead, or a free one that gets a lead who only plays
+ * what is played for him. */
+static uint8_t notes_seat(const sc_song *song)
+{
+    int i = sc_song_find_seat(song, SC_SEAT_LEAD);
+    for (int k = SC_MAX_SEATS - 1; i < 0 && k >= 0; --k)
+        if (!song->seats[k].enabled)
+            i = k;
+    return (uint8_t)(i < 0 ? SC_SEAT_CHORDS : i);
+}
+
+static void notes_player(sc_song *song, int engine)
+{
+    sc_seat *s = &song->seats[notes_seat(song)];
+    if (!s->enabled) {
+        sc_seat_default(s, SC_SEAT_LEAD);
+        s->print = 0;
+        if (engine >= 0)
+            s->patch.engine = (uint8_t)engine;
+    }
+    if (s->level <= 0.0f)
+        s->level = 0.3f; /* as in the app */
+}
+
 typedef struct render_job {
     int         on;       /* 0: no print asked for */
     print_job   job;
@@ -682,6 +717,8 @@ typedef struct render_job {
     unsigned    rate, bits;
     const char *path;     /* NULL: a made-up name in dir */
     const char *dir;
+    note_script *notes;   /* NULL: nobody plays */
+    note_timing timing;
 } render_job;
 
 /* The files of a print, one after the other: a new one is begun when the last is full. */
@@ -740,11 +777,20 @@ static bool files_put(void *files, const float *x, uint32_t frames)
     return wav_put(&f->w, x, frames);
 }
 
+/* Posts what is due before frame `end`, stamped: the engine starts it on its own frame. */
+static int post_notes(sc_engine *e, const note_script *notes, int next, uint64_t end)
+{
+    while (notes && next < notes->count && notes->cmd[next].frame < end && sc_engine_post(e, &notes->cmd[next]))
+        ++next;
+    return next;
+}
+
 /* A live print as it comes out of an audio device, and half a second of the silence after it, as
  * a recording would have. */
 static void render_live(sc_engine *e, const print_job *j, const sc_song *song,
-                        const sc_print_plan *plan, wav_file *w)
+                        const sc_print_plan *plan, const note_script *notes, wav_file *w)
 {
+    int next = 0;
     float buf[2u * BLOCK];
     sc_cmd c;
     sc_stats st;
@@ -761,6 +807,7 @@ static void render_live(sc_engine *e, const print_job *j, const sc_song *song,
     memset(&st, 0, sizeof st);
     while (done < total || st.prints_done == 0) {
         const uint32_t n = done < total && total - done < BLOCK ? (uint32_t)(total - done) : BLOCK;
+        next = post_notes(e, notes, next, done + n);
         sc_engine_render(e, buf, n);
         sc_engine_stats(e, &st);
         if (!wav_put(w, buf, n))
@@ -834,7 +881,12 @@ static int run_print(const render_job *r, const sc_song *song)
         if (job.kind == PRINT_LIVE) {
             sc_song take = *song;
             sc_song_set_take(&take, job.take);
-            render_live(e, &job, &take, &plan, &f.w);
+            if (r->notes) {
+                note_timing t = r->timing;
+                t.zero = (int64_t)plan.preroll_frames;
+                note_script_time(r->notes, &t, &take, notes_seat(&take));
+            }
+            render_live(e, &job, &take, &plan, r->notes, &f.w);
         } else {
             print_job_render(&job, e, song, files_put, &f);
         }
@@ -908,7 +960,8 @@ int main(int argc, char **argv)
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
     unsigned rate = 0;
-    const char *path = NULL, *live_list = NULL, *song_path = NULL, *save_path = NULL, *own_id = NULL;
+    long late_ms = SC_LATE_MS, settle_ms = 0;
+    const char *path = NULL, *live_list = NULL, *notes_path = NULL, *song_path = NULL, *save_path = NULL, *own_id = NULL;
     bool replace = false, take_given = false;
     seat_voice voice[SC_MAX_SEATS];
     render_job job;
@@ -971,6 +1024,14 @@ int main(int argc, char **argv)
             job.job.p.preroll_bars = (uint8_t)strtoul(argv[++i], NULL, 10);
         } else if (!strcmp(argv[i], "--live") && i + 1 < argc) {
             live_list = argv[++i];
+        } else if (!strcmp(argv[i], "--notes") && i + 1 < argc) {
+            notes_path = argv[++i];
+        } else if (!strcmp(argv[i], "--late-ms") && i + 1 < argc) {
+            if (!parse_whole(argv[++i], "--late-ms", 255, " ms", &late_ms))
+                return 2;
+        } else if (!strcmp(argv[i], "--settle-ms") && i + 1 < argc) {
+            if (!parse_whole(argv[++i], "--settle-ms", 1000, " ms", &settle_ms))
+                return 2;
         } else if (!strcmp(argv[i], "--kit")) {
             kit_only = 1;
         } else if (!strcmp(argv[i], "--drums")) {
@@ -1145,6 +1206,30 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: a print never has performance moves in it: no --live there\n");
         return 2;
     }
+    static note_script script;
+    note_timing timing = { rate, (double)settle_ms, (uint8_t)late_ms, 0 };
+    if (notes_path) {
+        char why[160];
+        if (session > 0 || kit_only || (job.on && job.job.kind != PRINT_LIVE)) {
+            fprintf(stderr, "sc_render: nobody plays in a file print: --notes only goes with --print live\n");
+            return 2;
+        }
+        FILE *f = fopen(notes_path, "r");
+        if (!f) {
+            fprintf(stderr, "sc_render: cannot read %s\n", notes_path);
+            return 1;
+        }
+        const bool ok = note_script_read(&script, f, why);
+        fclose(f);
+        if (!ok) {
+            fprintf(stderr, "sc_render: %s, %s\n", notes_path, why);
+            return 2;
+        }
+        if (script.chord_keys)
+            fprintf(stderr, "sc_render: %d chord keys left out, only hold lines are chords\n", script.chord_keys);
+        job.notes = &script;
+        job.timing = timing;
+    }
     const bool only_save = save_path && !path && !job.on && session == 0;
     if (bars == 0 && loops == 0 && session == 0 && !job.on)
         loops = 2;
@@ -1266,6 +1351,8 @@ int main(int argc, char **argv)
                 demo.seats[i].print = 0;
         job.take = take;
         job.rate = rate;
+        if (notes_path)
+            notes_player(&demo, engine);
         job.job.style = sc_style_id(band_style);
         job.path = path;
         if (job.job.effect) {
@@ -1287,6 +1374,12 @@ int main(int argc, char **argv)
         path = "sc_demo.wav";
     sc_song_for_print(&song, &demo); /* seats without the print flag stay out */
     sc_song_set_take(&song, (uint32_t)take);
+
+    if (notes_path) {
+        notes_player(&song, engine);
+        note_script_time(&script, &timing, &song, notes_seat(&song));
+    }
+    int script_next = 0;
 
     static live_move live[LIVE_MAX];
     int live_next = 0;
@@ -1379,6 +1472,7 @@ int main(int argc, char **argv)
             sc_engine_post(e, &live[live_next].cmd);
         if (live_next < live_count && live[live_next].frame - pos < n)
             n = (uint32_t)(live[live_next].frame - pos); /* and so do moves */
+        script_next = post_notes(e, notes_path ? &script : NULL, script_next, pos + n);
         sc_engine_render(e, buf, n);
         if (!wav_put(&w, buf, n))
             break;
