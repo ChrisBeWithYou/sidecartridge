@@ -326,7 +326,9 @@ static void check_shots(uint8_t engine)
                 continue;
             }
             const size_t was = first_above(x, R, 0.3f * loud), now = first_above(y, R, 0.3f * buf_peak(y, 2 * R));
-            CHECK_MSG(now <= was + rate / 500u, "engine %u kind %u slice %zu: struck at %zu, was %zu", engine, kind,
+            /* a low note may reach that level half a wave later, once a record has thinned its lows */
+            const size_t late = rate / 500u + (kind >= SC_SHOTS_LEAD_NOTES ? rate / 260u : 0u);
+            CHECK_MSG(now <= was + late, "engine %u kind %u slice %zu: struck at %zu, was %zu", engine, kind,
                       k, now, was);
         }
         CHECK(silent == (int)(sp.slices - sp.hits));

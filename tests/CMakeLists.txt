@@ -38,6 +38,7 @@ set(SC_TESTS
   test_throughput
   test_events
   test_print
+  test_single_notes
   test_voice
   test_bank
   test_echo

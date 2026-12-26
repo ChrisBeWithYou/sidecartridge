@@ -763,7 +763,8 @@ void sc_song_set_take(sc_song *song, uint32_t take);
  * can be used for any number of prints, and equal requests give equal samples. */
 
 /* Receives interleaved stereo in blocks of at most 256 frames, in order. Return false to
- * cancel. */
+ * cancel. While one-shots are being measured, which comes first, it is called with 0 frames after each
+ * slice, so that a long print can be cancelled then too. */
 typedef bool (*sc_print_sink)(void *user, const float *stereo, uint32_t frames);
 
 /* The print from the downbeat on: plan.frames, then the tail if it rings (up to
@@ -788,7 +789,13 @@ uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
  * on its hit and has faded to true zeros by its end. The chords are voiced as the song's take has
  * them. One gain for the whole set brings the loudest sample of its mono sum to about -4.4 dBFS;
  * without width both channels are that sum. So it is rendered twice, the first time to measure
- * (three times with tape or vinyl). */
+ * (three times with tape or vinyl).
+ * The two kinds of single notes have the sound of the first enabled lead seat, muted or not. With none
+ * enabled it is a lead seat that is switched off, and without one of those the engine's own lead. The
+ * tonic, or the root of the chord, lies in the octave from SC_SHOTS_NOTE_LOW up. A note is held for two
+ * beats and has the rest of its bar to die away. */
+#define SC_SHOTS_NOTE_LOW  55 /* so the second octave is where the melody layer puts its notes */
+#define SC_SHOTS_NOTES_MAX 16 /* most notes in one file of either kind */
 typedef enum {
     SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
                            open and pedal hat, ride, crash, low, mid, high and floor tom), then
@@ -798,28 +805,45 @@ typedef enum {
                            them: a bank of held chords, then the same as short stabs. Banks
                            are 4 or 8 slices, spare slices are silent; with more than 8 chords
                            there are 16 slices, with more than 16 there are 32, all held */
+    SC_SHOTS_LEAD_NOTES, /* 16 single notes of the lead, going up: the tonic of the key, and from the tonic
+                           above it the seven notes of the mode over two octaves, both ends included */
+    SC_SHOTS_CHORD_NOTES, /* eight single notes of the lead for each different chord: its stated tones from
+                           low to high, then what the band may add to it from low to high, then the stated
+                           tones again an octave up until there are eight. Where that is too few (a power
+                           chord) the rest of the chord's scale joins what may be added. Never an avoid
+                           note. Chords with the same eight notes come once. Meant for a file per chord
+                           (`files`) */
     SC_SHOTS_COUNT
 } sc_shots_kind;
 
 typedef struct sc_shots_plan {
-    uint32_t slices;        /* 0: nothing to print (no chords seat) */
+    uint32_t slices;        /* 0: nothing to print (no chords seat, no chords) */
     uint32_t hits;          /* slices that are not silent */
-    uint64_t hit_frames;    /* drums: 2 s; chords: one bar at the song's tempo */
+    uint64_t hit_frames;    /* drums: 2 s; all others: one bar at the song's tempo */
     uint64_t slice_frames;  /* the same, or longer by the tail if echo, room or ensemble are on: until
-                               nothing is left of them, for chords in whole beats */
+                               nothing is left of them, in whole beats but for the drums */
     uint64_t frames;        /* slices * slice_frames */
+    uint32_t files;         /* 1, or for chord notes how many files the slices are for, equally many
+                               in each. They come one after the other, with one gain for all */
 } sc_shots_plan;
 
 bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
                         sc_shots_plan *out);
 uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_print_sink sink,
                          void *user);
+/* The notes (MIDI) in one file of a print of single notes, in the order of its slices, and the chord
+ * slot they belong to (-1 for lead notes). Returns how many, 0 for another kind or no such file. */
+int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pitch[SC_SHOTS_NOTES_MAX],
+                   int *slot);
 
 /* File name for a print, without extension: style_tempo_key_bars[_Nsl][_seat][_takeK], for
  * example "soul_90_Cmin_4bar_16sl_bass_take3". Lower-case ASCII letters, digits and '-' in
  * the fields ('_' only separates them; flats are written 'b', as in "Dbmaj"), at most
  * SC_PRINT_NAME_LEN characters. If it would be longer, "4bar" and "take3" become "4b" and
- * "t3", then the style is cut short. The tempo is rounded to a whole number. */
+ * "t3", then the style is cut short. The tempo is rounded to a whole number.
+ * A chord goes before the take with its place in the progression: "soul_90_Cmin_8sl_02-Abmaj7". Sharp
+ * roots are written as flats, as the key is, any other sharp as 's' and what a file name cannot have as
+ * '-'. A very long one is cut short to leave three letters of the style. */
 #define SC_PRINT_NAME_LEN 32
 #define SC_PRINT_NAME_MAX (SC_PRINT_NAME_LEN + 1)
 typedef struct sc_print_name {
@@ -829,8 +853,10 @@ typedef struct sc_print_name {
     uint32_t    bars;       /* 0 leaves the field out */
     uint32_t    slices;     /* 0 leaves the field out */
     const char *seat;       /* sc_print_seat_name() for a stem; "takes" for a session (slices =
-                               takes), "drum" or "chrd" for one-shots; else NULL */
+                               takes), "drum", "chrd" or "lead" for one-shots; else NULL */
     int32_t     take;       /* -1 leaves the field out */
+    const char *chord;      /* a chord symbol; NULL leaves the field out */
+    uint32_t    place;      /* of the chord in the progression, from 1 */
 } sc_print_name;
 int sc_print_name_make(char out[SC_PRINT_NAME_MAX], const sc_print_name *n);
 /* Short name of a seat for file names: chrd, bass, arp, lead, sect or drum, with a number from
