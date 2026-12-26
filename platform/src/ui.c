@@ -1357,7 +1357,7 @@ static void shot(ui_state *u, const layout *l, const char *name)
     char path[APP_PATH_MAX + 64];
     snprintf(path, sizeof path, "%s/%s", u->shots_dir, name);
     gfx_flush(&u->g);
-    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, l->out_w, l->out_h, 32,
+    SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, l->out_w * l->scale, l->out_h * l->scale, 32,
                                                     SDL_PIXELFORMAT_ARGB8888);
     if (!s)
         return;
