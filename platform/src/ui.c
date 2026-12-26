@@ -527,7 +527,9 @@ static int button_down(ui_state *u, int button, int layer, int select, uint64_t 
         u->select_armed = layer < 0;
         if (writing(u) && layer < 0)
             chord_keys_feed(&u->keys, u->chords->detail, button, 1, poll, &u->gesture);
-        return ACT_NONE;
+        /* on its own it waits for what comes next; inside a shoulder's hold it is a button like any other */
+        const ui_binding *in = layer >= 0 ? find_binding(u, button, layer) : NULL;
+        return in ? do_action(u, in->action) : ACT_NONE;
     }
     if (select)
         u->select_armed = 0;
@@ -935,9 +937,14 @@ static double heard_tick(const ui_state *u, const sc_song *song)
     return u->beat_tick + ms * ticks_per_ms(song);
 }
 
+const sc_song *ui_heard_song(const ui_state *u, const sc_song *fallback)
+{
+    return u->heard.serial ? &u->heard.song : fallback;
+}
+
 const sc_harmony_frame *ui_heard_frame(const ui_state *u, const sc_song *fallback)
 {
-    const sc_song *song = u->heard.serial ? &u->heard.song : fallback;
+    const sc_song *song = ui_heard_song(u, fallback);
     stage_position pos;
     stage_position_at(song, heard_tick(u, song), &pos);
     return &song->frames[pos.chord < 0 ? 0 : pos.chord];
@@ -975,14 +982,27 @@ static void pending_seats(const ui_state *u, const ui_band *band, const sc_song 
 static void draw_melody(ui_state *u, const ui_band *band, const stage_view *v, int y)
 {
     const sc_harmony_frame *f = &v->song->frames[v->pos.chord < 0 ? 0 : v->pos.chord];
+    const chord_key key = { v->song->key_root, v->song->key_mode };
     melody_map map;
-    char names[MELODY_SLOTS][4];
-    melody_map_make(f, ui_octave(u), &map);
-    for (int i = 0; i < MELODY_SLOTS; ++i)
-        melody_note_name(f, v->chord, map.pitch[i], names[i]);
-    melody_strip_draw(&u->g, v->w / 2, y, (const char (*)[4])names, band->melody,
+    char names[MELODY_SLOTS][4], tonic[SC_SYMBOL_MAX], scale[SC_SYMBOL_MAX + 16], about[SC_SYMBOL_MAX + 32];
+    melody_map_now(v->song, f, band->frozen, ui_octave(u), &map);
+    chord_key_name(key, tonic);
+    for (int i = 0; i < MELODY_SLOTS; ++i) {
+        if (band->frozen)
+            melody_scale_name(key.root, key.mode, tonic, map.pitch[i], names[i]);
+        else
+            melody_note_name(f, v->chord, map.pitch[i], names[i]);
+    }
+    snprintf(scale, sizeof scale, "%s %s", tonic, chord_mode_name(key.mode));
+    if (band->frozen)
+        snprintf(about, sizeof about, "SCALE OF %s", scale);
+    else
+        snprintf(about, sizeof about, "NOTES OF %s", v->chord);
+    /* the frozen notes do not move with the chord, so its colour does: on those that are in it */
+    const unsigned tones = band->frozen ? melody_chord_tones(f, &map) : 0xFu << MELODY_STEPS;
+    melody_strip_draw(&u->g, v->w / 2, y, (const char (*)[4])names, band->melody, tones,
                       flower_colour[u->stage.cur.hue], band->lead_sound, band->lead_hidden,
-                      ui_octave(u), v->chord);
+                      ui_octave(u), band->frozen, about, band->frozen ? scale : v->chord);
 }
 
 /* What the band page, the Stage and the Print page say of the chords. Worked out when they have changed. */
@@ -1351,7 +1371,8 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
                                                                  press_layer_open(&u->press, BTN_L1, u->now_us)))
         return; /* the screen itself says what to press */
     else if (with_band(screen) && (u->printing || !u->print.open) && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
-        hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing, band->style >= 0);
+        hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing,
+                        (band->style >= 0) | (band->frozen ? 2 : 0));
     else if (with_band(screen) && u->pick.open && !u->sheet.kind && note_shows(u, now_ms(u)))
         note_bar_draw(&u->g, l->out_w, l->out_h, u->note);
     else

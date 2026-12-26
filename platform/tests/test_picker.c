@@ -125,6 +125,11 @@ static void test_press(void)
     REPLAY("L1+ Select+/L1 Select-/L1 L1-", { 0, BTN_L1, 1 }, { 30, BTN_SELECT, 1 },
            { 60, BTN_SELECT, 0 }, { 90, BTN_L1, 0 });
 
+    REPLAY("R1+ Select+/R1 Select-/R1 S+/R1 S-/R1 R1-", { 0, BTN_R1, 1 }, { 30, BTN_SELECT, 1 },
+           { 60, BTN_SELECT, 0 }, { 80, BTN_SOUTH, 1 }, { 95, BTN_SOUTH, 0 }, { 110, BTN_R1, 0 });
+    REPLAY("Select+ R1+ S+/- S-/- R1- Select-", { 0, BTN_SELECT, 1 }, { 30, BTN_R1, 1 }, { 60, BTN_SOUTH, 1 },
+           { 80, BTN_SOUTH, 0 }, { 95, BTN_R1, 0 }, { 110, BTN_SELECT, 0 });
+
     /* L2 has a tap too, however slow, and only with nothing pressed meanwhile; a button on its way
      * up when it goes down does not matter. Inside a layer or with Select it is only a button. */
     REPLAY("L2+ L2- L2!", { 0, BTN_L2, 1 }, { 60, BTN_L2, 0 });
@@ -496,13 +501,23 @@ static void test_bindings(void)
     for (int b = 0; b < BTN_COUNT; ++b)
         CHECK(!binding_find(CTX_TITLE, b, -1) == (b > BTN_RIGHT && b != BTN_L1 && b != BTN_R1) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
 
+    /* R1 held, Select switches the melody's layout wherever it is played, a live print included. The other
+     * way round it is the way to the chords, and with a Select held first the shoulder is no layer. */
+    for (int c = CTX_STAGE; c <= CTX_PRINTING; ++c) {
+        const ui_binding *f = binding_find(c, BTN_SELECT, BTN_R1);
+        CHECK(!f == !binding_find(c, BTN_SOUTH, BTN_R1) && (!f || f->action == ACT_FREEZE));
+        CHECK(!binding_find(c, BTN_SELECT, BTN_L1) && !binding_find(c, BTN_SELECT, -1));
+    }
+    const ui_binding *freeze = binding_find(CTX_STAGE, BTN_SELECT, BTN_R1);
+    CHECK(!strcmp(binding_label(freeze, 1, 1), "freeze scale") && !strcmp(binding_label(freeze, 0, 3), "follow chord"));
+
     /* a live print: Start ends it whatever shoulder is held, R1 plays as on the Stage, no other button
      * does anything, and the way out is the usual one */
     for (int with = -1; with <= PRESS_SPENT; ++with)
         for (int k = 0; k < 256; ++k) {
             const ui_binding *p = binding_find(CTX_PRINTING, k, with), *s = binding_find(CTX_STAGE, k, with);
             const int stop = k == BTN_START && (with == -1 || with == BTN_R1 || with == BTN_L1);
-            const int played = with == BTN_R1 && (melody_button_of(k) || k == BTN_L1 || k == BTN_L2);
+            const int played = with == BTN_R1 && (melody_button_of(k) || k == BTN_L1 || k == BTN_L2 || k == BTN_SELECT);
             const int quit = k == BTN_START && with == BTN_MENU;
             CHECK(stop ? p && p->action == ACT_PRINT_STOP : played || quit ? p && p == s : !p);
         }
@@ -542,7 +557,7 @@ static void test_bindings(void)
                 if ((s->show >> k) & 1u)
                     CHECK(s->hold == BTN_MENU || binding_find(c, (s->key & 0xC0) | k, s->hold));
         }
-        CHECK(n >= 5 && n <= 22); /* two columns of eleven rows of two lines */
+        CHECK(n >= 5 && n <= 24); /* two columns of twelve rows of two lines, set tight from eleven up */
         CHECK(binding_place(c)[0]);
 
         /* help opens everywhere, and the way there is in the hint bar */
@@ -614,7 +629,7 @@ static void test_bindings(void)
         int n = 0;
         while (binding_layer(c, BTN_R1, n))
             CHECK(binding_layer(c, BTN_R1, n++)->hold == BTN_R1);
-        CHECK(n == 2); /* the melody and its octaves */
+        CHECK(n == 3); /* the melody, its octaves and its two layouts */
     }
     CHECK(binding_find(CTX_PRINT, BTN_SOUTH, -1)->action == ACT_PRINT_GO);
     CHECK(binding_find(CTX_PRINT, BTN_EAST, -1)->action == ACT_PRINT);

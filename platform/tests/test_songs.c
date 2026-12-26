@@ -909,6 +909,8 @@ static void test_band(void)
     b.hardware = 1;
     b.tone = 0.35f;
     b.take = 7;
+    CHECK(b.frozen == 0);
+    b.frozen = 1;
     b.fx_pick[FX_SPACE] = 5;
     b.chair_role[2] = SC_SEAT_LEAD;
     b.chair_role[4] = CHAIR_NOBODY;
@@ -924,6 +926,7 @@ static void test_band(void)
     band_to_doc(&b, &e, &now, 0x12, "Own", &d);
     uint32_t muted = 0;
     band_from_doc(&d, &b2, &e2, &back, &muted);
+    CHECK(b2.frozen == 1);
     CHECK(muted == 0x12 && e2.now.source == 11 && e2.now.count == e.now.count && !e2.undos && !e2.redos);
     text_of(&b, &e, &now, muted, text_a);
     text_of(&b2, &e2, &back, muted, text_b);

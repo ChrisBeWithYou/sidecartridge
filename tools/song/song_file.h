@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #define SONG_FORMAT_MAJOR 1
-#define SONG_FORMAT_MINOR 1 /* 1.1: hardware, [kept-chords] */
+#define SONG_FORMAT_MINOR 1 /* 1.1: hardware, [kept-chords], melody-frozen */
 #define SONG_NAME_MAX     64     /* bytes of UTF-8, NUL included */
 #define SONG_TEXT_MAX     32768  /* no song file is longer; a full one takes less than half */
 #define SONG_LINE_MAX     255
@@ -51,6 +51,7 @@ typedef struct song_band {
     float      chords_tone; /* the chords seat's Tone, below 0 = not set by hand */
     uint8_t    set_tone;    /* TONE and SPACE set by hand, 0..100, or SONG_AS_STYLE */
     uint8_t    set_space;
+    uint8_t    melody_frozen; /* the melody buttons keep the key's scale; 0 = they follow the chord */
     song_chair chair[SC_MAX_SEATS]; /* by seat */
 } song_band;
 

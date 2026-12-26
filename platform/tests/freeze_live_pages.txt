@@ -1,0 +1,54 @@
+# live_melody_pages.txt with the melody frozen to the key's scale: Select in the count-down, while R1 is held.
+# Its check holds for this one too: the line prints as it was heard, and the saved line is that and no more.
+#   sidecartridge --screen stage --script freeze_live_pages.txt --capture-prints --captures-dir DIR/captures --prints-dir DIR/prints
+#   python live_melody_check.py DIR
+100 Start
+1500 R1
+2000 Down
+2300 Left
+2600 South
+4500 shot freeze-live-count.bmp
+5500 R1+
+5650 Select+
+5750 Select-
+6000 South+
+6300 shot freeze-live-count-melody.bmp
+7600 South-
+7900 Up+
+8300 North+
+8500 shot freeze-live-melody.bmp
+8700 Up-
+9000 North-
+9200 L1+
+9300 East+
+9700 East-
+9800 L1-
+10000 R1-
+10300 Left
+10500 R2
+10700 L1
+10900 Select
+11100 R1
+11300 South
+11500 shot freeze-live-stray.bmp
+11900 R1+
+12100 West+
+12900 West-
+13100 R1-
+17500 shot freeze-live-over.bmp
+18000 East
+20500 shot freeze-live-saved.bmp
+21000 South
+36500 East
+37500 South
+42500 R1+
+43000 South+
+43600 South-
+44500 East+
+45100 East-
+45500 R1-
+48000 Start
+50500 shot freeze-live-stopped.bmp
+51000 East
+51800 Start
+54000 shot freeze-live-playing.bmp
