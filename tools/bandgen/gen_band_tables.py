@@ -830,6 +830,12 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
     C.extend(wrap_numbers([str(x) for x in lens]))
     C.append("};")
     o.table("bass lengths", len(lens), len(lens))
+    slides = [x for k in bass_ids if bass[k]["kind"] != "gen"
+              for x in bass[k].get("slides", [(0, 0)] * len(bass[k]["grid"]))]
+    C.append("const sc_band_bass_slide sc_band_bass_slides[SC_BAND_BASS_POOL] = {")
+    C.extend(wrap_numbers([f"{{ {a}, {b} }}" for a, b in slides]))
+    C.append("};")
+    o.table("bass slides", len(slides), 2 * len(slides))
     touch = lambda f, x: (f"{{ {', '.join(map(str, f.get('loose' + x, f.get('loose', [255] * 4))))} }}, "
                           f"{f.get('strum' + x, f.get('strum', 255))}")
     some = lambda ids, names: ", ".join(str(ids.index(x)) for x in names) if names else "255, 255, 255"
@@ -939,6 +945,11 @@ extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
 /* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
  * Beside sc_band_bass_steps. */
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
+/* How a bass step's note begins: `len` quarters of a 16th from `from` semitones off its pitch, or from the
+ * pitch of the note before. len 0: on its pitch. Beside sc_band_bass_steps. */
+#define SC_BAND_SLIDE_PREV 127
+typedef struct sc_band_bass_slide { int8_t from; uint8_t len; } sc_band_bass_slide;
+extern const sc_band_bass_slide sc_band_bass_slides[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
 extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
 /* The groove of a style's plain drummer (sc_band_drum_id), SC_BAND_NONE if it has none. */

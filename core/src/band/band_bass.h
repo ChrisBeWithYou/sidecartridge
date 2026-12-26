@@ -35,6 +35,10 @@ typedef struct sc_band_bass_note {
     uint16_t length;
     uint8_t  pitch;
     uint8_t  tier;     /* 0 ghost, 1 normal, 2 accent: index of sc_band_vel_tier_pct */
+    int8_t   slide;    /* where it starts, in semitones from its pitch; while the line is being
+                          made SC_BAND_SLIDE_PREV stands for the note before */
+    uint8_t  slide_len; /* how long it takes from there, in quarters of a 16th; 0 = no slide */
+    uint8_t  joins;    /* 1: it slides from the note before; 2: the next one does so from it; 3: both */
 } sc_band_bass_note;
 
 typedef struct sc_band_bass_plan {
@@ -84,6 +88,11 @@ int sc_band_bass_counterline(const sc_band_bass_seg *seg, int count, sc_band_rng
  * plan. An unknown figure gives an empty plan. */
 void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl,
                              const sc_harmony_frame *frames, uint8_t figure, uint32_t seed);
+
+/* The last thing done to a line: slides that start at the note before get to know where that is. The first
+ * note of the loop comes after the last. The note before is held up to a slide that follows within a 16th
+ * of its end; where nothing has sounded for more than a beat there is no slide. */
+void sc_band_bass_join(sc_band_bass_plan *plan, int32_t total_ticks);
 
 /* Notes whose nominal tick lies in [from, to). Swing and feel are not applied: offsets
  * are 0. Velocity is set from the tier, accent is the tier, the seat is left at 0. */

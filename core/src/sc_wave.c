@@ -35,6 +35,7 @@
 #include "sc_wave.h"
 #include "sc_wave_tables.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
 #include "sc_perc.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
@@ -557,6 +558,15 @@ static void wave_set_span(void *vs, uint32_t frames)
     ((wave_voice *)vs)->span = frames;
 }
 
+static void wave_set_glide(void *vs, float semis, uint32_t frames)
+{
+    wave_voice *v = (wave_voice *)vs;
+    if (is_drum(v) || SC_VOICE_IS_FX(v->role))
+        return;
+    v->slide = semis;
+    v->slide_mul = sc__glide_rate(semis, (float)frames / (float)WAVE_TICK);
+}
+
 static void wave_set_macro(void *vs, uint8_t macro, float value)
 {
     wave_voice *v = (wave_voice *)vs;
@@ -657,7 +667,7 @@ static void wave_tick(wave_voice *v)
     v->bend = 1.0f;
     if (v->slide != 0.0f) {
         v->bend = wave_exp2(v->slide * (1.0f / 12.0f));
-        const float s = v->slide * v->slide_mul;
+        const float s = v->slide_mul < 0.0f ? sc__glide_next(v->slide, v->slide_mul) : v->slide * v->slide_mul;
         v->slide = s > 0.01f || s < -0.01f ? s : 0.0f;
     }
     const bool timed = SC_FX_TIMED(v->role);
@@ -943,5 +953,6 @@ const sc_engine_api sc_wave_engine = {
     wave_set_macro,
     wave_render,
     NULL, /* set_hardware */
-    wave_set_span
+    wave_set_span,
+    wave_set_glide
 };

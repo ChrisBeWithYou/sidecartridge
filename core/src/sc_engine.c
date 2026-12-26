@@ -416,11 +416,14 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
 void sc__engine_play_note(sc_engine *e, const sc_event *ev)
 {
     const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
+    if (ev->takes_over)
+        sc_voice_hand_over(&e->pool, ev->seat);
     sc_voice *v = sc_voice_start(&e->pool, patch, ev->seat, voice_role(e, ev->seat),
                                  seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false,
                                  note_place(e, ev->seat, ev->pitch, ev->place));
     sc_voice_set_hardware(v, seat_hardware(e, ev->seat));
     sc_voice_set_span(v, voice_role(e, ev->seat), ev->off_frame == INT64_MAX ? 0 : ev->off_frame - ev->frame);
+    sc_voice_set_glide(v, ev->glide_semis, ev->glide_frames);
     v->room = sc__drum_room(ev->pitch);
     v->grid = ev->grid;
     v->layer = ev->layer;

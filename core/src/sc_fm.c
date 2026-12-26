@@ -30,6 +30,7 @@
 #include "sc_fm.h"
 #include "sc_fm_sine.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
 #include "sc_perc.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
@@ -550,6 +551,15 @@ static void fm_set_span(void *vs, uint32_t frames)
     ((fm_voice *)vs)->span = frames;
 }
 
+static void fm_set_glide(void *vs, float semis, uint32_t frames)
+{
+    fm_voice *v = (fm_voice *)vs;
+    if (v->is_drum || v->fx)
+        return;
+    v->sweep = semis;
+    v->sweep_mul = sc__glide_rate(semis, (float)frames / (float)FM_TICK);
+}
+
 static void fm_set_macro(void *vs, uint8_t macro, float value)
 {
     fm_voice *v = (fm_voice *)vs;
@@ -578,8 +588,9 @@ static void fm_tick(fm_voice *v)
     float level = 1.0f;
     v->bend = 1.0f;
     if (v->sweep != 0.0f) { /* below 0: from under the note */
-        v->bend = 1.0f + v->sweep;
-        v->sweep = v->sweep > 0.002f || v->sweep < -0.002f ? v->sweep * v->sweep_mul : 0.0f;
+        const bool glides = v->sweep_mul < 0.0f; /* the sweep is in semitones then */
+        v->bend = glides ? fm_exp2(v->sweep * (1.0f / 12.0f)) : 1.0f + v->sweep;
+        v->sweep = glides ? sc__glide_next(v->sweep, v->sweep_mul) : v->sweep > 0.002f || v->sweep < -0.002f ? v->sweep * v->sweep_mul : 0.0f;
     }
     if (!v->is_drum) {
         const float motion = macro_get(v, SC_MACRO_MOTION);
@@ -817,7 +828,8 @@ const sc_engine_api sc_fm_engine = {
     fm_set_macro,
     fm_out,
     fm_set_hardware,
-    fm_set_span
+    fm_set_span,
+    fm_set_glide
 };
 
 /* ---- Native character: the converter and the filter behind it ------------------------

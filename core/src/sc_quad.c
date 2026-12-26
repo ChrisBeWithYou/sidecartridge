@@ -48,6 +48,7 @@
 #include "sc_quad.h"
 #include "sc_quad_waves.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
 #include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
@@ -506,6 +507,15 @@ static void quad_set_span(void *vs, uint32_t frames)
     ((quad_voice *)vs)->span = frames;
 }
 
+static void quad_set_glide(void *vs, float semis, uint32_t frames)
+{
+    quad_voice *v = (quad_voice *)vs;
+    if (v->d || v->fx)
+        return;
+    v->slide = semis;
+    v->slide_mul = sc__glide_rate(semis, (float)frames * (float)SEQ_HZ / (float)v->sr);
+}
+
 static void quad_set_macro(void *vs, uint8_t macro, float value)
 {
     quad_voice *v = (quad_voice *)vs;
@@ -668,7 +678,7 @@ static void note_tick(quad_voice *v, uint32_t seq)
         while (v->seq < seq) {
             v->seq++;
             clock_level(v);
-            v->slide *= v->slide_mul;
+            v->slide = v->slide_mul < 0.0f ? sc__glide_next(v->slide, v->slide_mul) : v->slide * v->slide_mul;
         }
         if (v->slide < 0.01f && v->slide > -0.01f) v->slide = 0.0f;
     }
@@ -1015,7 +1025,8 @@ const sc_engine_api sc_quad_engine = {
     quad_set_macro,
     quad_out,
     quad_set_hardware,
-    quad_set_span
+    quad_set_span,
+    quad_set_glide
 };
 
 /* ---- Native character: the way out ----------------------------------------------------

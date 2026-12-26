@@ -35,6 +35,23 @@ class BassLengths(unittest.TestCase):
                 self.one_note(length)
 
 
+class BassSlides(unittest.TestCase):
+    @staticmethod
+    def slide(x):
+        v = {"label": "x", "div": 4, "bars": 1, "hits": [[1, 0, "", x], [5, 7, ""]]}
+        return df.short_bass("x", v)["slides"][:2]
+
+    def test_glide_and_scoop(self):
+        self.assertEqual(self.slide(["glide", 1.5]), [(df.SLIDE_PREV, 6), (0, 0)])
+        self.assertEqual(self.slide(["scoop", 3, 0.25]), [(-3, 1), (0, 0)])
+        self.assertEqual(self.slide(["scoop", -12, 4]), [(12, 16), (0, 0)])
+
+    def test_what_cannot_be(self):
+        for x in (["glide", 0], ["glide", 0.3], ["glide", 4.25], ["glide"], ["scoop", 0, 1], ["scoop", 13, 1], ["bend", 1]):
+            with self.assertRaises(df.FeelError):
+                self.slide(x)
+
+
 class PlainGrooves(unittest.TestCase):
     @staticmethod
     def errors(**more):

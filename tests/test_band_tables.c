@@ -10,8 +10,8 @@
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
 #define EXPECT_COMP 116
 #define EXPECT_COMP_POOL 1728
-#define EXPECT_BASS 74
-#define EXPECT_BASS_POOL 1164
+#define EXPECT_BASS 77
+#define EXPECT_BASS_POOL 1228
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226

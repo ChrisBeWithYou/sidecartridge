@@ -193,6 +193,10 @@ void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, 
         ev.place = sc__chord_place(nt->voice_index, nt->voice_count);
         ev.layer = layer;
         ev.added = added;
+        ev.glide_semis = nt->glide_semis;
+        ev.glide_frames = (int32_t)(sc__tick_frames(s, e->sample_rate, nt->tick + nt->glide_ticks) -
+                                    sc__tick_frames(s, e->sample_rate, nt->tick));
+        ev.takes_over = (nt->flags & SC_NOTE_LEGATO) != 0;
         ev.order = step * 16 + 1 + p;
         (void)sc_queue_push(&e->queue, &ev);
     }

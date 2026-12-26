@@ -762,6 +762,7 @@ static void set_note(sc_band_bass_plan *p, int32_t tick, int32_t end, int32_t to
             b->length = (uint16_t)(tick - from);
         int32_t next = i + 1 < p->count && p->note[i + 1].tick < end ? p->note[i + 1].tick : end;
         int32_t most = tick % (SC_PPQ / 2) ? SC_PPQ * 9 / 40 : SC_PPQ * 9 / 20;
+        p->note[i].slide_len = 0; /* a note put in does not slide, one played otherwise does as it did */
         p->note[i].tick = tick;
         p->note[i].length = (uint16_t)(next - tick < most ? next - tick : most);
     }

@@ -372,6 +372,9 @@ typedef enum {
     SC_BAND_BASS_house_organ_full,
     SC_BAND_BASS_house_deep_line,
     SC_BAND_BASS_house_offbeat_bass,
+    SC_BAND_BASS_sample_glide_sub,
+    SC_BAND_BASS_sample_scoop,
+    SC_BAND_BASS_sample_glide_crowd,
     SC_BAND_BASS_COUNT
 } sc_band_bass_id;
 
@@ -706,7 +709,7 @@ typedef enum {
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
 #define SC_BAND_COMP_POOL 1728
-#define SC_BAND_BASS_POOL 1164
+#define SC_BAND_BASS_POOL 1228
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
 #define SC_BAND_STYLE_PROG_POOL 132
@@ -849,6 +852,11 @@ extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
 /* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
  * Beside sc_band_bass_steps. */
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
+/* How a bass step's note begins: `len` quarters of a 16th from `from` semitones off its pitch, or from the
+ * pitch of the note before. len 0: on its pitch. Beside sc_band_bass_steps. */
+#define SC_BAND_SLIDE_PREV 127
+typedef struct sc_band_bass_slide { int8_t from; uint8_t len; } sc_band_bass_slide;
+extern const sc_band_bass_slide sc_band_bass_slides[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
 extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
 /* The groove of a style's plain drummer (sc_band_drum_id), SC_BAND_NONE if it has none. */

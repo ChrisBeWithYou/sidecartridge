@@ -115,7 +115,12 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
 void      sc_voice_set_hardware(sc_voice *v, bool on);
 /* And, for a timed effect sound, how long it lasts. Any other `role`, and a note without an end, is left alone. */
 void      sc_voice_set_span(sc_voice *v, uint8_t role, int64_t frames);
+/* And how it glides; no frames: not at all. */
+void      sc_voice_set_glide(sc_voice *v, int semis, int64_t frames);
 void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
+/* Ends what the band plays in a seat within a few milliseconds: a note that glides takes over from it, and
+ * two low notes a little apart would beat. */
+void      sc_voice_hand_over(sc_voice_pool *p, uint8_t seat);
 /* Releases the voice and ends it `frames` later. A fade already running goes on. */
 void      sc_voice_fade(sc_voice_pool *p, sc_voice *v, uint32_t frames);
 int       sc_voice_count_active(const sc_voice_pool *p);
@@ -139,6 +144,9 @@ typedef struct sc_event {
     uint8_t  layer;         /* SC_EV_NOTE: 0 = the loop, else the id of a held chord (sc_hold.c) */
     uint8_t  added;         /* SC_EV_NOTE: struck because the chord changes there, not by the part */
     int64_t  order;         /* among events of one frame: the step and seat it was made for */
+    int32_t  glide_frames;  /* SC_EV_NOTE: how long it glides, 0 = not */
+    int8_t   glide_semis;   /* SC_EV_NOTE: from how far off its pitch */
+    uint8_t  takes_over;    /* SC_EV_NOTE: the seat's notes before it end here (SC_NOTE_LEGATO) */
 } sc_event;
 
 typedef struct sc_event_queue {

@@ -18,6 +18,7 @@
 #include "sc_internal.h"
 #include "sc_chip.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
 #include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
@@ -104,6 +105,9 @@ typedef struct chip_voice {
             uint8_t  wave;
             uint8_t  vol4;         /* 0..15 */
             uint8_t  released;
+            float    note_dt;      /* dt_base without the glide */
+            float    slide, slide_rate; /* semitones away from the note, see sc_glide.h */
+            int32_t  slide_left;   /* frames to its next step */
         };
         struct {
             drum_layer layers[DRUM_LAYERS];
@@ -872,7 +876,8 @@ static void prog_tick(chip_voice *v)
         if (v->prog.tick & 1)
             v->prog.dive += fall[shift < 0 ? 0 : shift & 7];
     }
-    const float s = v->prog.slide * v->prog.slide_mul;
+    const float s = v->prog.slide_mul < 0.0f ? sc__glide_next(v->prog.slide, v->prog.slide_mul)
+                                            : v->prog.slide * v->prog.slide_mul;
     v->prog.slide = s > 0.01f || s < -0.01f ? s : 0.0f;
     const float depth = p->vib + p->vib_motion * v->prog.motion;
     const float into = (float)v->prog.tick * (1.0f / DRUM_TICK_HZ) - VIB_DELAY_S;
@@ -1080,6 +1085,7 @@ static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
     uint32_t vol = ((uint32_t)velocity * 15u + 32767u) / 65535u;
     v->vol4 = (uint8_t)(vol < 1u ? 1u : vol);
     v->released = 0;
+    v->slide_rate = 0.0f;
     v->age = 0;
     v->lfo_phase = 0.0f;
     v->decay_count = 0;
@@ -1142,6 +1148,49 @@ static void chip_set_span(void *vs, uint32_t frames)
     ((chip_voice *)vs)->fx_span = frames;
 }
 
+static void chip_set_glide(void *vs, float semis, uint32_t frames)
+{
+    chip_voice *v = (chip_voice *)vs;
+    const float ticks = (float)frames * DRUM_TICK_HZ / v->sr;
+    if (v->is_drum || SC_VOICE_IS_FX(v->role))
+        return;
+    if (v->is_prog) {
+        v->prog.slide = semis;
+        v->prog.slide_mul = sc__glide_rate(semis, ticks);
+        return;
+    }
+    v->note_dt = v->dt_base;
+    v->slide = semis;
+    v->slide_rate = sc__glide_rate(semis, ticks);
+    v->slide_left = 0;
+}
+
+static bool role_render(chip_voice *v, float *buf, uint32_t frames);
+
+/* The driver writes the period again on every tick while the note glides. */
+static bool glide_render(chip_voice *v, float *buf, uint32_t frames)
+{
+    while (frames > 0 && v->slide_rate < 0.0f) {
+        if (v->slide_left <= 0) {
+            v->dt_base = v->note_dt;
+            if (v->slide == 0.0f) { /* there */
+                v->slide_rate = 0.0f;
+                break;
+            }
+            v->dt_base *= sc__fx_exp2(v->slide * (1.0f / 12.0f));
+            v->slide = sc__glide_next(v->slide, v->slide_rate);
+            v->slide_left = (int32_t)(v->sr * (1.0f / DRUM_TICK_HZ));
+        }
+        const uint32_t n = frames < (uint32_t)v->slide_left ? frames : (uint32_t)v->slide_left;
+        if (!role_render(v, buf, n))
+            return false;
+        v->slide_left -= (int32_t)n;
+        buf += n;
+        frames -= n;
+    }
+    return frames == 0 || role_render(v, buf, frames);
+}
+
 static bool chip_render(void *vs, float *buf, uint32_t frames)
 {
     chip_voice *v = (chip_voice *)vs;
@@ -1156,6 +1205,11 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
         const bool faded = v->declick != 0.0f && declick_render(v, buf, frames);
         return sounding || faded;
     }
+    return v->slide_rate < 0.0f ? glide_render(v, buf, frames) : role_render(v, buf, frames);
+}
+
+static bool role_render(chip_voice *v, float *buf, uint32_t frames)
+{
     const float step_up = v->attack_step;
     const float step_down = v->released ? v->release_step : v->attack_step;
 
@@ -1287,7 +1341,8 @@ const sc_engine_api sc_chip_engine = {
     chip_set_macro,
     chip_render,
     NULL, /* set_hardware: its converters are the 15 levels and 16 steps it has anyway */
-    chip_set_span
+    chip_set_span,
+    chip_set_glide
 };
 
 /* ---- Native character: gentle DC blocking, optional level quantisation ---- */

@@ -12,7 +12,7 @@
 
 /* the same for the bass figures */
 #define SC_NEW_STYLES_BASS_LOUD \
-    141, 163, 165, 168, 174
+    141, 163, 165, 168, 174, 170, 170, 170
 
 /* 0 to 2 */
 #define SC_NEW_STYLES_RICHNESS \

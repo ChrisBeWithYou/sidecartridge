@@ -45,6 +45,7 @@ SPEED_ONE_FOOT = 150   # BPM: two kicks on neighbouring 16ths
 GHOSTS_A_BAR = 5
 SLOTS = 48             # a bar in 80-tick slots
 NAME_MAX = 12
+SLIDE_PREV = 127       # SC_BAND_SLIDE_PREV
 LEN_MAX = 255          # tenths of a step: sc_band_bass_lens is one byte a note
 MOVES_MIN, TURNS_MIN = 10, 3
 
@@ -589,13 +590,30 @@ def short_comp(k: str, v: dict) -> dict:
             "retarget": "retarget" in v.get("flags", [])}
 
 
+def bass_slide(k: str, step: int, slide: list, room: float) -> tuple[int, int]:
+    """["glide", T]: from the pitch of the note before. ["scoop", N, T]: from N semitones below, above
+    if N is negative. T in 16ths, down to a quarter of one."""
+    if slide[0] == "glide" and len(slide) == 2:
+        start = SLIDE_PREV
+    elif slide[0] == "scoop" and len(slide) == 3 and slide[1] == int(slide[1]) and 1 <= abs(slide[1]) <= 12:
+        start = -int(slide[1])
+    else:
+        fail(f"bass {k}: the slide {slide} on {step}: [\"glide\", T] or [\"scoop\", 1 to 12, T]")
+    quarters = slide[-1] * 4
+    if quarters != int(quarters) or not 1 <= quarters <= 4 * room:
+        fail(f"bass {k}: the slide on {step} lasts {slide[-1]} 16ths: quarters of one, and at most the {room:g} "
+             "to the next note")
+    return start, int(quarters)
+
+
 def short_bass(k: str, v: dict) -> dict:
     n = int(v["div"]) * 4 * int(v["bars"])
     grid, lens = ["."] * n, [0] * n
     given = v.get("len", [0] * len(v["hits"]))
     if len(given) != len(v["hits"]):
         fail(f"bass {k}: {len(given)} lengths for {len(v['hits'])} notes")
-    for i, ((step, iv, fl), length) in enumerate(zip(v["hits"], given)):
+    slides = [(0, 0)] * n
+    for i, ((step, iv, fl, *slide), length) in enumerate(zip(v["hits"], given)):
         room = (v["hits"][(i + 1) % len(given)][0] - step - 1) % n + 1
         if not 0 <= length <= room:
             fail(f"bass {k}: the note on {step} lasts {length} steps, {room} are free")
@@ -605,9 +623,11 @@ def short_bass(k: str, v: dict) -> dict:
                  f"{LEN_MAX / 10:g}; flag it h to hold it to the next note")
         if grid[step - 1] != "." or set(fl) - set("angh"):
             fail(f"bass {k}: step {step}")
+        if slide:
+            slides[step - 1] = bass_slide(k, step, slide[0], room * 4 / int(v["div"]))
         grid[step - 1] = {"iv": iv, "acc": "a" in fl, "g": "g" in fl, "hold": "h" in fl}
     return {"kind": "pattern", "label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
-            "lens": lens}
+            "lens": lens, "slides": slides}
 
 
 def same_band(st: str, rows: list, s, arr: dict, rep: Report) -> None:

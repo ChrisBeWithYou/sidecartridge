@@ -105,6 +105,8 @@ static int put(const sc_band_bass_seg *s, int32_t at, int32_t until, int pitch, 
     out[n].length = (uint16_t)(end - tick);
     out[n].pitch = (uint8_t)pitch;
     out[n].tier = (uint8_t)tier;
+    out[n].slide = 0;
+    out[n].slide_len = out[n].joins = 0;
     return n + 1;
 }
 
@@ -160,7 +162,13 @@ int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_
             until = dur + shift; /* the second step has come closer */
         int tier = (st->flags & SC_BAND_B_ACCENT) ? ACCENT
                  : (st->flags & SC_BAND_B_GHOST) ? GHOST : NORMAL;
+        const int was = n;
         n = put(seg, at, until, root + st->iv, tier, out, n, max);
+        const sc_band_bass_slide *sl = &sc_band_bass_slides[fig->offset + (first_step + k) % steps];
+        if (n > was) {
+            out[was].slide = sl->from;
+            out[was].slide_len = sl->len;
+        }
     }
     return n;
 }
@@ -386,6 +394,29 @@ void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl
     plan->count = n;
 }
 
+void sc_band_bass_join(sc_band_bass_plan *plan, int32_t total_ticks)
+{
+    for (int i = 0; i < plan->count; ++i) {
+        sc_band_bass_note *b = &plan->note[i];
+        if (!b->slide_len || b->slide != SC_BAND_SLIDE_PREV)
+            continue;
+        sc_band_bass_note *was = &plan->note[(i + plan->count - 1) % plan->count];
+        const int32_t since = i > 0 ? b->tick - was->tick : b->tick - was->tick + total_ticks;
+        const int32_t gap = since - was->length;
+        b->slide = (int8_t)(was->pitch - b->pitch); /* the register is two octaves */
+        if (b->slide == 0 || gap > SC_PPQ) {
+            b->slide = 0;
+            b->slide_len = 0;
+            continue;
+        }
+        b->joins |= 1;
+        if (gap <= SC_TICKS_PER_16 && since <= UINT16_MAX) {
+            was->length = (uint16_t)since;
+            was->joins |= 2;
+        }
+    }
+}
+
 int sc_band_bass_plan_notes(const sc_band_bass_plan *plan, int64_t from, int64_t to,
                             sc_note *out, int max)
 {
@@ -409,7 +440,13 @@ int sc_band_bass_plan_notes(const sc_band_bass_plan *plan, int64_t from, int64_t
         nt->voice_count = 1;
         nt->accent = b->tier;
         nt->flags = (uint8_t)((b->tick == 0 ? SC_NOTE_ANCHOR : 0) |
-                              (b->tier == GHOST ? SC_NOTE_GHOST : 0));
+                              (b->tier == GHOST ? SC_NOTE_GHOST : 0) | (b->joins & 1 ? SC_NOTE_LEGATO : 0) |
+                              (b->joins & 2 ? SC_NOTE_TIED : 0));
+        if (b->slide_len) { /* never longer than the note */
+            const int ticks = b->slide_len * (SC_TICKS_PER_16 / 4);
+            nt->glide_semis = b->slide;
+            nt->glide_ticks = (uint16_t)(ticks < b->length ? ticks : b->length);
+        }
     }
     return n;
 }

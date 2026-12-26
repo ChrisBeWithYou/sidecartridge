@@ -48,6 +48,8 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
 #define BENCH_FEEL  "slow"
 /* A drummer with a clap and a percussionist who fill every 16th (tools/bandgen/samples.json). */
 #define BENCH_GROOVE "sample_crowd"
+/* A bass that glides into every 16th, from the same file. */
+#define BENCH_BASS   "sample_glide_crowd"
 
 /* The engine of a variant that has one for everybody. */
 static int engine_of(sc_bench_variant v)
@@ -93,9 +95,10 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         if (st->level < BENCH_LEVEL)
             st->level = BENCH_LEVEL;
         st->patch.engine = (uint8_t)(v == SC_BENCH_MIXED ? i % SC_ENGINE_COUNT : engine_of(v));
-        for (int k = 1; k < 255 && st->role == SC_SEAT_DRUMS; ++k) {
-            const char *groove = sc_pattern_id(SC_SEAT_DRUMS, (uint8_t)k);
-            if (groove && !strcmp(groove, BENCH_GROOVE))
+        const char *part = st->role == SC_SEAT_DRUMS ? BENCH_GROOVE : st->role == SC_SEAT_BASS ? BENCH_BASS : NULL;
+        for (int k = 1; k < 255 && part; ++k) {
+            const char *id = sc_pattern_id(st->role, (uint8_t)k);
+            if (id && !strcmp(id, part))
                 st->feel.pattern = (uint8_t)k;
         }
         (void)sc_seat_set_voice(st, k_sounds[st->patch.engine][i]);

@@ -51,6 +51,12 @@ typedef struct sc_engine_api {
      * note_on and before the first frame, for the timed effect sounds only (SC_FX_RISER, SC_FX_FALL)
      * and only when the note has a length; without it they take two seconds. NULL: the engine has none. */
     void (*set_span)(void *vs, uint32_t frames);
+    /* The note that has just begun starts `semis` away from its pitch (below 0: under it) and moves there in
+     * a straight line of semitones over `frames`. Called right after note_on and before the first frame, only
+     * for notes that glide. It takes the place of any slide the patch has at its start, and of a glide the
+     * engine does by itself. The note is a new one in every other way: where it comes from is the
+     * sequencer's business, not the voice's. Drums and effect sounds ignore it. NULL: the engine has none. */
+    void (*set_glide)(void *vs, float semis, uint32_t frames);
 } sc_engine_api;
 
 typedef struct sc_character_api {

@@ -48,8 +48,9 @@ typedef enum { SC_MACRO_TONE = 0, SC_MACRO_SHAPE, SC_MACRO_MOTION, SC_MACRO_SPAC
 
 enum {
     SC_NOTE_ANCHOR = 1 << 0, /* never moved early: bar one, slice boundaries */
-    SC_NOTE_LEGATO = 1 << 1,
-    SC_NOTE_GHOST  = 1 << 2
+    SC_NOTE_LEGATO = 1 << 1, /* takes over from the note before it in its seat, which ends here */
+    SC_NOTE_GHOST  = 1 << 2,
+    SC_NOTE_TIED   = 1 << 3  /* a legato note follows: sc_feel.length_pct leaves its length alone */
 };
 
 /* One note as the sequencer hands it to the voices. Grid position and feel offset
@@ -65,6 +66,8 @@ typedef struct sc_note {
     uint8_t  voice_count;
     uint8_t  accent;        /* 0 weak, 1 medium, 2 strong */
     uint8_t  flags;
+    int8_t   glide_semis;   /* it starts this far from its pitch ... */
+    uint16_t glide_ticks;   /* ... and is there after this long; 0 = no glide */
 } sc_note;
 
 /* ---- Harmony bus: chord slots ------------------------------------------ */

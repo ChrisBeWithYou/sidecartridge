@@ -6,6 +6,7 @@
 #include <string.h>
 
 #define MOVE_MS 5 /* a taken voice moves to its new place this fast */
+#define HAND_OVER_MS 8 /* long enough for a bass note not to click */
 
 void sc_voice_pool_init(sc_voice_pool *p, uint32_t sample_rate)
 {
@@ -131,6 +132,19 @@ void sc_voice_set_span(sc_voice *v, uint8_t role, int64_t frames)
 {
     if (SC_FX_TIMED(role) && frames > 0 && frames < INT32_MAX && v->api->set_span)
         v->api->set_span(v->state.bytes, (uint32_t)frames);
+}
+
+void sc_voice_set_glide(sc_voice *v, int semis, int64_t frames)
+{
+    if (semis != 0 && frames > 0 && frames < INT32_MAX && v->api->set_glide)
+        v->api->set_glide(v->state.bytes, (float)semis, (uint32_t)frames);
+}
+
+void sc_voice_hand_over(sc_voice_pool *p, uint8_t seat)
+{
+    for (int i = 0; i < SC_MAX_VOICES; ++i)
+        if (p->voices[i].active && p->voices[i].seat == seat && !p->voices[i].live)
+            sc_voice_fade(p, &p->voices[i], p->sample_rate * HAND_OVER_MS / 1000u);
 }
 
 void sc_voice_release(sc_voice_pool *p, sc_voice *v)

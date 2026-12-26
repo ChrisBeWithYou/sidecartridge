@@ -196,7 +196,7 @@ static int strikes(const sc_band_bass_plan *line, const sc_band_timeline *tl,
             if ((!chord && !on) || n >= SC_BAND_BASS_MAX_NOTES)
                 continue;
             if (out)
-                out[n] = (sc_band_bass_note){ t, 0, pitch, 1 };
+                out[n] = (sc_band_bass_note){ .tick = t, .pitch = pitch, .tier = 1 };
             ++n;
         }
         /* each to the next; the last one to the end of the chord */
@@ -229,7 +229,7 @@ void sc_band_bare_bass(sc_band_bass_plan *line, const sc_band_timeline *tl,
     }
     if (pick == 3) /* a line of one note a chord stays one */
         pick = 2;
-    sc_band_bass_plan bare; /* 4 KB of stack */
+    sc_band_bass_plan bare; /* 6 KB of stack */
     bare.count = strikes(line, tl, frames, sets[pick], pick == 0 && with ? drums->bars : 2,
                          bare.note);
     *line = bare;

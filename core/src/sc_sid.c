@@ -47,6 +47,7 @@
 #include "sc_sid.h"
 #include "sc_sid_waves.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
 #include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
@@ -603,6 +604,15 @@ static void sid_set_span(void *vs, uint32_t frames)
     ((sid_voice *)vs)->span = frames;
 }
 
+static void sid_set_glide(void *vs, float semis, uint32_t frames)
+{
+    sid_voice *v = (sid_voice *)vs;
+    if (v->d || SC_VOICE_IS_FX(v->role))
+        return;
+    v->slide = semis;
+    v->slide_mul = sc__glide_rate(semis, (float)frames / (float)SID_TICK);
+}
+
 static void sid_set_macro(void *vs, uint8_t macro, float value)
 {
     sid_voice *v = (sid_voice *)vs;
@@ -658,7 +668,7 @@ static uint8_t program(const sid_patch *p, float seconds)
 /* Settles towards 0 and returns where it was. */
 static float take_slide(sid_voice *v)
 {
-    const float was = v->slide, s = was * v->slide_mul;
+    const float was = v->slide, s = v->slide_mul < 0.0f ? sc__glide_next(was, v->slide_mul) : was * v->slide_mul;
     v->slide = s > 0.01f || s < -0.01f ? s : 0.0f;
     return was;
 }
@@ -1231,7 +1241,8 @@ const sc_engine_api sc_sid_engine = {
     sid_set_macro,
     sid_out,
     sid_set_hardware,
-    sid_set_span
+    sid_set_span,
+    sid_set_glide
 };
 
 /* ---- Native character: the way out ----------------------------------------------------
