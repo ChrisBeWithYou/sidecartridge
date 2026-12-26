@@ -48,17 +48,27 @@ static int32_t segment_start(const grid *g, int32_t t)
     return b > g->slot_start ? b : g->slot_start;
 }
 
+/* How far the steps after the first move onto the triplets of the bar. */
+static int32_t shift(const grid *g, int32_t seg)
+{
+    return g->p->div == 3 ? sc_band_on_triplet(seg) - seg : 0;
+}
+
 /* First grid position at or after `t` (t >= slot_start). */
 static int32_t snap(const grid *g, int32_t t)
 {
     int32_t seg = segment_start(g, t), next_bar = bar_start(t) + BAR;
-    int32_t at = seg + (t - seg + g->dur - 1) / g->dur * g->dur;
+    if (t == seg)
+        return seg;
+    int32_t first = seg + g->dur + shift(g, seg);
+    int32_t at = t <= first ? first : first + (t - first + g->dur - 1) / g->dur * g->dur;
     return at < next_bar ? at : next_bar;
 }
 
 static int step_index(const grid *g, int32_t t)
 {
-    return (t - segment_start(g, t)) / g->dur;
+    int32_t seg = segment_start(g, t);
+    return t == seg ? 0 : (t - seg - shift(g, seg)) / g->dur;
 }
 
 /* Step byte at grid position `t`. */

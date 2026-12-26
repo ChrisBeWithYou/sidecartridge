@@ -61,7 +61,10 @@ int sc_band_bass_segments(const sc_band_timeline *tl, const sc_harmony_frame *fr
                           sc_band_bass_seg out[SC_BAND_BASS_MAX_SEGS]);
 
 /* Pattern figure (sc_band_bass_id) over one segment. `first_step` is the figure step
- * that falls on seg->grid: 0, or the start of the second bar of a two-bar figure. */
+ * that falls on seg->grid: 0, or the start of the second bar of a two-bar figure. On a grid between
+ * the beats the steps of a triplet figure after the first go to the triplets of the bar
+ * (sc_band_on_triplet), and one that would come to the end of the segment is left out; but the last
+ * step of a bar, which leads into the next, takes the triplet before if that one is free. */
 int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_step,
                          sc_band_bass_note *out, int max);
 
