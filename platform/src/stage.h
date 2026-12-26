@@ -3,7 +3,8 @@
  * The flower has one petal per stated chord tone, an outer row that fills in as richness
  * adds tones, and the bass as its centre. The next chord waits as a bud in the corner,
  * flies in just before the change and opens on it. Each player jumps on the notes its own
- * seat really plays. Everything is drawn through a material (material.h), so the look
+ * seat really plays. What species the flower is and what lies behind it belongs to the style
+ * (flower_look.h; the chord's flower_spec says whose it is). Everything is drawn through a material (material.h), so the look
  * changes with the engine family while this file stays the same. */
 #ifndef SC_STAGE_H
 #define SC_STAGE_H
@@ -48,6 +49,7 @@ typedef struct stage_view {
     stage_levels level;      /* how loud the band is, smoothed; for the scenery */
     int    motion;           /* motion_level */
     int    degrade;          /* over the frame budget */
+    int    plain;            /* 1: the first flower and the chip's scenery, whatever the style */
 } stage_view;
 
 /* Clears the screen and draws the parts asked for. */

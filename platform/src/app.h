@@ -47,6 +47,8 @@ typedef struct app_options {
     char   gfx_shots[APP_PATH_MAX];    /* folder for --gfx-shots screenshots */
     char   prints_dir[APP_PATH_MAX];   /* for file prints; empty = prints/ beside the program */
     int    bench;                      /* 1 = run the kitchen-sink benchmark and exit */
+    char   stills[APP_PATH_MAX];       /* folder for --stills */
+    int    still_frames, stage_cost;
     int    capture_prints;             /* 1 = also keep every live print as a WAV file */
     char   captures_dir[APP_PATH_MAX]; /* for those; empty = captures/ beside the program */
     char   songs_dir[APP_PATH_MAX];    /* for songs; empty = songs/ beside the program, and none in tests */
