@@ -1,0 +1,350 @@
+/* The project page. Colours are the app's own (platform/src/theme.c and the materials):
+ * a near-black ground, warm white ink, amber for what is selected, and one colour per chip.
+ * Everything sits on the app's grid of 16-pixel cells in a column as wide as its screen,
+ * 640 pixels, so a screenshot is shown one pixel to one pixel. System fonts only. */
+
+:root {
+  color-scheme: dark;
+  --ground: #0b0b0d;
+  --plate: #16161a;
+  --well: #08090c;
+  --rule: #27272f;
+  --track: #6b6b78;
+  --ink: #ece8df;
+  --dim: #9c988f;
+  --focus: #ffd166;
+  --dark-ink: #1a1a1f;
+  --link: #8cc8ff;
+  --chip: #e8c340;
+  --fm: #e0709c;
+  --wave: #5fe3ff;
+  --sid: #9a90e0;
+  --quad: #b8d94a;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html {
+  background: var(--ground);
+  color: var(--ink);
+  font: 100%/1.5 system-ui, sans-serif;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+body { margin: 0; padding: 32px 16px 48px; }
+
+body > header, body > main, body > footer {
+  max-width: 640px;
+  margin: 0 auto;
+}
+
+h1, h2, h3, h4, p, ul, figure, pre { margin: 0; }
+p, ul, pre { margin-top: 16px; }
+ul { padding-left: 24px; }
+
+a { color: var(--link); text-underline-offset: 3px; }
+a:hover { color: var(--ink); }
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+code, pre {
+  font: 0.875rem/1.5 ui-monospace, monospace;
+}
+
+.skip {
+  position: absolute;
+  left: 16px;
+  top: -64px;
+  padding: 8px 16px;
+  background: var(--focus);
+  color: var(--dark-ink);
+  font-weight: 700;
+}
+.skip:focus { top: 16px; }
+
+/* ---- top ---- */
+
+.swatches { display: flex; gap: 8px; margin: 0 0 16px; }
+.swatches span { width: 16px; height: 16px; }
+.swatches span:nth-child(1) { background: var(--chip); }
+.swatches span:nth-child(2) { background: var(--fm); }
+.swatches span:nth-child(3) { background: var(--wave); }
+.swatches span:nth-child(4) { background: var(--sid); }
+.swatches span:nth-child(5) { background: var(--quad); }
+
+h1 {
+  font-size: 2.5rem;
+  line-height: 48px;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+.tagline {
+  margin-top: 8px;
+  color: var(--focus);
+  font-size: 1.25rem;
+  line-height: 1.4;
+  font-weight: 700;
+}
+
+nav ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 0;
+  list-style: none;
+  font-weight: 700;
+}
+nav a { display: inline-block; padding: 4px 0; }
+
+/* ---- sections ---- */
+
+main > section { margin-top: 64px; }
+
+h2 {
+  padding: 8px 16px;
+  background: var(--focus);
+  color: var(--dark-ink);
+  font-size: 1.125rem;
+  line-height: 32px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.group { margin-top: 48px; }
+
+h3 {
+  font-size: 1.5rem;
+  line-height: 32px;
+  font-weight: 800;
+}
+
+.links li { margin-top: 8px; }
+
+/* ---- a clip ---- */
+
+.clip {
+  --c: var(--chip);
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--plate);
+  border-left: 8px solid var(--c);
+}
+.clip[data-chip="fm"] { --c: var(--fm); }
+.clip[data-chip="wave"] { --c: var(--wave); }
+.clip[data-chip="sid"] { --c: var(--sid); }
+.clip[data-chip="quad"] { --c: var(--quad); }
+
+h4 { font-size: 1.125rem; line-height: 24px; font-weight: 700; }
+.clip > p { margin-top: 4px; }
+
+.clip audio { display: block; width: 100%; height: 48px; margin-top: 16px; }
+.clip audio:not([controls]) { display: none; }
+
+.player {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 16px;
+}
+
+.play {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 104px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: var(--c);
+  color: var(--dark-ink);
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 16px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.play::before {
+  content: "";
+  width: 0;
+  height: 0;
+  border-left: 12px solid currentColor;
+  border-top: 8px solid transparent;
+  border-bottom: 8px solid transparent;
+}
+.player.on .play::before {
+  width: 12px;
+  height: 16px;
+  border: 0;
+  border-left: 4px solid currentColor;
+  border-right: 4px solid currentColor;
+}
+.play:hover { background: var(--ink); }
+.play:disabled { background: var(--track); cursor: default; }
+
+.seek {
+  --p: 0%;
+  flex: 1;
+  min-width: 0;
+  height: 48px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  -webkit-appearance: none;
+  appearance: none;
+  cursor: pointer;
+}
+.seek::-webkit-slider-runnable-track {
+  height: 8px;
+  background: linear-gradient(to right, var(--c) var(--p), var(--track) var(--p));
+}
+.seek::-moz-range-track { height: 8px; background: var(--track); }
+.seek::-moz-range-progress { height: 8px; background: var(--c); }
+.seek::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 8px;
+  height: 24px;
+  margin-top: -8px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+}
+.seek::-moz-range-thumb {
+  width: 8px;
+  height: 24px;
+  border: 0;
+  border-radius: 0;
+  background: var(--ink);
+}
+
+.time {
+  flex: none;
+  min-width: 88px;
+  color: var(--dim);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.player.broken .time { min-width: 0; color: var(--ink); }
+
+.made { margin-top: 16px; }
+.made > span {
+  display: block;
+  color: var(--dim);
+  font-size: 0.75rem;
+  line-height: 16px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.made code {
+  display: block;
+  margin-top: 4px;
+  padding: 8px 12px;
+  background: var(--well);
+  overflow-wrap: anywhere;
+}
+.made code span { white-space: nowrap; }
+
+/* ---- pads: the regions of a chop print, four to a row ---- */
+
+.pads { margin-top: 16px; }
+.pads[hidden] { display: none; }
+.pads p { margin: 0; color: var(--dim); font-size: 0.875rem; }
+
+.pad-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  margin-top: 8px;
+}
+
+.pad {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  height: 64px;
+  padding: 2px 4px 0;
+  border: 2px solid var(--track);
+  border-radius: 0;
+  background: var(--well);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+}
+.pad span {
+  align-self: flex-start;
+  color: var(--dim);
+  font-size: 0.75rem;
+  line-height: 16px;
+  font-variant-numeric: tabular-nums;
+}
+.pad svg {
+  display: block;
+  width: 100%;
+  max-width: 58px;
+  height: 32px;
+  margin-top: 4px;
+  fill: currentColor;
+  shape-rendering: crispEdges;
+}
+.pad:hover { border-color: var(--ink); }
+.pad.on { border-color: var(--c); background: var(--c); color: var(--dark-ink); }
+.pad.on span { color: var(--dark-ink); }
+
+/* ---- screenshots: 640 by 480, one pixel to one pixel ---- */
+
+.shot { margin-top: 32px; }
+.shot img {
+  display: block;
+  width: 640px;
+  height: auto;
+  max-width: 100%;
+  box-shadow: 0 0 0 2px var(--rule);
+  image-rendering: pixelated;
+}
+.shot figcaption { margin-top: 8px; color: var(--dim); font-size: 0.875rem; }
+
+body > footer {
+  margin-top: 64px;
+  padding-top: 16px;
+  border-top: 2px solid var(--rule);
+  color: var(--dim);
+  font-size: 0.875rem;
+}
+footer p { margin: 0; }
+
+/* A narrow screen shows a screenshot at half size: on a screen with two device pixels to
+ * one CSS pixel that is again one pixel to one pixel, so it is left to the browser. */
+@media (max-width: 671px) {
+  h1 { font-size: 2rem; line-height: 40px; }
+  .shot img {
+    width: 320px;
+    margin: 0 auto;
+    image-rendering: auto;
+  }
+  .shot figcaption { max-width: 320px; margin-left: auto; margin-right: auto; }
+  .player { gap: 12px; }
+  .play { width: 88px; }
+  .time { min-width: 80px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html { scroll-behavior: smooth; }
+}
+
+@media (forced-colors: active) {
+  .play, .pad { border: 2px solid ButtonText; }
+  .seek::-webkit-slider-runnable-track { background: ButtonText; }
+  .seek::-webkit-slider-thumb { background: Highlight; }
+}

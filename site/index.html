@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>sidecartridge: the part of the band your sampler does not have</title>
+<meta name="description" content="An open-source music instrument for H700-based Linux handhelds. It starts from chords: a band plays a progression in the style you pick. Short clips of it, made by its command-line renderer.">
+<meta name="color-scheme" content="dark">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Crect width='8' height='8' fill='%230b0b0d'/%3E%3Cpath fill='%23f4b43c' d='M3 1h2v2H3zM1 3h2v2H1zM5 3h2v2H5zM3 5h2v2H3z'/%3E%3Crect x='3' y='3' width='2' height='2' fill='%233fbfae'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body>
+<!--
+  This file is the page as it is written. tools/site/build_site.py copies it into the built
+  site and fills two places: the clips, from site/clips.txt, and the commit in the footer.
+  The page must ask for nothing from another host: no fonts, scripts, styles or pictures.
+-->
+<a class="skip" href="#listen">Skip to the clips</a>
+
+<header>
+  <p class="swatches" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span></p>
+  <h1>sidecartridge</h1>
+  <p class="tagline">The part of the band your sampler does not have.</p>
+  <p>sidecartridge is an open-source music instrument for small Linux handhelds built on
+  the H700 chip, with desktop builds for Windows and Linux. It starts from chords: a band
+  plays a progression in the style you pick, and when a chord changes, every player follows
+  it. The loops are made to be recorded and chopped by a hardware sampler.</p>
+  <nav aria-label="On this page">
+    <ul>
+      <li><a href="#listen">Listen</a></li>
+      <li><a href="#screens">Screens</a></li>
+      <li><a href="#status">Status</a></li>
+      <li><a href="https://github.com/ChrisBeWithYou/sidecartridge">Source</a></li>
+    </ul>
+  </nav>
+</header>
+
+<main>
+  <figure class="shot">
+    <img src="images/stage-16bit.png" width="640" height="480" alt="The Stage screen with the 16-bit FM chip: a chord flower with shaded petals for the chord F add9, in front of purple mountains and a checkered floor, with five players below it. Style: afrobeat, 112 BPM.">
+    <figcaption>The Stage, with the 16-bit FM chip. A chord flower and the players move with
+    the music.</figcaption>
+  </figure>
+
+  <section id="listen" aria-labelledby="listen-title">
+    <h2 id="listen-title">Listen</h2>
+    <p>Every clip on this page was made by <code>sc_render</code>, the command-line renderer
+    in the repository. It runs the same engine as the app. Under each clip is the line that
+    made it, so anyone can make it again.</p>
+
+    <!-- CLIPS -->
+
+    <section class="group" aria-labelledby="how-title">
+      <h3 id="how-title">How the files got here</h3>
+      <p>The script that builds this page renders each clip, turns it up by one fixed amount
+      so that the clips are about equally loud, fades its last few milliseconds and encodes
+      it as an MP3. There is no limiter, compressor or equaliser between the renderer and
+      what you hear. <a href="clips.txt">The list of clips</a> has the amounts.</p>
+    </section>
+  </section>
+
+  <section id="screens" aria-labelledby="screens-title">
+    <h2 id="screens-title">Screens</h2>
+    <p>All screenshots are from the desktop build at 640 by 480, the size of the main target
+    screen. Each chip has its own look.</p>
+
+    <figure class="shot">
+      <img src="images/stage-8bit.png" width="640" height="480" loading="lazy" alt="The Stage screen with the 8-bit chip: a blue pixel-art flower for the chord F add9 on a black background, with four players drawn as flat shapes below it. Style: soul, 112 BPM.">
+      <figcaption>The Stage with the 8-bit chip.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="images/stage-wave.png" width="640" height="480" loading="lazy" alt="The Stage screen with the wavetable chip: a glowing amber flower for the chord A minor over a landscape of blue waves with one bright line through it, an orange horizon, and five players lit from inside. Style: synthwave, 112 BPM.">
+      <figcaption>The wavetable chip. The landscape is a table of waves that moves with the
+      chords and the bass.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="images/stage-6581.png" width="640" height="480" loading="lazy" alt="The Stage screen with the 6581-style chip: a flower for the chord A minor built from character cells in woven shades of ochre, on a dark blue field with brown and lavender raster bars and a lavender border, with four players below it that each show how far their filter is open. Style: soul, 112 BPM.">
+      <figcaption>The 6581-style chip. Raster bars swing with the beats in a palette of 16
+      colours.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="images/picker-chip-16bit.png" width="640" height="480" loading="lazy" alt="The band page with the CHIP row open on 16-bit FM, and rows for style, busy, players and effects below it.">
+      <figcaption>The band page: chip, style, how busy the band is, who plays and the sound
+      each player has.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="images/melody-8bit.png" width="640" height="480" loading="lazy" alt="The Stage with the melody strip: eight notes, four on the D-pad and four on the face buttons, two of them lit.">
+      <figcaption>Melody: eight notes that fit the chord you hear, on the D-pad and the face
+      buttons.</figcaption>
+    </figure>
+    <figure class="shot">
+      <img src="images/print-chops.png" width="640" height="480" loading="lazy" alt="The Print page set to 16 chops, with rows for slices, drums, count-in and output, a summary, and one large print button.">
+      <figcaption>The Print page, set to a chop-ready loop in 16 slices.</figcaption>
+    </figure>
+  </section>
+
+  <section id="status" aria-labelledby="status-title">
+    <h2 id="status-title">Status</h2>
+    <p>Early. There is no release and nothing to download yet: you build it from source, for
+    Windows or Linux, or as a PortMaster package for a handheld. Expect things to change.
+    "sidecartridge" is a working title.</p>
+    <ul class="links">
+      <li><a href="https://github.com/ChrisBeWithYou/sidecartridge">The repository</a></li>
+      <li><a href="https://github.com/ChrisBeWithYou/sidecartridge#readme">The README</a>:
+      what works today, what does not yet, the controls and how to build it</li>
+    </ul>
+    <p>sidecartridge is licensed under the
+    <a href="https://github.com/ChrisBeWithYou/sidecartridge/blob/main/LICENSE">MIT License</a>.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Clips rendered from commit <code><!-- COMMIT --></code>. This page loads nothing from
+  other sites.</p>
+</footer>
+</body>
+</html>
