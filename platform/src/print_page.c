@@ -238,6 +238,10 @@ void print_page_summary(const print_page *p, const sc_song *edit, uint32_t muted
         out->ok = 0;
         out->why = "Everybody is left out";
     }
+    if (!edit->chord_count && p->what != WHAT_DRUM_SHOTS) {
+        out->ok = 0;
+        out->why = "No chords yet";
+    }
 }
 
 /* ---- A live print under way ----------------------------------------------------------------- */

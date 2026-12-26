@@ -21,8 +21,8 @@
  *  - One that is sent to: feed it the middle, like the echo. Give it two outputs that
  *    differ, add one to the middle and the other to the side. Mono then hears the first alone,
  *    so the two never have to match.
- *  - One on the whole mix (tape, vinyl): run it on the middle and on the side after the low cut,
- *    both with the same moving delay. Noise: one source for the middle, another for the side.
+ *  - One on the whole mix (sc_tape.c, sc_vinyl.c): run it on the middle and on the side after the low
+ *    cut, both with the same moving delay. Noise: one source for the middle, another for the side.
  *  - A state must forget in a bounded time or be a function of the position in the loop; a
  *    recursive filter on the side would keep passes of a loop from being equal.
  */

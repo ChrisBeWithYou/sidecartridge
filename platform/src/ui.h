@@ -1,6 +1,7 @@
 /* Interface screens on top of the drawing layer: the Stage with the title over it at the start,
- * the graphics demo (cartridges, type, the swap) and BLOOM, alongside the debug HUD that main.c
- * still draws. With the debug setting Select switches the HUD and the Stage; the other two only
+ * the Chords screen, where the progression is written, the graphics demo (cartridges, type, the
+ * swap) and BLOOM, alongside the debug HUD that main.c still draws. Select with R1 switches the Stage
+ * and the chords. With the debug setting Select switches the HUD and the Stage; the other two only
  * open by option, and there a Select tap leads to the Stage.
  *
  * The interface never touches engine state. It reads sc_stats snapshots and the
@@ -14,6 +15,8 @@
 #include "bindings.h"
 #include "bloom.h"
 #include "cart.h"
+#include "chord_edit.h"
+#include "chord_keys.h"
 #include "gfx.h"
 #include "input.h"
 #include "melody.h"
@@ -26,7 +29,8 @@
 #include "sc/sc.h"
 #include "sc/sc_events.h"
 
-typedef enum { SCREEN_HUD = 0, SCREEN_DEMO, SCREEN_BLOOM, SCREEN_STAGE, SCREEN_COUNT } ui_screen;
+typedef enum { SCREEN_HUD = 0, SCREEN_DEMO, SCREEN_BLOOM, SCREEN_STAGE, SCREEN_CHORDS,
+               SCREEN_COUNT } ui_screen;
 
 #define UI_PENDING 1024
 
@@ -81,6 +85,10 @@ typedef struct ui_state {
     uint64_t   now_us;       /* of the frame, on the clock of the button events */
     int        out_h;        /* of the screen */
 
+    /* the Chords screen */
+    const chord_edit *chords; /* main.c's; it makes every change */
+    chord_keys keys;
+    chord_press gesture;     /* the last press that meant something there */
     title_state title;       /* the start screen over the Stage */
 
     /* the help page lies over any screen; any button closes it */

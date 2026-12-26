@@ -513,13 +513,32 @@ static void check_print_rules(void)
     free(x.x);
     free(y.x);
 
-    /* One-shots are dry. */
+    /* One-shots of chords repeat too, in slices as much longer in whole beats; the drums have no echo. */
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        s.seats[i].room = dry.seats[i].room = 0;
     for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind) {
+        sc_shots_plan u, v;
         take_buf a = { NULL, 0, 0 }, b = { NULL, 0, 0 };
+        CHECK(sc_shots_plan_make(&s, kind, 44100u, &u));
+        CHECK(sc_shots_plan_make(&dry, kind, 44100u, &v));
         t = te_make(44100u, 256u);
-        CHECK(sc_shots_render(t.e, &s, kind, collect, &a) > 0);
-        CHECK(sc_shots_render(t.e, &dry, kind, collect, &b) > 0);
-        CHECK(a.n == b.n && SAME(a.x, b.x, a.n));
+        CHECK(sc_shots_render(t.e, &s, kind, collect, &a) == u.frames);
+        CHECK(sc_shots_render(t.e, &dry, kind, collect, &b) == v.frames);
+        if (kind == SC_SHOTS_DRUMS) {
+            CHECK(a.n == b.n && SAME(a.x, b.x, a.n));
+        } else {
+            const size_t R = (size_t)u.slice_frames, H = (size_t)u.hit_frames, beat = H / 4;
+            sc_echo_cfg cfg;
+            CHECK(sc__echo_config(&s, 1u << sc_song_find_seat(&s, SC_SEAT_CHORDS), 44100u, &cfg));
+            CHECK(u.slices == v.slices && H == v.slice_frames && (int64_t)R >= (int64_t)H + sc__echo_span(&cfg) &&
+                  R <= H + (size_t)sc__echo_span(&cfg) + beat + 4 && (R - H) % beat <= 4);
+            for (size_t k = 0; k < u.hits; ++k) {
+                const size_t at = k < u.hits / 2 ? k : u.slices / 2 + k - u.hits / 2;
+                const float *hit = a.x + 2 * R * at;
+                CHECK(buf_peak(hit + 2 * H, beat) > 0.001f || at >= u.slices / 2);
+                CHECK_MSG(buf_peak(hit + 2 * (R - 882), 2 * 882) < 0.0006f, "slice %zu still sounds", at);
+            }
+        }
         free(a.x);
         free(b.x);
         te_free(&t);

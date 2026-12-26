@@ -56,5 +56,7 @@ uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
 
 /* 1 and the slices' kind for a one-shot print. */
 int print_job_shots(print_kind kind, uint8_t *shots);
+/* What a one-shot print will be, in the job's take. False for any other kind. */
+bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate, sc_shots_plan *out);
 
 #endif /* SC_PRINT_FILE_H */

@@ -50,8 +50,9 @@ static void usage(FILE *f)
         "                           screenshots. Each line is a time in ms and one of:\n"
         "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp\n"
         "Screens\n"
-        "  --screen NAME            start screen: title (default), stage, hud, demo or bloom. hud\n"
-        "                           is the test readout, and the default of self-tests and scripts\n"
+        "  --screen NAME            start screen: title (default), stage, chords, hud, demo or\n"
+        "                           bloom. hud is the test readout, and the default of self-tests\n"
+        "                           and scripts\n"
         "  --debug, --no-debug      a Select tap switches between the Stage and the test readout;\n"
         "                           the app opens on the readout (default off)\n"
         "  --title-sound            the start screen plays the first chord (default off)\n"
@@ -149,8 +150,8 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
     if (!strcmp(key, "screen")) {
-        static const char *const names[] = { "hud", "demo", "bloom", "stage" };
-        for (int i = 0; i < 4; ++i)
+        static const char *const names[] = { "hud", "demo", "bloom", "stage", "chords" };
+        for (int i = 0; i < (int)(sizeof names / sizeof names[0]); ++i)
             if (!strcmp(val, names[i])) { o->start_screen = i; return 0; }
         if (!strcmp(val, "title")) { o->start_screen = START_TITLE; return 0; }
         return -1;

@@ -35,7 +35,7 @@ typedef struct app_options {
     char   screenshot[APP_PATH_MAX];   /* BMP written by --self-test */
     char   config_path[APP_PATH_MAX];
     char   style[48];                  /* band style id to start with; empty = demo */
-    int    start_screen;               /* 0 debug HUD, 1 graphics demo, 2 BLOOM, 3 Stage; or START_TITLE */
+    int    start_screen;               /* 0 debug HUD, 1 graphics demo, 2 BLOOM, 3 Stage, 4 Chords; or START_TITLE */
     int    debug;                      /* 1 = Select also reaches the debug HUD */
     int    title_sound;                /* 1 = the start screen plays the first chord */
     int    engine;                     /* the chip to start with (sc_engine_id) */

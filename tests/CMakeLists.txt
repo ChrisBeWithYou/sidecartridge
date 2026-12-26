@@ -43,6 +43,8 @@ set(SC_TESTS
   test_stereo
   test_tone
   test_room
+  test_tape
+  test_vinyl
 )
 
 foreach(t IN LISTS SC_TESTS)
@@ -53,6 +55,19 @@ foreach(t IN LISTS SC_TESTS)
   endif()
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
+
+# Songs as files. With sc_render to try it as a program, so not when that was built for another
+# machine; the test then also renders less, because it runs under an emulator.
+add_executable(test_song_file test_song_file.c)
+target_link_libraries(test_song_file PRIVATE sc_song_file sc_core sc_core_internal sc_warnings)
+target_compile_definitions(test_song_file PRIVATE
+  SONG_EXAMPLE="${PROJECT_SOURCE_DIR}/docs/design/song-example.song")
+if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME test_song_file COMMAND test_song_file $<TARGET_FILE:sc_render>)
+  add_dependencies(test_song_file sc_render)
+else()
+  add_test(NAME test_song_file COMMAND test_song_file)
+endif()
 
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 

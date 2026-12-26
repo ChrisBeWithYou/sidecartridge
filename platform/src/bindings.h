@@ -9,10 +9,12 @@
 #include <stddef.h>
 
 /* Where a binding holds: the screens in the order of ui_screen, then the rows of the picker
- * in the order of picker_row, then the Print page, and the start screen last. */
+ * in the order of picker_row, then the Print page, then the Chords screen and its detail view, and
+ * the start screen last. */
 typedef enum {
     CTX_HUD = 0, CTX_DEMO, CTX_BLOOM, CTX_STAGE,
     CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
+    CTX_CHORDS, CTX_DETAIL,
     CTX_TITLE,
     CTX_COUNT
 } binding_context;
@@ -26,6 +28,7 @@ typedef enum {
     ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
     ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
     ACT_OCTAVE,                      /* works while it is held (melody.h) */
+    ACT_WRITE,                       /* between the Stage and the Chords screen */
     /* main.c's: they change the band, the transport or the sound output */
     ACT_FOR_MAIN,
     ACT_PLAY = ACT_FOR_MAIN, ACT_NOTE, ACT_TEMPO_UP, ACT_TEMPO_DOWN,
@@ -33,6 +36,9 @@ typedef enum {
     ACT_STYLE_PREV, ACT_STYLE_NEXT, ACT_OUT_PREV, ACT_OUT_NEXT,
     ACT_TAKE, ACT_RICH_LESS, ACT_RICH_MORE, ACT_DRUMS, ACT_CHORDS, ACT_TEST_PREV, ACT_TEST_NEXT,
     ACT_MUTE, ACT_FILL, ACT_HOME, ACT_MELODY,
+    /* the Chords screen; ui_state.gesture says which button and what was held with it */
+    ACT_PLACE, ACT_SLOT, ACT_PART, ACT_BANK, ACT_DELETE, ACT_UNDO, ACT_REDO,
+    ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
     ACT_PRINT_STOP,                  /* any button during a live print; not in the table */
     ACT_BEGIN,                       /* leaves the start screen: the band plays */
@@ -49,12 +55,14 @@ typedef enum {
 
 /* The function button, only ever shown. */
 #define BTN_MENU BTN_COUNT
+/* For ui_binding.hold: any one of the four directions. */
+#define HOLD_DPAD (BTN_COUNT + 1)
 
 typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND } binding_alt;
 
 typedef struct ui_binding {
     uint16_t    where;   /* a bit per binding_context */
-    int8_t      hold;    /* L1, R1 or Select it is pressed with, -1 = none */
+    int8_t      hold;    /* the button it is pressed with, or HOLD_DPAD; -1 = none */
     uint8_t     key;     /* app_button, perhaps with KEY_TAP or KEY_LONG */
     uint8_t     action;
     uint16_t    show;    /* buttons drawn for it, a bit each; 0 = told by the entry before */

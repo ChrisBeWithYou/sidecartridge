@@ -16,7 +16,9 @@
 #include "sc_rng.h"
 #include "sc_room.h"
 #include "sc_stereo.h"
+#include "sc_tape.h"
 #include "sc_tone.h"
+#include "sc_vinyl.h"
 
 #define SC_VERSION_STRING "0.1.0"
 
@@ -174,6 +176,10 @@ typedef struct sc_live {
     int64_t  landed;             /* where the last fill landed, and on what: the groove's */
     uint16_t landed_mask;        /* own hits there on the same drums are left out */
     uint16_t refused;
+
+    /* Live notes waiting for their point, in the order they were asked for. */
+    struct { int64_t at; uint16_t velocity; uint8_t seat, pitch, length_16ths; } note[SC_LIVE_NOTES];
+    int      notes;
 } sc_live;
 
 /* ---- Engine -------------------------------------------------------------- */
@@ -243,6 +249,8 @@ struct sc_engine {
     sc_ens_rack    ens;     /* and its lines follow those */
     sc_room        room;    /* and so on */
     sc_tone_rack   tone;
+    sc_tape        tape;    /* on the whole mix; its lines come last */
+    sc_vinyl       vinyl;
     sc_side_bus    side[2]; /* low cut of the side: the mix, the stem of a print */
     float          width;   /* smoothed */
 
@@ -268,6 +276,10 @@ struct sc_engine {
     float    side_buf[SC_MAX_SEATS][SC_CHUNK]; /* the seats' own width, before spread and pan */
     float    kit_buf[SC_CHUNK]; /* the drums again, each piece as loud as the room gets it */
     float    mid_out[2][SC_CHUNK], side_out[2][SC_CHUNK]; /* the mix, the stem */
+    /* A one-shot slice (sc_print_file.c): a loop of its own for tape and vinyl, and the start of the
+     * song's loop for whatever else moves with it. len 0 = none. */
+    struct { int64_t from; int32_t len; uint32_t number; uint8_t turning; } slice;
+    float    noise[SC_NOISE_LEN]; /* what tape and vinyl read theirs from */
 };
 
 #define SC_ENGINE_MAGIC 0x53434531u
@@ -288,6 +300,13 @@ void    sc__live_play(sc_engine *e, int64_t pos); /* fill hits due; after them *
 /* True if this note of the queue is not to be played. */
 bool    sc__live_drops(const sc_engine *e, const sc_event *ev);
 void    sc__live_stats(const sc_engine *e, sc_stats *s);
+/* A live note waits for its point; false if it is to be played now. */
+bool    sc__live_hold(sc_engine *e, uint8_t seat, uint8_t pitch, const sc_cmd *c);
+/* Takes a waiting note back; seat SC_MAX_SEATS: all of them. */
+void    sc__live_unhold(sc_engine *e, uint8_t seat, uint8_t pitch);
+/* Plays a live note at `frame`, for length_16ths or until it is let go (0). */
+void    sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t velocity,
+                             uint8_t length_16ths, int64_t frame);
 
 /* Prints (sc_print.c), audio thread. */
 static inline bool sc__printing(const sc_engine *e)

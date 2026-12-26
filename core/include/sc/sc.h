@@ -381,6 +381,13 @@ typedef struct sc_song {
     int8_t   space;          /* ask for (sc_seat.tone; echo and room). 0 = as they are, -100 = none,
                                 100 = as much as suits each role, also on seats that have none.
                                 sc_song_set_tone() and sc_song_set_space() take plain amounts */
+    uint8_t  tape;           /* 0..100: the whole mix as if it came off a cassette: rounder, duller, a
+                                little out of tune now and then, with hiss in the upper third. 0 =
+                                off, and higher values count as 100 (sc_tape.c) */
+    uint8_t  vinyl;          /* the same for a record: crackle, a little duller, the lows in the
+                                centre. With both on the tape comes first. No style asks for either;
+                                sc_song_apply_style() sets both to 0. The noise of both is another
+                                one in every take and repeats with the loop (sc_vinyl.c) */
     uint8_t  drums_next;     /* 1 = where a feel has newer parts than the ones older songs play
                                 (grooves of its own style, in a few styles chords and bass too),
                                 it gets them. Set it before sc_song_apply_style() or
@@ -532,7 +539,7 @@ typedef enum {
     SC_CMD_STOP,          /* notes are released, and they and the echo ring out (the echo within
                              a bar); a print is cut to silence */
     SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line */
-    SC_CMD_NOTE_ON,       /* u.live: play now, for auditioning and latency tests */
+    SC_CMD_NOTE_ON,       /* u.live: play now or on the next beat, for auditioning */
     SC_CMD_NOTE_OFF,      /* u.live */
     SC_CMD_ALL_NOTES_OFF,
     SC_CMD_PRINT,         /* u.print: print the song that is playing or loaded. What is
@@ -566,6 +573,11 @@ typedef enum {
  *    to the beat but is played a little early is muted, or comes back, with the beat.
  *  - While stopped there is no beat to wait for, so everything takes effect at once.
  *
+ * A live note can wait for a musical point in the same way (u.live.quantize) and end by itself
+ * (u.live.length_16ths). SC_CMD_NOTE_OFF for a note still waiting takes it back, and so do
+ * SC_CMD_ALL_NOTES_OFF, SC_CMD_STOP, SC_CMD_PLAY and a print. At most SC_LIVE_NOTES wait; one more
+ * is not played. A waiting note starts after the band's own notes of the same frame.
+ *
  * A fill replaces the drummer's part from now on and ends on the next line with a hit there;
  * the first hit comes on the next 16th (swung as the groove is). Which fill it is depends only
  * on the take, the bar and the 16th it starts on. Another SC_CMD_FILL replaces the one playing.
@@ -593,12 +605,16 @@ typedef enum {
                               the crash. 2: louder with kicks on the beats, crash and kick.
                               A fill that lands inside a bar lands on the kick, 2 on both */
 
+#define SC_LIVE_NOTES 16   /* live notes that can wait at the same time */
+
 typedef struct sc_cmd {
     uint8_t type;
     union {
         const sc_song *song; /* must stay valid until a later SC_CMD_SONG replaces it
                                 and sc_stats.song_serial has advanced */
-        struct { uint8_t seat, pitch; uint16_t velocity; } live;
+        struct { uint8_t seat, pitch; uint16_t velocity;
+                 uint8_t quantize;          /* sc_quantize; 0 = now */
+                 uint8_t length_16ths; } live; /* 0 = until its SC_CMD_NOTE_OFF */
         sc_print print;
         struct { uint8_t seat, on, quantize; } mute; /* on: 1 = mute; quantize: sc_quantize.
                                 The newest command for a seat replaces one still waiting */
@@ -754,9 +770,14 @@ uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
 uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
                           uint32_t first_take, uint32_t takes, sc_print_sink sink, void *user);
 
-/* One-shots: one hit per slice, all slices equally long, without echo, room, tone or ensemble. Every slice starts from
- * rest on its hit and has faded to true zeros by its end. Both channels are the same. One gain for the whole set brings its loudest
- * sample to about -4.4 dBFS, so it is rendered twice, the first time to measure. */
+/* One-shots: one hit per slice, all slices equally long. An effect that is on is in the print, as
+ * the seat has it at the start of the loop: tone (a sweep stands still there), ensemble, width,
+ * echo and room (each hit has its own tail, and every slice is as much longer as that takes), tape
+ * and vinyl (each slice has noise of its own). A spare slice is silent. Every slice starts from rest
+ * on its hit and has faded to true zeros by its end. The chords are voiced as the song's take has
+ * them. One gain for the whole set brings the loudest sample of its mono sum to about -4.4 dBFS;
+ * without width both channels are that sum. So it is rendered twice, the first time to measure
+ * (three times with tape or vinyl). */
 typedef enum {
     SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
                            open and pedal hat, ride, crash, low, mid, high and floor tom), then
@@ -772,7 +793,9 @@ typedef enum {
 typedef struct sc_shots_plan {
     uint32_t slices;        /* 0: nothing to print (no chords seat) */
     uint32_t hits;          /* slices that are not silent */
-    uint64_t slice_frames;  /* drums: 2 s; chords: one bar at the song's tempo */
+    uint64_t hit_frames;    /* drums: 2 s; chords: one bar at the song's tempo */
+    uint64_t slice_frames;  /* the same, or longer by the tail if echo, room or ensemble are on: until
+                               nothing is left of them, for chords in whole beats */
     uint64_t frames;        /* slices * slice_frames */
 } sc_shots_plan;
 
@@ -896,6 +919,10 @@ bool sc_style_rhythm(int style, int tier, sc_rhythm *out);
 int         sc_style_count(void);
 const char *sc_style_id(int style);     /* NULL out of range */
 const char *sc_style_label(int style);  /* display text, UTF-8 */
+/* The name of a pattern (sc_feel.pattern) a role plays from the band tables: comp patterns for
+ * chords, figures for bass, grooves for drums. NULL for 0, out of range and roles without a table.
+ * Patterns may be numbered anew when the tables grow, their names stay: store the name. */
+const char *sc_pattern_id(uint8_t role, uint8_t pattern);
 int         sc_progression_count(void);
 const char *sc_progression_id(int prog);
 

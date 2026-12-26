@@ -27,6 +27,7 @@ endif()
 
 add_subdirectory(core)
 add_subdirectory(tools/print)
+add_subdirectory(tools/song)
 add_subdirectory(tools/bench)
 
 if(SC_BUILD_TOOLS)
