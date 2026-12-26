@@ -6,6 +6,9 @@
 #include "sc_rng.h"
 #include "test_util.h"
 
+#include <float.h>
+#include <locale.h>
+
 #ifdef _WIN32
 #include <direct.h>
 #define make_dir(p) _mkdir(p)
@@ -323,6 +326,87 @@ static void test_versions(void)
     CHECK(reads(&d, HEAD CHORDS "end\n") && g_rep.warnings == 0);
     CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 && d.song.tape == 0 && d.song.vinyl == 0 &&
           d.band.muted == 0 && d.song.swing_pct == 50 && d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
+}
+
+/* ---- Numbers with a point --------------------------------------------------------------------- */
+
+#define FLOATS 42 /* the tempo, the band's one and five of every seat */
+
+static float *float_at(song_doc *d, int i)
+{
+    sc_seat *st = &d->song.seats[(i - 2) / 5];
+    return i == 0 ? &d->song.tempo_bpm : i == 1 ? &d->band.chords_tone
+         : (i - 2) % 5 == 0 ? &st->level : &st->patch.macros[(i - 2) % 5 - 1];
+}
+
+/* Song k of `count`: every field that has a point goes through its whole range, in even steps, in numbers
+ * of a few decimals, and with any bits. */
+static void float_song(song_doc *d, int k, int count)
+{
+    for (int i = 0; i < FLOATS; ++i) {
+        const float lo = i == 0 ? 20.0f : 0.0f, hi = i == 0 ? 400.0f : i >= 2 && (i - 2) % 5 == 0 ? 4.0f : 1.0f;
+        const uint32_t r = rnd((uint32_t)k, (uint32_t)i);
+        const float part = ((float)k + (float)i / FLOATS) / (float)(count - 1);
+        float v = lo + (hi - lo) * part;
+        if (k % 3 == 1) {
+            const uint32_t ten = r % 4u == 0 ? 10u : r % 4u == 1 ? 100u : r % 4u == 2 ? 1000u : 10000u;
+            v = lo + (float)((r >> 2) % (uint32_t)((hi - lo) * (float)ten + 1.0f)) / (float)ten;
+        } else if (k % 3 == 2) {
+            memcpy(&v, &r, sizeof v);
+            v = v != v ? lo : fabsf(v);
+            while (i == 0 && v < lo) v = v * 2.0f + 1.0f;
+        }
+        *float_at(d, i) = v < lo ? lo : v > hi ? hi : v;
+    }
+    if (k == 0)
+        for (int i = 1; i < FLOATS; ++i) /* and the smallest there are */
+            *float_at(d, i) = i == 2 ? -0.0f : i & 1 ? FLT_MIN / (float)i : FLT_MIN / 8388608.0f;
+}
+
+/* Every number comes back to the last bit and is written the same, whatever the locale. */
+static void test_points(int count)
+{
+    static const char *const comma[] = { "de_DE.UTF-8", "de_DE", "de-DE", "fr_FR.UTF-8", "fr-FR", "ps_AF.UTF-8", "ps-AF" };
+    song_doc d, back;
+    song_doc_init(&d);
+    d.song.chord_count = 1;
+    int locales = 0;
+    for (int at = -1; at < (int)(sizeof comma / sizeof comma[0]); ++at) {
+        const int songs = at < 0 ? count : count / 20;
+        uint64_t numbers = 0;
+        if (at >= 0 && !setlocale(LC_ALL, comma[at]))
+            continue;
+        char here[8];
+        snprintf(here, sizeof here, "%.1f", 0.5);
+        if (at >= 0 && !strcmp(here, "0.5")) {
+            setlocale(LC_ALL, "C");
+            continue;
+        }
+        for (int k = 0; k < songs; ++k) {
+            setlocale(LC_ALL, "C");
+            float_song(&d, k, songs);
+            CHECK(song_write(&d, g_again, sizeof g_again) > 0);
+            if (at >= 0)
+                setlocale(LC_ALL, comma[at]);
+            const bool written = song_write(&d, g_text, sizeof g_text) > 0, read = written && reads(&back, g_text);
+            CHECK_MSG(read && g_rep.warnings == 0, "line %d: %s", g_rep.error.line, g_rep.error.text);
+            CHECK_MSG(!strcmp(g_text, g_again), "song %d is another text", k);
+            for (int i = 0; read && i < FLOATS; ++i, ++numbers)
+                CHECK_MSG(!memcmp(float_at(&d, i), float_at(&back, i), sizeof(float)), "%.9g", (double)*float_at(&d, i));
+        }
+        if (at >= 0) {
+            CHECK(reads(&back, "sidecartridge song 1.0\ntempo = 93.7\nkey = C major\n[chords]\nend\n") &&
+                  back.song.tempo_bpm == 93.7f);
+            CHECK(!reads(&back, "sidecartridge song 1.0\ntempo = 93,7\nkey = C major\n[chords]\nend\n"));
+            snprintf(here, sizeof here, "%.1f", 0.5);
+            CHECK(strcmp(here, "0.5") != 0); /* the caller's locale is as it was */
+            ++locales;
+        }
+        printf("numbers in %s: %.0f\n", at < 0 ? "the C locale" : comma[at], (double)numbers);
+        setlocale(LC_ALL, "C");
+    }
+    if (locales == 0)
+        printf("numbers: no locale with another decimal point here\n");
 }
 
 /* ---- Files that are wrong --------------------------------------------------------------------- */
@@ -876,6 +960,7 @@ int main(int argc, char **argv)
     test_styles(&t, native);
     test_every_field(&t);
     test_chords();
+    test_points(native ? 20000 : 1000);
     test_by_hand();
     test_versions();
     test_wrong();
