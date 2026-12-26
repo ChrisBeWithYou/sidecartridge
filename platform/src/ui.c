@@ -43,6 +43,8 @@ static int writing(const ui_state *u)
 /* Which part of the binding table holds now. */
 static int context(const ui_state *u)
 {
+    if (u->printing)
+        return CTX_PRINTING;
     if (u->sheet.kind)
         return CTX_SONGS + u->sheet.kind - SHEET_SONGS;
     if (ui_title(u))
@@ -504,10 +506,12 @@ static int button_down(ui_state *u, int button, int layer, int select, uint64_t 
         u->note[0] = '\0';
         u->t_note = -1e9;
     }
-    if (u->printing) { /* nothing but the end of it; the button means nothing else */
+    if (u->printing) { /* what the table has for it and no more: a tap means nothing afterwards */
+        const ui_binding *b = binding_find(CTX_PRINTING, button, layer >= 0 ? layer : select ? BTN_SELECT : -1);
         u->eaten |= 1u << button;
         u->select_armed = 0;
-        return ACT_PRINT_STOP;
+        return u->print_over && layer < 0 ? ACT_PRINT_STOP : !b ? ACT_NONE
+             : u->print_over && b->action != ACT_PRINT_STOP ? ACT_NONE : do_action(u, b->action);
     }
     if (u->help) {
         /* Any button closes the page and does nothing else, except a Select combination
@@ -1019,6 +1023,7 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     v.chords = chords_words(u->flip, u->chords, band->style)->name;
     if (u->printing) {
         live_print at;
+        v.strip = !u->print_over && press_layer_open(&u->press, BTN_R1, u->now_us);
         print_live_at(&v.st->plan, v.st->count_in, v.st->downbeat, v.st->end, u->heard_frame, &at);
         print_live_draw(&u->g, &v, &at);
         return;
@@ -1114,7 +1119,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.motion = pose->motion;
     v.degrade = u->degrade;
     v.mute_hint = !u->sheet.kind && press_layer_open(&u->press, BTN_L1, u->now_us);
-    const int melody = !u->printing && !u->sheet.kind && !u->print.open && press_layer_open(&u->press, BTN_R1, u->now_us);
+    const int melody = !u->print_over && !u->sheet.kind && (u->printing || !u->print.open) && press_layer_open(&u->press, BTN_R1, u->now_us);
     v.lead_seat = melody && !band->lead_hidden ? band->lead : -1;
     pending_seats(u, band, song, &v.want_muted, &v.waiting);
 
@@ -1258,13 +1263,15 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         note_draw(&u->g, v.w / 2, chords || u->print.open ? v.h - HINT_BAR_H - 28 : sl.feet_y - sl.hit - 36,
                   u->note);
     }
-    if (melody) {
+    if (melody && !u->printing) {
         stage_layout sl;
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
         draw_melody(u, band, &v, chords || pk->open ? v.h - HINT_BAR_H - MELODY_STRIP_H - 4 : sl.feet_y - sl.hit - 32 - MELODY_STRIP_H);
     }
     if (!chords)
         draw_print(u, l, band, &v, o.step);
+    if (melody && u->printing) /* over the print's screen, clear of its last line */
+        draw_melody(u, band, &v, v.h / 2 + PRINT_LIVE_FOOT - MELODY_STRIP_H - 2);
 }
 
 /* What the start screen points at, in a few words; first anything there is to say. */
@@ -1340,9 +1347,10 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
         title_pose_at(&u->title, &tl, now_ms(u), &tq);
         title_draw_menu(&u->g, &u->title, &tl, &tq, title_about(u, about, sizeof about));
         u->t_note = u->note[0] ? now_ms(u) : -1e9; /* it is said again on the Stage */
-    } else if (with_band(screen) && !u->sheet.kind && (u->printing || press_layer_open(&u->press, BTN_L1, u->now_us)))
+    } else if (with_band(screen) && !u->sheet.kind && ((u->printing && (u->print_over || !press_layer_open(&u->press, BTN_R1, u->now_us))) ||
+                                                                 press_layer_open(&u->press, BTN_L1, u->now_us)))
         return; /* the screen itself says what to press */
-    else if (with_band(screen) && !u->print.open && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
+    else if (with_band(screen) && (u->printing || !u->print.open) && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
         hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing, band->style >= 0);
     else if (with_band(screen) && u->pick.open && !u->sheet.kind && note_shows(u, now_ms(u)))
         note_bar_draw(&u->g, l->out_w, l->out_h, u->note);
@@ -1515,6 +1523,7 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
     u->printing = band->print->live && with_band(u->screen);
     if (audio_ok)
         events_pump(u, st, tnow);
+    u->print_over = u->printing && band->print->end && u->heard_frame >= (double)band->print->end;
     picker_service(u, band);
     if (!u->log_us)
         u->log_us = t_start;

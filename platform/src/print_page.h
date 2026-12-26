@@ -122,6 +122,12 @@ typedef struct save_job {
     print_job job;
     sc_song   song;          /* its own copy */
     char      style[48];     /* what job.style points at */
+    /* A live print somebody played in (save_job_live): two files, the print as it was heard and
+     * the played line alone. */
+    int       live;
+    uint32_t  rate;          /* the audio device's */
+    int       played_n;
+    sc_played played[SC_PLAYED_MAX];
     char      dir[PRINT_PATH_MAX - 64];
     /* Told now and then how far it is, 0..1. Return 0 to stop. May be NULL. */
     int     (*progress)(void *user, double done);
@@ -131,10 +137,16 @@ typedef struct save_job {
     save_result result;
     int       no_note;       /* the file is there, but its line could not be written */
     char      name[SC_PRINT_NAME_MAX + 16]; /* with counter and extension; of several files the first */
-    int       files;         /* how many there are */
+    int       files;         /* how many there are, the played line's not counted */
+    char      line[SC_PRINT_NAME_MAX + 16]; /* the file of the played line, "" if there is none */
 } save_job;
 
 void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_t muted,
+                  const char *style, const char *dir);
+/* Sets up the files of a live print that is over. `job` and `song` are what the engine had, `n` what
+ * sc_engine_played() said with `s->played` filled by it. One that was stopped has job->cut_16ths, and
+ * what was played after that is left away. Returns 0 if there is nothing to save. */
+int save_job_live(save_job *s, const print_job *job, const sc_song *song, uint32_t rate, int n,
                   const char *style, const char *dir);
 /* Renders and writes the file; takes as long as it takes, so call it from a worker. Makes the
  * folder, never replaces a file (a counter is added: name-2.wav), and leaves no half-written

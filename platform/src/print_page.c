@@ -313,17 +313,43 @@ void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_
                   const char *style, const char *dir)
 {
     memset(s, 0, sizeof *s);
+    s->rate = PRINT_FILE_RATE;
     print_page_song(edit, muted, &s->song);
     snprintf(s->style, sizeof s->style, "%s", style ? style : "");
     snprintf(s->dir, sizeof s->dir, "%s", dir);
     print_page_job(p, &s->song, muted, style ? s->style : NULL, &s->job);
 }
 
+int save_job_live(save_job *s, const print_job *job, const sc_song *song, uint32_t rate, int n,
+                  const char *style, const char *dir)
+{
+    const int64_t end = (int64_t)print_job_frames(job, song, rate);
+    while (n > 0 && s->played[n - 1].at >= end)
+        --n;
+    s->live = s->files = 1;
+    s->rate = rate;
+    s->played_n = n;
+    s->progress = NULL;
+    s->user = NULL;
+    s->result = SAVE_OK;
+    s->no_note = 0;
+    s->name[0] = s->line[0] = '\0';
+    if (n <= 0 || !sc_played_seats(s->played, n))
+        return 0;
+    s->song = *song;
+    s->job = *job;
+    snprintf(s->style, sizeof s->style, "%s", style ? style : "");
+    snprintf(s->dir, sizeof s->dir, "%s", dir);
+    s->job.style = style ? s->style : NULL;
+    return 1;
+}
+
 typedef struct save_sink {
     wav_file  w;
     save_job *s;
-    uint64_t  total, done;
-    uint64_t  each;          /* frames of a file; UINT64_MAX: there is only one */
+    uint64_t  total, done;   /* frames, the files before this one included */
+    uint64_t  each;          /* frames of a file; UINT64_MAX: a sink writes only one */
+    uint64_t  limit;         /* the file ends here; 0 = with the print */
     int       counter;       /* in the names, 1 = none */
     int       begun;         /* files */
     int       bad, stopped;
@@ -336,7 +362,7 @@ static void save_path(const save_job *s, int file, int counter, char name[SC_PRI
     char base[SC_PRINT_NAME_MAX];
     print_job j = s->job;
     j.file = (uint32_t)file;
-    print_job_name(base, &j, &s->song, PRINT_FILE_RATE, NULL);
+    print_job_name(base, &j, &s->song, s->rate, NULL);
     if (counter == 1)
         snprintf(name, SC_PRINT_NAME_MAX + 16, "%s.wav", base);
     else
@@ -351,7 +377,7 @@ static bool save_next(save_sink *k)
     if (wav_close(&k->w) != 0)
         return false;
     save_path(k->s, k->begun, k->counter, name, path, sizeof path);
-    if (wav_open(&k->w, path, PRINT_FILE_RATE, PRINT_FILE_BITS, 1) != WAV_OK)
+    if (wav_open(&k->w, path, k->s->rate, PRINT_FILE_BITS, 1) != WAV_OK)
         return false;
     ++k->begun;
     return true;
@@ -364,13 +390,15 @@ static bool save_put(void *user, const float *x, uint32_t frames)
         k->bad = 1;
         return false;
     }
+    if (k->limit && frames > k->limit - k->w.frames)
+        frames = (uint32_t)(k->limit - k->w.frames);
     if (!wav_put(&k->w, x, frames))
         return false;
     k->done += frames;
     if (k->s->progress && k->total &&
         !k->s->progress(k->s->user, (double)k->done / (double)k->total))
         k->stopped = 1;
-    return !k->stopped;
+    return !k->stopped && !(k->limit && k->w.frames >= k->limit);
 }
 
 /* Whether a file after the first has this counter already. */
@@ -397,7 +425,7 @@ static save_result save_open(save_job *s, save_sink *k)
         if (save_taken(s, n))
             continue;
         save_path(s, 0, n, s->name, path, sizeof path);
-        const wav_result r = wav_open(&k->w, path, PRINT_FILE_RATE, PRINT_FILE_BITS, 1);
+        const wav_result r = wav_open(&k->w, path, s->rate, PRINT_FILE_BITS, 1);
         k->counter = n;
         k->begun = 1;
         if (r == WAV_OK)
@@ -408,16 +436,93 @@ static save_result save_open(save_job *s, save_sink *k)
     return SAVE_CANNOT_CREATE;
 }
 
+/* The two files of a live print: a pair of names that are both free, with the same counter. */
+static save_result live_open(save_job *s, save_sink *mix, save_sink *line, const char *seat,
+                             char *path, char *line_path)
+{
+    char base[SC_PRINT_NAME_MAX], stem[SC_PRINT_NAME_MAX];
+    if (make_dir(s->dir) != 0 && errno != EEXIST)
+        return SAVE_NO_FOLDER;
+    print_job_name(base, &s->job, &s->song, s->rate, NULL);
+    print_job_name(stem, &s->job, &s->song, s->rate, seat);
+    for (int n = 1; n < 1000; ++n) {
+        char count[8] = "";
+        if (n > 1)
+            snprintf(count, sizeof count, "-%d", n);
+        snprintf(s->name, sizeof s->name, "%s%s.wav", base, count);
+        snprintf(path, PRINT_PATH_MAX, "%s/%s", s->dir, s->name);
+        wav_result r = wav_open(&mix->w, path, s->rate, PRINT_FILE_BITS, 1);
+        if (r == WAV_CANNOT_OPEN)
+            return SAVE_CANNOT_CREATE;
+        if (r == WAV_EXISTS)
+            continue;
+        if (!line)
+            return SAVE_OK;
+        snprintf(s->line, sizeof s->line, "%s%s.wav", stem, count);
+        snprintf(line_path, PRINT_PATH_MAX, "%s/%s", s->dir, s->line);
+        r = wav_open(&line->w, line_path, s->rate, PRINT_FILE_BITS, 1);
+        if (r == WAV_OK)
+            return SAVE_OK;
+        (void)wav_close(&mix->w);
+        (void)remove(path);
+        if (r == WAV_CANNOT_OPEN)
+            return SAVE_CANNOT_CREATE;
+    }
+    return SAVE_CANNOT_CREATE;
+}
+
+static save_result live_run(save_job *s, sc_engine *e)
+{
+    char path[2][PRINT_PATH_MAX], text[PRINT_NOTE_MAX], seat[8] = "";
+    save_sink k[2];
+    const uint8_t stem = sc_played_line(&s->song, &s->job.p, s->played, s->played_n);
+    const int files = stem ? 2 : 1;
+    const uint64_t each = print_job_frames(&s->job, &s->song, s->rate);
+    int first = 0;
+    while (stem && !((stem >> first) & 1u))
+        ++first;
+    if (stem)
+        sc_print_seat_name(seat, &s->song, first);
+    memset(k, 0, sizeof k);
+    save_result r = live_open(s, &k[0], files > 1 ? &k[1] : NULL, seat, path[0], path[1]);
+    if (r != SAVE_OK)
+        return r;
+    for (int i = 0; i < files; ++i) {
+        sc_print p = s->job.p;
+        p.stem = i ? stem : 0;
+        k[i].s = s;
+        k[i].done = (uint64_t)i * each;
+        k[i].total = (uint64_t)files * each;
+        k[i].each = UINT64_MAX;
+        k[i].limit = s->job.cut_16ths ? each : 0;
+        if (r == SAVE_OK)
+            (void)sc_print_replay(e, &s->song, &p, s->played, s->played_n, save_put, &k[i]);
+        const uint64_t got = k[i].w.frames;
+        const int bad = wav_close(&k[i].w) != 0;
+        if (r == SAVE_OK)
+            r = k[i].stopped ? SAVE_STOPPED : bad || got < each ? SAVE_CANNOT_WRITE : SAVE_OK;
+    }
+    for (int i = 0; i < files; ++i) {
+        if (r != SAVE_OK) { /* both or none */
+            (void)remove(path[i]);
+            continue;
+        }
+        print_job_note(text, sizeof text, &s->job, &s->song, s->rate, i ? seat : NULL, i ? s->line : s->name);
+        s->no_note |= !print_note_add(s->dir, text, true);
+    }
+    return r;
+}
+
 save_result save_job_run(save_job *s)
 {
-    const sc_config cfg = { PRINT_FILE_RATE, WAV_BLOCK };
+    const sc_config cfg = { s->rate, WAV_BLOCK };
     const size_t need = sc_engine_size(&cfg);
     char path[PRINT_PATH_MAX], name[SC_PRINT_NAME_MAX + 16];
     save_sink k;
     memset(&k, 0, sizeof k);
     k.s = s;
-    k.total = print_job_frames(&s->job, &s->song, PRINT_FILE_RATE);
-    s->files = (int)print_job_files(&s->job, &s->song, PRINT_FILE_RATE);
+    k.total = print_job_frames(&s->job, &s->song, s->rate);
+    s->files = s->live ? 1 : (int)print_job_files(&s->job, &s->song, s->rate);
     k.each = s->files > 1 ? k.total / (uint64_t)s->files : UINT64_MAX;
     if (!k.total)
         return s->result = SAVE_EMPTY;
@@ -426,6 +531,11 @@ save_result save_job_run(save_job *s)
     if (!e) {
         free(mem);
         return s->result = SAVE_NO_MEMORY;
+    }
+    if (s->live) {
+        s->result = live_run(s, e);
+        free(mem);
+        return s->result;
     }
     s->result = save_open(s, &k);
     if (s->result == SAVE_OK) {
@@ -442,7 +552,7 @@ save_result save_job_run(save_job *s)
                 (void)remove(path);
                 continue;
             }
-            print_job_note(line, sizeof line, &j, &s->song, PRINT_FILE_RATE, NULL, name);
+            print_job_note(line, sizeof line, &j, &s->song, s->rate, NULL, name);
             s->no_note |= !print_note_add(s->dir, line, true);
         }
     }

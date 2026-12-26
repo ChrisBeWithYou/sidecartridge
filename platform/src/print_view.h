@@ -18,6 +18,7 @@ typedef struct print_status {
     int           how;
     const char   *name;       /* its file, or the first of them */
     int           files;      /* how many */
+    int           line;       /* and beside it one with the played line alone */
 } print_status;
 
 typedef struct print_view {
@@ -32,12 +33,15 @@ typedef struct print_view {
     const print_summary *sum;
     const print_status  *st;
     int    device_rate;
+    int    strip;             /* the melody strip lies over the lower lines of a live print */
 } print_view;
 
 int  print_page_visible(const print_page *p, const print_view *v);
 void print_page_draw(gfx *g, const print_page *p, const print_view *v);
 
-/* The whole screen while a live print runs, over the Stage. */
+/* The whole screen while a live print runs, over the Stage. Its last line, which says what the
+ * buttons do, stands this far under the middle. */
+#define PRINT_LIVE_FOOT 180
 void print_live_draw(gfx *g, const print_view *v, const live_print *l);
 
 #endif /* SC_PRINT_VIEW_H */
