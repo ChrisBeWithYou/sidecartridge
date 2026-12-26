@@ -6,7 +6,7 @@
  *             [--drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
  *             [--tape N] [--vinyl N] [--hardware 0|1] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
- *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots [--out-dir DIR] ...
+ *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots|lead-notes|chord-notes [--out-dir DIR] ...
  *   sc_render --song FILE [the options above that change a song]
  *   sc_render --save-song FILE [--replace] ...
  *   sc_render --list
@@ -132,6 +132,11 @@ static void usage(void)
             "              beats if there is echo, a room or ensemble (--space 0 --ensemble 0 for none).\n"
             "              Up to 4 chords make 8 slices, 5 to 8 make 16; 9 to 16 make 16 slices\n"
             "              and 17 to 32 make 32, all held, without the stabs\n"
+            "  lead-notes  16 single notes of the lead in equal slices, going up, for 16 pads: the tonic, then\n"
+            "              from the tonic above it two octaves of the song's scale\n"
+            "  chord-notes a file per different chord with 8 single notes of the lead that fit it: the chord's\n"
+            "              own, then what may be added, then its own again an octave up. With -o all in one\n"
+            "              file. Both: held two beats, in slices as for chord-shots\n"
             "              One-shots have every effect that is on; a sweep stands still in them\n"
             "print options:\n"
             "  --out-dir D    folder for the named files (default: the current one). If it has a\n"
@@ -628,7 +633,7 @@ static int parse_live(const char *list, const sc_song *song, unsigned rate, live
 static const char *print_id(int k)
 {
     static const char *const id[PRINT_KINDS] = { "loop", "live", "stems", "chop", "session",
-                                                 "drum-shots", "chord-shots" };
+                                                 "drum-shots", "chord-shots", "lead-notes", "chord-notes" };
     return id[k];
 }
 
@@ -640,6 +645,62 @@ typedef struct render_job {
     const char *path;     /* NULL: a made-up name in dir */
     const char *dir;
 } render_job;
+
+/* The files of a print, one after the other: a new one is begun when the last is full. */
+typedef struct render_files {
+    const render_job *r;
+    const print_job  *job;
+    const sc_song    *song;
+    const char       *stem;
+    uint64_t          each; /* frames of a file; UINT64_MAX: there is only one */
+    uint32_t          file;
+    char              path[1024];
+    wav_file          w;
+} render_files;
+
+static int file_open(render_files *f)
+{
+    const render_job *r = f->r;
+    if (r->path) {
+        snprintf(f->path, sizeof f->path, "%s", r->path);
+    } else {
+        char base[SC_PRINT_NAME_MAX];
+        print_job job = *f->job;
+        job.file = f->file;
+        print_job_name(base, &job, f->song, r->rate, f->stem);
+        snprintf(f->path, sizeof f->path, "%s/%s%s.wav", r->dir, base, job.kind == PRINT_LIVE ? "-live" : "");
+    }
+    return open_wav(&f->w, f->path, r->rate, r->bits);
+}
+
+static int file_close(render_files *f)
+{
+    const render_job *r = f->r;
+    if (close_wav(&f->w, f->path) != 0)
+        return -1;
+    if (!r->path && f->job->kind != PRINT_LIVE) { /* where the application keeps notes, so do we */
+        char line[PRINT_NOTE_MAX];
+        print_job job = *f->job;
+        job.file = f->file;
+        print_job_note(line, sizeof line, &job, f->song, r->rate, f->stem, strrchr(f->path, '/') + 1);
+        if (!print_note_add(r->dir, line, false))
+            fprintf(stderr, "sc_render: no line written to %s/%s\n", r->dir, PRINT_NOTES);
+    }
+    return 0;
+}
+
+static bool files_put(void *files, const float *x, uint32_t frames)
+{
+    render_files *f = files;
+    if (frames && f->w.frames == f->each) {
+        if (file_close(f) != 0)
+            return false;
+        ++f->file;
+        if (file_open(f) != 0)
+            return false;
+    }
+    return wav_put(&f->w, x, frames);
+}
 
 /* A live print as it comes out of an audio device, and half a second of the silence after it, as
  * a recording would have. */
@@ -689,8 +750,11 @@ static int run_print(const render_job *r, const sc_song *song)
     job.take = (uint32_t)r->take;
     if (print_job_shots(job.kind, &shot)) {
         (void)print_job_shots_plan(&job, song, r->rate, &shots);
-        printf("%u slices of %llu frames, %u hits\n", (unsigned)shots.slices,
+        printf("%u slices of %llu frames, %u hits", (unsigned)shots.slices,
                (unsigned long long)shots.slice_frames, (unsigned)shots.hits);
+        if (shots.files > 1)
+            printf(", %u slices for each of %u chords", (unsigned)(shots.slices / shots.files), (unsigned)shots.files);
+        printf("\n");
     } else {
         printf("tempo %.5f, loop %llu frames%s", (double)plan.tempo_bpm,
                (unsigned long long)plan.loop_frames, plan.tempo_exact ? ", beat-exact" : "");
@@ -705,7 +769,7 @@ static int run_print(const render_job *r, const sc_song *song)
 
     int status = 0;
     for (int seat = 0; seat < SC_MAX_SEATS && status == 0; ++seat) {
-        char label[8], base[SC_PRINT_NAME_MAX], made[1024];
+        char label[8];
         const char *stem = NULL;
         if (job.kind == PRINT_STEMS) {
             if (!((plan.seats >> seat) & 1u))
@@ -716,33 +780,28 @@ static int run_print(const render_job *r, const sc_song *song)
         } else if (seat > 0) {
             break;
         }
-        const char *path = r->path;
-        if (!path) {
-            print_job_name(base, &job, song, r->rate, stem);
-            snprintf(made, sizeof made, "%s/%s%s.wav", r->dir, base,
-                     job.kind == PRINT_LIVE ? "-live" : "");
-            path = made;
-        }
-        wav_file w;
-        if (open_wav(&w, path, r->rate, r->bits) != 0) {
+        render_files f;
+        const uint32_t files = r->path ? 1u : print_job_files(&job, song, r->rate);
+        const uint64_t frames = print_job_frames(&job, song, r->rate);
+        memset(&f, 0, sizeof f);
+        f.r = r;
+        f.job = &job;
+        f.song = song;
+        f.stem = stem;
+        f.each = files > 1u ? frames / files : UINT64_MAX;
+        if (file_open(&f) != 0) {
             status = 1;
             break;
         }
         if (job.kind == PRINT_LIVE) {
             sc_song take = *song;
             sc_song_set_take(&take, job.take);
-            render_live(e, &job, &take, &plan, &w);
+            render_live(e, &job, &take, &plan, &f.w);
         } else {
-            print_job_render(&job, e, song, wav_put, &w);
+            print_job_render(&job, e, song, files_put, &f);
         }
-        if (close_wav(&w, path) != 0) {
+        if (file_close(&f) != 0)
             status = 1;
-        } else if (!r->path && job.kind != PRINT_LIVE) { /* where the application keeps notes, so do we */
-            char line[PRINT_NOTE_MAX];
-            print_job_note(line, sizeof line, &job, song, r->rate, stem, strrchr(made, '/') + 1);
-            if (!print_note_add(r->dir, line, false))
-                fprintf(stderr, "sc_render: no line written to %s/%s\n", r->dir, PRINT_NOTES);
-        }
     }
     free(mem);
     return status;

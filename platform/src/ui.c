@@ -1010,7 +1010,7 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     v.playing = sv->playing;
     v.step = step;
     v.beat_ms = sv->beat_ms;
-    v.song = band->song;
+    v.song = band->print_song;
     v.sum = &u->sum;
     v.st = band->print;
     char style[24];
@@ -1025,7 +1025,7 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     }
     if (!print_page_visible(&u->print, &v))
         return;
-    print_page_summary(&u->print, band->song, band->muted, sc_style_id(band->style),
+    print_page_summary(&u->print, band->print_song, band->muted, sc_style_id(band->style),
                        (uint32_t)u->sample_rate, &u->sum);
     print_page_draw(&u->g, &u->print, &v);
 }

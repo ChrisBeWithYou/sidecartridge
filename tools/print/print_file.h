@@ -33,7 +33,7 @@ int  wav_close(wav_file *w);
 
 typedef enum {
     PRINT_LOOP = 0, PRINT_LIVE, PRINT_STEMS, PRINT_CHOP, PRINT_SESSION, PRINT_DRUM_SHOTS,
-    PRINT_CHORD_SHOTS, PRINT_KINDS
+    PRINT_CHORD_SHOTS, PRINT_LEAD_NOTES, PRINT_CHORD_NOTES, PRINT_KINDS
 } print_kind;
 
 typedef struct print_job {
@@ -41,6 +41,7 @@ typedef struct print_job {
     sc_print    p;       /* not used by the one-shots */
     uint32_t    takes;   /* PRINT_SESSION */
     uint32_t    take;    /* the first one */
+    uint32_t    file;    /* of a print that is several files, the one to name or to write about */
     const char *style;   /* id, or NULL */
 } print_job;
 
@@ -48,10 +49,13 @@ typedef struct print_job {
 void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song,
                     uint32_t rate, const char *seat);
 /* The bars of the whole file are in it, not those of one loop: two loops of four bars are "8bar". */
-/* Frames the file will have. A ringing end can add up to plan.tail_max. */
+/* How many files the print is: one per chord for chord notes, else 1. All are equally long, and they
+ * are rendered one after the other, so a new one begins after print_job_frames / print_job_files. */
+uint32_t print_job_files(const print_job *j, const sc_song *song, uint32_t rate);
+/* Frames all its files will have together. A ringing end can add up to plan.tail_max. */
 uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate);
 /* Renders into a sink with an engine of its own; every kind but PRINT_LIVE, which goes through
- * an audio device. song is take 0. Returns the frames delivered. */
+ * an audio device. song is take 0. Returns the frames delivered. No block has frames of two files. */
 uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
                           sc_print_sink sink, void *user);
 
