@@ -203,7 +203,7 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     does the handheld return to the menu, as with Menu + Start?
     Result: ____________________
 
-12c. **The HARDWARE switch.** Choose START, tap L1, go to the EFFECTS row and press Left once. While the
+12c. **The RAW CHIP switch.** Choose START, tap L1, go to the EFFECTS row and press Left once. While the
     band plays, turn the switch off (North) and on (South): is the difference clear from the next bar
     line, in headphones and over the speaker, and without a click? Which one would you rather sample?
     Does the name say what you hear? On the wavetable chip the switch must say NOT HERE.

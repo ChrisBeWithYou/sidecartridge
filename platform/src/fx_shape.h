@@ -10,7 +10,7 @@ typedef enum { FX_SPACE = 0, FX_TONE, FX_COUNT } fx_id;
  * style's own. Its name for the screen is written here and nowhere else, in capitals. */
 #define FX_HARD      FX_COUNT
 #define FX_STOPS     (FX_COUNT + 1)
-#define FX_HARD_NAME "HARDWARE"
+#define FX_HARD_NAME "RAW CHIP"
 #define FX_PLACES 4
 #define FX_STEPS  6  /* an amount is off, or one to six pips */
 #define FX_UNITS  44 /* a picture is this many units each way */
