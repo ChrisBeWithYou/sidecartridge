@@ -115,7 +115,27 @@ static const quad_patch k_bank[SC_VOICE_BANK_COUNT] = {
     [SC_VOICE_INDEX(SC_VOICE_ECHO_PULSE)] = {
         .source = SRC_PULSE, .seq = { D12, D50 }, .seqs = 2, .seq_frames = 2, .seq_loop = STAY,
         .step = 6, .release = 3, .repeat = 48, .vib_motion = 0.3f, .gain = 0.3794f,
-        .tone_mid = 0.3f, .shape_mid = 0.25f }
+        .tone_mid = 0.3f, .shape_mid = 0.25f },
+    /* Stair bass: eight wide steps with teeth, held rough; drops to half in one go and loses a bit on the way. */
+    [SC_VOICE_INDEX(SC_VOICE_STAIR_BASS)] = {
+        .source = SRC_WAVE, .row = ROW_STAIR, .seq = { 6, 5, 5, 4 }, .seqs = 4, .seq_frames = 2,
+        .seq_loop = STAY, .soft = 1, .step = 9, .sustain = 8, .release = -3, .vib_motion = 0.3f,
+        .gain = 0.4815f, .tone_mid = 0.3f, .shape_mid = 0.25f, .raw = 60, .coarser = 1 },
+    /* Morph lead: bites, drops back and tears its way up again, wave after wave, as long as it is held. */
+    [SC_VOICE_INDEX(SC_VOICE_MORPH_LEAD)] = {
+        .source = SRC_WAVE, .row = ROW_SYNC, .seq = { 6, 4, 2, 3, 4, 5, 6, 5 }, .seqs = 8,
+        .seq_frames = 3, .seq_loop = 2, .soft = 1, .step = 40, .sustain = 13, .release = 2,
+        .vib = 0.08f, .vib_motion = 0.4f, .gain = 0.4401f, .tone_mid = 0.3f, .shape_mid = 0.25f },
+    /* Flip pluck: every duty the chip has, flipping all through the note, and a level that falls in five drops. */
+    [SC_VOICE_INDEX(SC_VOICE_FLIP_PLUCK)] = {
+        .source = SRC_PULSE, .seq = { D12, D50, D75, D12, D25, D50, D12, D75 }, .seqs = 8,
+        .seq_frames = 2, .seq_loop = 1, .step = 13, .release = -3, .vib_motion = 0.3f,
+        .gain = 0.4311f, .tone_mid = 0.3f, .shape_mid = 0.25f, .by = 3 },
+    /* Tuned static: a spit of hiss, then the short register played as a note, one frame of it an octave up. */
+    [SC_VOICE_INDEX(SC_VOICE_TUNED_STATIC)] = {
+        .source = SRC_ROUND, .seq = { 0 }, .seqs = 1, .seq_frames = 3, .seq_loop = STAY,
+        .arp = { 12, 0 }, .arps = 2, .hit = 1, .hit_hz = 131072.0f, .step = 9, .release = -3,
+        .vib_motion = 0.3f, .gain = 0.4136f, .tone_mid = 0.3f, .shape_mid = 0.25f, .by = 2 }
 };
 
 static const quad_drum k_kits[SC_KIT_COUNT][SC_BAND_DV_COUNT] = {
