@@ -73,6 +73,11 @@ typedef enum {
 
 typedef enum { FILE_OFF = 0, FILE_NEVER, FILE_CHANGED, FILE_SAVING, FILE_SAVED, FILE_FAILED, FILE_LOOSE } file_state;
 
+typedef struct song_left {
+    uint64_t now;
+    char     name[SONG_NAME_MAX];
+} song_left;
+
 typedef struct song_session {
     int      on;                  /* 0: no songs are read or written */
     char     file[SONG_FILE_MAX]; /* "" = it has none yet */
@@ -89,8 +94,8 @@ typedef struct song_session {
     int      let_ask;             /* by asking for this again, */
     char     let_file[SONG_FILE_MAX]; /* and OPEN for this file */
     int      failed;
-    uint64_t left;                /* what the song was when it was let go */
-    char     left_name[SONG_NAME_MAX];
+    song_left left;               /* what the song was when `ask` came, */
+    song_left task_left;          /* and when the task under way began: another wish may come meanwhile */
 
     int      task;                /* under way */
     int      told;                /* somebody asked for it */

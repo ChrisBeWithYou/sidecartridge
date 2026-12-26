@@ -388,6 +388,59 @@ static void test_meanwhile(void)
         CHECK(next(1.0) == task[w] && session_ask(&s, ASK_SAVE, NULL) && THERE(w, 2.0) == SAY_STAYED);
         CHECK(next(2.0) == TASK_SAVE_NEW && saved(3.0, SONG_OK) == SAY_SAVED && !s.loose && next(3.0) == TASK_NONE);
     }
+
+    /* and then something else is asked for, while the first is still being read: the last wish counts, and
+     * what was changed before it is as safe as without it */
+    static const int then[] = { ASK_OPEN, ASK_NEW, ASK_HOME };
+    static const int goes[] = { TASK_LOAD, TASK_NEW, TASK_HOME };
+    for (int w = 0; w < 2; ++w)
+        for (int k = 0; k < 3; ++k) {
+            const char *const which = then[k] == ASK_OPEN ? "c.song" : NULL;
+            fresh("a.song", "A", 0);
+            session_ask(&s, way[w], file[w]);
+            CHECK(next(1.0) == task[w]);
+            session_content(&s, 2, 2.0);
+            CHECK(session_leave(&s, then[k], which, 0) == LEAVE_GO && session_ask(&s, then[k], which));
+            CHECK(THERE(w, 3.0) == SAY_STAYED && session_dirty(&s) && !strcmp(s.file, "a.song"));
+            CHECK(next(3.0) == TASK_SAVE && !strcmp(o.file, "a.song") && saved(4.0, SONG_OK) == SAY_NOTHING);
+            CHECK(next(4.0) == goes[k] && (then[k] != ASK_OPEN || !strcmp(o.file, "c.song")) && s.ask == ASK_NONE);
+
+            /* a name given meanwhile is safe too */
+            fresh("a.song", "A", 0);
+            session_ask(&s, way[w], file[w]);
+            CHECK(next(1.0) == task[w]);
+            session_rename(&s, "Porch", 2.0);
+            CHECK(session_ask(&s, then[k], which) && THERE(w, 3.0) == SAY_STAYED);
+            CHECK(next(3.0) == TASK_SAVE && !strcmp(o.name, "Porch"));
+
+            /* nothing changed: the first is there, and the wish is carried out from it */
+            fresh("a.song", "A", 0);
+            session_ask(&s, way[w], file[w]);
+            CHECK(next(1.0) == task[w] && session_ask(&s, then[k], which));
+            CHECK(THERE(w, 3.0) == (way[w] == ASK_OPEN ? SAY_OPENED : SAY_NOTHING));
+            if (way[w] == ASK_OPEN) {
+                CHECK(!strcmp(s.file, "b.song") && next(3.0) == TASK_NONE); /* not before it has been looked at */
+                session_content(&s, 9, 3.0);
+            }
+            CHECK(next(4.0) == goes[k] && (then[k] != ASK_OPEN || !strcmp(o.file, "c.song")));
+
+            /* the ready band: told at the second wish; asked again it goes, unless it is changed once more */
+            for (int more = 0; more < 2; ++more) {
+                fresh("", "", 0);
+                session_loose(&s);
+                session_ask(&s, way[w], file[w]);
+                CHECK(next(1.0) == task[w]);
+                session_content(&s, 2, 2.0);
+                CHECK(session_leave(&s, then[k], which, 0) == LEAVE_WARN && session_leave(&s, then[k], which, 0) == LEAVE_GO);
+                CHECK(session_ask(&s, then[k], which));
+                if (more)
+                    session_content(&s, 3, 2.5);
+                CHECK(THERE(w, 3.0) == SAY_STAYED && s.loose && session_dirty(&s));
+                CHECK(next(3.0) == (more ? TASK_STAY : goes[k]));
+                if (more) /* told of the second wish, so that is the one that goes */
+                    CHECK(session_leave(&s, then[k], which, 0) == LEAVE_GO);
+            }
+        }
 #undef THERE
 
     /* asked for while the list is being read: what the ready band is by then */
