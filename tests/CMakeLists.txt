@@ -87,6 +87,28 @@ foreach(t test_band_rolls test_band_blocks)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# What a feel can bring beside its patterns, tried on a style that only the tests have: the same core
+# around tables with that style in them (parts_tables.h).
+get_target_property(parts_sources sc_core SOURCES)
+list(REMOVE_ITEM parts_sources src/band_tables.c)
+list(TRANSFORM parts_sources PREPEND ${PROJECT_SOURCE_DIR}/core/)
+add_library(sc_core_parts STATIC ${parts_sources} parts_tables.c)
+target_include_directories(sc_core_parts PUBLIC ${PROJECT_SOURCE_DIR}/core/include
+  ${PROJECT_SOURCE_DIR}/core/src ${PROJECT_SOURCE_DIR}/core/src/band)
+set_target_properties(sc_core_parts PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_link_libraries(sc_core_parts PRIVATE sc_warnings)
+if(MSVC)
+  target_compile_options(sc_core_parts PUBLIC /experimental:c11atomics PRIVATE /fp:precise)
+else()
+  target_compile_options(sc_core_parts PRIVATE -ffp-contract=off -fno-fast-math)
+  target_link_libraries(sc_core_parts PUBLIC m)
+endif()
+foreach(t test_second_part test_held_notes test_drag test_chord_lengths)
+  add_executable(${t} ${t}.c)
+  target_link_libraries(${t} PRIVATE sc_core_parts sc_warnings)
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
 # Songs as files. With sc_render to try it as a program, so not when that was built for another
 # machine; the test then also renders less, because it runs under an emulator.
 add_executable(test_song_file test_song_file.c)

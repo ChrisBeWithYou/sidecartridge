@@ -737,7 +737,7 @@ static int approach(const sc_harmony_frame *f, const sc_harmony_frame *next, uin
 /* Puts a note at `tick`, replaces the one there, or removes it (pitch < 0). The note before a
  * new one ends there, also one tied over the loop end into the first bar. */
 static void set_note(sc_band_bass_plan *p, int32_t tick, int32_t end, int32_t total, int pitch,
-                     uint8_t tier)
+                     uint8_t tier, uint8_t pedal)
 {
     int i = 0;
     while (i < p->count && p->note[i].tick < tick)
@@ -759,15 +759,17 @@ static void set_note(sc_band_bass_plan *p, int32_t tick, int32_t end, int32_t to
         sc_band_bass_note *b = &p->note[i > 0 ? i - 1 : p->count - 1];
         int32_t from = i > 0 ? b->tick : b->tick - total;
         if (p->count > 1 && from + b->length > tick)
-            b->length = (uint16_t)(tick - from);
+            b->length = tick - from;
         int32_t next = i + 1 < p->count && p->note[i + 1].tick < end ? p->note[i + 1].tick : end;
         int32_t most = tick % (SC_PPQ / 2) ? SC_PPQ * 9 / 40 : SC_PPQ * 9 / 20;
         p->note[i].slide_len = 0; /* a note put in does not slide, one played otherwise does as it did */
         p->note[i].tick = tick;
-        p->note[i].length = (uint16_t)(next - tick < most ? next - tick : most);
+        p->note[i].length = next - tick < most ? next - tick : most;
+        p->note[i].hold = 0;
     }
     p->note[i].pitch = (uint8_t)pitch;
     p->note[i].tier = tier;
+    p->note[i].hold = (uint8_t)((p->note[i].hold & SC_BAND_B_TIE) | pedal);
 }
 
 static bool joins(int from, int to)
@@ -843,9 +845,12 @@ void sc_band_take_bass(sc_band_bass_plan *plan, const sc_band_timeline *tl,
     sc_band_bass_seg seg[SC_BAND_BASS_MAX_SEGS];
     const int segs = sc_band_bass_segments(tl, frames, seg), bars = loop_bars(tl->total_ticks);
     bool holds = false;
+    uint8_t pedal = 0; /* a move in a pedal counts from its note */
     int hits = 0;
     for (int i = 0; i < fig->steps; ++i) {
         uint8_t fl = sc_band_bass_steps[fig->offset + i].flags;
+        if (fl && !hits)
+            pedal = fl & SC_BAND_B_PEDAL;
         hits += fl != 0;
         holds = holds || (i == 0 && (fl & SC_BAND_B_HOLD));
     }
@@ -880,11 +885,12 @@ void sc_band_take_bass(sc_band_bass_plan *plan, const sc_band_timeline *tl,
             }
             if (tick <= s->grid)
                 continue; /* the first note of a chord stays */
-            set_note(plan, tick, s->end, tl->total_ticks, e->what == GONE ? -1 : pitch, e->arg);
+            set_note(plan, tick, s->end, tl->total_ticks, e->what == GONE ? -1 : pitch, e->arg,
+                     e->what == APPR ? 0 : pedal);
             /* a held figure keeps holding */
             for (int j = 0; holds && j < plan->count; ++j)
                 if (plan->note[j].tick == tick)
-                    plan->note[j].length = (uint16_t)(s->end - tick);
+                    plan->note[j].length = s->end - tick;
         }
     }
 }

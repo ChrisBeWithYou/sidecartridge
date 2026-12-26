@@ -108,6 +108,46 @@ void sc_gen_start(sc_engine *e, int64_t origin)
     sc_queue_clear(&e->queue);
 }
 
+/* What seats that hold notes for long have sounding where a new song comes in: a tied bass, a pad with
+ * its drone. The old song's would ring on to its end, and the new one's would not be heard before its
+ * loop starts over, so where they differ the old ones end at the line and the new ones are struck. */
+#define HELD_MAX (SC_MAX_CHORD_NOTES + 1)
+typedef struct held_over {
+    struct { sc_note note[HELD_MAX]; int n; bool holds; } seat[SC_MAX_SEATS];
+} held_over;
+
+static void take_held(const sc_engine *e, held_over *h, int64_t tick)
+{
+    const sc_song *s = &e->songs[e->gen.slot];
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        h->seat[p].holds = s->seats[p].enabled && sc_band_holds(&e->gen.plan, p);
+        h->seat[p].n = s->seats[p].enabled
+                           ? sc_band_held_over(&e->gen.plan, s, p, tick, h->seat[p].note, HELD_MAX) : 0;
+    }
+}
+
+static uint8_t held_changes(const sc_engine *e, const held_over *was)
+{
+    const sc_song *old = &e->songs[e->gen.slot ^ 1u];
+    const sc_song *s = &e->songs[e->gen.slot];
+    held_over now;
+    uint8_t mask = 0;
+    take_held(e, &now, e->gen.tick);
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        if (!now.seat[p].holds && !was->seat[p].holds)
+            continue;
+        const int n = now.seat[p].n;
+        bool same = n == was->seat[p].n && s->tempo_bpm == old->tempo_bpm && s->seats[p].role == old->seats[p].role &&
+                    !memcmp(&s->seats[p].patch, &old->seats[p].patch, sizeof s->seats[p].patch);
+        for (int i = 0; i < n && same; ++i)
+            same = now.seat[p].note[i].pitch == was->seat[p].note[i].pitch &&
+                   now.seat[p].note[i].length_ticks == was->seat[p].note[i].length_ticks;
+        if (!same)
+            mask |= (uint8_t)(1u << p);
+    }
+    return mask;
+}
+
 /* The generator has come to a bar line and a song waits. Up to the line the old song is in the queue
  * already, past it there is nothing yet but a late note or two. From the top: those go, the loop
  * begins on the line, and the marker ends what the old song still holds (process_chunk). */
@@ -120,6 +160,8 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
     e->pending = NULL; /* the posted pointer is no longer read */
 
     int64_t old_tick = g->tick;
+    held_over was;
+    take_held(e, &was, old_tick);
     g->slot = slot;
     gen_load(e);
     const sc_song *s = &e->songs[slot];
@@ -138,6 +180,8 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
         g->first = bar_frame;
         sc_queue_cut(&e->queue, bar_frame);
     }
+    if (!from_top)
+        m.let_go = held_changes(e, &was);
     if (sc_queue_push(&e->queue, &m)) {
         e->marker_pending = 1;
     } else {
@@ -147,6 +191,12 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
         e->song_serial++;
         sc__ui_song(e, e->cursor);
     }
+    for (uint8_t p = 0; p < SC_MAX_SEATS; ++p)
+        if (m.let_go >> p & 1u) {
+            sc_note note[HELD_MAX];
+            const int n = s->seats[p].enabled ? sc_band_held_over(&g->plan, s, p, g->tick, note, HELD_MAX) : 0;
+            sc__gen_push(e, s, g->loop_origin, g->tick, p, note, n, 0, false);
+        }
     if (sc__holding(e))
         sc__hold_song(e, bar_frame);
 }

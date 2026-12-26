@@ -319,9 +319,11 @@ typedef enum { SC_STRUM_UP = 0, SC_STRUM_DOWN, SC_STRUM_ALTERNATE } sc_strum_dir
 typedef struct sc_feel {
     uint8_t  pattern;        /* pattern index for the seat's role: 0 = built-in
                                 placeholder, k >= 1 = band table entry k - 1 (comp
-                                pattern, bass figure or drum groove; any k >= 1 on a
-                                section seat holds a pad). Out of range = placeholder.
-                                Arp and lead have placeholders only. Placeholders ignore
+                                pattern, bass figure or drum groove; on a section
+                                seat 1 holds a pad, 2 and 3 a pad over the tonic or the fifth
+                                of the key). An arp seat plays comp patterns as a second part
+                                beside the chords. Out of range = placeholder. The lead has
+                                a placeholder only. Placeholders ignore
                                 pushes, swing, timing_ms, voicing and richness. */
     int8_t   timing_ms;      /* constant push (negative) or drag. On a drums seat only the
                                 backbeat (snare, cross stick) moves, fills apart. At most
@@ -350,6 +352,10 @@ typedef struct sc_feel {
     uint8_t  anticipate;     /* 0 or 1 */
     int8_t   ghost_ms;       /* drums seat: timing_ms for the ghost notes */
     int8_t   hat_ms;         /* drums seat: and for the hats and the ride, the pedal apart */
+    uint8_t  drag_lo_ms;     /* a seat with a band pattern, not the drums: it plays late, each bar */
+    uint8_t  drag_hi_ms;     /* by a drawn amount from lo to hi, at most 60 and 45 % of a 16th. Takes
+                                the place of timing_ms, and loose_ms then counts in full on every
+                                engine. The first note of the loop stays on the grid. hi 0 = none */
 } sc_feel;
 
 typedef struct sc_patch {
@@ -1138,6 +1144,12 @@ const char *sc_style_feel_name(int style, int feel, bool next);
 bool sc_style_feel_tempo(int style, int feel, bool next, int bpm[3]);
 /* True if sc_song.drums_next changes this feel. `next` above and below: with that switch on. */
 bool sc_style_feel_has_next(int style, int feel);
+/* Pattern of the second chords part at this density (sc_feel.pattern of the arp seat, which plays it),
+ * 0 if the feel has none there. sc_song_apply_style() seats it. */
+int  sc_style_second_part(int style, int feel, int tier);
+/* The feel starts without its drummer: whoever sets up a band leaves him out until he is asked for.
+ * sc_song_apply_style() seats him all the same. */
+bool sc_style_feel_drummer_waits(int style, int feel);
 /* The feel a style starts with. 0 in every style, except that a few start on another with `next`. */
 int  sc_style_default_feel(int style, bool next);
 

@@ -22,13 +22,28 @@ void band_init(band_state *b, int engine)
 void band_restyle(band_state *b, int style)
 {
     b->style = style;
-    b->feel = 0;
+    band_set_feel(b, 0);
     memset(b->chair_role, CHAIR_AS_STYLE, sizeof b->chair_role);
+}
+
+void band_set_feel(band_state *b, int feel)
+{
+    b->feel = feel;
+    if (sc_style_feel_drummer_waits(b->style, feel)) {
+        if (b->drums != DRUMMER_OUT) {
+            b->drums_after = b->drums;
+            b->drums = DRUMMER_OUT;
+        }
+    } else if (b->drums_after) {
+        b->drums = b->drums_after;
+        b->drums_after = 0;
+    }
 }
 
 void band_next_drummer(band_state *b)
 {
     const bool plain = sc_style_has_plain_drummer(b->style, b->feel);
+    b->drums_after = 0;
     b->drums = b->drums == DRUMMER_OUT ? DRUMMER_FULL
              : b->drums == DRUMMER_FULL && plain ? DRUMMER_PLAIN : DRUMMER_OUT;
 }
@@ -91,7 +106,8 @@ void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_so
     sc_song_compile(song);
     if (b->style >= 0) {
         sc_song_apply_style(song, b->style, b->feel, b->tier, false);
-        song->seats[SC_SEAT_ARP].enabled = 0; /* the arp has no band patterns yet */
+        if (!song->seats[SC_SEAT_ARP].feel.pattern) /* no second part in this style */
+            song->seats[SC_SEAT_ARP].enabled = 0;
     }
     song->tape = (uint8_t)b->tape;
     song->vinyl = (uint8_t)b->vinyl;

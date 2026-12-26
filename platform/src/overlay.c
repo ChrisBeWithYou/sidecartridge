@@ -92,6 +92,12 @@ static const char *role_name(int role)
     return role >= 0 && role < SC_SEAT_ROLE_COUNT ? name[role] : "NOBODY";
 }
 
+/* The arp's chair has the second chords part of a style that brings one (sc_style_second_part). */
+static const char *player_name(int role, bool second)
+{
+    return role == SC_SEAT_ARP && second ? "KEYS 2" : role_name(role);
+}
+
 static int sits(const sc_song *s, int seat)
 {
     return s->seats[seat].enabled ? s->seats[seat].role : -1;
@@ -760,9 +766,10 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
 
     /* who: the one before and the one after beside it, with the button that brings them */
     (void)player_line(g, v, &who, "WHO", (1u << BTN_NORTH) | (1u << BTN_SOUTH), &p->who,
-                      role_name(role), 10, landed(th->ink, role == sits(v->heard, seat), v->playing));
+                      player_name(role, s->feel.pattern > 0), 10, landed(th->ink, role == sits(v->heard, seat), v->playing));
     for (int k = -1; k <= 1; k += 2) {
-        const char *name = role_name(picker_next_role(role, home, k));
+        const char *name = player_name(picker_next_role(role, home, k),
+                                       sc_style_second_part(v->style, v->want->feel, SC_TIER_GROOVE) > 0);
         int cx = who.x + who.w - (k < 0 ? 208 : 100), cy = who.y + 21;
         keys_draw(g, 1u << (k < 0 ? BTN_NORTH : BTN_SOUTH), cx, cy - 1, KEYS_S, th->focus, th->sec);
         gfx_text(g, FONT_UI_M, cx + KEYS_S + 5, cy - 1, th->sec, name);

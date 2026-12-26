@@ -52,6 +52,18 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
 /* A bass that glides into every 16th, from the same file. */
 #define BENCH_BASS   "sample_glide_crowd"
 
+/* The chords pattern that strikes the whole chord most often: what the second part plays. */
+#define BENCH_SECOND "disco_scratch_16"
+
+static uint8_t busy_comp(void)
+{
+    int k = 1;
+    const char *id;
+    while ((id = sc_pattern_id(SC_SEAT_CHORDS, (uint8_t)k)) != NULL && strcmp(id, BENCH_SECOND))
+        ++k;
+    return id ? (uint8_t)k : 1;
+}
+
 /* The engine of a variant that has one for everybody. */
 static int engine_of(sc_bench_variant v)
 {
@@ -88,6 +100,14 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         sc_seat *st = &song->seats[i];
         if (!sc_song_seat_player(song, i, k_roles[i], style, BENCH_TIER))
             sc_seat_default(st, k_roles[i]);
+        if (st->role == SC_SEAT_ARP) /* a second chords part instead of an arp */
+            st->feel.pattern = busy_comp();
+        if (st->role == SC_SEAT_SECTION) /* holds a note through the whole loop too */
+            st->feel.pattern = 2;
+        if (st->role != SC_SEAT_DRUMS) { /* late, in every bar by another amount */
+            st->feel.drag_lo_ms = 0;
+            st->feel.drag_hi_ms = 60;
+        }
         st->enabled = 1;
         st->muted = 0;
         st->print = 1;

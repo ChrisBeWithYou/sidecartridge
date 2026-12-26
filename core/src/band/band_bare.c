@@ -213,8 +213,7 @@ static int strikes(const sc_band_bass_plan *line, const sc_band_timeline *tl,
                 if (out[0].tick < tl->win[0].end)
                     end = tl->total_ticks + out[0].tick;
             }
-            const int32_t len = end - out[k].tick;
-            out[k].length = (uint16_t)(len > 65535 ? 65535 : len);
+            out[k].length = end - out[k].tick;
         }
     }
     return n;

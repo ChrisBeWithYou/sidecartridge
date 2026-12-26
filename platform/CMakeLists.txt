@@ -289,6 +289,15 @@ if(SC_BUILD_TESTS)
   endif()
   add_test(NAME test_follow COMMAND test_follow)
 
+  # The band of a feel with a second chords part, and of one that starts without the drummer, on the style
+  # that only the tests have (tests/parts_tables.h). No SDL.
+  add_executable(test_band_parts tests/test_band_parts.c src/band_state.c src/chord_edit.c src/picker.c
+    src/chip_order.c src/stage_model.c src/motion.c src/font.c src/font_data.c ../tools/song/song_text.c)
+  target_include_directories(test_band_parts PRIVATE src ${PROJECT_SOURCE_DIR}/tests
+    ${PROJECT_SOURCE_DIR}/tools/song)
+  target_link_libraries(test_band_parts PRIVATE sc_core_parts sc_warnings)
+  add_test(NAME test_band_parts COMMAND test_band_parts)
+
   # Which changes make the band start the loop from its first chord. No SDL.
   add_executable(test_from_top_flag tests/test_from_top_flag.c src/from_top.c src/follow.c src/chord_edit.c)
   target_include_directories(test_from_top_flag PRIVATE src)

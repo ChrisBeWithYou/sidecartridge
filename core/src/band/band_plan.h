@@ -39,6 +39,9 @@ typedef struct sc_band_seat_plan {
     uint8_t keys;       /* the voicing is played for shell hits too: the keys one, or a block */
     uint8_t vel_pct;    /* velocity scale of the density tier (sc_feel.busy) */
     uint8_t varied;     /* not the home take: some voicings are turned over */
+    uint8_t second;     /* comp: the second part, on an arp seat; its hits are notes of its voicing */
+    int8_t  shift;      /* comp: semitones every hit is moved by (sc_band_comp_pattern.octave) */
+    uint8_t drone;      /* pad: this note under it for the whole loop, 0 = none */
     uint32_t turned;    /* comp: slots whose shells are turned over */
     uint8_t variant[SC_MAX_LOOP_BARS];      /* comp */
     sc_band_voicing voicing[SC_MAX_CHORDS]; /* comp and pad: notes per chord slot */
@@ -78,6 +81,19 @@ int sc_band_fit_interval(const sc_harmony_frame *f, int iv, bool strong);
  * Not for a seat that plays the placeholder. Returns the count. */
 int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from,
                        int64_t to, uint32_t sample_rate, sc_note *out, int max);
+
+/* The notes of a comp or pad seat on a chord, as a full hit plays them. */
+void sc_band_seat_voicing(const sc_band_plan *plan, int seat, int slot, sc_band_voicing *out);
+
+/* Whether a seat has notes that outlast their chord or bar without being struck again: a tied bass, a
+ * pad with a drone. When a song comes in at a bar line these may have to be let go and struck there. */
+bool sc_band_holds(const sc_band_plan *plan, int seat);
+/* What a bass or pad seat has sounding across `tick`, struck before it: as notes that start there. For a
+ * plan of this song. Returns the count. */
+int sc_band_held_over(const sc_band_plan *plan, const sc_song *song, int seat, int64_t tick,
+                      sc_note *out, int max);
+/* The bass is a pedal: it stays on one note of the key under any chord without a bass of its own. */
+bool sc_band_bass_is_pedal(const sc_band_plan *plan, int seat);
 
 /* What a chords, section or bass seat strikes at `tick`, on a beat, because the chord changes there while
  * its part has nothing: its voicing or root, held to its next own note or the end of the chord. Not

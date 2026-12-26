@@ -34,12 +34,17 @@ typedef struct band_state {
     uint8_t    fx_pick[FX_COUNT];        /* a step, or FX_FOLLOW: as the style (picker.h) */
     int        frozen;                   /* the melody keeps the key's scale over every chord (melody.h) */
     float      tone;                     /* Tone of the chords seat, below 0 = the demo's */
+    int        drums_after;              /* the drummer before a feel that starts without him, for the next
+                                            feel that has one; 0 = he was not sent out by a feel */
 } band_state;
 
 /* The band a new song starts with. */
 void band_init(band_state *b, int engine);
 /* Another style: its own players in its usual feel. */
 void band_restyle(band_state *b, int style);
+/* Another feel of the style. One whose drummer waits (sc_style_feel_drummer_waits) sends him out, and the
+ * next one that does not brings him back, unless the player stepped the drummer in between. */
+void band_set_feel(band_state *b, int feel);
 /* The next drummer: full, plain where the style has one, out. The plain wish of a style without one
  * counts as full. */
 void band_next_drummer(band_state *b);

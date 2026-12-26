@@ -17,6 +17,8 @@ typedef enum {
 } sc_band_target;
 typedef enum {
     SC_BAND_A_STAB = 0, SC_BAND_A_CHUG, SC_BAND_A_SUS, SC_BAND_A_RING, SC_BAND_A_CHUCK,
+    SC_BAND_A_CUT,  /* one step */
+    SC_BAND_A_LONG, /* two and a half, or to the next hit */
     SC_BAND_ARTIC_COUNT
 } sc_band_artic;
 static inline uint8_t sc_band_step_target(uint8_t s) { return (uint8_t)(s & 15u); }
@@ -46,10 +48,17 @@ typedef struct sc_band_comp_pattern {
     uint8_t  variants; /* extra grids of `steps` after the main one */
     uint8_t  category; /* sc_band_category */
     uint8_t  flags;    /* SC_BAND_PAT_* */
+    int8_t   octave;   /* played this many octaves from the seat's voicing, as far as its engine goes */
 } sc_band_comp_pattern;
 
 /* Bass step: flags 0 = rest. */
-enum { SC_BAND_B_ON = 1, SC_BAND_B_ACCENT = 2, SC_BAND_B_GHOST = 4, SC_BAND_B_HOLD = 8 };
+enum {
+    SC_BAND_B_ON = 1, SC_BAND_B_ACCENT = 2, SC_BAND_B_GHOST = 4, SC_BAND_B_HOLD = 8,
+    SC_BAND_B_TIE   = 16, /* held, and not struck again while the next note is the same one, tied too */
+    SC_BAND_B_TONIC = 32, /* a pedal: the tonic of the key under any chord; iv is not read */
+    SC_BAND_B_FIFTH = 64, /* a pedal on the fifth of the key */
+    SC_BAND_B_PEDAL = SC_BAND_B_TONIC | SC_BAND_B_FIFTH
+};
 typedef struct sc_band_bass_step { int8_t iv; uint8_t flags; } sc_band_bass_step;
 typedef enum { SC_BAND_GEN_PATTERN = 0, SC_BAND_GEN_WALKING, SC_BAND_GEN_COUNTERLINE } sc_band_bass_gen;
 typedef struct sc_band_bass_figure {
@@ -1000,8 +1009,12 @@ enum {
     SC_BAND_INFO_TWO_KICKS = 1 << 6, /* two kick pedals */
     SC_BAND_INFO_PLAIN     = 1 << 7  /* the plain drummer's: the same bar all the way, no fills */
 };
-/* Two more comp targets, one note of the seat's voicing: its lowest, and the one at count / 2. */
-enum { SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LAST = SC_BAND_T_MID };
+/* More comp targets, notes of the seat's voicing: its lowest, the one at count / 2, the second from
+ * below, and the top with the nearest note a minor third or more under it. */
+enum {
+    SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LOW2, SC_BAND_T_PAIR,
+    SC_BAND_T_LAST = SC_BAND_T_PAIR
+};
 
 /* What a groove has beside its lanes. The arrays are per tier. */
 typedef struct sc_band_drum_info {
@@ -1071,6 +1084,17 @@ extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
 extern const uint8_t sc_band_style_plain[SC_BAND_STYLE_COUNT];
 /* The feel a style starts with, by its own number: now, and with sc_song.drums_next. */
 extern const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2];
+
+/* What else a feel brings, beside sc_band_style_feels. */
+typedef struct sc_band_feel_parts {
+    uint8_t second[3];      /* chords pattern of the second part per tier; SC_BAND_NONE: it sits out */
+    uint8_t second_pct;     /* its loudness, percent of the chords' */
+    uint8_t chords_drag[2]; /* how late a bar is played, least and most in ms; 0, 0: the lean counts */
+    uint8_t bass_drag[2];
+    uint8_t drone;          /* the section holds a note too: 0 none, 1 the tonic, 2 the fifth */
+    uint8_t drummer_out;    /* the drummer waits until he is asked for */
+} sc_band_feel_parts;
+extern const sc_band_feel_parts sc_band_style_feel_parts[SC_BAND_STYLE_FEEL_COUNT];
 
 extern const uint8_t sc_band_comp_steps[SC_BAND_COMP_POOL];
 extern const sc_band_comp_pattern sc_band_comp_patterns[SC_BAND_COMP_COUNT];

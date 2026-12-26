@@ -132,7 +132,7 @@ static void test_every_style(void)
             char what[64];
             sc_song_demo(&s);
             CHECK(sc_song_apply_style(&s, k, 0, tier, false));
-            s.seats[SC_SEAT_ARP].enabled = 0;
+            s.seats[SC_SEAT_ARP].enabled = s.seats[SC_SEAT_ARP].feel.pattern > 0;
             snprintf(what, sizeof what, "%s %s", sc_style_id(k), tiers[tier]);
             outcome o = play(&s, what);
             CHECK_MSG(o.env <= 0.95f, "%s: the limiter works, level %.3f", what, (double)o.env);
@@ -174,7 +174,7 @@ static void test_balance(void)
         sc_song s;
         sc_song_demo(&s);
         CHECK(sc_song_apply_style(&s, k, 0, 1, false));
-        s.seats[SC_SEAT_ARP].enabled = 0;
+        s.seats[SC_SEAT_ARP].enabled = s.seats[SC_SEAT_ARP].feel.pattern > 0;
         float chords = solo_rms(&s, seat_of(&s, SC_SEAT_CHORDS));
         float bass = solo_rms(&s, seat_of(&s, SC_SEAT_BASS)) / chords;
         CHECK_MSG(bass > 1.20f && bass < 1.65f, "%s: bass at %.2f of the chords", sc_style_id(k),
@@ -195,6 +195,35 @@ static void test_balance(void)
     CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_pop, 0, 0, false));
     CHECK(s.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_SHAPE] == 0.25f);
     CHECK(s.seats[SC_SEAT_CHORDS].level < stabs);
+}
+
+/* A second part gets its level from the same table as the chords (band_players.c). This is what that
+ * rests on: up where he plays, with fewer notes and the arp's own voice, a pattern has about the same
+ * share of the chords' loudness whichever it is, and SECOND_SOUND makes up for it. */
+static void test_second_level(void)
+{
+    double sum = 0.0, lo = 9.0, hi = 0.0;
+    int n = 0;
+    for (int k = 0; k < sc_style_count(); ++k) {
+        sc_song s;
+        sc_song_demo(&s);
+        CHECK(sc_song_apply_style(&s, k, 0, 1, false));
+        const int c = seat_of(&s, SC_SEAT_CHORDS);
+        sc_seat *a = &s.seats[SC_SEAT_ARP];
+        if (sc_band_comp_patterns[s.seats[c].feel.pattern - 1].flags & SC_BAND_PAT_RETARGET)
+            continue;
+        a->enabled = 1;
+        a->muted = 0;
+        a->feel = s.seats[c].feel;
+        a->level = s.seats[c].level;
+        a->patch.macros[SC_MACRO_SHAPE] = s.seats[c].patch.macros[SC_MACRO_SHAPE];
+        const double r = (double)solo_rms(&s, SC_SEAT_ARP) / (double)solo_rms(&s, c);
+        CHECK_MSG(r * 1.3 > 0.8 && r * 1.3 < 1.25, "%s: a second part at %.2f of the chords", sc_style_id(k), r);
+        sum += r; ++n;
+        lo = r < lo ? r : lo;
+        hi = r > hi ? r : hi;
+    }
+    printf("a second part on the chords' pattern and level: %.2f of them, %.2f to %.2f\n", sum / n, lo, hi);
 }
 
 static void test_style_api(void)
@@ -742,12 +771,14 @@ static void test_feel_rules(void)
         CHECK(n > 0 && off_grid == dr[k].moves);
     }
 
-    /* out-of-range patterns fall back to the placeholder; other roles always use it */
+    /* out-of-range patterns fall back to the placeholder; the lead always uses it */
     solo(&s, SC_SEAT_CHORDS, SC_BAND_COMP_COUNT + 1, 0);
     s.seats[SC_SEAT_BASS].enabled = 1;
     s.seats[SC_SEAT_BASS].feel.pattern = 255;
     s.seats[SC_SEAT_ARP].enabled = 1;
-    s.seats[SC_SEAT_ARP].feel.pattern = 3;
+    s.seats[SC_SEAT_ARP].feel.pattern = 255;
+    s.seats[SC_SEAT_LEAD].enabled = 1;
+    s.seats[SC_SEAT_LEAD].feel.pattern = 3;
     sc_band_plan_build(&g_plan, &s);
     for (int p = 0; p < SC_MAX_SEATS; ++p)
         CHECK(g_plan.seat[p].play == SC_BAND_PLAY_PLACEHOLDER);
@@ -865,5 +896,6 @@ int main(void)
     test_every_pattern();
     test_every_style();
     test_balance();
+    test_second_level();
     return test_finish("test_band_play");
 }

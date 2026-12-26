@@ -11,12 +11,15 @@
 #define KNOT (2 * SC_PPQ)   /* between two knots of the drift */
 
 /* Hash streams, apart from those of the other band modules. */
-enum { STREAM_HABIT = 0x80, STREAM_DRIFT, STREAM_REST };
+enum { STREAM_HABIT = 0x80, STREAM_DRIFT, STREAM_REST, STREAM_DRAG };
 
 /* Shares of the variation, percent: they add up to its peak. */
 #define HABIT_PCT 45
 #define DRIFT_PCT 35
 #define REST_PCT  20
+
+#define DRAG_MOST_US 60000 /* the look-ahead holds 80 ms */
+#define DRAG_MOST    6750000000ll /* over bpm_milli: 45 % of a 16th, short of the next swung one */
 
 const sc_band_limb_limits sc_band_limbs[SC_BAND_LIMB_COUNT] = {
     [SC_BAND_LIMB_KICK]     = { 1500,  -3000,  3000 },
@@ -70,6 +73,15 @@ void sc_band_touch_build(sc_band_touch *t, const sc_song *song, int seat)
     t->swung = song->swing_pct > 50;
     t->limb = st->role == SC_SEAT_BASS ? SC_BAND_LIMB_BASS
             : st->role == SC_SEAT_SECTION ? SC_BAND_LIMB_SECTION : SC_BAND_LIMB_CHORDS;
+
+    t->hi_us = sc_band_limbs[t->limb].hi;
+    if (st->role != SC_SEAT_DRUMS && st->feel.drag_hi_ms > 0) {
+        const int32_t far = (int32_t)(DRAG_MOST / t->bpm_milli);
+        t->hi_us = far < DRAG_MOST_US ? far : DRAG_MOST_US;
+        t->drag_hi_us = clamp(st->feel.drag_hi_ms * 1000, 0, t->hi_us);
+        t->drag_lo_us = clamp(st->feel.drag_lo_ms * 1000, 0, t->drag_hi_us);
+        t->vary_us = st->feel.loose_ms * 1000;
+    }
 
     /* A chip strikes its notes together. Elsewhere a strum is over well before the next 16th. */
     const int32_t room = (int32_t)(6000000000ll / t->bpm_milli); /* 40 % of a 16th */
@@ -145,6 +157,11 @@ static int32_t hand_us(const sc_band_touch *t, int64_t tick)
     tick %= t->total;
     if (tick == 0)
         return 0;
+    if (t->drag_hi_us > 0) {
+        const uint32_t h = sc_note_hash(t->seed, t->seat, tick / BAR, (uint8_t)t->limb, STREAM_DRAG);
+        const int32_t bar = t->drag_lo_us + (int32_t)((uint64_t)h * (uint32_t)(t->drag_hi_us - t->drag_lo_us + 1) >> 32);
+        return clamp(bar + vary(t, t->limb, tick, t->vary_us), 0, t->hi_us);
+    }
     int32_t us = inside(t->limb, t->lean_us + vary(t, t->limb, tick, t->vary_us), t->lean_us);
     if (t->limb == SC_BAND_LIMB_BASS && tick % BAR == 0) {
         const int32_t most = SC_BAND_BASS_BAR_US;
@@ -160,7 +177,7 @@ void sc_band_touch_notes(const sc_band_touch *t, sc_note *notes, int count, uint
         const int32_t hand = hand_us(t, n->tick);
         int32_t us = hand;
         if (t->strum_us > 0 && n->voice_count > 1 && n->tick % t->total != 0) {
-            const int32_t left = sc_band_limbs[t->limb].hi - hand;
+            const int32_t left = t->hi_us - hand;
             const int32_t span = t->strum_us < left ? t->strum_us : left > 0 ? left : 0;
             const bool down = t->strum_dir == SC_STRUM_DOWN ||
                               (t->strum_dir == SC_STRUM_ALTERNATE && n->tick % SC_PPQ == 0);
