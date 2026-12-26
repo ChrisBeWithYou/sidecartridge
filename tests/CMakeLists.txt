@@ -22,6 +22,7 @@ set(SC_TESTS
   test_band_feels
   test_band_comp
   test_band_play
+  test_band_push
   test_band_takes
   test_band_touch
   test_band_chairs

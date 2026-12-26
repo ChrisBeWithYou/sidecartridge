@@ -45,4 +45,13 @@ void sc_band_timeline_build(sc_band_timeline *tl, const sc_song *song);
 /* Window sounding at this loop tick, or -1 outside the loop. */
 int sc_band_window_at(const sc_band_timeline *tl, int64_t tick);
 
+/* The triplet of the bar nearest to a tick, the later one of two as near. A triplet part counts its
+ * steps from where the chord starts, on the 16ths; when that is between the beats, its steps after the
+ * first go here, so they fall in with the rest of the band. A tick on a triplet stays. */
+static inline int32_t sc_band_on_triplet(int32_t tick)
+{
+    const int32_t third = SC_PPQ / 3;
+    return (tick + third / 2) / third * third;
+}
+
 #endif /* SC_BAND_TIMELINE_H */
