@@ -43,7 +43,7 @@ import sys
 from pathlib import Path
 
 import drum_feels
-from new_styles import NewStyles, StyleError
+from new_styles import ARP_TARGET, NewStyles, StyleError
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUT_C = ROOT / "core" / "src" / "band_tables.c"
@@ -274,7 +274,7 @@ def comp_step(x) -> int:
         t = {"R": "deg_root", "3": "deg_third", "5": "deg_fifth"}.get(d)
         if t is None:
             fail(f"unknown degree target {x!r}")
-    tgt = index_of(COMP_TARGETS, t, "comp target")
+    tgt = ARP_TARGET if t == "arp" else index_of(COMP_TARGETS, t, "comp target")
     art = index_of(ARTICS, x["a"], "articulation")
     acc = 1 if x.get("acc") else 0
     return tgt | (art << 4) | (acc << 7)
@@ -849,7 +849,7 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
             rows.append(f"    {{ {c_str(f['name'])}, {style_ids.index(st)}, {feels.index(f['id'])}, "
                         f"{{ {', '.join(map(str, f['bpm']))} }}, {f['swing']}, {f['grid']}, "
                         f"{{ {', '.join(map(str, f['lean']))} }}, "
-                        f"{round(f.get('kitLevel', 1) * 100)}, {touch(f, '')}, {at} }},")
+                        f"{round(f.get('kitLevel', 1) * 100)}, {touch(f, '')}, {at}, {f.get('arp', 0)} }},")
     n = len(rows)
     C.append("const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT] = {")
     C.extend(rows)
@@ -897,6 +897,8 @@ enum {
 };
 /* Two more comp targets, one note of the seat's voicing: its lowest, and the one at count / 2. */
 enum { SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LAST = SC_BAND_T_MID };
+/* And the last there can be, for the fast chip arpeggio: the whole voicing on one voice (sc_arp.h). */
+enum { SC_BAND_T_ARP = 15 };
 
 /* What a groove has beside its lanes. The arrays are per tier. */
 typedef struct sc_band_drum_info {
@@ -920,6 +922,7 @@ typedef struct sc_band_style_feel {
     uint8_t loose_ms[4];  /* chords, bass, section, drums; SC_BAND_NONE: as every style has it */
     uint8_t strum_ms;     /* the same for the chords' strum */
     uint8_t next;         /* into sc_band_feel_nexts, SC_BAND_NONE if it has nothing newer */
+    uint8_t arp_hz;       /* how fast its SC_BAND_T_ARP chords go round (sc_feel.arp_rate), 0 = as the chip */
 } sc_band_style_feel;
 
 /* What a feel becomes with sc_song.drums_next: the same fields, and the parts that differ. */

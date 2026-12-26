@@ -135,7 +135,12 @@ static const quad_patch k_bank[SC_VOICE_BANK_COUNT] = {
     [SC_VOICE_INDEX(SC_VOICE_TUNED_STATIC)] = {
         .source = SRC_ROUND, .seq = { 0 }, .seqs = 1, .seq_frames = 3, .seq_loop = STAY,
         .arp = { 12, 0 }, .arps = 2, .hit = 1, .hit_hz = 131072.0f, .step = 9, .release = -3,
-        .vib_motion = 0.3f, .gain = 0.4136f, .tone_mid = 0.3f, .shape_mid = 0.25f, .by = 2 }
+        .vib_motion = 0.3f, .gain = 0.4136f, .tone_mid = 0.3f, .shape_mid = 0.25f, .by = 2 },
+    /* Chord arp: a whole chord out of one pulse channel, a note a frame. */
+    [SC_VOICE_INDEX(SC_VOICE_ARP_CHORD)] = {
+        .source = SRC_PULSE, .seq = { D25 }, .seqs = 1, .seq_frames = 3, .seq_loop = STAY,
+        .step = 28, .sustain = 11, .tail = 70, .release = 2, .vib_motion = 0.3f, .gain = 0.6919f,
+        .tone_mid = 0.3f, .shape_mid = 0.25f }
 };
 
 static const quad_drum k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT] = {

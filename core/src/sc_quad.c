@@ -17,6 +17,9 @@
  *  - Programs run on a 60 Hz frame: duties and waves in a row, octave arpeggios, vibrato. Walking
  *    along a row of waves is this chip's filter. A wave gives way to the next at the start or the
  *    middle of its cycle, where all of them cross zero.
+ *  - A chord on one voice (sc_arp.h) writes the channel's pitch anew at every step; phase and envelope go
+ *    on. The wave is the one for the note it stands on and comes in at the next zero, as any other. A looping
+ *    arpeggio of the patch gives way.
  *  - The echo of the time: a note that was let go comes back a moment later, quietly, on the same
  *    channel. Space brings it in; a few patches have it built in.
  *
@@ -144,6 +147,8 @@ typedef struct quad_voice {
     uint8_t  hardware;          /* see "Hardware mode" */
     uint8_t  fx;                /* the id of an effect sound, else 0 */
     sc_pcm_voice pcm;
+    uint8_t  key;               /* the note it stands on: pitch, or a step of a chord above it */
+    uint8_t  arping;            /* the note is a whole chord */
 } quad_voice;
 
 _Static_assert(sizeof(quad_voice) <= SC_VOICE_STATE_MAX, "voice state too large");
@@ -442,7 +447,8 @@ static void quad_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
     if (p->source == SRC_ROUND)
         while (v->pitch > ROUND_TOP) /* the fastest clock there is */
             v->pitch = (uint8_t)(v->pitch - 12);
-    v->base = phase_inc(pitch_hz(v->pitch), v->sr);
+    v->key = v->pitch;
+    v->base = phase_inc(pitch_hz(v->key), v->sr);
     v->slide = p->slide_semi;
     v->slide_mul = fall_factor(p->slide_ms);
     if (SC_FX_TIMED(role))
@@ -576,9 +582,9 @@ static void run_frame(quad_voice *v)
     const float motion = v->macros[SC_MACRO_MOTION], tone = v->macros[SC_MACRO_TONE];
 
     int arp = 0;
-    if (p->arps > 1)
+    if (p->arps > 1 && !(v->arping && p->arp_loop))
         arp = p->arp[p->arp_loop ? f % p->arps : f < p->arps ? f : p->arps - 1u];
-    while (v->pitch + arp > (p->source == SRC_ROUND ? ROUND_TOP : 115) && arp > 0)
+    while (v->key + arp > (p->source == SRC_ROUND ? ROUND_TOP : 115) && arp > 0)
         arp -= 12;
     v->bend = (float)arp;
     if (f > 15u) {
@@ -635,6 +641,24 @@ static void ramp(float *step, float *amp, float to)
     if (*amp < 1.0e-6f && *amp > -1.0e-6f)
         *amp = 0.0f;
     *step = (to - *amp) * (1.0f / (float)QUAD_TICK);
+}
+
+static void quad_set_arp(void *vs, int8_t semi)
+{
+    quad_voice *v = (quad_voice *)vs;
+    if (v->d)
+        return;
+    int key = v->pitch + semi;
+    while (key > (v->p->source == SRC_ROUND ? ROUND_TOP : 127))
+        key -= 12;
+    v->arping = 1;
+    v->key = (uint8_t)(key < 0 ? 0 : key);
+    v->base = phase_inc(pitch_hz(v->key), v->sr);
+    v->raw = v->key < v->p->raw;
+    run_frame(v); /* the same frame again: only the note is another */
+    v->inc = bent(v->base, v->bend + v->slide + v->climbed);
+    if (v->p->source == SRC_ROUND)
+        (void)round_edges(v);
 }
 
 static void note_tick(quad_voice *v, uint32_t seq)
@@ -1000,7 +1024,8 @@ const sc_engine_api sc_quad_engine = {
     quad_set_macro,
     quad_out,
     quad_set_hardware,
-    quad_set_span
+    quad_set_span,
+    quad_set_arp
 };
 
 /* ---- Native character: the way out ----------------------------------------------------

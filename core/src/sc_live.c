@@ -270,7 +270,7 @@ static void silence_seat(sc_engine *e, int seat, int64_t pos)
         if (!v->active || v->live || v->seat != seat)
             continue;
         if (!v->released)
-            sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, pos, 0);
+            sc__ui_chord(e, SC_UI_NOTE_OFF, v->seat, v->pitch, &v->arp, 0, pos, 0);
         sc_voice_fade(&e->pool, v, frames);
     }
 }

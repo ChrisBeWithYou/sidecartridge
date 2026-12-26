@@ -177,7 +177,13 @@ static const chip_patch k_bank[SC_VOICE_BANK_COUNT] = {
         .duty_ticks = 2, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 9, .step_ms = 16.0f, .tail_ms = 30.0f, .release_ms = 12.0f,
         .vib = 0.0f, .vib_motion = 0.0f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4571f,
-        .frames = 1, .dive_wait = 5, .dive_shift = 6 }
+        .frames = 1, .dive_wait = 5, .dive_shift = 6 },
+    /* Chord arp: a whole chord out of one channel, a note a frame. */
+    [SC_VOICE_INDEX(SC_VOICE_ARP_CHORD)] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
+        .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
+        .climb = 0, .sustain = 11, .step_ms = 60.0f, .tail_ms = 260.0f, .release_ms = 12.0f,
+        .vib = 0.0f, .vib_motion = 0.35f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.8279f,
+        .frames = 1 }
 };
 
 static const drum_layer_def k_kits[SC_KIT_BANKED][SC_BAND_DV_COUNT][DRUM_LAYERS] = {

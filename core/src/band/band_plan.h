@@ -49,6 +49,7 @@ typedef struct sc_band_seat_plan {
         sc_band_bare_drums bare;
     } take;                                 /* the form of the loop and what this take changes */
     sc_band_touch touch;
+    uint8_t arps;           /* the part is one for the fast chip arpeggio: chords come from one voice */
 } sc_band_seat_plan;
 
 typedef struct sc_band_plan {

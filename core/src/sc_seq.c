@@ -9,6 +9,7 @@
  * the previous iteration because it is measured from the next loop_origin.
  */
 #include "sc_internal.h"
+#include "sc_arp.h"
 
 #include <string.h>
 
@@ -163,6 +164,12 @@ void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, 
                   const sc_note *notes, int n, uint8_t layer, bool added)
 {
     const int64_t step = origin + sc__tick_frames(s, e->sample_rate, tick);
+    sc_note one[SC_MAX_CHORD_NOTES * 4];
+    if (sc_seat_voice(&s->seats[p]) == SC_VOICE_ARP_CHORD && n <= (int)(sizeof one / sizeof one[0])) {
+        memcpy(one, notes, (size_t)n * sizeof *notes); /* the instrument that plays any chord on one voice */
+        n = sc__arp_merge(one, n, s->seats[p].feel.arp_rate);
+        notes = one;
+    }
     for (int i = 0; i < n; ++i) {
         const sc_note *nt = &notes[i];
         int64_t off = (int64_t)nt->offset_frames + e->debug_offset[p];
@@ -194,6 +201,7 @@ void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, 
         ev.layer = layer;
         ev.added = added;
         ev.order = step * 16 + 1 + p;
+        ev.arp = nt->arp;
         (void)sc_queue_push(&e->queue, &ev);
     }
 }

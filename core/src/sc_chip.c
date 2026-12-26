@@ -11,6 +11,10 @@
  *    kit of one-shots; see "Drum kit" below.
  *  - Instruments (sc_voices.h) are small programs on a 60 Hz tick; see "Programs" below and
  *    sc_chip_bank.h. Ids 104 to 111 are the ones only this chip could play.
+ *  - A chord on one voice (sc_arp.h): the period is written anew at every step and nothing else
+ *    happens. The wave goes on from where it is and the envelope never hears of it, as on the chip.
+ *    The note begins at phase 0, also on a voice taken from another. In a program the chord takes the
+ *    place of a pitch list that loops; a list that is over after the attack stays.
  *  - Effect sounds (sc_fx.h) are drum layers tuned to the note, or programs; see "Effect sounds".
  *
  * Its native character is a gentle DC blocker with optional level quantisation.
@@ -77,6 +81,7 @@ typedef struct chip_voice {
     uint8_t  is_prog;      /* plays a bank patch */
     uint8_t  is_drum;      /* with is_prog: which member of the union below is in use */
     uint8_t  is_pcm;       /* a drum that is a sample */
+    uint8_t  arping;       /* the note is a whole chord */
     union {
         struct {
             float    phase;        /* 0..1 */
@@ -132,6 +137,10 @@ typedef struct chip_voice {
             float    level;        /* evens out what Tone does to the loudness */
             float    clock, carry, x1, x2, hp; /* tuned short noise: place in its clock, filters */
             float    hit_clock, hit_dt, hit_amp, hit_target;
+            float    bend;         /* what the last write added to the note, as a ratio */
+            int16_t  note;         /* before the chord and the folds */
+            uint8_t  fallen;       /* whole semitones the sweep unit has taken off it */
+            int8_t   arp;          /* the step of the chord it stands on */
         } prog;
     };
 } chip_voice;
@@ -721,8 +730,7 @@ static bool declick_render(chip_voice *v, float *buf, uint32_t frames)
  *            longest period the channel is silent. Motion takes one or two off the shift: faster.
  *            Such a note is a one-shot and ignores note off
  *   echo     after note off the note comes back twice, quieter. Space makes the echo louder
- * The pitch list is copied into the voice at note on, so a chord can take its place once a note
- * brings one along.
+ * The pitch list is copied into the voice at note on; a chord takes its place (chip_set_arp).
  */
 static bool has_program(uint8_t voice)
 {
@@ -778,6 +786,8 @@ static void prog_note_on(chip_voice *v, uint8_t voice, uint8_t pitch, uint16_t v
     v->prog.tick_frames = (int32_t)(v->sr / DRUM_TICK_HZ);
     v->prog.phase = p->wave == WAVE_TRIANGLE ? 0.75f : 0.0f;
     prog_steps(v, p->arp, p->arps);
+    v->prog.note = pitch;
+    v->prog.bend = 1.0f;
     v->prog.lfsr = 1u; /* on the short register's cycle of 93 */
     v->prog.hit_lfsr = p->hit_short ? 1u : 0x2A5Du;
     v->prog.hit_dt = k_noise_hz[p->hit_rate & 15] / v->sr;
@@ -804,6 +814,23 @@ static void prog_echo(chip_voice *v)
 #define METAL_DC    (-61.0f / 93.0f) /* mean of the short register's cycle */
 #define GHOST_VEL4  7  /* half velocity and less: for a triangle, a ghost note */
 #define GHOST_TICKS 14 /* 58 ms */
+
+/* The note it plays now, inside what the generator can do. */
+static int prog_note(const chip_voice *v)
+{
+    int note = v->prog.note + v->prog.arp;
+    const int top = v->prog.p->wave == WAVE_METAL ? 96 : 115; /* bounds the register's work per sample */
+    while (note > top) note -= 12;
+    if (note < 0) note += 12;
+    return note;
+}
+
+#define LONGEST 33 /* the lowest note a period is long enough for */
+
+static void prog_write(chip_voice *v, int note)
+{
+    v->prog.dt = pitch_hz((uint8_t)note) / v->sr * v->prog.bend;
+}
 
 static void prog_tick(chip_voice *v)
 {
@@ -836,19 +863,18 @@ static void prog_tick(chip_voice *v)
 
     k = t / p->arp_ticks;
     k = p->arp_loop ? k % v->prog.steps : k < v->prog.steps ? k : v->prog.steps - 1;
-    int note = v->pitch + v->prog.step[k];
-    const int top = p->wave == WAVE_METAL ? 96 : 115; /* bounds the register's work per sample */
-    while (note > top) note -= 12;
-    if (note < 0) note += 12;
+    v->prog.note = (int16_t)(v->pitch + (v->arping && p->arp_loop ? 0 : v->prog.step[k]));
+    int note = prog_note(v);
     float semi = v->prog.slide;
     if (p->dive_shift && t >= p->dive_wait) {
         static const float fall[8] = { 12.0f, 7.0196f, 3.8631f, 2.0391f, 1.0496f, 0.5327f, 0.2684f, 0.1347f };
         const int shift = p->dive_shift - (v->prog.motion >= 0.34f) - (v->prog.motion >= 0.67f);
         const int whole = (int)v->prog.dive;
         note -= whole;
+        v->prog.fallen = (uint8_t)(whole < 127 ? whole : 127);
         semi -= v->prog.dive - (float)whole;
-        if (note < 33) { /* past the longest period */
-            note = 33;
+        if (note < LONGEST) { /* past the longest period */
+            note = LONGEST;
             v->prog.vol = 0;
         }
         if (v->prog.tick & 1)
@@ -870,8 +896,10 @@ static void prog_tick(chip_voice *v)
     }
     const float lin = semi * 0.057762265f;
     const bool write = !p->frames || (v->prog.tick & 3) == 0;
-    if (write)
-        v->prog.dt = pitch_hz((uint8_t)note) / v->sr * (1.0f + lin + lin * lin * 0.5f);
+    if (write) {
+        v->prog.bend = 1.0f + lin + lin * lin * 0.5f;
+        prog_write(v, note);
+    }
     if (v->prog.dt > 0.45f) v->prog.dt = 0.45f;
 
     if (p->hit) {
@@ -1030,6 +1058,7 @@ static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
     chip_voice *v = (chip_voice *)vs;
     v->role = role;
     v->pitch = pitch;
+    v->arping = 0;
     if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role) || (SC_VOICE_IS_FX(role) && !has_program(role))) {
         if (v->is_prog) { /* the layers start clean; what sounded fades */
             const float tail = v->last_out;
@@ -1122,6 +1151,32 @@ static void chip_set_macro(void *vs, uint8_t macro, float value)
 static void chip_set_span(void *vs, uint32_t frames)
 {
     ((chip_voice *)vs)->fx_span = frames;
+}
+
+static void chip_set_arp(void *vs, int8_t semi)
+{
+    chip_voice *v = (chip_voice *)vs;
+    if (v->is_drum)
+        return;
+    const bool first = !v->arping;
+    v->arping = 1;
+    if (v->is_prog) {
+        v->prog.arp = semi;
+        const int note = prog_note(v) - v->prog.fallen;
+        prog_write(v, note < LONGEST && v->prog.fallen ? LONGEST : note);
+        if (v->prog.dt > 0.45f) v->prog.dt = 0.45f;
+        return;
+    }
+    if (first) { /* a program begins like this anyway */
+        v->declick = v->last_out;
+        v->declick_step = (v->declick < 0.0f ? -v->declick : v->declick) / (DECLICK_S * v->sr);
+        v->phase = v->amp = v->noise_phase = v->noise_val = 0.0f;
+        v->lfsr = 1u;
+    }
+    const int note = v->pitch + semi;
+    const float hz = pitch_hz((uint8_t)(note < 0 ? 0 : note > 127 ? 127 : note));
+    v->dt_base = hz / v->sr;
+    v->noise_dt = clamp01(hz * NOISE_CLOCK_MUL / v->sr);
 }
 
 static bool chip_render(void *vs, float *buf, uint32_t frames)
@@ -1269,7 +1324,8 @@ const sc_engine_api sc_chip_engine = {
     chip_set_macro,
     chip_render,
     NULL, /* set_hardware: its converters are the 15 levels and 16 steps it has anyway */
-    chip_set_span
+    chip_set_span,
+    chip_set_arp
 };
 
 /* ---- Native character: gentle DC blocking, optional level quantisation ---- */

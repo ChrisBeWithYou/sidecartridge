@@ -52,6 +52,18 @@ enum {
     SC_NOTE_GHOST  = 1 << 2
 };
 
+/* The fast chip arpeggio: a whole chord on one voice, which runs through its notes dozens of times a
+ * second (core/src/sc_arp.h). Whoever knows the chord folds it into one note with this. */
+#define SC_ARP_NOTES    4
+#define SC_ARP_RATE_MIN 10
+#define SC_ARP_RATE_MAX 120
+typedef struct sc_arp {
+    uint8_t rate;               /* notes a second, whatever the tempo; 0 = the frame of the engine's own
+                                   chip: 50 on SC_ENGINE_SID, 60 on the others */
+    uint8_t count;              /* notes in the chord, 0 = a plain note */
+    int8_t  semi[SC_ARP_NOTES]; /* above the note's own pitch, in the order they are played */
+} sc_arp;
+
 /* One note as the sequencer hands it to the voices. Grid position and feel offset
  * are kept apart so a tempo change recomputes correctly. */
 typedef struct sc_note {
@@ -65,6 +77,7 @@ typedef struct sc_note {
     uint8_t  voice_count;
     uint8_t  accent;        /* 0 weak, 1 medium, 2 strong */
     uint8_t  flags;
+    sc_arp   arp;
 } sc_note;
 
 /* ---- Harmony bus: chord slots ------------------------------------------ */
@@ -345,6 +358,7 @@ typedef struct sc_feel {
     uint8_t  anticipate;     /* 0 or 1 */
     int8_t   ghost_ms;       /* drums seat: timing_ms for the ghost notes */
     int8_t   hat_ms;         /* drums seat: and for the hats and the ride, the pedal apart */
+    uint8_t  arp_rate;       /* sc_arp.rate of the chords that one voice plays: 0, or notes a second */
 } sc_feel;
 
 typedef struct sc_patch {

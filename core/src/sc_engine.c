@@ -413,18 +413,34 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
 
 /* ---- Rendering ------------------------------------------------------------- */
 
+/* The chord a seat holds on one voice gives way to its next one, however late the players let go: it has
+ * one channel for them. */
+static void end_arps(sc_engine *e, uint8_t seat, int64_t frame)
+{
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &e->pool.voices[i];
+        if (!v->active || v->released || v->seat != seat || !v->arp.count)
+            continue;
+        sc__ui_chord(e, SC_UI_NOTE_OFF, seat, v->pitch, &v->arp, 0, frame, 0);
+        sc_voice_release(&e->pool, v);
+    }
+}
+
 void sc__engine_play_note(sc_engine *e, const sc_event *ev)
 {
+    if (ev->arp.count)
+        end_arps(e, ev->seat, ev->frame);
     const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
     sc_voice *v = sc_voice_start(&e->pool, patch, ev->seat, voice_role(e, ev->seat),
                                  seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false,
                                  note_place(e, ev->seat, ev->pitch, ev->place));
     sc_voice_set_hardware(v, seat_hardware(e, ev->seat));
+    sc_voice_set_arp(v, &ev->arp);
     sc_voice_set_span(v, voice_role(e, ev->seat), ev->off_frame == INT64_MAX ? 0 : ev->off_frame - ev->frame);
     v->room = sc__drum_room(ev->pitch);
     v->grid = ev->grid;
     v->layer = ev->layer;
-    sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
+    sc__ui_chord(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, &ev->arp, ev->velocity, ev->frame, 0);
 }
 
 static void fire_event(sc_engine *e, const sc_event *ev)
@@ -468,10 +484,10 @@ static bool render_voice(sc_engine *e, sc_voice *v, float *buf, float *side, flo
     }
     const bool placed = side && (v->place != 0.0f || v->move_left);
     if (!placed && !v->fade_len && !kit)
-        return v->api->render(v->state.bytes, buf, len);
+        return sc_voice_render(v, e->sample_rate, buf, len);
     float *x = e->fade_buf;
     memset(x, 0, len * sizeof(float));
-    bool more = v->api->render(v->state.bytes, x, len);
+    bool more = sc_voice_render(v, e->sample_rate, x, len);
     uint32_t n = len;
     if (v->fade_len) {
         n = len < v->fade_left ? len : v->fade_left;
@@ -1003,8 +1019,8 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
             if (v->active && (v->off_frame <= pos || (restart && !v->live && !v->released))) {
-                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame < pos ? v->off_frame : pos,
-                            v->live ? SC_UI_FLAG_LIVE : 0);
+                sc__ui_chord(e, SC_UI_NOTE_OFF, v->seat, v->pitch, &v->arp, 0,
+                             v->off_frame < pos ? v->off_frame : pos, v->live ? SC_UI_FLAG_LIVE : 0);
                 sc_voice_release(&e->pool, v);
             }
         }

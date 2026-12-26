@@ -8,7 +8,7 @@
 
 /* after the measured loudness of the comps, in their order */
 #define SC_NEW_STYLES_COMP_LOUD \
-    116, 116, 131, 168, 192, 249
+    128, 116, 116, 131, 168, 192, 249
 
 /* the same for the bass figures */
 #define SC_NEW_STYLES_BASS_LOUD \

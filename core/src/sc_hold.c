@@ -222,7 +222,7 @@ static void let_go(sc_engine *e, int64_t pos)
         if (!v->active || v->live || v->layer == h->now.id || !strikes(s->seats[v->seat].role))
             continue;
         if (!v->released)
-            sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, pos, 0);
+            sc__ui_chord(e, SC_UI_NOTE_OFF, v->seat, v->pitch, &v->arp, 0, pos, 0);
         const int64_t fade = v->grid >= h->from ? TAKE_BACK_MS
                              : s->seats[v->seat].role == SC_SEAT_BASS ? BASS_MS : LET_GO_MS;
         sc_voice_fade(&e->pool, v, (uint32_t)ms(e, fade));

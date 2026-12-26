@@ -36,6 +36,7 @@ SPEED_ONE_FOOT = 150   # BPM: two kicks on neighbouring 16ths
 GHOSTS_A_BAR = 5
 SLOTS = 48             # a bar in 80-tick slots
 NAME_MAX = 12
+ARP_RATES = (0, 25, 30, 50, 60)  # notes a second; 0: a frame of the engine's own chip
 LEN_MAX = 255          # tenths of a step: sc_band_bass_lens is one byte a note
 MOVES_MIN, TURNS_MIN = 10, 3
 
@@ -657,7 +658,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             w = f"{st}:{f['id']}"
             extra = set(f) - {"id", "name", "recipe", "comp", "bass", "drums", "drumsNext", "bpm",
                               "swing", "grid", "lean", "kitLevel", "compNext", "bassNext", "swingNext", "leanNext", "bpmNext", "nameNext",
-                              "easeNext", "hold", "loose", "looseNext", "strum", "strumNext"}
+                              "easeNext", "hold", "loose", "looseNext", "strum", "strumNext", "arp"}
             if extra:
                 rep.error(w, f"unknown fields {sorted(extra)}")
             if len(f.get("nameNext", "")) > NAME_MAX or f.get("nameNext") in names:
@@ -715,6 +716,8 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
                 loose, strum = f.get("loose" + x, [0] * 4), f.get("strum" + x, 0)
                 if len(loose) != 4 or not all(0 <= v <= 12 for v in loose) or not 0 <= strum <= 30:
                     rep.error(w, f"loose{x} {loose}, strum{x} {strum}")
+            if f.get("arp", 0) not in ARP_RATES:
+                rep.error(w, f"arp {f['arp']}, not one of {ARP_RATES}")
             if not 50 <= f.get("swingNext", 50) <= 67:
                 rep.error(w, f"swingNext {f['swingNext']}")
             nxt = f.get("drumsNext")

@@ -42,6 +42,7 @@ set(SC_TESTS
   test_print
   test_single_notes
   test_voice
+  test_arp
   test_bank
   test_effects
   test_shots_apart

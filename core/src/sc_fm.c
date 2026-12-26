@@ -15,6 +15,9 @@
  *  - The signature sounds, what this chip is known for, are bank patches with a line in k_more:
  *    their envelopes and feedback behave as on the chip. See "Signature sounds" below.
  *  - Effect sounds (sc_fx.h) are patches too, tuned or in Hz as in the kit: sc_fx_fm.h.
+ *  - A chord on one voice (sc_arp.h): each step moves the pitch of the whole algorithm. The operators keep
+ *    their phases and their envelopes run on, so nothing is struck again; what the key decides (depth, how
+ *    fast it decays, the fade near the top of the band) follows, levels within one tick.
  *
  * Macros, each neutral at the seat's default patch value:
  *   Tone    modulation depth and feedback: mellow to bright
@@ -154,6 +157,7 @@ typedef struct fm_voice {
     uint8_t  ended;
     uint8_t  hardware;   /* this note goes through the channel's converter */
     uint8_t  fx;              /* the id of an effect sound, else 0 */
+    int8_t   arp;             /* semitones above pitch: the step of a chord on one voice */
 } fm_voice;
 
 _Static_assert(sizeof(fm_voice) <= SC_VOICE_STATE_MAX, "FM voice state too large");
@@ -389,8 +393,9 @@ static void apply_note(fm_voice *v)
     const float vel = (float)v->velocity * (1.0f / 65535.0f);
     const float tone = macro_get(v, SC_MACRO_TONE), shape = macro_get(v, SC_MACRO_SHAPE);
     const float space = macro_get(v, SC_MACRO_SPACE);
-    const float octave = ((float)v->pitch - (float)p->ref) * (1.0f / 12.0f);
-    const double hz = pitch_hz(v->pitch);
+    const int key = v->pitch + v->arp;
+    const float octave = ((float)key - (float)p->ref) * (1.0f / 12.0f);
+    const double hz = pitch_hz((uint8_t)(key < 0 ? 0 : key));
 
     const float tone_top = v->more ? v->more->tone_top : 2.6f;
     const float depth = macro_scale(tone, p->tone_mid, 0.35f, tone_top) *
@@ -534,6 +539,15 @@ static void fm_note_off(void *vs)
 static void fm_set_span(void *vs, uint32_t frames)
 {
     ((fm_voice *)vs)->span = frames;
+}
+
+static void fm_set_arp(void *vs, int8_t semi)
+{
+    fm_voice *v = (fm_voice *)vs;
+    if (v->is_drum)
+        return;
+    v->arp = semi;
+    apply_note(v);
 }
 
 static void fm_set_macro(void *vs, uint8_t macro, float value)
@@ -796,7 +810,8 @@ const sc_engine_api sc_fm_engine = {
     fm_set_macro,
     fm_out,
     fm_set_hardware,
-    fm_set_span
+    fm_set_span,
+    fm_set_arp
 };
 
 /* ---- Native character: the converter and the filter behind it ------------------------

@@ -46,10 +46,20 @@ TIERS = ["sparse", "groove", "full"]
 LOUD_UNKNOWN = 170  # until it is measured
 MOVES_MAX, ANY_MIN, END_MIN = 12, 4, 1  # of one pattern
 TARGET = {"chord": 1, "shell": 2, "root5": 3, "pedal": 4, "top": 5}
+ARP_TARGET = 15  # SC_BAND_T_ARP: the whole chord on one voice (core/src/sc_arp.h)
+TARGET["arp"] = ARP_TARGET
 ARTIC = {"stab": 0, "chug": 1, "sus": 2, "ring": 3, "chuck": 4}
 VOICE = {"kick": "KICK", "snare": "SNARE", "xstick": "XSTICK", "hat": "HH_CLOSED", "open": "HH_OPEN",
          "ride": "RIDE", "tom_hi": "TOM_HI", "tom_mid": "TOM_MID"}
 HIT = {"n": "NORMAL", "a": "ACCENT", "g": "GHOST"}
+
+
+# Patterns any style may name without having them in its own file, and their measured loudness. They come
+# before those of the styles and have no moves: another take turns the voicings.
+SHARED_COMP = {
+    "arp_chord": {"label": "Fast arpeggio, one chord a bar", "div": 1, "bars": 1, "hits": [[1, "arp", "sus", 0]]},
+}
+SHARED_LOUD = {"arp_chord": 128}
 
 
 class StyleError(ValueError):
@@ -70,6 +80,7 @@ class NewStyles:
         self.notes: list[str] = []
         if folder is None:
             return
+        self.comp.update(SHARED_COMP)
         order = [x.strip() for x in (folder / "order.txt").read_text(encoding="utf-8").splitlines()]
         order = [x for x in order if x and not x.startswith("#")]
         stray = {p.stem for p in folder.glob("*.json")} - set(order)
@@ -180,7 +191,7 @@ class NewStyles:
     # ---- what the hand-written tables append ------------------------------------------------
 
     def loud(self, kind: str) -> str:
-        out = []
+        out = [str(SHARED_LOUD[k]) for k in SHARED_COMP] if kind == "comp" and "arp_chord" in self.comp else []
         for d in self.files:
             known = d.get("loud", {}).get(kind, {})
             for k in d["newComp" if kind == "comp" else "newBass"]:

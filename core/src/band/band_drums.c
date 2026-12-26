@@ -289,6 +289,7 @@ static int32_t nominal_length(uint8_t voice)
 void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, uint8_t hit,
                         uint8_t lane_pct, sc_note *n)
 {
+    memset(n, 0, sizeof *n);
     n->tick = tick;
     n->offset_frames = 0;
     n->length_ticks = nominal_length(voice);

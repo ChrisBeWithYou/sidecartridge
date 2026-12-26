@@ -1,6 +1,7 @@
 /* Styles and progressions: the band tables applied to a song. Control thread only. */
 #include "../sc_internal.h"
 #include "band_bare.h"
+#include "band_comp.h"
 #include "band_drums.h"
 #include "band_new_styles.h"
 #include "band_tables.h"
@@ -75,6 +76,12 @@ static float comp_loud(uint8_t comp, uint8_t richness)
 #define HELD_LOUD      215.0f
 #define HELD_BASS_LOUD 170
 #define HELD_SHAPE     0.25f
+
+static float chords_loud(uint8_t comp, bool bare, uint8_t richness)
+{
+    /* one voice instead of three or four, and it is held for its bar anyway */
+    return bare && !sc_band_comp_arps(comp) ? HELD_LOUD : comp_loud(comp, richness);
+}
 
 static float chords_level(float loud)
 {
@@ -465,7 +472,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     uint8_t comp = r->comp;
     if ((sc_band_comp_patterns[comp].flags & SC_BAND_PAT_DROP) && r->lane_comp != SC_BAND_NONE)
         comp = r->lane_comp;
-    float loud = bare ? HELD_LOUD : comp_loud(comp, k_style_richness[style]);
+    float loud = chords_loud(comp, bare, k_style_richness[style]);
     sc_seat *seat = seat_for(song, SC_SEAT_CHORDS);
     if (seat) {
         switch_on(seat, chords_level(loud));
@@ -522,6 +529,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         if (song->seats[i].richness != SC_RICHNESS_FOLLOW)
             song->seats[i].richness = k_style_richness[style];
         song->seats[i].echo = style_echo(style, song->seats[i].role);
+        song->seats[i].feel.arp_rate = row->arp_hz; /* its part or its instrument may ask for it */
         song->seats[i].patch.ensemble = style_ensemble(style, song->seats[i].role);
     }
 
@@ -620,7 +628,7 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
     float loud = 0.0f;
     if (r) {
         uint8_t comp = band.seats[SC_SEAT_CHORDS].feel.pattern;
-        loud = bare ? HELD_LOUD : comp ? comp_loud((uint8_t)(comp - 1), k_style_richness[style]) : 0.0f;
+        loud = comp ? chords_loud((uint8_t)(comp - 1), bare, k_style_richness[style]) : bare ? HELD_LOUD : 0.0f;
     }
     sc_seat *from = NULL;
     for (int i = 0; i < SC_MAX_SEATS && !from; ++i)

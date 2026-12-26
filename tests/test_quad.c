@@ -674,7 +674,7 @@ static void test_instruments(void)
         ++count;
     }
     printf("%d instruments\n", count);
-    CHECK(count == 26);
+    CHECK(count == 27);
 }
 
 /* ---- What the instruments from 124 on claim ---- */
