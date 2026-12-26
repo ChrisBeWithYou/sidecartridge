@@ -6,7 +6,7 @@
  *             [--drums | --plain-drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
  *             [--tape N] [--vinyl N] [--hardware 0|1] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
- *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots|lead-notes|chord-notes|effect-shots [--out-dir DIR] ...
+ *   sc_render --print loop|live|stems|chop|session|drum-shots|perc-shots|chord-shots|lead-notes|chord-notes|effect-shots [--out-dir DIR] ...
  *   sc_render --print effect-shots --effect NAME [-o out.wav] ...
  *   sc_render --print drum-shots|chord-shots|lead-notes|effect-shots --separate [--out-dir DIR] ...
  *   sc_render --song FILE [the options above that change a song]
@@ -143,6 +143,8 @@ static void usage(void)
             "  chop        the loop in N equal regions, opening on a struck chord\n"
             "  session     several takes in one file, each looping by itself\n"
             "  drum-shots  16 drum hits in equal slices of 2 s, longer by the tail if there is a room\n"
+            "  perc-shots  the kit's hand percussion the same way, 8 hits: clap, shaker, tambourine, cowbell,\n"
+            "              clave, high and low conga, conga slap\n"
             "  chord-shots the song's chords, held and as stabs, in equal slices of a bar, longer by whole\n"
             "              beats if there is echo, a room or ensemble (--space 0 --ensemble 0 for none).\n"
             "              Up to 4 chords make 8 slices, 5 to 8 make 16; 9 to 16 make 16 slices\n"
@@ -158,7 +160,7 @@ static void usage(void)
             "  effect-bars  the second of those files alone\n"
             "              One-shots have every effect that is on; a sweep stands still in them\n"
             "  --effect NAME  with effect-shots: this one alone (names per engine in --list)\n"
-            "  --separate  drum-shots, chord-shots, lead-notes, effect-shots and effect-bars: a file for every\n"
+            "  --separate  drum-shots, perc-shots, chord-shots, lead-notes, effect-shots and effect-bars: a file for every\n"
             "              sound, each as long as it sounds, in a new folder in --out-dir\n"
             "              (soul_90_Cmin_drum/01-kick_90_Cmin.wav); the set keeps its balance\n"
             "  --note N    with lead-notes --separate: this note alone, 12 to 108 (60 is C4)\n"
@@ -688,7 +690,7 @@ static const char *print_id(int k)
 {
     static const char *const id[PRINT_KINDS] = { "loop", "live", "stems", "chop", "session",
                                                  "drum-shots", "chord-shots", "lead-notes", "chord-notes",
-                                                 "effect-shots", "effect-bars" };
+                                                 "effect-shots", "effect-bars", "perc-shots" };
     return id[k];
 }
 

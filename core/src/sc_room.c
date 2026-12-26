@@ -88,18 +88,22 @@ static const float k_side[SC_ROOM_SEGMENTS][SC_ROOM_TAPS] = {
 
 /* What each drum sends. A drum that is not listed sends half. */
 #define PIECE(n) ((n) + 1) /* so that 0 is not listed */
-static const uint8_t k_piece[SC_BAND_DV_COUNT] = {
+static const uint8_t k_piece[SC_BAND_DV_ALL] = {
     [SC_BAND_DV_KICK] = PIECE(4),       [SC_BAND_DV_SNARE] = PIECE(100),
     [SC_BAND_DV_XSTICK] = PIECE(85),    [SC_BAND_DV_HH_CLOSED] = PIECE(22),
     [SC_BAND_DV_HH_OPEN] = PIECE(28),   [SC_BAND_DV_HH_PEDAL] = PIECE(15),
     [SC_BAND_DV_RIDE] = PIECE(28),      [SC_BAND_DV_CRASH] = PIECE(35),
     [SC_BAND_DV_TOM_LOW] = PIECE(10),   [SC_BAND_DV_TOM_MID] = PIECE(30),
-    [SC_BAND_DV_TOM_HI] = PIECE(45),    [SC_BAND_DV_TOM_FLOOR] = PIECE(6)
+    [SC_BAND_DV_TOM_HI] = PIECE(45),    [SC_BAND_DV_TOM_FLOOR] = PIECE(6),
+    [SC_BAND_DV_CLAP] = PIECE(100),     [SC_BAND_DV_SHAKER] = PIECE(20),
+    [SC_BAND_DV_COWBELL] = PIECE(35),   [SC_BAND_DV_CONGA_HI] = PIECE(45),
+    [SC_BAND_DV_CONGA_LOW] = PIECE(30), [SC_BAND_DV_CONGA_SLAP] = PIECE(60),
+    [SC_BAND_DV_CLAVE] = PIECE(70),     [SC_BAND_DV_TAMBOURINE] = PIECE(30)
 };
 
 float sc__drum_room(uint8_t drum)
 {
-    const uint8_t k = drum < SC_BAND_DV_COUNT ? k_piece[drum] : 0;
+    const uint8_t k = drum < SC_BAND_DV_ALL ? k_piece[drum] : 0;
     return k ? (float)(k - 1) / 100.0f : 0.5f;
 }
 

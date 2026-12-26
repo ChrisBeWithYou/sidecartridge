@@ -1,0 +1,30 @@
+{
+ "note": "The worked examples of what a groove can say beyond the drummer. No style plays them: the tests and the benchmark do. Read by new_styles.py, always last in the tables.",
+ "grooves": {
+  "sample_clap_shaker": { "div": 4, "bars": 1, "bpm": 126, "moves": "four", "fillBank": "dance", "fillEvery": [0, 4, 4], "turnBeats": [0, 1, 1],
+   "lanes": [
+    { "lane": "kick",   "div": 4, "pat": "n... n... n... n...", "lock": "A... f... f... f..." },
+    { "lane": "clap",   "div": 4, "pat": ".... a... .... a..." },
+    { "lane": "hand",   "div": 4, "pat": ".... .... .... n...", "from": ".... .... .... 2...", "vel": 0.6 },
+    { "lane": "time",   "div": 4, "pat": "..o. ..o. ..o. ..o." },
+    { "lane": "shaker", "div": 4, "pat": "nnan nnan nnan nnan", "from": "1101 1101 1101 1101", "vel": 0.9 },
+    { "lane": "tambourine", "div": 4, "pat": ".... n... .... n...", "from": ".... 2... .... 2...", "vel": 0.8 } ] },
+  "sample_clave_congas": { "div": 4, "bars": 2, "bpm": 190, "moves": "clave", "fillBank": "latin", "flow": true, "timeline": "clave",
+   "lanes": [
+    { "lane": "clave",   "div": 4, "pat": ".... a... a... .... | a... ..a. .... a..." },
+    { "lane": "cowbell", "div": 4, "pat": "a... n.n. a... n.n. | a... n.n. a... n.n.", "from": "0... 1.1. 0... 1.1. | 0... 1.1. 0... 1.1." },
+    { "lane": "congas",  "div": 4, "pat": "g.g. s.g. g.g. h.h. | g.g. s.l. l.g. h.h.", "from": "1.1. 0.1. 1.2. 0.0. | 1.1. 0.0. 0.2. 0.0." },
+    { "lane": "kick",    "div": 4, "pat": ".... ..n. .... .... | .... ..n. .... ..n.", "from": ".... ..1. .... .... | .... ..1. .... ..2.", "lock": ".... ..f. .... .... | .... ..f. .... ..f." } ] },
+  "sample_crowd": { "div": 4, "bars": 1, "bpm": 100, "moves": "four", "fillBank": "dance", "fillEvery": [0, 4, 4], "turnBeats": [0, 1, 1],
+   "lanes": [
+    { "lane": "kick", "div": 4, "pat": "n..n n... n..n n.n.", "from": "0..2 0... 0..2 0.1.", "lock": "A..m f... f..m f.m." },
+    { "lane": "clap", "div": 4, "pat": ".... a... .... a..." },
+    { "lane": "hand", "div": 4, "pat": ".g.. a..g .g.g a..g", "from": ".2.. 1..2 .2.2 1..2" },
+    { "lane": "time", "div": 4, "pat": "nnon nnon nnon nnon", "from": "0101 0101 0101 0101" },
+    { "lane": "shaker", "div": 4, "pat": "nnan nnan nnan nnan" },
+    { "lane": "tambourine", "div": 4, "pat": "nnan nnan nnan nnan", "from": "1111 1111 1111 1111" },
+    { "lane": "congas", "div": 4, "pat": "ggsg ghhg slsg lhhS", "from": "2222 2222 2222 2222" } ] }
+ },
+ "newBass": {},
+ "loud": { "bass": {} }
+}

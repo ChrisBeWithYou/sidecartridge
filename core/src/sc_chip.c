@@ -19,6 +19,7 @@
 #include "sc_chip.h"
 #include "sc_fx.h"
 #include "sc_pcm.h"
+#include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -62,6 +63,7 @@ typedef struct drum_layer {
     uint16_t lfsr;
     uint8_t  kind;         /* DRUM_* source */
     uint8_t  curve;        /* decay is (1 - t) to this power */
+    uint8_t  onset;        /* sc_onset the level starts with */
     float    per_hz;       /* DRUM_STEPPED: 1 / sample rate */
 } drum_layer;
 
@@ -276,6 +278,9 @@ static float pulse_wave(float t, float dt, float duty)
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes:
  * the drummer ends its open hat notes at the next hat hit.
  *
+ * Clap and hand percussion are in sc_chip_perc.h. Claps, shakers and tambourines begin with the strokes
+ * of sc_perc.c, on the same 240 Hz tick, and then decay as any other drum.
+ *
  * The sampled kits take kick, snare and toms from sc_pcm.c, one bit a step as on this chip's sample
  * channel, and the rest from one of the kits here.
  */
@@ -393,6 +398,7 @@ static uint16_t ms_to_ticks(float ms)
 }
 
 #include "sc_chip_bank.h"
+#include "sc_chip_perc.h"
 
 /* ---- Effect sounds ----------------------------------------------------------------
  *
@@ -434,14 +440,16 @@ static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velo
     const chip_fx *fx = fx_for(voice);
     const float note_hz = fx ? pitch_hz(id) : 1.0f;
     voice = sc__pcm_base(voice);
-    if (id > DRUM_UNKNOWN)
+    const bool perc = !fx && SC_IS_PERC_VOICE(id);
+    if (id > DRUM_UNKNOWN && !perc)
         id = DRUM_UNKNOWN;
-    const drum_layer_def *def = fx ? fx->layer : SC_VOICE_IS_KIT(voice) && id < SC_BAND_DV_COUNT
+    const int kit = sc__perc_kit(voice);
+    const drum_layer_def *def = fx ? fx->layer : perc ? k_perc[kit][id - SC_BAND_DV_COUNT] : SC_VOICE_IS_KIT(voice) && id < SC_BAND_DV_COUNT
                                     ? k_kits[voice - SC_VOICE_KIT][id] : k_kit[id];
     const float sr = v->sr;
     const float vel = (float)velocity * (1.0f / 65535.0f);
     /* Curved, so accent, normal and ghost are clearly apart (about +3 and -12 dB). */
-    const float level = 0.25f * vel + 0.75f * vel * vel;
+    const float level = (0.25f * vel + 0.75f * vel * vel) * (perc ? k_perc_level[kit][id - SC_BAND_DV_COUNT] : 1.0f);
     const float clock_mul = macro_scale(macros[SC_MACRO_TONE], 0.3f, 0.5f, 2.0f);
     const float hp_mul = macro_scale(macros[SC_MACRO_TONE], 0.3f, 0.5f, 1.2f);
     const float len_mul = macro_scale(macros[SC_MACRO_SHAPE], 0.25f, 1.5f, 0.4f) *
@@ -470,7 +478,7 @@ static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velo
             continue;
         const bool noise = d->kind >= DRUM_NOISE;
         const float dt_max = noise ? DRUM_NOISE_DT_MAX
-                             : fx && d->kind == DRUM_PULSE ? FX_TONE_DT_MAX : DRUM_TONE_DT_MAX;
+                             : (fx || perc) && d->kind == DRUM_PULSE ? FX_TONE_DT_MAX : DRUM_TONE_DT_MAX;
         const float hz = fx && ((fx->tuned >> i) & 1u) ? d->hz * note_hz : d->hz;
         float sweep = noise ? d->sweep + 0.8f * motion : d->sweep * (1.0f + 1.5f * motion);
         float tau_s = d->sweep_ms * 0.001f * (1.0f + 0.5f * motion);
@@ -500,6 +508,13 @@ static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velo
         l->len_ticks = (uint16_t)(l->hold_ticks + ms_to_ticks((d->len_ms - d->hold_ms) * len_mul));
         if (l->len_ticks < l->hold_ticks + 2u)
             l->len_ticks = (uint16_t)(l->hold_ticks + 2u);
+        l->onset = perc && noise ? sc__onset_of(voice, id) : 0;
+        const sc_onset *o = sc__onset(l->onset);
+        if (o->count) {
+            l->hold_ticks = (uint16_t)(l->hold_ticks + o->count);
+            l->len_ticks = (uint16_t)(l->len_ticks + o->count);
+            l->amp_target = (float)o->level[0] * (1.0f / 15.0f);
+        }
     }
 }
 
@@ -522,7 +537,10 @@ static void drum_tick(drum_layer *l)
     if (l->tick >= l->len_ticks)
         return;
     l->tick++;
-    if (l->tick >= l->len_ticks) {
+    const sc_onset *o = sc__onset(l->onset);
+    if (o->count && l->tick <= o->count) {
+        l->amp_target = l->tick < o->count ? (float)o->level[l->tick] * (1.0f / 15.0f) : 1.0f;
+    } else if (l->tick >= l->len_ticks) {
         l->amp_target = 0.0f;
     } else if (l->tick > l->hold_ticks) {
         float y = 1.0f - (float)(l->tick - l->hold_ticks) / (float)(l->len_ticks - l->hold_ticks);

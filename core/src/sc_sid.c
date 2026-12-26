@@ -48,6 +48,7 @@
 #include "sc_sid_waves.h"
 #include "sc_fx.h"
 #include "sc_pcm.h"
+#include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -247,6 +248,9 @@ static const sid_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
  *
+ * Clap and hand percussion are in sc_sid_perc.h. Claps, shakers and tambourines begin with the strokes of
+ * sc_perc.c: the noise waits at full level under them and decays after the last.
+ *
  * The sampled kits take kick, snare and toms from sc_pcm.c, on sixteen levels: that is what came of
  * moving the chip's volume register fast enough. They go around the filter. The rest is a kit here.
  */
@@ -314,6 +318,7 @@ static const sid_drum k_kit[KIT_COUNT] = {
 };
 
 #include "sc_sid_bank.h"
+#include "sc_sid_perc.h"
 
 /* An effect sound: a one-shot that ignores note off. In a timed one `open` moves the filter. */
 typedef struct sid_fx {
@@ -427,6 +432,8 @@ static const sid_patch *patch_for(uint8_t voice)
 
 static const sid_drum *kit_for(uint8_t voice, uint8_t id)
 {
+    if (SC_IS_PERC_VOICE(id))
+        return &k_perc[sc__perc_kit(voice)][id - SC_BAND_DV_COUNT];
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
     voice = sc__pcm_base(voice);
@@ -551,12 +558,14 @@ static void sid_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity
             sc__pcm_start(&v->pcm, hit, SC_PCM_HELD4, v->sr, velocity, macros);
             return;
         }
-        v->lfsr[1] ^= (uint32_t)(pitch < SC_BAND_DV_COUNT ? pitch : SC_BAND_DV_COUNT) * 0x01249u;
+        v->lfsr[1] ^= (uint32_t)(pitch < (fx ? SC_BAND_DV_COUNT : SC_BAND_DV_ALL) ? pitch : SC_BAND_DV_COUNT) * 0x01249u;
         v->env_up = 1.0f;
         v->falling = 1;
         for (int k = 0; k < SID_OSCS; ++k)
             v->phase[k] = 0x40000000u;
         apply_hit(v);
+        if (!fx && SC_IS_PERC_VOICE(pitch))
+            v->level *= k_perc_level[sc__perc_kit(role)][pitch - SC_BAND_DV_COUNT];
         return;
     }
     const sid_patch *p = v->p = fx ? &fx->p : patch_for(role);
@@ -691,18 +700,27 @@ static void drum_tick(sid_voice *v)
     v->now[2] = v->inc[2];
     v->wave[2] = OSC_OFF;
     v->width[0] = v->width[1] = HALF;
+    bool striking = false; /* the strokes of a clap: the noise stays at the top under them */
+    float stroke = 1.0f;
+    if (!SC_VOICE_IS_FX(v->role) && SC_IS_PERC_VOICE(v->pitch)) {
+        const sc_onset *o = sc__onset(sc__onset_of(v->role, v->pitch));
+        striking = v->age * SID_TICK < sc__onset_frames(o, (uint32_t)v->sr);
+        if (striking)
+            stroke = sc__onset_at(o, (v->age + 1u) * SID_TICK, (uint32_t)v->sr);
+    }
     if (v->age > 0) {
-        env_fall(&v->env[0], v->up, 0);
+        if (!striking)
+            env_fall(&v->env[0], v->up, 0);
         env_fall(&v->env[1], v->down, 0);
     }
     if (v->env[0].level == 0 && v->env[1].level == 0)
         v->landing = 1;
-    v->out_step = ((float)v->env[0].level * (1.0f / 255.0f) * v->level * d->noise_level - v->out) *
+    v->out_step = ((float)v->env[0].level * (1.0f / 255.0f) * v->level * stroke * d->noise_level - v->out) *
                   (1.0f / (float)SID_TICK);
     v->dir_step = ((float)v->env[1].level * (1.0f / 255.0f) * v->level * d->body_level - v->dir) *
                   (1.0f / (float)SID_TICK);
     move_filter(v, v->cut + d->snap_oct * v->env_fall, d->res);
-    v->env_fall *= v->env_mul;
+    v->env_fall *= striking ? 1.0f : v->env_mul;
     if (v->env_fall < 1.0e-6f) v->env_fall = 0.0f;
     v->age++;
 }

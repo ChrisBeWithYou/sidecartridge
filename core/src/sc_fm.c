@@ -31,6 +31,7 @@
 #include "sc_fm_sine.h"
 #include "sc_fx.h"
 #include "sc_pcm.h"
+#include "sc_perc.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -154,6 +155,7 @@ typedef struct fm_voice {
     uint8_t  ended;
     uint8_t  hardware;   /* this note goes through the channel's converter */
     uint8_t  fx;              /* the id of an effect sound, else 0 */
+    uint8_t  onset;           /* a drum hit: sc_onset it starts with */
 } fm_voice;
 
 _Static_assert(sizeof(fm_voice) <= SC_VOICE_STATE_MAX, "FM voice state too large");
@@ -215,6 +217,9 @@ static const fm_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
  *
+ * Clap and hand percussion are in sc_fm_perc.h. Claps, shakers and tambourines begin with the strokes of
+ * sc_perc.c: the noise waits at full level under them and decays after the last.
+ *
  * The sampled kits have no table here: kick, snare and toms come from sc_pcm.c, 8 bits and held, as
  * the chip played them on the channel it gave up for it; the rest is one of the kits below.
  */
@@ -267,6 +272,7 @@ static const fm_patch k_kit[KIT_COUNT] = {
 };
 
 #include "sc_fm_bank.h"
+#include "sc_fm_perc.h"
 
 /* An effect sound: a one-shot that ignores note off. In a timed one `open` moves the depth of every
  * modulator, and with the first one its feedback. */
@@ -298,6 +304,8 @@ static const fm_more *more_for(uint8_t voice)
 
 static const fm_patch *kit_for(uint8_t voice, uint8_t id)
 {
+    if (SC_IS_PERC_VOICE(id))
+        return &k_perc[sc__perc_kit(voice)][id - SC_BAND_DV_COUNT];
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
     voice = sc__pcm_base(voice);
@@ -509,6 +517,12 @@ static void fm_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity,
         v->p = kit_for(role, pitch);
         v->sweep = v->p->sweep;
         apply_hit(v);
+        if (SC_IS_PERC_VOICE(pitch)) {
+            v->onset = sc__onset_of(role, pitch);
+            const float level = k_perc_level[sc__perc_kit(role)][pitch - SC_BAND_DV_COUNT];
+            v->gain[1] *= level;
+            v->gain[3] *= level;
+        }
     } else {
         v->p = patch_for(role);
         v->more = more_for(role);
@@ -583,6 +597,13 @@ static void fm_tick(fm_voice *v)
         }
     }
     v->age++;
+    bool striking = false; /* the strokes of a clap: nothing decays under them */
+    if (v->onset) {
+        const sc_onset *o = sc__onset(v->onset);
+        striking = (v->age - 1u) * FM_TICK < sc__onset_frames(o, (uint32_t)v->sr);
+        if (striking)
+            level = sc__onset_at(o, v->age * FM_TICK, (uint32_t)v->sr);
+    }
     const bool timed = SC_FX_TIMED(v->fx);
     float deep = 1.0f;
     if (timed) { /* on zero at the last tick that ends within the span */
@@ -604,7 +625,7 @@ static void fm_tick(fm_voice *v)
             if (v->fall[i] < d->sustain) v->fall[i] = d->sustain;
             if (v->fall[i] < 1.0e-6f) v->fall[i] = 0.0f;
         } else if (a >= 1.0f) {
-            v->fall[i] *= v->fall_mul[i];
+            v->fall[i] *= striking ? 1.0f : v->fall_mul[i];
             if (v->fall[i] < 1.0e-6f) v->fall[i] = 0.0f;
         } else if (!v->released) {
             const float need = d->attack_ms * 0.001f * v->sr; /* samples from 0 to 1 */

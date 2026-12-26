@@ -29,7 +29,12 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
                          comp   [step, target, articulation, accent 0|1]  or [step, "-"]: left out
                          bass   [16th, semitones above the root | "approach", "g"|"n"|"a"]  or [16th, "-"]
                          drums  [voice, step, "n"|"a"|"g" | "-"], or ["open", step] for an open hat
-                                instead of the closed one; steps are 16ths, or 8th triplets
+                                instead of the closed one; steps are 16ths, or 8th triplets.
+                                A drum of the kit, clap ... conga_slap too; never a clave that is
+                                the timeline
+
+samples.json beside this file has worked examples in the same form, which no style plays; they come after
+everything of the styles.
 
 Standard library only."""
 from __future__ import annotations
@@ -48,7 +53,10 @@ MOVES_MAX, ANY_MIN, END_MIN = 12, 4, 1  # of one pattern
 TARGET = {"chord": 1, "shell": 2, "root5": 3, "pedal": 4, "top": 5}
 ARTIC = {"stab": 0, "chug": 1, "sus": 2, "ring": 3, "chuck": 4}
 VOICE = {"kick": "KICK", "snare": "SNARE", "xstick": "XSTICK", "hat": "HH_CLOSED", "open": "HH_OPEN",
-         "ride": "RIDE", "tom_hi": "TOM_HI", "tom_mid": "TOM_MID"}
+         "ride": "RIDE", "tom_hi": "TOM_HI", "tom_mid": "TOM_MID",
+         "clap": "CLAP", "shaker": "SHAKER", "tambourine": "TAMBOURINE", "cowbell": "COWBELL",
+         "clave": "CLAVE", "conga_hi": "CONGA_HI", "conga_low": "CONGA_LOW", "conga_slap": "CONGA_SLAP"}
+SAMPLES = Path(__file__).resolve().parent / "samples.json"  # worked examples, behind everything else
 HIT = {"n": "NORMAL", "a": "ACCENT", "g": "GHOST"}
 
 
@@ -68,8 +76,11 @@ class NewStyles:
         self.styles, self.recipes, self.feels, self.plain = {}, {}, {}, {}
         self.files: list[dict] = []
         self.notes: list[str] = []
+        self.samples = {"grooves": {}, "newBass": {}, "loud": {"bass": {}}}
         if folder is None:
             return
+        with SAMPLES.open(encoding="utf-8") as f:
+            self.samples = json.load(f)
         order = [x.strip() for x in (folder / "order.txt").read_text(encoding="utf-8").splitlines()]
         order = [x for x in order if x and not x.startswith("#")]
         stray = {p.stem for p in folder.glob("*.json")} - set(order)
@@ -146,6 +157,8 @@ class NewStyles:
                 per_bar = 16 if kind == "bass" else int(p["div"]) * 4
                 enum = {"comp": "COMP", "bass": "BASS", "drums": "DRUM"}[kind]
                 for m in moves:
+                    if kind == "drums" and p.get("timeline") == "clave" and any(e[0] == "clave" for e in m[1:]):
+                        bad(f"{pid}: a clave that is the timeline is never changed: {m}")
                     edits = [x for e in m[1:] for x in self.edit(kind, pid, e, per_bar, bad)]
                     if not 1 <= len(edits) <= 3:
                         bad(f"{pid}: {len(edits)} edits in {m}; an open hat counts as two, three are allowed")
@@ -187,6 +200,8 @@ class NewStyles:
                 if k not in known:
                     self.notes.append(f"{d['id']}: {kind} {k} has no measured loudness yet (sc_loudness)")
                 out.append(str(int(known.get(k, LOUD_UNKNOWN))))
+        if kind == "bass":
+            out += [str(int(self.samples["loud"]["bass"].get(k, LOUD_UNKNOWN))) for k in self.samples["newBass"]]
         return ", ".join(out)
 
     def header(self) -> str:

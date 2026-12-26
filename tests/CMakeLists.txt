@@ -37,6 +37,8 @@ set(SC_TESTS
   test_wave
   test_sid
   test_quad
+  test_perc
+  test_percussion
   test_throughput
   test_events
   test_print

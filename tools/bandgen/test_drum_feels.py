@@ -51,6 +51,52 @@ class PlainGrooves(unittest.TestCase):
         self.assertTrue(self.errors(fillEvery=[0, 16, 8])[0])
         self.assertTrue(self.errors(lanes=[{"lane": "hand", "div": 4, "pat": ".... a..g .... a..."}])[0])
 
+class Percussion(unittest.TestCase):
+    CLAP, SNARE_N, TOM = ("clap", "clap", 1), ("hand", "snare", 2), ("hand", "tom_hi", 2)
+
+    @staticmethod
+    def errors(*lanes, **more):
+        rep = df.Report()
+        kick = {"lane": "kick", "div": 4, "pat": "n... n... n... n..."}
+        g = df.expand("p", {"div": 4, "bars": 1, "plain": True, "lanes": [kick, *lanes], **more}, {}, rep)
+        df.check_groove(g, 128, rep)
+        return rep.errors, g
+
+    def test_a_clap_is_a_hand(self):
+        self.assertEqual(df.check_hits({0: [KICK, self.CLAP, HAT]}, df.SLOTS), [])
+        self.assertEqual(df.check_hits({0: [KICK, self.CLAP, self.SNARE_N, HAT]}, df.SLOTS), [])
+        self.assertTrue(df.check_hits({0: [self.CLAP, self.TOM]}, df.SLOTS))
+        self.assertTrue(df.check_hits({0: [self.CLAP, HAT, CRASH]}, df.SLOTS))
+
+    def test_the_second_player_takes_no_hand_of_the_drummer(self):
+        perc = [("perc", v, 2) for v in ("clave", "cowbell", "conga_hi")]
+        self.assertEqual(df.check_hits({0: [KICK, SNARE, CRASH, *perc]}, df.SLOTS), [])
+        self.assertTrue(df.check_hits({0: [*perc, ("perc", "shaker", 2)]}, df.SLOTS))
+        self.assertTrue(df.check_hits({0: [("perc", "conga_hi", 2), ("perc", "conga_slap", 2)]}, df.SLOTS))
+
+    def test_congas_are_one_lane(self):
+        bad, g = self.errors({"lane": "congas", "div": 4, "pat": "h.l. S.s. H.L. h.l."})
+        self.assertEqual(bad, [])
+        self.assertEqual({L.voice for L in g.lanes}, {"kick", "conga_hi", "conga_low", "conga_slap"})
+        self.assertEqual({L.limb for L in g.lanes}, {"kick", "perc"})
+        self.assertTrue(self.errors({"lane": "congas", "div": 4, "pat": "n... .... .... ...."})[0])
+        self.assertTrue(self.errors({"lane": "conga_hi", "div": 4, "pat": "n... .... .... ...."})[0])
+
+    def test_plain_grooves_may_have_it_but_no_ghosts(self):
+        self.assertEqual(self.errors({"lane": "shaker", "div": 4, "pat": "nnan nnan nnan nnan"})[0], [])
+        self.assertTrue(self.errors({"lane": "congas", "div": 4, "pat": "g.h. .... .... ...."})[0])
+
+    def test_a_clave_timeline_needs_its_lane(self):
+        self.assertTrue(self.errors(timeline="clave")[0])
+        self.assertEqual(self.errors({"lane": "clave", "div": 4, "pat": "a..a ..a. ..a. a..."}, timeline="clave")[0], [])
+
+    def test_four_instruments_are_too_many(self):
+        lanes = [{"lane": v, "div": 4, "pat": f"{'.' * k}n{'.' * (15 - k)}"}
+                 for k, v in enumerate(("shaker", "tambourine", "cowbell", "clave"))]
+        self.assertEqual(self.errors(*lanes[:3])[0], [])
+        self.assertTrue(self.errors(*lanes)[0])
+
+
 
 class OneFileStyles(unittest.TestCase):
     @staticmethod

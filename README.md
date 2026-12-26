@@ -57,8 +57,8 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   freeze the buttons to the scale of the key, so that each keeps its note whatever the chord.
 - **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
 - **The Print page.** Print a loop, a chop-ready loop cut into equal slices, several takes in
-  one file, or one-shots, each with every effect that is on: drum hits, chord hits, effect hits,
-  the notes of your scale, or the notes that fit each chord. A live print is silent first, then starts
+  one file, or one-shots, each with every effect that is on: drum hits, claps and
+  hand percussion, chord hits, effect hits, the notes of your scale, or the notes that fit each chord. A live print is silent first, then starts
   on an exact sample while your sampler records. A file print saves a WAV. Muted players are left out,
   but one-shots of them can still be made.
 - **A kit from your song.** DRUM HITS and EFFECT HITS give you a folder with a WAV for every sound

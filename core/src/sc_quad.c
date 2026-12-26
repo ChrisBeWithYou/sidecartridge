@@ -49,6 +49,7 @@
 #include "sc_quad_waves.h"
 #include "sc_fx.h"
 #include "sc_pcm.h"
+#include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -143,6 +144,7 @@ typedef struct quad_voice {
     uint8_t  is_pcm;            /* a drum that is a sample */
     uint8_t  hardware;          /* see "Hardware mode" */
     uint8_t  fx;                /* the id of an effect sound, else 0 */
+    uint8_t  onset;             /* a drum hit: sc_onset its noise starts with */
     sc_pcm_voice pcm;
 } quad_voice;
 
@@ -187,6 +189,10 @@ static const quad_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *   Space   length up to x1.8
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
+ *
+ * Clap and hand percussion are in sc_quad_perc.h. Claps, shakers and tambourines begin with the strokes of
+ * sc_perc.c: the noise waits at full level under them and decays after the last.
+ * Here they are written on the sequencer, which is a little faster than their 240 Hz.
  *
  * The sampled kits take kick, snare and toms from sc_pcm.c, on sixteen levels: a loop of 32 steps that
  * is written anew before it comes round. The rest is one of the kits here.
@@ -243,6 +249,7 @@ static const quad_drum k_kit[KIT_COUNT] = {
 };
 
 #include "sc_quad_bank.h"
+#include "sc_quad_perc.h"
 
 /* An effect sound: a one-shot that ignores note off. In a timed one `open` is a place in the row. */
 typedef struct quad_fx {
@@ -348,6 +355,8 @@ static const quad_patch *patch_for(uint8_t voice)
 
 static const quad_drum *kit_for(uint8_t voice, uint8_t id)
 {
+    if (SC_IS_PERC_VOICE(id))
+        return &k_perc[sc__perc_kit(voice)][id - SC_BAND_DV_COUNT];
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
     voice = sc__pcm_base(voice);
@@ -397,13 +406,17 @@ static void start_hit(quad_voice *v, uint8_t voice, uint8_t id, uint16_t velocit
                          (1.0f + 0.8f * v->macros[SC_MACRO_SPACE]) * (0.6f + 0.5f * vel);
     /* The velocity curve of the other kits, so accents and ghosts sit the same. */
     v->level = 0.25f * vel + 0.75f * vel * vel;
+    if (!v->fx && SC_IS_PERC_VOICE(id)) {
+        v->level *= k_perc_level[sc__perc_kit(voice)][id - SC_BAND_DV_COUNT];
+        v->onset = sc__onset_of(voice, id);
+    }
     v->wave = v->next = v->duty = d->shape; /* of a body; only one is read */
     v->base = d->body != BODY_NONE ? phase_inc((double)d->hz, v->sr) : 1u;
     v->slide = d->fall_semi * (1.0f + 0.6f * motion);
     v->slide_mul = fall_factor(d->fall_ms * (1.0f + 0.5f * motion));
     v->clock[0] = noise_clock(d->clock * clock, v->sr);
     v->clock[1] = d->then_clock > 0.0f ? noise_clock(d->then_clock * clock, v->sr) : v->clock[0];
-    v->lfsr = (uint16_t)(0x2A5Du ^ ((id < SC_BAND_DV_COUNT ? id : SC_BAND_DV_COUNT) * 0x0125u));
+    v->lfsr = (uint16_t)(0x2A5Du ^ ((id < (v->fx ? SC_BAND_DV_COUNT : SC_BAND_DV_ALL) ? id : SC_BAND_DV_COUNT) * 0x0125u));
     v->len[0] = d->body != BODY_NONE ? (uint16_t)(d->body_hold + ms_ticks(d->body_ms * length) + 1u) : 0u;
     v->len[1] = d->noise_level > 0.0f ? (uint16_t)(d->noise_hold + d->noise_attack +
                                                    ms_ticks(d->noise_ms * length) + 1u) : 0u;
@@ -707,14 +720,16 @@ static void drum_tick(quad_voice *v, uint32_t seq)
     for (; v->seq < seq; v->seq++)
         v->slide *= v->slide_mul;
     v->inc = bent(v->base, v->slide);
-    v->second = d->then_clock > 0.0f && seq >= ms_ticks(d->then_ms);
+    const sc_onset *o = sc__onset(v->onset);
+    const bool striking = seq < o->count; /* the strokes of a clap: the decay comes after them */
+    v->second = d->then_clock > 0.0f && seq >= (uint32_t)o->count + ms_ticks(d->then_ms);
     int vol[2];
     vol[0] = (int)(drum_level(seq, 0, d->body_hold, v->len[0], d->body_curve) * 15.0f + 0.5f);
-    vol[1] = (int)(drum_level(seq, d->noise_attack, d->noise_hold, v->len[1], d->noise_curve) * 15.0f + 0.5f);
+    vol[1] = striking ? o->level[seq] : (int)(drum_level(seq - o->count, d->noise_attack, d->noise_hold, v->len[1], d->noise_curve) * 15.0f + 0.5f);
     ramp(&v->amp_step[0], &v->amp[0], v->level * d->body_level *
          (d->body == BODY_WAVE ? coarse(vol[0]) : (float)vol[0] * (1.0f / 15.0f)));
     ramp(&v->amp_step[1], &v->amp[1], v->level * d->noise_level * (float)vol[1] * (1.0f / 15.0f));
-    v->landing = vol[0] == 0 && vol[1] == 0;
+    v->landing = !striking && vol[0] == 0 && vol[1] == 0;
 }
 
 /* ---- Channels -------------------------------------------------------------------------- */

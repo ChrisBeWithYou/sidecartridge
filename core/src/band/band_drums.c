@@ -322,14 +322,15 @@ static bool edited(const writer *w, int slot, uint8_t voice)
 }
 
 /* Lanes from the tables at `at` ticks into their pattern. `choke` is the groove whose hats
- * close an open hat. `crashed`: a crash written there is left out. */
+ * close an open hat. `crashed`: a crash written there is left out. `filling`: the drummer plays
+ * something else, so only the hand percussion is written. */
 static void put_lanes(writer *w, int64_t tick, int64_t at, int first, int count,
-                      const sc_band_drum_groove *choke, bool crashed)
+                      const sc_band_drum_groove *choke, bool crashed, bool filling)
 {
     for (int i = first; i < first + count; ++i) {
         const sc_band_drum_lane *l = &sc_band_drum_lanes[i];
         int step = SC_PPQ / l->div;
-        if (at % step != 0 || at / step >= l->steps)
+        if (at % step != 0 || at / step >= l->steps || (filling && !SC_BAND_IS_PERC(l->voice)))
             continue;
         uint8_t hit = sc_band_drum_lane_hit(i, (int)(at / step), w->tier);
         if (hit == SC_BAND_HIT_REST || (crashed && l->voice == SC_BAND_DV_CRASH) ||
@@ -373,12 +374,14 @@ static void put_fill(writer *w, int64_t tick, int64_t in_bar, uint8_t fill)
     }
 }
 
-/* The hits a take adds at `at` ticks into the groove, as loud as their lane plays. */
-static void put_edits(writer *w, int64_t tick, int64_t at, const sc_band_drum_groove *g)
+/* The hits a take adds at `at` ticks into the groove, as loud as their lane plays. `perc`: only
+ * those of the hand percussion. */
+static void put_edits(writer *w, int64_t tick, int64_t at, const sc_band_drum_groove *g, bool perc)
 {
     for (int i = 0; w->edit && i < SC_BAND_DRUM_EDITS; ++i) {
         const sc_band_drum_edit *e = &w->edit[i];
-        if (e->at != at % BAR / SLOT + 1 || e->hit == SC_BAND_HIT_REST)
+        if (e->at != at % BAR / SLOT + 1 || e->hit == SC_BAND_HIT_REST ||
+            (perc && !SC_BAND_IS_PERC(e->voice)))
             continue;
         uint8_t pct = 100;
         for (int k = 0; k < g->lane_count; ++k)
@@ -393,16 +396,21 @@ static void put_edits(writer *w, int64_t tick, int64_t at, const sc_band_drum_gr
 
 /* The crash a fill lands on takes a hand. Where the notes from `first` on would then need three,
  * the hand that keeps time plays the crash in place of its own stroke. The grooves up to
- * afrobeat are left as they are: songs were made with them. */
+ * afrobeat are left as they are: songs were made with them. A clap on top of a snare is one stroke,
+ * and the hand percussion has hands of its own. */
 static void free_a_hand(writer *w, int first)
 {
     int hands = 0, time = -1;
+    bool snare = false, clap = false;
     for (int i = first; i < w->count; ++i) {
         const int v = w->out[i].pitch;
-        hands += v != SC_BAND_DV_KICK && v != SC_BAND_DV_HH_PEDAL;
+        snare = snare || v == SC_BAND_DV_SNARE || v == SC_BAND_DV_XSTICK;
+        clap = clap || v == SC_BAND_DV_CLAP;
+        hands += v != SC_BAND_DV_KICK && v != SC_BAND_DV_HH_PEDAL && !SC_BAND_IS_PERC(v);
         if (v == SC_BAND_DV_HH_CLOSED || v == SC_BAND_DV_HH_OPEN || v == SC_BAND_DV_RIDE)
             time = i;
     }
+    hands -= snare && clap;
     if (w->d->groove <= SC_BAND_DRUM_afrobeat || hands <= 2 || time < 0)
         return;
     for (int i = time + 1; i < w->count; ++i)
@@ -451,18 +459,21 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
                     nominal_length(SC_BAND_DV_CRASH));
             if (fill) {
                 put_fill(&w, tick, in_bar, g->fill);
-                put_edits(&w, tick, cell_start + in_bar, g);
+                put_lanes(&w, tick, cell_start + in_bar, g->lane_offset, g->lane_count, g, true, true);
+                put_edits(&w, tick, cell_start + in_bar, g, false);
                 continue;
             }
             if (turn && in_bar >= BAR - SC_PPQ) {
                 put_turn(&w, tick, in_bar - (BAR - SC_PPQ), g, turn - 1);
+                put_lanes(&w, tick, cell_start + in_bar, g->lane_offset, g->lane_count, g, true, true);
+                put_edits(&w, tick, cell_start + in_bar, g, true);
                 continue;
             }
             put_lanes(&w, tick, cell_start + in_bar, g->lane_offset, g->lane_count, g,
-                      crash || phrased);
+                      crash || phrased, false);
             if (ov)
-                put_lanes(&w, tick, in_bar, ov->lane_offset, ov->lane_count, g, crash || phrased);
-            put_edits(&w, tick, cell_start + in_bar, g);
+                put_lanes(&w, tick, in_bar, ov->lane_offset, ov->lane_count, g, crash || phrased, false);
+            put_edits(&w, tick, cell_start + in_bar, g, false);
             if (crash)
                 free_a_hand(&w, first);
         }

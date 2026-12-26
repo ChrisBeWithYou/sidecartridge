@@ -116,6 +116,13 @@ static const struct { uint8_t id; uint16_t velocity; } k_drum_shot[DRUM_SLICES] 
     { SC_BAND_DV_KICK, 32767 },     { SC_BAND_DV_SNARE, 62258 },
     { SC_BAND_DV_SNARE, 20971 },    { SC_BAND_DV_HH_CLOSED, 32767 }
 };
+/* A set by itself, so that the sixteen above stay the sixteen pads they were. */
+#define PERC_SLICES 8
+static const uint8_t k_perc_shot[PERC_SLICES] = {
+    SC_BAND_DV_CLAP, SC_BAND_DV_SHAKER, SC_BAND_DV_TAMBOURINE, SC_BAND_DV_COWBELL,
+    SC_BAND_DV_CLAVE, SC_BAND_DV_CONGA_HI, SC_BAND_DV_CONGA_LOW, SC_BAND_DV_CONGA_SLAP
+};
+static bool kit_shots(uint8_t kind) { return kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_PERC; }
 
 /* The slots whose chords sound different, in song order, and the voicing of each. slot may be NULL. */
 static int chord_shots(const sc_band_plan *plan, const sc_song *song, int seat,
@@ -229,7 +236,7 @@ int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pit
 /* ---- Effect sounds: a set of them, or one by its id */
 
 static bool effects(uint8_t kind) { return kind == SC_SHOTS_EFFECTS || kind == SC_SHOTS_TIMED || SC_VOICE_IS_FX(kind); }
-static bool in_bars(uint8_t kind) { return kind != SC_SHOTS_DRUMS && kind != SC_SHOTS_EFFECTS &&
+static bool in_bars(uint8_t kind) { return !kit_shots(kind) && kind != SC_SHOTS_EFFECTS &&
                                            (!SC_VOICE_IS_FX(kind) || SC_FX_TIMED(kind)); }
 static uint32_t effect_slices(uint8_t kind) { return kind == SC_SHOTS_EFFECTS ? 8u : kind == SC_SHOTS_TIMED ? 4u : 1u; }
 
@@ -292,7 +299,7 @@ static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
 {
     *s = *song;
     const int seat = kind == SC_SHOTS_CHORDS ? sc_song_find_seat(s, SC_SEAT_CHORDS)
-                                             : own_seat(s, kind == SC_SHOTS_DRUMS ? SC_SEAT_DRUMS : SC_SEAT_LEAD);
+                                             : own_seat(s, kit_shots(kind) ? SC_SEAT_DRUMS : SC_SEAT_LEAD);
     if (seat < 0)
         return -1;
     s->seats[seat].enabled = 1;
@@ -347,6 +354,8 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
     if (!in_bars(kind)) {
         if (kind == SC_SHOTS_DRUMS)
             out->slices = out->hits = DRUM_SLICES;
+        else if (kind == SC_SHOTS_PERC)
+            out->slices = out->hits = PERC_SLICES;
         out->hit_frames = (uint64_t)sample_rate * DRUM_SLICE_S;
         out->slice_frames = out->hit_frames + (uint64_t)tail;
     } else {
@@ -478,6 +487,8 @@ static void shot_strike(sc_engine *e, const shot_set *t, uint32_t k)
             push_effect(e, t->seat, effect, t->hit);
     } else if (t->kind == SC_SHOTS_DRUMS) {
         push_shot(e, t->seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0, 0); /* a drum knows its place */
+    } else if (t->kind == SC_SHOTS_PERC) {
+        push_shot(e, t->seat, k_perc_shot[k], k_drum_shot[0].velocity, 0, 0);
     } else if (note) {
         push_shot(e, t->seat, note, NOTE_VELOCITY, t->hit / 2, 0);
     } else if (k % t->bank < (uint32_t)t->chords) {
@@ -826,6 +837,9 @@ int sc_shots_word(const sc_song *song, uint8_t kind, uint32_t number, uint8_t no
         "kick", "snare", "stick", "hat-closed", "hat-open", "hat-pedal", "ride", "crash", "tom-low", "tom-mid",
         "tom-high", "tom-floor", "kick-soft", "snare-hard", "snare-ghost", "hat-soft"
     };
+    static const char *const perc[PERC_SLICES] = {
+        "clap", "shaker", "tambourine", "cowbell", "clave", "conga-high", "conga-low", "conga-slap"
+    };
     sc_shots_plan plan;
     text t = { { 0 }, 0 };
     const char *end = "";
@@ -835,6 +849,8 @@ int sc_shots_word(const sc_song *song, uint8_t kind, uint32_t number, uint8_t no
         return 0;
     if (kind == SC_SHOTS_DRUMS) {
         put(&t, drum[number]);
+    } else if (kind == SC_SHOTS_PERC) {
+        put(&t, perc[number]);
     } else if (kind == SC_SHOTS_CHORDS) {
         char sym[SC_SYMBOL_MAX];
         const uint32_t chords = hit_symbol(song, number, sym);

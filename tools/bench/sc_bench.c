@@ -46,6 +46,8 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
 /* The style and feel with the most notes per bar at the full tier, counted over all of them. */
 #define BENCH_STYLE "disco"
 #define BENCH_FEEL  "slow"
+/* A drummer with a clap and a percussionist who fill every 16th (tools/bandgen/samples.json). */
+#define BENCH_GROOVE "sample_crowd"
 
 /* The engine of a variant that has one for everybody. */
 static int engine_of(sc_bench_variant v)
@@ -91,6 +93,11 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         if (st->level < BENCH_LEVEL)
             st->level = BENCH_LEVEL;
         st->patch.engine = (uint8_t)(v == SC_BENCH_MIXED ? i % SC_ENGINE_COUNT : engine_of(v));
+        for (int k = 1; k < 255 && st->role == SC_SEAT_DRUMS; ++k) {
+            const char *groove = sc_pattern_id(SC_SEAT_DRUMS, (uint8_t)k);
+            if (groove && !strcmp(groove, BENCH_GROOVE))
+                st->feel.pattern = (uint8_t)k;
+        }
         (void)sc_seat_set_voice(st, k_sounds[st->patch.engine][i]);
         /* Every effect, on every seat, as far up as it goes. Add new ones here. */
         st->echo = 100;

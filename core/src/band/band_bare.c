@@ -65,10 +65,13 @@ static void thin(uint64_t m[2], int bars)
 
 void sc_band_bare_drums_build(sc_band_bare_drums *b, const sc_band_drummer *d)
 {
-    /* who keeps the time: cymbals before the pedal and the hands, the snare last */
+    /* who keeps the time: cymbals before the pedal and the hands, the snare last, and the hand
+     * percussion where the drummer has nothing to keep it with. A clave with a timeline comes first. */
     static const uint8_t order[] = { SC_BAND_DV_HH_CLOSED, SC_BAND_DV_RIDE, SC_BAND_DV_HH_OPEN,
                                      SC_BAND_DV_HH_PEDAL, SC_BAND_DV_XSTICK, SC_BAND_DV_TOM_FLOOR,
-                                     SC_BAND_DV_TOM_LOW, SC_BAND_DV_SNARE };
+                                     SC_BAND_DV_TOM_LOW, SC_BAND_DV_SNARE, SC_BAND_DV_SHAKER,
+                                     SC_BAND_DV_COWBELL, SC_BAND_DV_TAMBOURINE, SC_BAND_DV_CLAVE,
+                                     SC_BAND_DV_CONGA_LOW, SC_BAND_DV_CLAP };
     memset(b, 0, sizeof *b);
     b->pickup = -1;
     b->time_voice = SC_BAND_NONE;
@@ -88,7 +91,8 @@ void sc_band_bare_drums_build(sc_band_bare_drums *b, const sc_band_drummer *d)
     uint64_t m[2];
     int most = 0;
     for (size_t i = 0; i < sizeof order; ++i) {
-        const bool line = (flags & SC_BAND_INFO_CLAVE) && order[i] == SC_BAND_DV_XSTICK;
+        const bool line = (flags & SC_BAND_INFO_CLAVE) &&
+                          (order[i] == SC_BAND_DV_XSTICK || order[i] == SC_BAND_DV_CLAVE);
         slots_of(g, order[i], 0, m, &b->time_pct);
         const int n = bits(m[0]) + bits(m[1]);
         /* the first in the list that plays; between hat and ride the one with more to do */
@@ -101,15 +105,15 @@ void sc_band_bare_drums_build(sc_band_bare_drums *b, const sc_band_drummer *d)
     }
     if (b->time_voice != SC_BAND_NONE) {
         slots_of(g, b->time_voice, 0, m, &b->time_pct); /* for its level */
-        const bool line = b->time_voice == SC_BAND_DV_XSTICK ? (flags & SC_BAND_INFO_CLAVE) != 0
-                                                             : (flags & SC_BAND_INFO_BELL) != 0;
+        const bool hand = b->time_voice == SC_BAND_DV_XSTICK || b->time_voice == SC_BAND_DV_CLAVE;
+        const bool line = (flags & (hand ? SC_BAND_INFO_CLAVE : SC_BAND_INFO_BELL)) != 0;
         if (!line) /* a timeline is what it is: all of it */
             thin(b->time, b->bars);
     }
 
     /* A sparse groove with nothing to leave out keeps the first kick of each bar. */
     int sparse = 0;
-    for (uint8_t v = 0; v < SC_BAND_DV_COUNT; ++v) {
+    for (uint8_t v = 0; v < SC_BAND_DV_ALL; ++v) {
         uint8_t unused;
         slots_of(g, v, 0, m, &unused);
         sparse += bits(m[0]) + bits(m[1]);

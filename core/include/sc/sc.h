@@ -982,6 +982,8 @@ typedef enum {
     SC_SHOTS_EFFECTS,   /* 8 slices of 2 s: the short effect sounds of the engine (sc_fx_id) in the order
                            zap, chirp, tick, burst and the two that only this engine has; two are silent */
     SC_SHOTS_TIMED,     /* 4 slices of a bar: riser and fall, each exactly a bar long; two are silent */
+    SC_SHOTS_PERC,      /* 8 slices of 2 s: the hand percussion of the same kit: clap, shaker, tambourine, cowbell,
+                           clave, high and low open conga, conga slap */
     SC_SHOTS_COUNT
 } sc_shots_kind;
 

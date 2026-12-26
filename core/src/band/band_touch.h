@@ -63,6 +63,7 @@ typedef struct sc_band_touch {
     uint8_t  hat_grid, ride_grid; /* drums: 1 quarters, 2 8ths, 3 triplets, 4 16ths; 0 none */
     uint8_t  clave, bell; /* drums: the cross-stick, or the hat and ride, carry a timeline */
     uint8_t  swung;
+    uint8_t  shaker_grid; /* as hat_grid */
 } sc_band_touch;
 
 /* For a chords, bass, section or drums seat of a song. */

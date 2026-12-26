@@ -171,7 +171,7 @@ int main(void)
 
     /* Unknown ids: the same quiet hat, below the closed hat but audible. */
     {
-        const uint8_t unknown[4] = { SC_BAND_DV_COUNT, SC_BAND_DV_COUNT + 1, 60, 127 };
+        const uint8_t unknown[4] = { SC_BAND_DV_ALL, SC_BAND_DV_ALL + 1, 60, 127 };
         float *first = hit(&s, RATE, 512, unknown[0], V_NORMAL, LONG);
         float p = buf_peak(first, 2 * LONG);
         CHECK_MSG(p > 0.02f && p < 0.75f * peak[SC_BAND_DV_HH_CLOSED], "unknown peak %f", (double)p);

@@ -130,8 +130,14 @@ typedef enum {
     SC_BAND_DV_KICK = 0, SC_BAND_DV_SNARE, SC_BAND_DV_XSTICK, SC_BAND_DV_HH_CLOSED,
     SC_BAND_DV_HH_OPEN, SC_BAND_DV_HH_PEDAL, SC_BAND_DV_RIDE, SC_BAND_DV_CRASH,
     SC_BAND_DV_TOM_LOW, SC_BAND_DV_TOM_MID, SC_BAND_DV_TOM_HI, SC_BAND_DV_TOM_FLOOR, /* fills */
-    SC_BAND_DV_COUNT
+    SC_BAND_DV_COUNT, /* the drum set ends here */
+    SC_BAND_DV_CLAP = SC_BAND_DV_COUNT, /* the drummer's own hand */
+    SC_BAND_DV_SHAKER, SC_BAND_DV_COWBELL, SC_BAND_DV_CONGA_HI, SC_BAND_DV_CONGA_LOW,
+    SC_BAND_DV_CONGA_SLAP, SC_BAND_DV_CLAVE, SC_BAND_DV_TAMBOURINE, /* a second player's */
+    SC_BAND_DV_ALL
 } sc_band_drum_voice;
+/* Hand percussion: played by somebody else than the drummer, so it goes on through his fills. */
+#define SC_BAND_IS_PERC(v) ((v) > SC_BAND_DV_CLAP && (v) < SC_BAND_DV_ALL)
 typedef enum {
     SC_BAND_HIT_REST = 0, SC_BAND_HIT_ACCENT, SC_BAND_HIT_NORMAL, SC_BAND_HIT_GHOST,
     SC_BAND_HIT_FEATHER, SC_BAND_HIT_COUNT
@@ -606,6 +612,9 @@ typedef enum {
     SC_BAND_DRUM_house_deep,
     SC_BAND_DRUM_house_ride,
     SC_BAND_DRUM_house_plain,
+    SC_BAND_DRUM_sample_clap_shaker,
+    SC_BAND_DRUM_sample_clave_congas,
+    SC_BAND_DRUM_sample_crowd,
     SC_BAND_DRUM_COUNT
 } sc_band_drum_id;
 
@@ -702,8 +711,8 @@ typedef enum {
 #define SC_BAND_CELL_POOL 43
 #define SC_BAND_STYLE_PROG_POOL 132
 #define SC_BAND_STYLE_SCALE_POOL 104
-#define SC_BAND_DRUM_POOL 13148
-#define SC_BAND_DRUM_LANE_COUNT 585
+#define SC_BAND_DRUM_POOL 13596
+#define SC_BAND_DRUM_LANE_COUNT 607
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
 #define SC_BAND_STYLE_FEEL_COUNT 126
@@ -790,7 +799,7 @@ static inline uint8_t sc_band_drum_step_lock(uint8_t s) { return (uint8_t)(s >> 
 enum {
     SC_BAND_INFO_TIERED    = 1 << 0, /* density changes the notes, not only the loudness */
     SC_BAND_INFO_FLOW      = 1 << 1, /* a continuous figure */
-    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand carries a timeline: never edited or leaned */
+    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand, or the clave, carries a timeline: never edited or leaned */
     SC_BAND_INFO_BELL      = 1 << 3, /* the same for the hat or ride hand */
     SC_BAND_INFO_COMPOUND  = 1 << 4, /* 12/8: all three triplets count */
     SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
