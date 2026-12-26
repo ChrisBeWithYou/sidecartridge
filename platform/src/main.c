@@ -728,8 +728,11 @@ static int printing_now(const app *a)
     return a->printer.running || a->live_print != LIVE_OFF;
 }
 
+static void songs_watch(app *a);
+
 static void songs_ask(app *a, int ask, const char *file)
 {
+    songs_watch(a); /* what the presses just before this one changed counts too */
     if (!a->songs.on && ask != ASK_NEW && ask != ASK_HOME) {
         ui_say(&a->ui, "SONGS ARE OFF");
         return;
