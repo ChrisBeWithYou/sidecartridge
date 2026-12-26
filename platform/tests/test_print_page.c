@@ -307,8 +307,8 @@ static void test_live_files(void)
 {
     static sc_song s;
     static save_job j;
-    static const sc_played k[] = { { -1, SC_CMD_NOTE_ON, SC_SEAT_LEAD, 72, 0, 0, 50000 },
-                                   { 9000, SC_CMD_NOTE_OFF, SC_SEAT_LEAD, 72, 0, 0, 0 } };
+    static const sc_played k[] = { { -1, SC_CMD_NOTE_ON, SC_SEAT_LEAD, 72, 0, 0, 50000, { 0 }, 0 },
+                                   { 9000, SC_CMD_NOTE_OFF, SC_SEAT_LEAD, 72, 0, 0, 0, { 0 }, 0 } };
     print_page p;
     print_job job;
     char mix[2][PRINT_PATH_MAX], line[2][PRINT_PATH_MAX];
