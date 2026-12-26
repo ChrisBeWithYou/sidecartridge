@@ -38,6 +38,13 @@ static inline int test_finish(const char *name)
     return g_failures == 0 ? 0 : 1;
 }
 
+/* For loops that play every style: under an emulator every fourth (tests/CMakeLists.txt). `at` moves on
+ * from test to test, so that together they come to more of them. */
+#ifndef TEST_STYLE_STEP
+#define TEST_STYLE_STEP 1
+#endif
+#define FOR_PLAYED_STYLES(k, at) for (int k = (at) % TEST_STYLE_STEP; k < sc_style_count(); k += TEST_STYLE_STEP)
+
 typedef struct test_engine {
     void      *mem;
     sc_engine *e;

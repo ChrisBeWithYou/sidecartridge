@@ -1,5 +1,11 @@
 # Plain C test executables, registered with CTest. No framework.
 
+# Emulated tests take ten times as long, and there are more styles all the time: those that play each one
+# in full take every fourth there. The desktop builds play them all.
+if(CMAKE_CROSSCOMPILING)
+  add_compile_definitions(TEST_STYLE_STEP=4)
+endif()
+
 set(SC_TESTS
   test_init
   test_silence

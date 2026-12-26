@@ -125,7 +125,7 @@ static void test_every_style(void)
     static const char *const tiers[] = { "sparse", "groove", "full" };
     CHECK(sc_style_count() == SC_BAND_STYLE_COUNT);
     printf("peak per style, whole band with drums (limiter works above 0.950):\n");
-    for (int k = 0; k < sc_style_count(); ++k) {
+    FOR_PLAYED_STYLES(k, 2) {
         printf("  %-14s", sc_style_id(k));
         for (int tier = 0; tier < 3; ++tier) {
             sc_song s;
@@ -170,7 +170,7 @@ static float solo_rms(const sc_song *band, int seat)
  * 5.7 dB under them, with room for what a progression, a tier and the form of the loop change. */
 static void test_balance(void)
 {
-    for (int k = 0; k < sc_style_count(); ++k) {
+    FOR_PLAYED_STYLES(k, 3) {
         sc_song s;
         sc_song_demo(&s);
         CHECK(sc_song_apply_style(&s, k, 0, 1, false));
