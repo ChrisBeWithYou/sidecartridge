@@ -405,7 +405,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
             flags |= 4
         if v.get("retarget"):
             flags |= 2
-        flags |= 8 * bool(v.get("parallel")) | 16 * bool(v.get("constant"))
+        flags |= 16 * bool(v.get("parallel")) | 32 * bool(v.get("constant"))
         rows.append((k, label_of(v, k), len(pool), int(v["div"]), int(v["bars"]), steps,
                      len(grids) - 1, cat, flags))
         for g in grids:
@@ -1006,8 +1006,8 @@ enum {
     SC_BAND_PAT_NO_SWING = 1 << 0, /* played straight even in a swung song */
     SC_BAND_PAT_RETARGET = 1 << 1, /* keep the rhythm, re-voice for keys or synth */
     SC_BAND_PAT_DROP     = 1 << 2, /* not meant for keys or synth as written */
-    SC_BAND_PAT_PARALLEL = 1 << 3, /* one shape moved as a block (sc_band_voice_block), no voice leading */
-    SC_BAND_PAT_CONSTANT = 1 << 4  /* and that of the first chord on every root, whatever chord it is */
+    SC_BAND_PAT_PARALLEL = 1 << 4, /* one shape moved as a block (sc_band_voice_block), no voice leading */
+    SC_BAND_PAT_CONSTANT = 1 << 5  /* and that of the first chord on every root, whatever chord it is */
 };
 
 typedef struct sc_band_comp_pattern {

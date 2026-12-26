@@ -95,7 +95,7 @@ static void test_comp(void)
         CHECK(p->category <= SC_BAND_CAT_DROP);
         CHECK((p->flags & SC_BAND_PAT_RETARGET) || p->category == SC_BAND_CAT_KEYS);
         CHECK(((p->flags & SC_BAND_PAT_DROP) != 0) == (p->category == SC_BAND_CAT_DROP));
-        CHECK((p->flags & ~31u) == 0);
+        CHECK((p->flags & ~(7u | SC_BAND_PAT_PARALLEL | SC_BAND_PAT_CONSTANT)) == 0);
         CHECK(!(p->flags & SC_BAND_PAT_CONSTANT) || (p->flags & SC_BAND_PAT_PARALLEL));
         retarget += (p->flags & SC_BAND_PAT_RETARGET) != 0;
         drop += p->category == SC_BAND_CAT_DROP;
