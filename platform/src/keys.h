@@ -4,20 +4,15 @@
 #ifndef SC_KEYS_H
 #define SC_KEYS_H
 
-#include "bindings.h"
-
 #include "gfx.h"
+#include "keys_shape.h"
 
 #include <stdint.h>
 
-#define KEYS_S 16 /* in a line of text */
-#define KEYS_L 24 /* on the help page and in the picker */
-
 /* Buttons of one press side by side, a bit per app_button: one cross for the directions and
  * one diamond for the face buttons, the meant ones lit, and a cap with a name for each of
- * the others. Returns the width; keys_measure is the same without drawing. */
+ * the others. Returns the width, which keys_measure tells without drawing. */
 int  keys_draw(gfx *g, uint32_t buttons, int x, int y, int size, uint32_t on, uint32_t off);
-int  keys_measure(uint32_t buttons, int size);
 void keys_draw_center(gfx *g, uint32_t buttons, int cx, int cy, int size, uint32_t on,
                       uint32_t off);
 

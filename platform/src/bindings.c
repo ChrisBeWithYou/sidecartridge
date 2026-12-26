@@ -43,6 +43,9 @@
 
 /* The help page gives a sentence two lines of about 17 letters. */
 const ui_binding ui_bindings[] = {
+    /* the door between the band and its chords, first on the Stage's help page and in its hint bar */
+    { STAGE, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 1, "chords", "Write your own chords", 0, NULL },
+
     /* the two shoulders, tapped: the band page and the Print page */
     { STAGE, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 2, "band",
       "Sounds, style and players", 0, NULL },
@@ -154,9 +157,11 @@ const ui_binding ui_bindings[] = {
     { CHORDS, -1, TAP(BTN_SELECT), ACT_DETAIL, B(BTN_SELECT), 8, "detail", "Every part; key and mode", 0, NULL },
     { DETAIL, -1, TAP(BTN_SELECT), ACT_DETAIL, B(BTN_SELECT), 8, "back", "Back to the chords", 0, NULL },
 
-    /* the same on the Stage and on the band page: who is heard, the melody, the fill */
-    { PLAYED, BTN_L1, BTN_UP,    ACT_MUTE, DPAD | FACES, 10, "mute",
+    /* the same on the Stage and on the band page: who is heard, the melody, the fill. At 640 the Stage's
+     * bar has no room for these two beside the chords; the band page's names mute, and both are on the help page. */
+    { PLAYED & ~STAGE, BTN_L1, BTN_UP, ACT_MUTE, DPAD | FACES, 10, "mute",
       "Mute a player", 0, NULL },
+    { STAGE, BTN_L1, BTN_UP,     ACT_MUTE, DPAD | FACES, 17, "mute", "Mute a player", 0, NULL },
     { PLAYED, BTN_L1, BTN_DOWN,  ACT_MUTE, SAME },
     { PLAYED, BTN_L1, BTN_LEFT,  ACT_MUTE, SAME },
     { PLAYED, BTN_L1, BTN_RIGHT, ACT_MUTE, SAME },
@@ -182,11 +187,12 @@ const ui_binding ui_bindings[] = {
     { PLAYED, BTN_R1, BTN_L2, ACT_OCTAVE, B(BTN_L1) | B(BTN_L2), 0, "octave",
       "Melody up (L1) or down (L2)", 0, NULL },
     { PLAYED, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
-    { LIVE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
+    { PICKER, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
+    { STAGE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 14, "fill", "Drum fill; hold for more", 0, NULL },
     { WRITE, BTN_L1, BTN_R2, ACT_FILL, B(BTN_R2), 0, "fill", "Drum fill; hold for more", 0, NULL },
 
     { PAGES, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 8, "help", "This page", 0, NULL },
-    { HUD | ART | STAGE | WRITE | SHEETS, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 14, "help", "This page",
+    { HUD | ART | STAGE | WRITE | SHEETS, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 13, "help", "This page",
       0, NULL },
     { EVERY, -1, BTN_START, ACT_PLAY, B(BTN_START), 15, "play", "Play or stop", ALT_PLAYING, "stop" },
 
@@ -227,7 +233,6 @@ const ui_binding ui_bindings[] = {
     { HUD | STAGE, BTN_SELECT, BTN_UP,   ACT_DRUMS, B(BTN_UP), 0, "drums", "Drummer in or out", 0, NULL },
     { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_CHORDS, B(BTN_DOWN), 0, "chords", "Other chords", 0, NULL },
 
-    { STAGE, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 0, "write", "Write your own chords", 0, NULL },
     { WRITE, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 0, "stage", "Back to the Stage", 0, NULL },
 
     { HUD | LIVE | PRINT, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
