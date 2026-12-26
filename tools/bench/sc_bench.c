@@ -100,6 +100,10 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         st->room = 100;
         st->pan = (int8_t)(i % 2 ? 50 : -50);
         st->spread = 100;
+        st->pump = 100;
+        st->swell_from = 60;
+        st->swell_beats = 1; /* a new span to work out on every beat */
+        st->swell_curve = SC_SWELL_LATE;
     }
     song->width = 100;
     song->tape = song->vinyl = 100;

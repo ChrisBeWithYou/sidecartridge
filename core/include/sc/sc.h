@@ -51,6 +51,9 @@ enum {
     SC_NOTE_LEGATO = 1 << 1,
     SC_NOTE_GHOST  = 1 << 2
 };
+/* The upper five bits of a drum note's flags: the roll it stands for (sc_band_roll and its ramp) until
+ * its hits are written out, then set on every hit but the first. 0 on any other note. */
+#define SC_NOTE_ROLL_SHIFT 3
 
 /* One note as the sequencer hands it to the voices. Grid position and feel offset
  * are kept apart so a tempo change recomputes correctly. */
@@ -406,7 +409,20 @@ typedef struct sc_seat {
                                 low to high and the taps of its ensemble, or the pieces of the
                                 kit around the kick. Nothing for bass. Both of these are heard as
                                 far as sc_song.width lets them */
+    uint8_t  pump;           /* 0..100: how far the seat dips where the drummer's groove has a kick, whether
+                                he is heard or not; 0 = not at all. Nothing for drums (sc_shape.c) */
+    uint8_t  swell_from;     /* a level that grows over each chord: how many percent under full it starts, */
+    uint8_t  swell_to;       /* and ends. Both 0 = none, and nothing for drums. A falling one ends lower */
+    uint8_t  swell_beats;    /* 0 = over each chord; else over so many beats, counted from the loop start.
+                                The last one ends with the loop, so 128 and more is one over all of it */
+    uint8_t  swell_turn;     /* 1..99: it gets to swell_to after so many percent of its time and goes back
+                                to swell_from in the rest; 0 = it gets there at the end */
+    uint8_t  swell_curve;    /* sc_swell_curve */
 } sc_seat;
+
+typedef enum {
+    SC_SWELL_EVEN = 0, SC_SWELL_LATE /* most of it near the top */, SC_SWELL_EARLY
+} sc_swell_curve;
 
 /* An immutable snapshot. The control thread builds a new one and posts it;
  * the audio thread only ever reads. */
@@ -449,6 +465,9 @@ typedef struct sc_song {
                                 Tape and vinyl are as they are set. No function here sets it, not even
                                 sc_song_apply_style(): a new song is the application's to decide.
                                 0 = as always (sc_hardware.c) */
+    int8_t   pump;           /* sc_seat.pump of the whole song, as `tone` and `space` are for theirs */
+    uint8_t  pump_release;   /* how long a dip takes to come back, in percent of a beat; 0 = 75 */
+    uint8_t  pump_four;      /* 1 = the dips are on every beat, whatever the groove. So they are without one */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];
@@ -1173,6 +1192,9 @@ uint8_t sc_song_tone_home(const sc_song *song);
 uint8_t sc_song_space_home(const sc_song *song);
 void    sc_song_set_tone(sc_song *song, uint8_t amount);
 void    sc_song_set_space(sc_song *song, uint8_t amount);
+/* The same for PUMP. The lead stays out of it unless its seat says otherwise. */
+uint8_t sc_song_pump_home(const sc_song *song);
+void    sc_song_set_pump(sc_song *song, uint8_t amount);
 
 /* Puts one player on a seat the way a style would play it: a role, its pattern, level, feel
  * and voice cap at a density tier, in the song's feel (sc_song.feel). The seat comes back enabled and unmuted and keeps its

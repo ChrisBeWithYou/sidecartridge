@@ -1323,4 +1323,7 @@
         [SC_ENGINE_SID] = { [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT }, \
         [SC_ENGINE_QUAD] = { [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT } } },
 
+/* pump and swell: rows of sc_amounts.c */
+#define SC_NEW_STYLES_SHAPE
+
 #endif

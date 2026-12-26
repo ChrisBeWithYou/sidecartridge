@@ -36,6 +36,7 @@ set(SC_TESTS
   test_band_touch
   test_band_chairs
   test_seam
+  test_shape
   test_swap
   test_chip
   test_chip_drums
@@ -63,6 +64,19 @@ set(SC_TESTS
 
 foreach(t IN LISTS SC_TESTS)
   add_executable(${t} ${t}.c)
+  target_link_libraries(${t} PRIVATE sc_core sc_core_internal sc_warnings)
+  if(NOT MSVC)
+    target_link_libraries(${t} PRIVATE m)
+  endif()
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# What a style can ask of the band, before one does: these tests change the band's tables, which are
+# compiled into them for that and take the place of the ones in the library.
+set_source_files_properties(${PROJECT_SOURCE_DIR}/core/src/band_tables.c PROPERTIES COMPILE_DEFINITIONS
+  "sc_band_drum_rolls=written_drum_rolls;sc_band_comp_patterns=written_comp_patterns")
+foreach(t test_band_rolls test_band_blocks)
+  add_executable(${t} ${t}.c open_tables.c ${PROJECT_SOURCE_DIR}/core/src/band_tables.c)
   target_link_libraries(${t} PRIVATE sc_core sc_core_internal sc_warnings)
   if(NOT MSVC)
     target_link_libraries(${t} PRIVATE m)

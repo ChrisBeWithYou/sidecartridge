@@ -285,7 +285,8 @@ static int own_seat(sc_song *s, uint8_t role)
 }
 
 /* The song its one-shots are made from, and the seat that plays them; -1 = nobody. What is
- * on is printed: tone, ensemble, width, echo, room, tape and record. Only a sweep stands still: it is a
+ * on is printed: tone, ensemble, width, echo, room, tape and record. Only a sweep, a pump and a swell stand
+ * still, the last two at full level (sc_shape.c): each is a
  * matter of bars, and a pad is hit at any time. It stays where the loop starts, which is the seat's
  * plain tone. */
 static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)

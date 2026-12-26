@@ -3,7 +3,7 @@
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
  *             [--feel N] [--drums-next] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N]
- *             [--drums | --plain-drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
+ *             [--drums | --plain-drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N] [--pump N]
  *             [--tape N] [--vinyl N] [--hardware 0|1] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots|lead-notes|chord-notes|effect-shots [--out-dir DIR] ...
@@ -85,6 +85,8 @@ static void usage(void)
             "              the engine; of the drums mostly the snare (default: what the style uses)\n"
             "  --song-tone N, --space N  0 to 1. TONE and SPACE (echo and room) of the whole song on one\n"
             "              scale: 0 = none, 1 = all; --list says where a style stands (default: there)\n"
+            "  --pump N    0 to 1. How far the band dips with the kicks of the drummer's groove, heard or not:\n"
+            "              0 = not at all (default: what the style uses)\n"
             "  --tape N, --vinyl N  0 to 100, whole numbers. The whole band as if it came off a cassette or a\n"
             "              record, or first one and then the other; 0 = off, the default. The app's six\n"
             "              steps are 17 33 50 67 83 100. One-shots too; every take has noise of its own\n"
@@ -992,7 +994,7 @@ int main(int argc, char **argv)
     long tape = -1, vinyl = -1, hardware = -1; /* -1: as the song has it */
     int kit_only = 0, drums = 0, plain = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
-    double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
+    double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0, pump = -1.0;
     unsigned rate = 0;
     long late_ms = SC_LATE_MS, settle_ms = 0;
     const char *path = NULL, *live_list = NULL, *notes_path = NULL, *song_path = NULL, *save_path = NULL, *own_id = NULL;
@@ -1143,6 +1145,8 @@ int main(int argc, char **argv)
             if (!parse_share(argv[++i], "song-tone", &song_tone)) return 2;
         } else if (!strcmp(argv[i], "--space") && i + 1 < argc) {
             if (!parse_share(argv[++i], "space", &space)) return 2;
+        } else if (!strcmp(argv[i], "--pump") && i + 1 < argc) {
+            if (!parse_share(argv[++i], "pump", &pump)) return 2;
         } else if (!strcmp(argv[i], "--sweep") && i + 1 < argc) {
             if (!parse_whole(argv[++i], "sweep", SC_MAX_LOOP_BARS, " bars", &sweep)) return 2;
         } else if (!strcmp(argv[i], "--tape") && i + 1 < argc) {
@@ -1377,6 +1381,8 @@ int main(int argc, char **argv)
         sc_song_set_tone(&demo, percent(song_tone));
     if (space >= 0.0)
         sc_song_set_space(&demo, percent(space));
+    if (pump >= 0.0)
+        sc_song_set_pump(&demo, percent(pump));
     if (tape >= 0)
         demo.tape = (uint8_t)tape;
     if (vinyl >= 0)

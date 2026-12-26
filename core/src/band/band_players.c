@@ -527,6 +527,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     }
 
     sc__style_effects(song, style); /* filter and room: sc_amounts.c */
+    sc__style_shape(song, style, feel, r->drums != SC_BAND_NONE);
     sc_song_set_stage(song);        /* sc_stereo.c, like the width */
     song->width = sc__style_width(style);
     sc_band_look_effects(song, style); /* what this feel has of its own: band_looks.h */

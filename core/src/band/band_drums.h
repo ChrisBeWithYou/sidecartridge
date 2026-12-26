@@ -65,18 +65,26 @@ static inline uint8_t sc_band_drum_lane_hit(int lane, int step, int tier)
     return (sc_band_drum_lane_tiers[lane] >> tier & 1) && sc_band_drum_step_from(s) <= tier
                ? sc_band_drum_step_hit(s) : (uint8_t)SC_BAND_HIT_REST;
 }
+/* The same with its roll above the hit, as in sc_band_drum_edit.hit. */
+static inline uint8_t sc_band_drum_lane_stroke(int lane, int step, int tier)
+{
+    const uint8_t hit = sc_band_drum_lane_hit(lane, step, tier);
+    return hit ? (uint8_t)(hit | sc_band_drum_rolls[sc_band_drum_lanes[lane].offset + step] << 3) : hit;
+}
 /* True if a lane plays at all in a tier, and if any lane of the groove has this voice there. */
 bool sc_band_drum_lane_plays(int lane, int tier);
 bool sc_band_drum_voice_plays(const sc_band_drum_groove *g, int tier, uint8_t voice);
 /* The hit a groove has for a voice at a slot (48 to a bar) of its own bars, as sc_band_drum_hit. */
 uint8_t sc_band_drum_voice_hit(const sc_band_drum_groove *g, int tier, uint8_t voice, int slot);
+uint8_t sc_band_drum_voice_stroke(const sc_band_drum_groove *g, int tier, uint8_t voice, int slot);
 
 /* What the form of the loop and the take change (band_takes.h), per loop bar. All zero: nothing. */
 #define SC_BAND_DRUM_EDITS 6
 typedef struct sc_band_drum_edit {
     uint8_t at;    /* 0 = unused, else 48ths of a bar + 1 */
     uint8_t voice; /* sc_band_drum_voice */
-    uint8_t hit;   /* sc_band_drum_hit played there in place of what the bar has; 0 rests */
+    uint8_t hit;   /* sc_band_drum_hit played there in place of what the bar has; 0 rests.
+                      From bit 3 on: its roll, on the steps of the groove */
 } sc_band_drum_edit;
 typedef struct sc_band_drum_edits {
     sc_band_drum_edit bar[SC_MAX_LOOP_BARS][SC_BAND_DRUM_EDITS];
@@ -91,13 +99,22 @@ typedef struct sc_band_drum_edits {
  * ordered by tick and then by lane. Ticks outside the loop give nothing. Consecutive
  * spans give exactly the notes of one call over the joined span. offset_frames is 0.
  * length_ticks matters for the open hat only (it reaches to the next hat hit); the other
- * voices are one-shots with a nominal length. Returns the count; stops at `max`. */
+ * voices are one-shots with a nominal length. Returns the count; stops at `max`.
+ * A roll comes as one note, as long as the whole of it, with the roll in the upper bits of its flags:
+ * whatever happens to a stroke (accent, feel, swing) happens to all of it. sc_band_drums_unroll()
+ * then writes its hits out. */
 int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_note *out,
                         int max);
 
 /* The same with edits (NULL: the groove as written); edited hits come last on their tick. */
 int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edits *edits,
                                int64_t from, int64_t to, sc_note *out, int max);
+
+/* Puts the hits of every roll in place of its note, right after one another: even to the tick, all
+ * with the note's offset. Those that start past the span asked for are there too. Returns the new
+ * count; without room for all, hits inside rolls are left out, never a stroke of its own. At most
+ * SC_BAND_DRUM_MAX_PER_STEP * 3 notes come in. */
+int sc_band_drums_unroll(sc_note *notes, int count, int max);
 
 /* One hit as this drummer plays it: the level of the hit and of its lane, and his variation. */
 void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, uint8_t hit,

@@ -52,7 +52,78 @@ class PlainGrooves(unittest.TestCase):
         self.assertTrue(self.errors(lanes=[{"lane": "hand", "div": 4, "pat": ".... a..g .... a..."}])[0])
 
 
+class Rolls(unittest.TestCase):
+    @staticmethod
+    def groove(**lane):
+        rep = df.Report()
+        kick = {"lane": "kick", "div": 4, "pat": "n... .... n... ...."}
+        hat = {"lane": "time", "div": 4, "pat": "n.n.n.n.n.n.n.n.", **lane}
+        g = df.expand("r", {"div": 4, "bars": 1, "lanes": [kick, hat]}, {}, rep)
+        for tier in range(3):
+            rep.errors += df.check_rolls(g, tier)
+        return g, rep.errors
+
+    def test_bytes(self):
+        g, errors = self.groove(roll="4.t.............", ramp="u...............")
+        self.assertEqual(errors, [])
+        self.assertEqual(g.lanes[1].roll[:4], [3 | 1 << 3, 0, 5, 0])
+
+    def test_what_does_not_divide_is_refused(self):
+        for roll in "36ts":
+            with self.assertRaises(df.FeelError):
+                self.groove(div=3, pat="n..n..n..n..", roll=roll + "...........")
+
+    def test_a_roll_needs_its_hit_and_its_limb(self):
+        self.assertTrue(self.groove(roll=".4..............")[1])
+        self.assertTrue(self.groove(ramp="u...............")[1])
+        self.assertTrue(self.groove(pat="nnn.n.n.n.n.n.n.", roll="t...............")[1])
+        self.assertTrue(self.groove(pat="n.n.n.n.n.n.n.nn", roll="...............s")[1])
+
+
+class Shapes(unittest.TestCase):
+    """Pump, swell and chords in parallel, as a style writes them."""
+    @staticmethod
+    def rows(effects, *feels):
+        def bad(msg):
+            raise ValueError(msg)
+        return NewStyles.shapes({"id": "x-y", "effects": effects, "feels": list(feels)}, bad)
+
+    def test_nothing_is_nothing(self):
+        self.assertEqual(self.rows({}, {}, {}), [])
+
+    def test_style_and_feel(self):
+        rows = self.rows({"pump": {"chords": 60, "section": 70, "kicks": "four"}}, {}, {"pump": None},
+                         {"swell": {"section": {"from": 20, "over": 8, "curve": "late", "turn": 60}}})
+        self.assertEqual(rows, [
+            "{ SC_BAND_STYLE_x_y, 1, { 0, 0, 0, 0, 0 }, 75, 0, { { 0 }, { 0 } } },",
+            "{ SC_BAND_STYLE_x_y, 2, { 60, 70, 0, 0, 0 }, 75, 1, { { 0 }, { 80, 0, 8, 60, 1 } } },",
+            "{ SC_BAND_STYLE_x_y, SC_BAND_NONE, { 60, 70, 0, 0, 0 }, 75, 1, { { 0 }, { 0 } } },"])
+
+    def test_refused(self):
+        for fx in ({"pump": {"drums": 5}}, {"pump": {"chords": 101}}, {"pump": {"kicks": "two"}},
+                   {"swell": {"bass": {"from": 1}}}, {"swell": {"chords": {"from": 100}}},
+                   {"swell": {"chords": {"from": 5, "over": 0}}}, {"swell": {"chords": {"from": 5, "to_": 1}}}):
+            with self.assertRaises(ValueError):
+                self.rows(fx, {})
+
+    def test_comp_flags(self):
+        comp = lambda *flags: df.short_comp("c", {"label": "C", "div": 4, "bars": 1, "flags": list(flags),
+                                                  "hits": [[1, "chord", "stab", 1]]})
+        self.assertTrue(comp("parallel")["parallel"])
+        self.assertFalse(comp()["parallel"])
+        self.assertTrue(comp("parallel", "constant")["constant"])
+        for flags in (["constant"], ["sideways"]):
+            with self.assertRaises(df.FeelError):
+                comp(*flags)
+
+
 class OneFileStyles(unittest.TestCase):
+    def test_a_move_with_a_roll(self):
+        bad = lambda msg: self.fail(msg)
+        self.assertEqual(NewStyles.edit("drums", "g", ["hat", 15, "n", "4u"], 16, bad),
+                         ["{ 42, SC_BAND_HIT_NORMAL | 11 << 3, SC_BAND_DV_HH_CLOSED }"])
+        self.assertEqual(NewStyles.edit("drums", "g", ["hat", 15, "n"], 16, bad),
+                         ["{ 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_CLOSED }"])
     @staticmethod
     def style(**more):
         moves = [["any", [3, "-"]]] * 4 + [["end", [15, "approach", "n"]]]
