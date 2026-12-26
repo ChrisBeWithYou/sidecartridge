@@ -319,11 +319,25 @@ Points for the review:
 | A minor: A | I | 20 00 00 00 | explicit maj (raised third) |
 | A minor: Bb | bII | 09 00 00 00 | S = phrygian |
 
-The canonical spelling of a non-diatonic root (what the UI writes) works like this. Of the
-two candidates, (d, flat) where `SCALE[M][d] = rel + 1` and (d, sharp) where
-`SCALE[M][d] = rel - 1`, pick the one whose spelled root (6.2) has fewer accidentals. On a tie,
-pick flat, except sharp when the triad is dim. Examples: bII, bIII, bV, bVI and bVII in C
-major, with #I and #V for diminished chords. In C minor it gives #III (E), not bIV.
+The canonical spelling of a root (what the UI writes for a newly chosen one) works like this. A root
+in the key is its plain degree. Otherwise there are at most two candidates: (d, flat) where
+`SCALE[M][d] = rel + 1` and (d, sharp) where `SCALE[M][d] = rel - 1`. The first rule that fits:
+
+1. The flat, if 4.2 finds a source mode for it and that mode's triad there is the chord's triad.
+2. The sharp, on the same two conditions. So a borrowed chord is written as the borrow action (5.2)
+   writes it.
+3. For sus2, sus4 and power: the flat if it has a source mode, else the sharp if it has one. There
+   is no third to disagree with that mode's.
+4. The one whose spelled triad has fewer accidentals. Root, third and fifth each stand on their own
+   letter (6.2, before any respelling), and a double accidental counts 2. A tie goes to the flat. A
+   sus or power chord counts as a major triad here.
+
+Examples in C major: Db, Eb, Gb, Ab and Bb; C#m, Ebm, F#m, G#m and Bbm; every diminished chord on
+the sharp. F#m is F# A C#, two accidentals; Gbm would be Gb Bbb Db, four. In A minor C#m and F#m come
+from rule 2. In C minor rule 4 gives #III (E), not bIV.
+
+The rule is for new choices only (`sc_slot_set_root`). A stored slot keeps its bytes, and its name and
+its sound come from those bytes alone.
 
 The tritone-substitute action moves the root by 6 semitones, respells it by the rule above,
 and stores explicit maj (or sus4) + b7. The dominant action keeps the root.

@@ -2,7 +2,6 @@
 #include "chord_edit.h"
 
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
 
 enum { PART_SUS = 1, PART_POWER = 2, PART_NINTH = 4, PART_LEAD = 8 };
@@ -64,46 +63,6 @@ static void resolve(chord_key key, const sc_slot *f, uint8_t *triad, uint8_t *se
         *triad = fifth == 8 ? SC_TRIAD_AUG : SC_TRIAD_MAJ;
     if (*triad == SC_TRIAD_DIM && *seventh == SC_SEV_SIX)
         *seventh = SC_SEV_DIM7;
-}
-
-static int letter_of(char c) /* C D E F G A B */
-{
-    static const char order[] = "CDEFGAB";
-    const char *at = strchr(order, c);
-    return at && c ? (int)(at - order) : 0;
-}
-
-/* Moves the root to `above` semitones over the tonic, spelled as chord-model.md 5.1 says: a plain
- * degree if the mode has the note, else the flat or the sharp with the simpler name. */
-static void set_root(chord_key key, sc_slot *f, int above)
-{
-    static const uint8_t natural[7] = { 0, 2, 4, 5, 7, 9, 11 };
-    char tonic[SC_SYMBOL_MAX];
-    uint8_t triad, seventh;
-    int best = -1, best_cost = 99;
-    above = ((above % 12) + 12) % 12;
-    resolve(key, f, &triad, &seventh);
-    chord_key_name(key, tonic);
-    for (int acc = SC_ACC_NATURAL; acc <= SC_ACC_SHARP; ++acc) {
-        for (int d = 0; d < 7; ++d) {
-            if (root_above_tonic(key.mode, d, acc) != above)
-                continue;
-            const int letter = (letter_of(tonic[0]) + d) % 7;
-            int cost = abs((key.root + above - natural[letter] + 18) % 12 - 6) * 2;
-            if (acc == SC_ACC_NATURAL)
-                cost = -1;
-            else if ((acc == SC_ACC_FLAT) == (triad == SC_TRIAD_DIM))
-                ++cost; /* a tie goes to the flat, for a diminished chord to the sharp */
-            if (cost < best_cost) {
-                best_cost = cost;
-                best = d * 3 + acc;
-            }
-        }
-    }
-    if (best < 0)
-        return;
-    f->degree = (uint8_t)(best / 3);
-    f->accidental = (uint8_t)(best % 3);
 }
 
 /* ---- Chords on buttons ----------------------------------------------------------------------- */
@@ -242,7 +201,7 @@ void chord_target_name(chord_key key, const sc_slot *f, char out[SC_SYMBOL_MAX])
     const int above = root_above_tonic(key.mode, f->degree, f->accidental) + 5;
     sc_slot to;
     memset(&to, 0, sizeof to);
-    set_root(key, &to, above);
+    sc_slot_set_root(&to, key.root, key.mode, key.root + above, SC_TRIAD_MAJ);
     if (to.accidental != SC_ACC_NATURAL) {
         to.triad_explicit = 1;
         to.triad = SC_TRIAD_MAJ;
@@ -743,7 +702,7 @@ static void part_next(chord_key key, sc_slot *f, chord_memory *m, int colour)
         } else {
             remember(m->lead, m, PART_LEAD, f); /* it came as a dominant */
         }
-        set_root(key, f, here + 6);
+        sc_slot_set_root(f, key.root, key.mode, key.root + here + 6, triad);
         break;
     }
     default:
@@ -1159,7 +1118,7 @@ chord_result chord_detail_half(chord_edit *e, int dir)
     f.triad = triad;
     f.seventh_auto = 0;
     f.seventh = seventh;
-    set_root(key, &f, above + (dir < 0 ? -1 : 1));
+    sc_slot_set_root(&f, key.root, key.mode, key.root + above + (dir < 0 ? -1 : 1), triad);
     sc_slot_pack(e->now.chord[slot].h, &f);
     memset(&e->now.was[slot], 0, sizeof e->now.was[slot]);
     step_end(e);

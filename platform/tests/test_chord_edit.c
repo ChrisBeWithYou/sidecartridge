@@ -163,7 +163,7 @@ static void test_loops(void)
     chord_detail_toggle(&ed);
     CHECK(chord_detail_half(&ed, 1) == CHORD_DONE);
     chord_detail_toggle(&ed);
-    SAME("Cm7 Cm7 Cm7 Dbm7", loop());
+    SAME("Cm7 Cm7 Cm7 C#m7", loop());
     CHECK(ed.cursor == 3 && ed.advance);
 }
 

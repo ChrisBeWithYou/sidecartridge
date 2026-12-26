@@ -304,6 +304,24 @@ static void test_borrowed_names(void)
         name_of(f.h, 9, MIN, symbol);
         CHECK_MSG(!strcmp(symbol, A_MINOR[i].symbol), "%s, not %s", symbol, A_MINOR[i].symbol);
     }
+    /* and where no mode has the chord, by the simpler triad: no Gbm in C major */
+    static const struct { int root, triad; const char *symbol; } C_MAJOR[] = {
+        { 1, SC_TRIAD_MIN, "C#m" },   { 3, SC_TRIAD_MIN, "Ebm" },   { 6, SC_TRIAD_MIN, "F#m" },
+        { 8, SC_TRIAD_MIN, "G#m" },   { 10, SC_TRIAD_MIN, "Bbm" },  { 1, SC_TRIAD_MAJ, "Db" },
+        { 3, SC_TRIAD_MAJ, "Eb" },    { 6, SC_TRIAD_MAJ, "Gb" },    { 8, SC_TRIAD_MAJ, "Ab" },
+        { 10, SC_TRIAD_MAJ, "Bb" },   { 1, SC_TRIAD_DIM, "C#dim" }, { 3, SC_TRIAD_DIM, "D#dim" },
+        { 6, SC_TRIAD_DIM, "F#dim" }, { 8, SC_TRIAD_DIM, "G#dim" }, { 10, SC_TRIAD_DIM, "A#dim" },
+    };
+    for (size_t i = 0; i < sizeof C_MAJOR / sizeof *C_MAJOR; ++i) {
+        const int n = 36 + C_MAJOR[i].root, t = C_MAJOR[i].triad;
+        const uint8_t notes[3] = { (uint8_t)n, (uint8_t)(n + sc__triad_third[t]),
+                                   (uint8_t)(n + sc__triad_fifth[t]) };
+        sc_found_chord f;
+        char symbol[SC_SYMBOL_MAX];
+        find(0, MAJ, notes, 3, &f);
+        name_of(f.h, 0, MAJ, symbol);
+        CHECK_MSG(!strcmp(symbol, C_MAJOR[i].symbol), "%s, not %s", symbol, C_MAJOR[i].symbol);
+    }
     int moved = 0;
     for (int mode = 0; mode < SC_MODE_COUNT; ++mode)
         for (int key = 0; key < 12; ++key) {
