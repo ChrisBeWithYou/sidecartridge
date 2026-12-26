@@ -7,7 +7,7 @@
 #include <string.h>
 
 #define BAR SC_TICKS_PER_BAR_44
-#define CAP 1024
+#define CAP 4096 /* the longest loop with a stroke everywhere */
 #define FIRST_STAGE (SC_BAND_DRUM_afrobeat + 1)
 
 static sc_note g_n[SC_BAND_TIER_COUNT][CAP];
