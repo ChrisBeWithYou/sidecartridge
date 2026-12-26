@@ -62,6 +62,8 @@ typedef struct sc_arp {
                                    chip: 50 on SC_ENGINE_SID, 60 on the others */
     uint8_t count;              /* notes in the chord, 0 = a plain note */
     int8_t  semi[SC_ARP_NOTES]; /* above the note's own pitch, in the order they are played */
+    uint8_t lifted;             /* 1: in place of a chord its seat's level was set for, so louder by what
+                                   the missing voices would have added */
 } sc_arp;
 
 /* One note as the sequencer hands it to the voices. Grid position and feel offset

@@ -452,7 +452,7 @@ static const sid_patch k_bank[SC_VOICE_BANK_COUNT] = {
     /* Chord arp: a whole chord out of one oscillator, its width drifting, the filter still. */
     [SC_VOICE_INDEX(SC_VOICE_ARP_CHORD)] = {
         .osc = { { OSC_PULSE, THRU, 1.0f, 0.0f, 0.0f } },
-        .level = 0.8521f, .pw = 0.38f, .pw_sway = 0.14f, .pw_motion = 0.15f, .pw_hz = 0.6f,
+        .level = 0.4472f, .pw = 0.38f, .pw_sway = 0.14f, .pw_motion = 0.15f, .pw_hz = 0.6f,
         .attack_ms = 2.0f, .decay_ms = 2600.0f, .sustain = 10, .release_ms = 160.0f, .cut = 1.9f,
         .cut_key = 0.4f, .cut_vel = 1.2f, .res = 3, .mode = LOW, .drive = 1.0f, .env_oct = 1.0f,
         .env_ms = 300.0f, .lfo_hz = 0.4f, .lfo_cut_motion = 0.5f, .tone_mid = 0.3f,

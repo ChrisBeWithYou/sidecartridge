@@ -83,6 +83,7 @@ int sc__arp_merge(sc_note *notes, int n, uint8_t rate)
                 if (nt->offset_frames < one.offset_frames) one.offset_frames = nt->offset_frames;
             }
             one.pitch = (uint8_t)sc__arp_fold(&one.arp, midi, end - i, rate);
+            one.arp.lifted = one.arp.count > 0;
             one.voice_index = 0;
             one.voice_count = 1;
         }

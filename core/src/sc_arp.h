@@ -16,6 +16,10 @@
 
 #include "sc/sc.h"
 
+/* What a lifted chord gains, 4.4 dB: measured, three to four voices of the chords' own sounds against one. A part
+ * written for one voice needs none, its style's level has it already. */
+#define SC_ARP_LIFT 1.66f
+
 /* Folds `n` notes (MIDI, in any order) into one note at the pitch of the lowest, which is returned; -1 if there
  * is none. They are played from low to high and round again. Two notes get the octave of the lower one
  * as a third, or it would be a trill. Of more than SC_ARP_NOTES the inner ones go that are missed least: one
@@ -25,7 +29,7 @@ int sc__arp_fold(sc_arp *arp, const uint8_t *midi, int n, uint8_t rate);
 
 /* The chords among the notes of one step become one note each: neighbours that begin on the same tick and
  * are parts of a chord (voice_count above 1). It is as loud as the loudest, as long as the longest and
- * comes with the first. Returns how many notes are left. */
+ * comes with the first, and it is lifted. Returns how many notes are left. */
 int sc__arp_merge(sc_note *notes, int n, uint8_t rate);
 
 /* Steps per second for a rate as it is stored: 0 is the frame of the engine's own chip. */

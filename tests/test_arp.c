@@ -50,7 +50,7 @@ static void test_fold(void)
     }
     CHECK(sc__arp_merge(n, 5, 0) == 3);
     CHECK(n[0].arp.count == 3 && n[0].pitch == 60 && n[0].voice_count == 1 && n[0].velocity == 3000 &&
-          n[0].offset_frames == 0);
+          n[0].offset_frames == 0 && n[0].arp.lifted);
     CHECK(n[1].pitch == 72 && !n[1].arp.count && n[2].tick == 480 && !n[2].arp.count);
 
     CHECK(sc__arp_hz(0, SC_ENGINE_SID) == 50 && sc__arp_hz(0, SC_ENGINE_CHIP) == 60);
@@ -445,6 +445,40 @@ static void test_reported(void)
     free(mem);
 }
 
+static double level_of(uint8_t engine, uint8_t voice, bool part)
+{
+    sc_song s;
+    chords_song(&s, engine, part);
+    sc_seat *st = &s.seats[sc_song_find_seat(&s, SC_SEAT_CHORDS)];
+    if (!voice) memset(&st->patch.voice, 0, sizeof st->patch.voice);
+    else CHECK(sc_seat_set_voice(st, voice));
+    st->patch.macros[SC_MACRO_SHAPE] = 0.25f;
+    test_engine e = te_make(48000, 512);
+    te_post_song(&e, &s);
+    te_post(&e, SC_CMD_PLAY);
+    const uint32_t n = (uint32_t)sc_song_loop_frames(&s, 48000);
+    float *x = te_render(&e, n, 512);
+    double sum = 0.0;
+    for (uint32_t i = 0; i < 2 * n; ++i)
+        sum += (double)x[i] * (double)x[i];
+    free(x);
+    te_free(&e);
+    return 10.0 * log10(sum / (2.0 * n) + 1e-20);
+}
+
+/* The instrument is as loud as the seat's own sound over a part of chords, where it plays one voice for three,
+ * and no louder over a part that is one voice already. Over the parts of all styles they are within 1.3 dB on average;
+ * one part alone may be further off, by how long its chords are. */
+static void test_level(void)
+{
+    static const uint8_t engines[] = { SC_ENGINE_CHIP, SC_ENGINE_FM, SC_ENGINE_SID };
+    for (int i = 0; i < 3; ++i) /* the 4-bit engine's own chords fade while they are held: no measure for it */
+        for (int part = 0; part < 2; ++part) {
+            const double over = level_of(engines[i], SC_VOICE_ARP_CHORD, part != 0) - level_of(engines[i], 0, part != 0);
+            CHECK_MSG(fabs(over) < 3.5, "%s, part %d: %.1f dB over", k_engine[engines[i]], part, over);
+        }
+}
+
 typedef struct tape { float *x; uint64_t n, cap; } tape;
 static bool record(void *user, const float *stereo, uint32_t frames)
 {
@@ -493,6 +527,7 @@ int main(void)
     test_release();
     test_pool();
     test_songs();
+    test_level();
     test_reported();
     test_shots();
     return test_finish("test_arp");

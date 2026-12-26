@@ -182,7 +182,7 @@ static const chip_patch k_bank[SC_VOICE_BANK_COUNT] = {
     [SC_VOICE_INDEX(SC_VOICE_ARP_CHORD)] = { .wave = WAVE_PULSE, .duty = { 1 }, .duties = 1,
         .duty_ticks = 1, .duty_loop = 0, .arp = { 0 }, .arps = 1, .arp_ticks = 1, .arp_loop = 0,
         .climb = 0, .sustain = 11, .step_ms = 60.0f, .tail_ms = 260.0f, .release_ms = 12.0f,
-        .vib = 0.0f, .vib_motion = 0.35f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.8279f,
+        .vib = 0.0f, .vib_motion = 0.35f, .slide_semi = 0.0f, .slide_ms = 1.0f, .gain = 0.4656f,
         .frames = 1 }
 };
 

@@ -1,5 +1,6 @@
 /* Engine lifecycle, command handling, render loop, mix, limiter and stats. */
 #include "sc_internal.h"
+#include "sc_arp.h"
 #include "sc_chip.h"
 #include "sc_fpu.h"
 
@@ -483,12 +484,15 @@ static bool render_voice(sc_engine *e, sc_voice *v, float *buf, float *side, flo
         v->move_left = 0;
     }
     const bool placed = side && (v->place != 0.0f || v->move_left);
-    if (!placed && !v->fade_len && !kit)
+    if (!placed && !v->fade_len && !kit && !v->arp.lifted)
         return sc_voice_render(v, e->sample_rate, buf, len);
     float *x = e->fade_buf;
     memset(x, 0, len * sizeof(float));
     bool more = sc_voice_render(v, e->sample_rate, x, len);
     uint32_t n = len;
+    if (v->arp.lifted)
+        for (uint32_t i = 0; i < len; ++i)
+            x[i] *= SC_ARP_LIFT;
     if (v->fade_len) {
         n = len < v->fade_left ? len : v->fade_left;
         const float step = 1.0f / (float)v->fade_len;

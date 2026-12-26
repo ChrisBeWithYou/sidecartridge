@@ -340,9 +340,9 @@ static const fm_patch k_bank[SC_VOICE_BANK_COUNT] = {
     [SC_VOICE_INDEX(SC_VOICE_ARP_CHORD)] = {
         ALG_PAIRS, 0, 60, 0.08f, 0.3f, 1.5f, 0.0f, 0.3f, 0.0f, 0.2f, 0.0f, 0.0f, 1.0f, {
         { 2.0f, 0.0f, 0.0f, 0.24f, 0.4f, 1.0f, 260.0f, 0.7f, 0.0f, 22.0f },
-        { 1.0f, 0.0f, 0.0f, 0.5929f, 0.0f, 2.0f, 600.0f, 0.85f, 2.5f, 22.0f },
+        { 1.0f, 0.0f, 0.0f, 0.3334f, 0.0f, 2.0f, 600.0f, 0.85f, 2.5f, 22.0f },
         { 1.0f, 0.0f, 0.0f, 0.16f, 0.4f, 1.0f, 200.0f, 0.6f, 0.0f, 22.0f },
-        { 1.0f, 2.0f, 5.0f, 0.3234f, 0.0f, 2.0f, 600.0f, 0.8f, 2.5f, 22.0f } } }
+        { 1.0f, 2.0f, 5.0f, 0.1818f, 0.0f, 2.0f, 600.0f, 0.8f, 2.5f, 22.0f } } }
 };
 
 /* What makes a signature sound of a patch (fm_more). */
