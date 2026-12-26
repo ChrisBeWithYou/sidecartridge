@@ -771,6 +771,7 @@ static void song_begin(app *a, begin_kind kind, int engine)
     sc_style_prog own;
     hear_end(a);
     band_init(&a->band, engine);
+    a->band.hardware = kind != BEGIN_PLAIN; /* START and NEW sound as their chip did; a saved song as it was */
     chord_edit_init(&a->chords);
     follow_mine(&a->follow);
     flip_new(&a->flip);

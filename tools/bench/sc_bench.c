@@ -82,6 +82,11 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
     }
     song->width = 100;
     song->tape = song->vinyl = 100;
+    /* Off, which is the dearer setting: hardware mode takes out the room, the ensemble, the filter, the
+     * spread and all repeats but one, and what it puts in instead is an addition or two per seat. Look at
+     * this again when the engines have a converter of their own in it: whatever that costs per voice
+     * has to be less than all of those together, or it belongs in here. */
+    song->hardware = 0;
     song->tempo_bpm = BENCH_TEMPO;
     /* The longest loop with as many chords as a song holds: the same ones over and over, a bar each. */
     for (int i = song->chord_count; i < SC_MAX_CHORDS; ++i)
