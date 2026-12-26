@@ -11,6 +11,7 @@ set(SC_TESTS
   test_ring
   test_chords
   test_chord_model
+  test_chord_find
   test_seats
   test_band_tables
   test_band_timeline

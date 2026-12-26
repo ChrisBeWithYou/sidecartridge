@@ -248,6 +248,43 @@ _Static_assert(sizeof(sc_harmony_frame) == 44, "sc_harmony_frame must be 44 byte
 _Static_assert(sizeof(sc_chord) == 10, "sc_chord must be 10 bytes");
 #endif
 
+/* ---- Harmony bus: a chord from held notes -------------------------------- */
+
+typedef enum {
+    SC_FIND_NONE = 0,       /* nothing readable, or fewer keys than asked for: keep the chord there is */
+    SC_FIND_ONE,            /* one pitch class: the key's own chord on that note */
+    SC_FIND_TWO,            /* two pitch classes with a reading */
+    SC_FIND_CHORD           /* three or more */
+} sc_find_status;
+
+typedef struct sc_found_chord {
+    uint8_t  h[4];          /* the slot, as in an sc_chord. All 0 for SC_FIND_NONE, which are also the
+                               bytes of the tonic triad: always read the status */
+    uint8_t  status;        /* sc_find_status */
+    uint8_t  root_pc;
+    uint8_t  cost;          /* three pitch classes and up: how unusual the best held root is, 0 = plain.
+                               Also set when that is why there is no chord. For tests and logs */
+    uint8_t  rootless;      /* 1 = the root is not held; the bass supplies it */
+    uint16_t filled;        /* pitch classes (bit 0 = C) the slot states but nobody holds */
+    uint16_t dropped;       /* and those held that it neither states nor has as its bass */
+} sc_found_chord;
+
+/* The chord that `count` held MIDI notes make in this key, as one slot; returns out->status. Give it
+ * the chord keys only. Any order, any doubling; notes over 127 are ignored, a key_mode of
+ * SC_MODE_COUNT or more counts as major. With fewer than `min_keys` different notes held the answer is
+ * SC_FIND_NONE: 1 (or 0) lets a single key be a chord, 3 asks for a whole one.
+ *
+ * What is held is stated; a missing third or fifth comes from the key. An inversion is just the chord,
+ * bass_iv 0. Only a lowest note at least 5 semitones under the next, in a hand at least an octave wide
+ * with three or more pitch classes, is meant as the bass. NONE: a second, three or more pitch
+ * classes within a major third, seven or more of them, or notes no chord explains well.
+ *
+ * Pure: no memory of earlier calls, no allocation, bounded time. The same notes and key always give
+ * the same slot. The slot always passes sc_slot_valid() and compiles without SC_HF_INVALID. For a
+ * chord with no known next one, compile it with sc_harmony_compile_one(..., NULL, ...). */
+sc_find_status sc_chord_find(uint8_t key_root, uint8_t key_mode, const uint8_t *notes, int count,
+                             int min_keys, sc_found_chord *out);
+
 /* Display text. */
 #define SC_SYMBOL_MAX  16  /* buffer for a symbol, NUL included */
 #define SC_SYMBOL_FULL 15  /* character limit of the full symbol */

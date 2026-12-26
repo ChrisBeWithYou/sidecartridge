@@ -34,6 +34,7 @@ add_library(sc_core STATIC
   src/sc_print_replay.c
   src/sc_chord.c
   src/sc_chord_name.c
+  src/sc_chord_find.c
   src/band/band_bass.c
   src/band/band_comp.c
   src/band/band_drums.c
