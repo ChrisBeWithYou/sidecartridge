@@ -10,6 +10,7 @@
 #include "style_prog_notes.h"
 
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 
 static int checks, failures;
@@ -367,7 +368,7 @@ static void test_room(void)
 {
     static const int size[][2] = { { 640, 480 }, { 720, 480 }, { 720, 720 } };
     static flip_spots s;
-    int large = 0, all = 0;
+    int large = 0, all = 0, tight = 0;
     for (size_t z = 0; z < sizeof size / sizeof size[0]; ++z) {
         picker p;
         picker_box box[ROW_COUNT];
@@ -384,6 +385,25 @@ static void test_room(void)
                 CHECK(notes <= FLIP_NOTE_LINES);
                 on_style(style, i);
                 CHECK(font_measure(FONT_UI_M, flip_name(&f, &e)) + 14 + font_measure(FONT_UI_M, "FROM THE NEXT BAR") <= w);
+                /* as a guest it says which style it is from: whole beside its bars, and never into the notice */
+                char from[40] = "from ";
+                const char *id = sc_style_label(style); /* as style_name() in overlay.c */
+                size_t c = 5;
+                for (; *id && *id != '/' && c < sizeof from - 1; ++id)
+                    from[c++] = (char)toupper((unsigned char)*id);
+                while (from[c - 1] == ' ')
+                    --c;
+                from[c] = '\0';
+                const int name = font_measure(FONT_UI_M, flip_name(&f, &e)), label = font_measure(FONT_UI_M, from);
+                for (int waits = 0; waits < 2; ++waits) {
+                    const int side = font_measure(FONT_UI_M, waits ? "FROM THE NEXT BAR" : "32 bars");
+                    const int room = flip_from_room(w, name, side), drawn = label < room ? label : room;
+                    CHECK(!drawn || name + drawn + side + 2 * FLIP_FROM_GAP <= w);
+                    if (!waits && drawn != label)
+                        printf("%d wide: %s %s: %d of %d\n", size[z][0], flip_name(&f, &e), from, drawn, label);
+                    CHECK(waits || drawn == label);
+                    tight += drawn < label;
+                }
                 for (int root = 0; root < 12; ++root) {
                     e.now.key_root = (uint8_t)root;
                     const int fits = flip_spots_make(&s, &e, w, flip_chords_h(h, notes));
@@ -398,7 +418,7 @@ static void test_room(void)
             }
     }
     printf("%d of %d in the large face\n", large, all);
-    CHECK(2 * large > all);
+    CHECK(2 * large > all && tight > 0); /* there are some that need the cut */
 }
 
 int main(void)

@@ -187,6 +187,12 @@ int flip_waits(const sc_song *heard, const sc_song *want)
            memcmp(heard->chords, want->chords, (size_t)n * sizeof want->chords[0]) != 0;
 }
 
+int flip_from_room(int w, int name_w, int right_w)
+{
+    const int room = w - name_w - 2 * FLIP_FROM_GAP - right_w;
+    return room < font_measure(FONT_UI_M, "from A...") ? 0 : room;
+}
+
 int flip_chords_h(int h, int note_lines)
 {
     return h - FLIP_FOOT - note_lines * FLIP_NOTE_LINE - 8 - FLIP_CHORDS_Y;

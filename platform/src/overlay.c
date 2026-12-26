@@ -580,7 +580,7 @@ static void tall_chords(gfx *g, const picker *p, const overlay_view *v, const SD
     const flip_words *f = v->words;
     const int right = in->x + in->w, foot = in->y + in->h - FLIP_FOOT, wait = v->chords_wait;
     const char *note = style_prog_note(f->source), *rest = note;
-    char bars[32], from[40], style[32], part[200];
+    char bars[32] = "", from[40], style[32], part[200];
     sc_style_prog own;
     flip_spots s;
     int a, b, notes = 0;
@@ -591,12 +591,14 @@ static void tall_chords(gfx *g, const picker *p, const overlay_view *v, const SD
         bars_text(chord_edit_bars16(v->chords), bars, sizeof bars);
         gfx_text_right(g, FONT_UI_M, right, in->y + FLIP_NAME_Y, wait ? th->focus : th->ink, wait ? "FROM THE NEXT BAR" : bars);
     }
-    int x = in->x + b;
-    x += text_cut(g, FONT_UI_M, x, in->y + FLIP_NAME_Y, in->w - font_measure(FONT_UI_M, "FROM THE NEXT BAR") - 14, th->ink, f->name) + 10;
+    const int name_w = text_cut(g, FONT_UI_M, in->x + b, in->y + FLIP_NAME_Y,
+                                in->w - font_measure(FONT_UI_M, "FROM THE NEXT BAR") - 14, th->ink, f->name);
     if (sc_style_prog_info(f->source, &own) && own.style != v->style) {
         style_name(own.style, style, sizeof style);
         snprintf(from, sizeof from, "from %s", style);
-        gfx_text(g, FONT_UI_M, x, in->y + FLIP_NAME_Y, th->sec, from);
+        const int room = flip_from_room(in->w, name_w, font_measure(FONT_UI_M, wait ? "FROM THE NEXT BAR" : bars));
+        if (room)
+            text_cut(g, FONT_UI_M, in->x + b + name_w + FLIP_FROM_GAP, in->y + FLIP_NAME_Y, room, th->sec, from);
     }
 
     for (; rest && *rest && notes < FLIP_NOTE_LINES; ++notes)

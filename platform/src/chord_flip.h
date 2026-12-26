@@ -68,6 +68,11 @@ typedef struct flip_spots {
 } flip_spots;
 int  flip_spots_make(flip_spots *s, const chord_edit *e, int w, int h);
 
+/* Beside the name, name_w wide, and before what stands at the right end of that line, right_w wide: the room
+ * there is for the style a guest is from, in a row w wide. 0 = too little to read anything in. */
+#define FLIP_FROM_GAP 8 /* on either side of it */
+int  flip_from_room(int w, int name_w, int right_w);
+
 /* The parts of the open row, in pixels from the top of its inside, h high; note_lines: of what is said about
  * the progression. */
 #define FLIP_NAME_Y     32
