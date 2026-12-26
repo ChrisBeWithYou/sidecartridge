@@ -752,8 +752,8 @@ static void test_bindings(void)
         const ui_binding *family = binding_find(c, KEY_TAP | BTN_L2, -1), *back = binding_find(c, BTN_WEST, BTN_SELECT);
         CHECK(c == CTX_PLAYERS ? family && family->action == ACT_FAMILY : !family);
         const ui_binding *chip = binding_find(c, KEY_LONG | BTN_L2, -1);
-        const ui_binding *press = binding_find(c, BTN_L2, -1); /* where a hold is possible, nothing on the press */
-        CHECK(c == CTX_STYLE ? press && press->action == ACT_STYLES_PREV : !press);
+        const ui_binding *down = binding_find(c, BTN_L2, -1); /* where a hold is possible, nothing on the press */
+        CHECK(c == CTX_STYLE ? down && down->action == ACT_STYLES_PREV : !down);
         CHECK(c == CTX_PLAYERS ? chip && chip->action == ACT_CHIP : !chip);
         CHECK(c == CTX_PLAYERS ? back && back->action == ACT_STYLE_SOUND : !back);
         /* a spent shoulder does nothing at all */

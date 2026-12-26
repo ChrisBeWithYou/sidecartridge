@@ -78,7 +78,7 @@ const sc_band_recipe sc_band_recipes[SC_BAND_RECIPE_COUNT] = {
 };
 
 #define FEEL(feel, name) \
-    { name, PARTS_STYLE, feel, { 70, 90, 180 }, 50, 16, { 0 }, 100, { 0 }, 0, SC_BAND_NONE }
+    { name, PARTS_STYLE, feel, { 70, 90, 180 }, 50, 16, { 0 }, 100, { 0 }, 0, SC_BAND_NONE, 0 }
 const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT] = {
     FEEL(FEEL_SECOND, "Second"), FEEL(FEEL_DRAG, "Drag"), FEEL(FEEL_DRONE, "Drone"), FEEL(FEEL_PLAIN, "Plain"),
 };
