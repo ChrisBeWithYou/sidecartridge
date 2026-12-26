@@ -162,6 +162,15 @@ static void test_pad_and_targets(void)
         sc_band_comp_target(none[i], &v->comp, v->root, v->c.iv, v->c.n, false, &got);
         CHECK(got.count == 0);
     }
+    /* Picking takes one note of the voicing. */
+    for (int i = 0; i < COUNT(k_vec_target); ++i) {
+        v = &k_vec_target[i];
+        for (uint8_t t = SC_BAND_T_LOW; t <= SC_BAND_T_MID; ++t) {
+            sc_band_comp_target(t, &v->comp, v->root, v->c.iv, v->c.n, false, &got);
+            CHECK(got.count == (v->comp.count ? 1 : 0));
+            CHECK(!got.count || got.midi[0] == v->comp.midi[t == SC_BAND_T_LOW ? 0 : v->comp.count / 2]);
+        }
+    }
 }
 
 static void test_pc_at_or_above(void)

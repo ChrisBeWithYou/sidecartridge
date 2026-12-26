@@ -8,24 +8,26 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 35
-#define EXPECT_COMP_POOL 568
-#define EXPECT_BASS 17
-#define EXPECT_BASS_POOL 160
+#define EXPECT_COMP 110
+#define EXPECT_COMP_POOL 1584
+#define EXPECT_BASS 69
+#define EXPECT_BASS_POOL 1052
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
 #define EXPECT_STYLE 31
-#define EXPECT_RECIPE 53
-#define EXPECT_FEEL 5
+#define EXPECT_RECIPE 317
+#define EXPECT_FEEL 64
 #define EXPECT_CELL 9
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
-#define EXPECT_DRUM 19
-#define EXPECT_DRUM_LANES 63
+#define EXPECT_DRUM 107
+#define EXPECT_DRUM_LANES 563
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 804
+#define EXPECT_DRUM_POOL 12796
+#define EXPECT_STYLE_FEELS 123
+#define EXPECT_FEEL_NEXTS 32
 
 static size_t g_string_bytes = 0;
 
@@ -72,6 +74,8 @@ _Static_assert(N_OF(sc_band_drum_lanes) == EXPECT_DRUM_LANES, "sc_band_drum_lane
 _Static_assert(N_OF(sc_band_drum_overlays) == EXPECT_DRUM_OVERLAYS, "sc_band_drum_overlays size differs from the summary");
 _Static_assert(N_OF(sc_band_drum_steps) == EXPECT_DRUM_POOL, "sc_band_drum_steps size differs from the summary");
 
+_Static_assert(N_OF(sc_band_style_feels) == EXPECT_STYLE_FEELS, "sc_band_style_feels size differs from the summary");
+
 static void test_comp(void)
 {
     size_t covered = 0;
@@ -89,7 +93,7 @@ static void test_comp(void)
         CHECK(p->offset + span <= SC_BAND_COMP_POOL);
         covered += span;
         CHECK(p->category <= SC_BAND_CAT_DROP);
-        CHECK(((p->flags & SC_BAND_PAT_RETARGET) != 0) == (p->category != SC_BAND_CAT_KEYS));
+        CHECK((p->flags & SC_BAND_PAT_RETARGET) || p->category == SC_BAND_CAT_KEYS);
         CHECK(((p->flags & SC_BAND_PAT_DROP) != 0) == (p->category == SC_BAND_CAT_DROP));
         CHECK((p->flags & ~7u) == 0);
         retarget += (p->flags & SC_BAND_PAT_RETARGET) != 0;
@@ -104,10 +108,10 @@ static void test_comp(void)
                 continue;
             }
             ++hits;
-            CHECK(t < SC_BAND_T_COUNT);
+            CHECK(t <= SC_BAND_T_LAST);
             CHECK(sc_band_step_artic(s) < SC_BAND_ARTIC_COUNT);
-            /* drone and scale-degree targets occur only in patterns marked drop */
-            if (t >= SC_BAND_T_DRONE)
+            /* no player reads a drone or a scale degree */
+            if (t >= SC_BAND_T_DRONE && t < SC_BAND_T_COUNT)
                 CHECK_MSG(p->category == SC_BAND_CAT_DROP, "comp %s: target %u", p->id, t);
         }
         CHECK_MSG(hits > 0, "comp %s has no hits", p->id);
@@ -306,11 +310,18 @@ static int check_drum_lanes(const char *id, int first, int count, int bars, int 
         CHECK(l->div >= 1 && l->div <= 4);
         CHECK(l->steps == l->div * 4 * bars);
         CHECK(l->vel_pct >= 1 && l->vel_pct <= 100);
+        CHECK(sc_band_drum_lane_tiers[i] >= 1 && sc_band_drum_lane_tiers[i] <= 7);
         CHECK((size_t)l->offset == *next_step);
         CHECK((size_t)l->offset + l->steps <= SC_BAND_DRUM_POOL);
         for (int k = 0; k < l->steps && (size_t)l->offset + k < SC_BAND_DRUM_POOL; ++k) {
-            uint8_t h = sc_band_drum_steps[l->offset + k];
+            const uint8_t s = sc_band_drum_steps[l->offset + k], h = sc_band_drum_step_hit(s);
+            const uint8_t lock = sc_band_drum_step_lock(s);
             CHECK(h < SC_BAND_HIT_COUNT);
+            CHECK(sc_band_drum_step_from(s) < SC_BAND_TIER_COUNT);
+            CHECK(h != SC_BAND_HIT_REST || sc_band_drum_step_from(s) == 0);
+            /* only a kick is tied to the bass, and only an optional one is a rest */
+            CHECK(lock <= SC_BAND_LOCK_OPTIONAL && (lock == 0 || l->voice == SC_BAND_DV_KICK));
+            CHECK(lock == 0 || (lock == SC_BAND_LOCK_OPTIONAL) == (h == SC_BAND_HIT_REST));
             hits += h != SC_BAND_HIT_REST;
         }
         *next_step += l->steps;
@@ -357,6 +368,76 @@ static void test_drums(void)
           sc_band_drum_hit_pct[SC_BAND_HIT_FEATHER] > 0);
     printf("drum grooves: %d (%d with a fill family), %d lanes\n", SC_BAND_DRUM_COUNT, with_fill,
            SC_BAND_DRUM_LANE_COUNT);
+}
+
+/* The feels: grouped by style, the default first, each with recipes for all it says, tempo
+ * ranges in order, swing where a groove on triplets needs it. */
+static void test_style_feels(void)
+{
+    int style = -1, number = 0, nexts = 0;
+    for (int i = 0; i < SC_BAND_STYLE_FEEL_COUNT; ++i) {
+        const sc_band_style_feel *f = &sc_band_style_feels[i];
+        check_str(f->name);
+        CHECK_MSG(strlen(f->name) <= 12, "%s is too long", f->name);
+        CHECK(f->style == style || f->style == style + 1);
+        number = f->style == style ? number + 1 : 0;
+        style = f->style;
+        CHECK(number < 4 && (number == 0) == (f->feel == SC_BAND_FEEL_default));
+        CHECK_MSG(f->bpm[0] >= 40 && f->bpm[0] < f->bpm[1] && f->bpm[1] < f->bpm[2] &&
+                      f->bpm[2] <= 240, "%s: tempo", f->name);
+        CHECK(f->swing_pct >= 50 && f->swing_pct <= 67);
+        CHECK(f->swing_grid == 8 || f->swing_grid == 16);
+        CHECK(f->kit_pct >= 50 && f->kit_pct <= 100);
+        CHECK(f->next == SC_BAND_NONE || f->next == nexts++); /* each used once, in order */
+        int recipes = 0;
+        for (int k = 0; k < SC_BAND_RECIPE_COUNT; ++k) {
+            const sc_band_recipe *r = &sc_band_recipes[k];
+            if (r->style != f->style || r->feel != f->feel)
+                continue;
+            ++recipes;
+            if (r->drums != SC_BAND_NONE && sc_band_drum_grooves[r->drums].div == 3)
+                CHECK_MSG(f->swing_pct == 67 && f->swing_grid == 8, "%s: swing", f->name);
+        }
+        CHECK(recipes >= 1);
+        for (int k = i - number; k < i; ++k)
+            CHECK(strcmp(f->name, sc_band_style_feels[k].name) != 0);
+    }
+    CHECK(style == SC_BAND_STYLE_COUNT - 1 && nexts == EXPECT_FEEL_NEXTS);
+    for (int i = 0; i < EXPECT_FEEL_NEXTS; ++i) {
+        const sc_band_feel_next *n = &sc_band_feel_nexts[i];
+        check_str(n->name);
+        CHECK(strlen(n->name) <= 12 && n->bpm[0] >= 40 && n->bpm[0] < n->bpm[1] &&
+              n->bpm[1] < n->bpm[2] && n->bpm[2] <= 240);
+        CHECK(n->swing_pct >= 50 && n->swing_pct <= 67 &&
+              (n->swing_grid == 8 || n->swing_grid == 16));
+        CHECK(n->drums == SC_BAND_NONE || n->drums < SC_BAND_DRUM_COUNT);
+        CHECK(!n->ease || (n->swing_pct == 67 && n->swing_grid == 8));
+        for (int t = 0; t < 3; ++t)
+            CHECK((n->comp[t] == SC_BAND_NONE || n->comp[t] < SC_BAND_COMP_COUNT) &&
+                  (n->bass[t] == SC_BAND_NONE || n->bass[t] < SC_BAND_BASS_COUNT));
+    }
+    for (int s = 0; s < SC_BAND_STYLE_COUNT; ++s)
+        for (int k = 0; k < 2; ++k)
+            CHECK(sc_band_style_default[s][k] < sc_style_feel_count(s));
+    for (int i = 0; i < SC_BAND_BASS_COUNT; ++i) { /* a length never reaches the next note */
+        const sc_band_bass_figure *b = &sc_band_bass_figures[i];
+        for (int k = 0; k < b->steps; ++k) {
+            const int tenths = sc_band_bass_lens[b->offset + k];
+            int room = 1;
+            while (room < b->steps && !sc_band_bass_steps[b->offset + (k + room) % b->steps].flags)
+                ++room;
+            CHECK_MSG(tenths == 0 || (sc_band_bass_steps[b->offset + k].flags &&
+                                      tenths <= 10 * room), "%s step %d", b->id, k + 1);
+        }
+    }
+    for (int g = 0; g < SC_BAND_DRUM_COUNT; ++g) {
+        const sc_band_drum_info *d = &sc_band_drum_infos[g];
+        for (int t = 0; t < 3; ++t)
+            CHECK(d->fill_every[t] <= 32 && d->turn_beats[t] <= 2);
+        CHECK(!(d->flags & SC_BAND_INFO_TIERED) || (d->bank < SC_BAND_BANK_COUNT &&
+                                                    d->moves < SC_BAND_MOVES_COUNT));
+        CHECK(d->overlays_from < SC_BAND_TIER_COUNT);
+    }
 }
 
 static void test_small_tables(void)
@@ -413,7 +494,10 @@ static void report_size(void)
                   sizeof sc_band_tier_vel_pct + sizeof sc_band_bass_range +
                   sizeof sc_band_voice_order + sizeof sc_band_drum_steps +
                   sizeof sc_band_drum_lanes + sizeof sc_band_drum_overlays +
-                  sizeof sc_band_drum_grooves + sizeof sc_band_drum_hit_pct;
+                  sizeof sc_band_drum_grooves + sizeof sc_band_drum_hit_pct +
+                  sizeof sc_band_drum_lane_tiers + sizeof sc_band_drum_infos +
+                  sizeof sc_band_style_feels + sizeof sc_band_feel_nexts +
+                  sizeof sc_band_style_default + sizeof sc_band_bass_lens;
     printf("band tables const size: %zu bytes of tables + %zu bytes of strings = %zu bytes\n",
            data, g_string_bytes, data + g_string_bytes);
 }
@@ -426,6 +510,7 @@ int main(void)
     test_progression_spots();
     test_styles_and_recipes();
     test_drums();
+    test_style_feels();
     test_small_tables();
     report_size();
     return test_finish("test_band_tables");

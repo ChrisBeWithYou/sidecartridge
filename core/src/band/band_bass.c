@@ -134,7 +134,10 @@ int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_
         if (!st->flags)
             continue;
         int32_t until = k * dur + dur * 9 / 10;
-        if (st->flags & SC_BAND_B_HOLD) {
+        const uint8_t tenths = sc_band_bass_lens[fig->offset + (first_step + k) % steps];
+        if (tenths) {
+            until = k * dur + dur * tenths / 10;
+        } else if (st->flags & SC_BAND_B_HOLD) {
             /* To the next strike; the grid repeats, so it is at most `steps` away. */
             int j = 1;
             while (j < steps && !step[(first_step + k + j) % steps].flags)

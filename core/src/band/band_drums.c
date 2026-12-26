@@ -128,6 +128,36 @@ static const sc_band_drum_groove *groove_of(const sc_band_drummer *d)
     return d->groove < SC_BAND_DRUM_COUNT ? &sc_band_drum_grooves[d->groove] : NULL;
 }
 
+bool sc_band_drum_lane_plays(int lane, int tier)
+{
+    for (int k = 0; k < sc_band_drum_lanes[lane].steps; ++k)
+        if (sc_band_drum_lane_hit(lane, k, tier) != SC_BAND_HIT_REST)
+            return true;
+    return false;
+}
+
+bool sc_band_drum_voice_plays(const sc_band_drum_groove *g, int tier, uint8_t voice)
+{
+    for (int i = g->lane_offset; i < g->lane_offset + g->lane_count; ++i)
+        if (sc_band_drum_lanes[i].voice == voice && sc_band_drum_lane_plays(i, tier))
+            return true;
+    return false;
+}
+
+uint8_t sc_band_drum_voice_hit(const sc_band_drum_groove *g, int tier, uint8_t voice, int slot)
+{
+    for (int i = g->lane_offset; i < g->lane_offset + g->lane_count; ++i) {
+        const sc_band_drum_lane *l = &sc_band_drum_lanes[i];
+        const int step = 12 / l->div; /* slots */
+        if (l->voice != voice || slot % step != 0)
+            continue;
+        const uint8_t hit = sc_band_drum_lane_hit(i, slot / step % l->steps, tier);
+        if (hit != SC_BAND_HIT_REST)
+            return hit;
+    }
+    return SC_BAND_HIT_REST;
+}
+
 static int64_t loop_ticks(const sc_band_drummer *d)
 {
     int64_t cap = SC_MAX_LOOP_BARS * BAR;
@@ -218,7 +248,7 @@ static uint16_t hit_velocity(const sc_band_drummer *d, int64_t tick, uint8_t voi
     return (uint16_t)((uint32_t)v * 65535u / LEVEL_FULL);
 }
 
-int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int64_t pattern_tick)
+int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int tier, int64_t pattern_tick)
 {
     int32_t best = (int32_t)BAR;
     for (int i = 0; i < g->lane_count; ++i) {
@@ -232,7 +262,8 @@ int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int64_t patte
             int32_t dist = (at + k) * step - (int32_t)pattern_tick;
             if (dist >= best)
                 break;
-            if (sc_band_drum_steps[l->offset + (at + k) % l->steps] != SC_BAND_HIT_REST) {
+            if (sc_band_drum_lane_hit(g->lane_offset + i, (at + k) % l->steps, tier) !=
+                SC_BAND_HIT_REST) {
                 best = dist;
                 break;
             }
@@ -246,7 +277,30 @@ typedef struct writer {
     const sc_band_drum_edit *edit; /* this bar's edits, or NULL */
     sc_note *out;
     int count, max;
+    int tier;
 } writer;
+
+static int32_t nominal_length(uint8_t voice)
+{
+    return voice == SC_BAND_DV_CRASH ? SC_TICKS_PER_BAR_44
+         : voice == SC_BAND_DV_RIDE ? SC_PPQ : SC_TICKS_PER_16;
+}
+
+void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, uint8_t hit,
+                        uint8_t lane_pct, sc_note *n)
+{
+    n->tick = tick;
+    n->offset_frames = 0;
+    n->length_ticks = nominal_length(voice);
+    n->velocity = hit_velocity(d, tick, voice, hit, lane_pct);
+    n->pitch = voice;
+    n->seat = d->seat;
+    n->voice_index = 0;
+    n->voice_count = 1;
+    n->accent = hit == SC_BAND_HIT_ACCENT ? 2 : hit == SC_BAND_HIT_NORMAL ? 1 : 0;
+    n->flags = (uint8_t)((hit == SC_BAND_HIT_GHOST ? SC_NOTE_GHOST : 0) |
+                         (tick == 0 ? SC_NOTE_ANCHOR : 0));
+}
 
 static void put(writer *w, int64_t tick, uint8_t voice, uint8_t hit, uint8_t lane_pct,
                 int32_t length)
@@ -254,17 +308,8 @@ static void put(writer *w, int64_t tick, uint8_t voice, uint8_t hit, uint8_t lan
     if (w->count >= w->max)
         return;
     sc_note *n = &w->out[w->count++];
-    n->tick = tick;
-    n->offset_frames = 0;
+    sc_band_drums_note(w->d, tick, voice, hit, lane_pct, n);
     n->length_ticks = length;
-    n->velocity = hit_velocity(w->d, tick, voice, hit, lane_pct);
-    n->pitch = voice;
-    n->seat = w->d->seat;
-    n->voice_index = 0;
-    n->voice_count = 1;
-    n->accent = hit == SC_BAND_HIT_ACCENT ? 2 : hit == SC_BAND_HIT_NORMAL ? 1 : 0;
-    n->flags = (uint8_t)((hit == SC_BAND_HIT_GHOST ? SC_NOTE_GHOST : 0) |
-                         (tick == 0 ? SC_NOTE_ANCHOR : 0));
 }
 
 /* True if the take changes this voice at `slot` of the bar. */
@@ -274,12 +319,6 @@ static bool edited(const writer *w, int slot, uint8_t voice)
         if (w->edit[i].at == slot + 1 && w->edit[i].voice == voice)
             return true;
     return false;
-}
-
-static int32_t nominal_length(uint8_t voice)
-{
-    return voice == SC_BAND_DV_CRASH ? SC_TICKS_PER_BAR_44
-         : voice == SC_BAND_DV_RIDE ? SC_PPQ : SC_TICKS_PER_16;
 }
 
 /* Lanes from the tables at `at` ticks into their pattern. `choke` is the groove whose hats
@@ -292,12 +331,12 @@ static void put_lanes(writer *w, int64_t tick, int64_t at, int first, int count,
         int step = SC_PPQ / l->div;
         if (at % step != 0 || at / step >= l->steps)
             continue;
-        uint8_t hit = sc_band_drum_steps[l->offset + at / step];
+        uint8_t hit = sc_band_drum_lane_hit(i, (int)(at / step), w->tier);
         if (hit == SC_BAND_HIT_REST || (crashed && l->voice == SC_BAND_DV_CRASH) ||
             edited(w, (int)(at % BAR / SLOT), l->voice))
             continue;
         put(w, tick, l->voice, hit, l->vel_pct,
-            l->voice == SC_BAND_DV_HH_OPEN ? sc_band_drums_open_hat_ticks(choke, at)
+            l->voice == SC_BAND_DV_HH_OPEN ? sc_band_drums_open_hat_ticks(choke, w->tier, at)
                                            : nominal_length(l->voice));
     }
 }
@@ -343,12 +382,32 @@ static void put_edits(writer *w, int64_t tick, int64_t at, const sc_band_drum_gr
             continue;
         uint8_t pct = 100;
         for (int k = 0; k < g->lane_count; ++k)
-            if (sc_band_drum_lanes[g->lane_offset + k].voice == e->voice)
+            if (sc_band_drum_lanes[g->lane_offset + k].voice == e->voice &&
+                sc_band_drum_lane_plays(g->lane_offset + k, w->tier))
                 pct = sc_band_drum_lanes[g->lane_offset + k].vel_pct;
         put(w, tick, e->voice, e->hit, pct,
-            e->voice == SC_BAND_DV_HH_OPEN ? sc_band_drums_open_hat_ticks(g, at)
+            e->voice == SC_BAND_DV_HH_OPEN ? sc_band_drums_open_hat_ticks(g, w->tier, at)
                                            : nominal_length(e->voice));
     }
+}
+
+/* The crash a fill lands on takes a hand. Where the notes from `first` on would then need three,
+ * the hand that keeps time plays the crash in place of its own stroke. The grooves up to
+ * afrobeat are left as they are: songs were made with them. */
+static void free_a_hand(writer *w, int first)
+{
+    int hands = 0, time = -1;
+    for (int i = first; i < w->count; ++i) {
+        const int v = w->out[i].pitch;
+        hands += v != SC_BAND_DV_KICK && v != SC_BAND_DV_HH_PEDAL;
+        if (v == SC_BAND_DV_HH_CLOSED || v == SC_BAND_DV_HH_OPEN || v == SC_BAND_DV_RIDE)
+            time = i;
+    }
+    if (w->d->groove <= SC_BAND_DRUM_afrobeat || hands <= 2 || time < 0)
+        return;
+    for (int i = time + 1; i < w->count; ++i)
+        w->out[i - 1] = w->out[i];
+    w->count--;
 }
 
 int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_note *out,
@@ -367,7 +426,7 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
     if (!g || from >= to || max <= 0)
         return 0;
 
-    writer w = { d, NULL, out, 0, max };
+    writer w = { d, NULL, out, 0, max, sc_band_drummer_tier(d) };
     int64_t tick = (from + SLOT - 1) / SLOT * SLOT;
     while (tick < to && w.count < max) {
         int bar = (int)(tick / BAR);
@@ -379,13 +438,14 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
         const bool phrased = edits && edits->phrased;
         const uint8_t turn = edits ? edits->turn[bar] : 0;
         w.edit = edits ? edits->bar[bar] : NULL;
-        if (!fill && g->overlay_count)
+        if (!fill && g->overlay_count && w.tier >= sc_band_drum_infos[d->groove].overlays_from)
             ov = &sc_band_drum_overlays[g->overlay_offset +
                                         sc_band_drums_overlay(d, phrased ? edits->like[bar] : bar)];
 
         for (; tick < bar_end && w.count < max; tick += SLOT) {
             int64_t in_bar = tick - bar_start;
             bool crash = in_bar == 0 && crash_at_bar(d, bar);
+            const int first = w.count;
             if (crash)
                 put(&w, tick, SC_BAND_DV_CRASH, SC_BAND_HIT_ACCENT, 100,
                     nominal_length(SC_BAND_DV_CRASH));
@@ -403,6 +463,8 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
             if (ov)
                 put_lanes(&w, tick, in_bar, ov->lane_offset, ov->lane_count, g, crash || phrased);
             put_edits(&w, tick, cell_start + in_bar, g);
+            if (crash)
+                free_a_hand(&w, first);
         }
     }
     return w.count;
@@ -442,7 +504,7 @@ int sc_band_drums_live_fill(const sc_band_drummer *d, int64_t from, int64_t firs
     const fill_lane *lanes = k_live_fills[fill_kind(d, bar) - 1][size][h % FILL_CHOICES];
     const int64_t origin = end - ((int64_t)SC_PPQ << size); /* where the whole fill starts */
 
-    writer w = { d, NULL, out, 0, max };
+    writer w = { d, NULL, out, 0, max, sc_band_drummer_tier(d) };
     int64_t tick = (from + SLOT - 1) / SLOT * SLOT;
     if (tick < origin)
         tick = origin;
@@ -469,7 +531,7 @@ int sc_band_drums_landing(const sc_band_drummer *d, int64_t tick, bool bar_line,
                           sc_note *out)
 {
     energy = clamp_energy(energy);
-    writer w = { d, NULL, out, 0, 2 };
+    writer w = { d, NULL, out, 0, 2, sc_band_drummer_tier(d) };
     if (energy == 2 || (energy == 1 && bar_line))
         put(&w, tick, SC_BAND_DV_CRASH, SC_BAND_HIT_ACCENT, 100, nominal_length(SC_BAND_DV_CRASH));
     if (energy != 1 || !bar_line)

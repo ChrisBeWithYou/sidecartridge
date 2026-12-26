@@ -12,6 +12,13 @@ It prints a summary of every table (counts and bytes) and exits non-zero if the 
 is missing a table, refers to an unknown id, or holds a value the encoding cannot
 represent. Standard library only. Output is deterministic (input order is kept).
 
+The drummer's second stage is optional: with feels.json and fills.json in the folder given
+by --feels (or in the --in folder) the tables also hold more feels per style, their grooves,
+comps and bass figures, and the density tiers of every hit. All of it goes after today's
+entries, because songs store indexes. Without the two files the output does not change.
+drum_feels.py expands and checks them; an error there stops the tool, and --check prints
+what every limb plays per groove and tier.
+
 Encodings (see band_tables.h for the C side):
   comp step   1 byte:  bits 0-3 target (0 = rest), bits 4-6 articulation, bit 7 accent
   bass step   2 bytes: int8 semitones above the chord root, flags (present, accent,
@@ -19,7 +26,8 @@ Encodings (see band_tables.h for the C side):
   progression 4 bytes per chord: the chord slot bytes, relative to the song key, read
               in the progression's suggested mode
   rhythm cell onset durations in ticks at 960 per quarter
-  drum step   1 byte:  0 rest, 1 accent, 2 normal, 3 ghost, 4 feathered
+  drum step   1 byte:  0 rest, 1 accent, 2 normal, 3 ghost, 4 feathered; with the second
+              stage bits 3-4 are the first tier it plays in and 5-7 the kick's lock
 """
 
 from __future__ import annotations
@@ -30,6 +38,8 @@ import re
 import sys
 from pathlib import Path
 
+import drum_feels
+
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUT_C = ROOT / "core" / "src" / "band_tables.c"
 OUT_H = ROOT / "core" / "src" / "band_tables.h"
@@ -39,7 +49,7 @@ PPQ = 960
 # ---- enums shared with the header -------------------------------------------------
 
 COMP_TARGETS = ["rest", "chord", "shell", "root5", "pedal", "top", "drone",
-                "deg_root", "deg_third", "deg_fifth"]
+                "deg_root", "deg_third", "deg_fifth", "low", "mid"]
 ARTICS = ["stab", "chug", "sus", "ring", "chuck"]
 CATEGORIES = ["keys_or_synth", "placement_only", "drop"]
 BASS_KINDS = {"pattern": 0}
@@ -293,6 +303,7 @@ class Out:
     def __init__(self) -> None:
         self.c: list[str] = []
         self.h: list[str] = []
+        self.tail: list[str] = []  # header lines after the counts
         self.summary: list[tuple[str, int, int]] = []  # name, count, bytes
 
     def table(self, name: str, count: int, nbytes: int) -> None:
@@ -312,7 +323,7 @@ def wrap_numbers(values: list[str], indent: str = "    ", width: int = 88) -> li
     return lines
 
 
-def generate(folder: Path) -> Out:
+def generate(folder: Path, feels_dir: Path | None = None) -> Out:
     comp = load(folder, "comp_patterns.json")
     bass = load(folder, "bass_figures.json")
     arr = load(folder, "arrangements.json")
@@ -332,6 +343,16 @@ def generate(folder: Path) -> Out:
     scales = load(folder, "scales.json")
 
     o = Out()
+    stage2, o.report = None, None
+    if feels_dir is None and (folder / "feels.json").is_file():
+        feels_dir = folder
+    if feels_dir is not None:
+        stage2, o.report = drum_feels.load(feels_dir, comp, bass, drums, arr, list(styles))
+        if o.report.errors:
+            return o
+        comp = {**comp, **stage2.comp}
+        bass = {**bass, **stage2.bass}
+        arr = {**arr, **stage2.recipes}
     comp_ids, bass_ids = list(comp), list(bass)
     style_ids, prog_ids, scale_ids = list(styles), list(progs), list(scales)
     minor_spelled = set(p_rules.get("minor_spelled_progressions", []))
@@ -369,6 +390,8 @@ def generate(folder: Path) -> Out:
             flags |= 2  # needs retargeting before it plays on keys or synth
         if cat == 2:
             flags |= 4
+        if v.get("retarget"):
+            flags |= 2
         rows.append((k, label_of(v, k), len(pool), int(v["div"]), int(v["bars"]), steps,
                      len(grids) - 1, cat, flags))
         for g in grids:
@@ -541,16 +564,39 @@ def generate(folder: Path) -> Out:
                 dpool.append(DRUM_HITS.index(ch))
         return first, len(dlanes) - first
 
+    dtiers: list[int] = []  # second stage: tier mask per lane
+
+    def add_split(g) -> tuple[int, int]:
+        first = len(dlanes)
+        for L in g.lanes:
+            if L.steps > 255 or not 1 <= L.vel <= 100:
+                fail(f"drum groove {g.id}: lane of {L.steps} steps at {L.vel}")
+            dlanes.append((len(dpool), index_of(DRUM_VOICES, L.voice, "drum voice"), L.div,
+                           L.steps, L.vel))
+            dtiers.extend([0] * (len(dlanes) - 1 - len(dtiers)) + [L.tiers])
+            dpool.extend(L.bytes())
+        return first, len(dlanes) - first
+
     H.append("/* Drum grooves (the drummer's patterns; the drums seat reads them). */")
     H.append("typedef enum {")
+    if stage2:
+        drum_ids = list(stage2.grooves)
     for k in drum_ids:
-        v = drums[k]
+        v = drums.get(k)
+        if stage2:
+            g = stage2.grooves[k]
+            lo, ln = add_split(g)
+            if v is None:
+                v = {"div": g.div, "bars": g.bars, "preSwung": g.pre_swung, "fillFamily": g.family,
+                     "fillEveryBars": (g.fill_every[1] or g.fill_every[2]) if g.family else 0}
         bars = int(v.get("bars", 1))
-        lo, ln = add_lanes(k, v["lanes"], bars)
+        if not stage2:
+            lo, ln = add_lanes(k, v["lanes"], bars)
         oo, on = len(dover), 0
         for ov in v.get("overlays", []):
             dover.append(add_lanes(k, ov, 1))
             on += 1
+        dtiers.extend([7] * (len(dlanes) - len(dtiers)))
         flags = 1 if v.get("preSwung") else 0
         drows.append((k, lo, ln, int(v["div"]), bars,
                       index_of(DRUM_FILLS, v.get("fillFamily"), "fill family"),
@@ -727,7 +773,158 @@ def generate(folder: Path) -> Out:
         "SC_BAND_DRUM_POOL": len(dpool), "SC_BAND_DRUM_LANE_COUNT": len(dlanes),
         "SC_BAND_DRUM_OVERLAY_COUNT": max(len(dover), 1),
     }
+    if stage2:
+        emit_stage2(o, stage2, style_ids, drum_ids, feels, dtiers, comp_ids, bass, bass_ids)
     return o
+
+
+def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers: list,
+                comp_ids: list, bass: dict, bass_ids: list) -> None:
+    """The tables that only the second stage of the drummer has."""
+    C, T = o.c, o.tail
+    T.append("/* ---- Density tiers and feels ---- */")
+    T.append("")
+    T.append("/* Banks of fills, and sets of moves a groove takes its variations from. */")
+    T.append("typedef enum {")
+    T.extend(f"    SC_BAND_BANK_{c_ident(b)}," for b in s.banks)
+    T.append("    SC_BAND_BANK_COUNT")
+    T.append("} sc_band_fill_bank;")
+    T.append("typedef enum {")
+    T.extend(f"    SC_BAND_MOVES_{c_ident(m)}," for m in s.move_sets)
+    T.append("    SC_BAND_MOVES_COUNT")
+    T.append("} sc_band_move_set;")
+    T.append(STAGE2_TYPES)
+    C.append("const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT] = {")
+    C.extend(wrap_numbers([str(x) for x in dtiers]))
+    C.append("};")
+    C.append("const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT] = {")
+    for k in drum_ids:
+        g = s.grooves[k]
+        fl = [n for n, on in (("TIERED", g.marked), ("FLOW", g.flow),
+                              ("CLAVE", g.timeline == "hand"), ("BELL", g.timeline == "time"),
+                              ("COMPOUND", g.compound), ("BRUSH", g.brush),
+                              ("TWO_KICKS", g.double)) if on]
+        bank = f"SC_BAND_BANK_{c_ident(g.bank)}" if g.bank else "SC_BAND_NONE"
+        mset = f"SC_BAND_MOVES_{c_ident(g.moves)}" if g.moves else "SC_BAND_NONE"
+        C.append(f"    {{ {{ {', '.join(map(str, g.fill_every))} }}, "
+                 f"{{ {', '.join(map(str, g.turn_beats))} }}, {bank}, {mset}, "
+                 f"{' | '.join('SC_BAND_INFO_' + x for x in fl) or '0'}, {g.overlays_from} }},")
+    C.append("};")
+    lens = [x for k in bass_ids if bass[k]["kind"] != "gen"
+            for x in bass[k].get("lens", [0] * len(bass[k]["grid"]))]
+    C.append("const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL] = {")
+    C.extend(wrap_numbers([str(x) for x in lens]))
+    C.append("};")
+    o.table("bass lengths", len(lens), len(lens))
+    touch = lambda f, x: (f"{{ {', '.join(map(str, f.get('loose' + x, f.get('loose', [255] * 4))))} }}, "
+                          f"{f.get('strum' + x, f.get('strum', 255))}")
+    some = lambda ids, names: ", ".join(str(ids.index(x)) for x in names) if names else "255, 255, 255"
+    rows, nexts = [], []
+    for st in style_ids:
+        for f in s.feels.get(st, []):
+            at = 255
+            if f["drumsNext"] or any(k.endswith("Next") for k in f if k != "drumsNext"):
+                at = len(nexts)
+                drums = drum_ids.index(f["drumsNext"]) if f["drumsNext"] else 255
+                nexts.append(
+                    f"    {{ {c_str(f.get('nameNext', f['name']))}, "
+                    f"{{ {', '.join(map(str, f.get('bpmNext', f['bpm'])))} }}, "
+                    f"{f.get('swingNext', f['swing'])}, {f['grid']}, "
+                    f"{{ {', '.join(map(str, f.get('leanNext', f['lean'])))} }}, {drums}, "
+                    f"{{ {some(comp_ids, f.get('compNext'))} }}, {{ {some(bass_ids, f.get('bassNext'))} }}, "
+                    f"{int(bool(f.get('easeNext')))}, {touch(f, 'Next')} }},")
+            rows.append(f"    {{ {c_str(f['name'])}, {style_ids.index(st)}, {feels.index(f['id'])}, "
+                        f"{{ {', '.join(map(str, f['bpm']))} }}, {f['swing']}, {f['grid']}, "
+                        f"{{ {', '.join(map(str, f['lean']))} }}, "
+                        f"{round(f.get('kitLevel', 1) * 100)}, {touch(f, '')}, {at} }},")
+    n = len(rows)
+    C.append("const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT] = {")
+    C.extend(rows)
+    C.append("};")
+    C.append("const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT] = {")
+    C.extend(nexts)
+    C.append("};")
+    C.append("const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2] = {")
+    C.extend(wrap_numbers([f"{{ {', '.join(map(str, s.first.get(st, [0, 0])))} }}" for st in style_ids]))
+    C.append("};")
+    C.append("")
+    o.counts["SC_BAND_FEEL_NEXT_COUNT"] = len(nexts)
+    o.table("feels with newer parts", len(nexts), 0)
+    o.counts["SC_BAND_STYLE_FEEL_COUNT"] = n
+    o.table("style feels", n, 0)
+
+
+STAGE2_TYPES = """
+/* A drum step byte also says when it plays: bits 0-2 sc_band_drum_hit, bits 3-4 the first tier
+ * it is in (sc_band_tier), bits 5-7 how a kick is tied to the bass (sc_band_kick_lock). */
+typedef enum {
+    SC_BAND_LOCK_NONE = 0,
+    SC_BAND_LOCK_ANCHOR,   /* the bass plays here too; never moved */
+    SC_BAND_LOCK_FIXED,    /* never moved */
+    SC_BAND_LOCK_LOOSE,    /* a take may drop it or shift it */
+    SC_BAND_LOCK_OPTIONAL  /* a rest that may become a kick */
+} sc_band_kick_lock;
+static inline uint8_t sc_band_drum_step_hit(uint8_t s)  { return (uint8_t)(s & 7u); }
+static inline uint8_t sc_band_drum_step_from(uint8_t s) { return (uint8_t)((s >> 3) & 3u); }
+static inline uint8_t sc_band_drum_step_lock(uint8_t s) { return (uint8_t)(s >> 5); }
+
+enum {
+    SC_BAND_INFO_TIERED    = 1 << 0, /* density changes the notes, not only the loudness */
+    SC_BAND_INFO_FLOW      = 1 << 1, /* a continuous figure */
+    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand carries a timeline: never edited or leaned */
+    SC_BAND_INFO_BELL      = 1 << 3, /* the same for the hat or ride hand */
+    SC_BAND_INFO_COMPOUND  = 1 << 4, /* 12/8: all three triplets count */
+    SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
+    SC_BAND_INFO_TWO_KICKS = 1 << 6  /* two kick pedals */
+};
+/* Two more comp targets, one note of the seat's voicing: its lowest, and the one at count / 2. */
+enum { SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LAST = SC_BAND_T_MID };
+
+/* What a groove has beside its lanes. The arrays are per tier. */
+typedef struct sc_band_drum_info {
+    uint8_t fill_every[3]; /* bars from fill to fill, 0 = none; not read yet */
+    uint8_t turn_beats[3]; /* length of a phrase's end, 0 = a pickup; not read yet */
+    uint8_t bank;          /* sc_band_fill_bank or SC_BAND_NONE; not read yet */
+    uint8_t moves;         /* sc_band_move_set or SC_BAND_NONE; not read yet */
+    uint8_t flags;         /* SC_BAND_INFO_* */
+    uint8_t overlays_from; /* first tier with overlays */
+} sc_band_drum_info;
+
+/* One feel of a style, in the order the style numbers them; feel 0 is the default. */
+typedef struct sc_band_style_feel {
+    const char *name;     /* at most 12 characters */
+    uint8_t style, feel;  /* sc_band_style_id, sc_band_feel_id */
+    uint8_t bpm[3];       /* lowest, start, highest */
+    uint8_t swing_pct;    /* 50..67 */
+    uint8_t swing_grid;   /* 8 or 16 */
+    int8_t  lean_ms[5];   /* comp, bass, backbeat, ghost notes, hats and ride; + late */
+    uint8_t kit_pct;      /* scale on the drums seat's level */
+    uint8_t loose_ms[4];  /* chords, bass, section, drums; SC_BAND_NONE: as every style has it */
+    uint8_t strum_ms;     /* the same for the chords' strum */
+    uint8_t next;         /* into sc_band_feel_nexts, SC_BAND_NONE if it has nothing newer */
+} sc_band_style_feel;
+
+/* What a feel becomes with sc_song.drums_next: the same fields, and the parts that differ. */
+typedef struct sc_band_feel_next {
+    const char *name;
+    uint8_t bpm[3];
+    uint8_t swing_pct, swing_grid;
+    int8_t  lean_ms[5];
+    uint8_t drums, comp[3], bass[3]; /* per tier; SC_BAND_NONE: as it plays now */
+    uint8_t ease;                    /* its triplets even out above 140 BPM */
+    uint8_t loose_ms[4], strum_ms;
+} sc_band_feel_next;
+
+extern const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT]; /* bit per sc_band_tier */
+extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
+/* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
+ * Beside sc_band_bass_steps. */
+extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
+extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
+extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
+/* The feel a style starts with, by its own number: now, and with sc_song.drums_next. */
+extern const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2];
+"""
 
 
 HEADER_TOP = """\
@@ -943,6 +1140,7 @@ def write_outputs(o: Out) -> None:
     for k, v in o.counts.items():
         h.append(f"#define {k} {v}\n")
     h.append("\n")
+    h.extend(line + "\n" for line in o.tail)
     h.append(HEADER_BOTTOM)
     c = ["/* GENERATED by tools/bandgen/gen_band_tables.py from the scrubbed band data. "
          "Do not\n * edit by hand. */\n#include \"band_tables.h\"\n\n"]
@@ -958,16 +1156,29 @@ def main() -> int:
                     help="folder holding the scrubbed JSON tables")
     ap.add_argument("--check", action="store_true",
                     help="generate in memory and report, write nothing")
+    ap.add_argument("--feels", help="folder with feels.json and fills.json (default: the --in "
+                    "folder, if it has them)")
     args = ap.parse_args()
     folder = Path(args.inp)
     if not folder.is_dir():
         print(f"error: {folder} is not a folder", file=sys.stderr)
         return 2
     try:
-        o = generate(folder)
-    except (GenError, KeyError, ValueError, TypeError) as e:
+        o = generate(folder, Path(args.feels) if args.feels else None)
+    except (GenError, drum_feels.FeelError, OSError, KeyError, ValueError, TypeError) as e:
         print(f"error: {e}", file=sys.stderr)
         return 1
+    if o.report:
+        if args.check:
+            print("what plays, hits per groove and tier:")
+            print("\n".join(o.report.lines))
+        for n in o.report.notes if args.check else []:
+            print(f"note: {n}")
+        for e in o.report.errors:
+            print(f"error: {e}", file=sys.stderr)
+        print(f"feels: {len(o.report.errors)} errors, {len(o.report.notes)} notes")
+        if o.report.errors:
+            return 1
     if not args.check:
         write_outputs(o)
     print("band tables:")

@@ -38,13 +38,13 @@ int sc_band_touch_engine_pct(uint8_t engine)
 }
 
 /* The finest steps a voice of this groove plays on. */
-static uint8_t lane_grid(const sc_band_drum_groove *g, uint8_t voice)
+static uint8_t lane_grid(const sc_band_drum_groove *g, int tier, uint8_t voice)
 {
     uint8_t grid = 0;
     for (int i = 0; i < g->lane_count; ++i) {
         const sc_band_drum_lane *l = &sc_band_drum_lanes[g->lane_offset + i];
         for (int k = 0; l->voice == voice && k < l->steps; ++k) {
-            if (sc_band_drum_steps[l->offset + k] == SC_BAND_HIT_REST)
+            if (sc_band_drum_lane_hit(g->lane_offset + i, k, tier) == SC_BAND_HIT_REST)
                 continue;
             const int at = k % l->div * (SC_PPQ / l->div);
             const uint8_t here = l->div == 3 ? 3 : at == 0 ? 1 : at == SC_PPQ / 2 ? 2 : 4;
@@ -88,9 +88,13 @@ void sc_band_touch_build(sc_band_touch *t, const sc_song *song, int seat)
         const int32_t less = clamp((t->bpm_milli - 150000) * 3 / 5000, 0, 30);
         t->accent_pct = (uint8_t)(t->accent_pct * (100 - less) / 100);
     }
-    t->hat_grid = lane_grid(g, SC_BAND_DV_HH_CLOSED);
-    t->ride_grid = lane_grid(g, SC_BAND_DV_RIDE);
-    t->clave = g->bars == 2;
+    const int tier = sc_band_tier_of_busy(st->feel.busy);
+    t->hat_grid = lane_grid(g, tier, SC_BAND_DV_HH_CLOSED);
+    t->ride_grid = lane_grid(g, tier, SC_BAND_DV_RIDE);
+    t->ghost_us = clamp(st->feel.ghost_ms * 1000, -most, most);
+    t->hat_us = clamp(st->feel.hat_ms * 1000, -most, most);
+    t->clave = (sc_band_drum_infos[groove].flags & SC_BAND_INFO_CLAVE) != 0;
+    t->bell = (sc_band_drum_infos[groove].flags & SC_BAND_INFO_BELL) != 0;
 }
 
 /* ---- Variation ---------------------------------------------------------------- */
@@ -189,8 +193,9 @@ static int limb_of(const sc_band_touch *t, const sc_note *n)
         return n->accent == 0 ? SC_BAND_LIMB_GHOST : SC_BAND_LIMB_BACKBEAT;
     case SC_BAND_DV_HH_CLOSED:
     case SC_BAND_DV_HH_OPEN:
-    case SC_BAND_DV_HH_PEDAL:
     case SC_BAND_DV_RIDE:
+        return t->bell ? SC_BAND_LIMB_CLAVE : SC_BAND_LIMB_CYMBAL;
+    case SC_BAND_DV_HH_PEDAL:
         return SC_BAND_LIMB_CYMBAL;
     default:
         return SC_BAND_LIMB_TOM;
@@ -224,9 +229,12 @@ void sc_band_touch_drums(const sc_band_touch *t, const sc_band_drummer *d,
         if (n->tick == 0)
             continue;
         const int limb = limb_of(t, n);
-        const bool back = limb == SC_BAND_LIMB_BACKBEAT && n->tick % SC_PPQ == 0 && !fill &&
-                          !sc_band_drums_in_fill(d, edits, n->tick);
-        int32_t us = limb_us(t, limb, n->tick, back ? t->lean_us : 0);
+        int32_t lean = limb == SC_BAND_LIMB_BACKBEAT && n->tick % SC_PPQ == 0 ? t->lean_us
+                     : limb == SC_BAND_LIMB_GHOST ? t->ghost_us
+                     : limb == SC_BAND_LIMB_CYMBAL && n->pitch != SC_BAND_DV_HH_PEDAL ? t->hat_us : 0;
+        if (lean != 0 && (fill || sc_band_drums_in_fill(d, edits, n->tick)))
+            lean = 0;
+        int32_t us = limb_us(t, limb, n->tick, lean);
         if (limb == SC_BAND_LIMB_BACKBEAT && with_kick(notes, count, i)) {
             /* one stroke of two limbs: the kick keeps the time, the hand goes along */
             const int32_t kick = limb_us(t, SC_BAND_LIMB_KICK, n->tick, 0);

@@ -4,6 +4,9 @@
  * (overlay, velocity variation) is a hash of the seed and the position, so
  * the same position always gives the same notes: there is no state to reset or carry.
  *
+ * Density changes who plays, not only how loud: every hit of a groove names the first tier it is
+ * in, so a sparse drummer leaves strokes out and a full one adds some.
+ *
  * A drum note is an sc_note whose `pitch` is an sc_band_drum_voice. Integer only, no
  * allocation, work bounded by the span asked for (clamped to the loop). */
 #ifndef SC_BAND_DRUMS_H
@@ -38,7 +41,35 @@ typedef struct sc_band_drummer {
     uint8_t  overlay_pin;  /* 0 = the drummer picks an overlay per bar, k >= 1 = always
                               overlay k - 1 */
     uint8_t  flags;        /* SC_BAND_DRUMS_* */
+    uint8_t  density;      /* 0 = the groove as written, k >= 1 = sc_band_tier k - 1 */
 } sc_band_drummer;
+
+/* The density tier a seat's sc_feel.busy stands for. A bare seat starts from the sparse one
+ * (band_bare.h). */
+static inline int sc_band_tier_of_busy(uint8_t busy)
+{
+    return busy < 34 || busy == SC_BUSY_BARE ? SC_BAND_TIER_SPARSE
+         : busy < 34 ? SC_BAND_TIER_SPARSE : busy < 67 ? SC_BAND_TIER_GROOVE : SC_BAND_TIER_FULL;
+}
+static inline int sc_band_drummer_tier(const sc_band_drummer *d)
+{
+    return d->density == 0 || d->density > SC_BAND_TIER_COUNT ? SC_BAND_TIER_GROOVE
+                                                              : d->density - 1;
+}
+
+/* The hit of a lane (an index into sc_band_drum_lanes) at a step in a density tier, a rest
+ * where the tier leaves it out. Every reader of the grooves goes through this. */
+static inline uint8_t sc_band_drum_lane_hit(int lane, int step, int tier)
+{
+    const uint8_t s = sc_band_drum_steps[sc_band_drum_lanes[lane].offset + step];
+    return (sc_band_drum_lane_tiers[lane] >> tier & 1) && sc_band_drum_step_from(s) <= tier
+               ? sc_band_drum_step_hit(s) : (uint8_t)SC_BAND_HIT_REST;
+}
+/* True if a lane plays at all in a tier, and if any lane of the groove has this voice there. */
+bool sc_band_drum_lane_plays(int lane, int tier);
+bool sc_band_drum_voice_plays(const sc_band_drum_groove *g, int tier, uint8_t voice);
+/* The hit a groove has for a voice at a slot (48 to a bar) of its own bars, as sc_band_drum_hit. */
+uint8_t sc_band_drum_voice_hit(const sc_band_drum_groove *g, int tier, uint8_t voice, int slot);
 
 /* What the form of the loop and the take change (band_takes.h), per loop bar. All zero: nothing. */
 #define SC_BAND_DRUM_EDITS 6
@@ -67,6 +98,10 @@ int sc_band_drums_notes(const sc_band_drummer *d, int64_t from, int64_t to, sc_n
 /* The same with edits (NULL: the groove as written); edited hits come last on their tick. */
 int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edits *edits,
                                int64_t from, int64_t to, sc_note *out, int max);
+
+/* One hit as this drummer plays it: the level of the hit and of its lane, and his variation. */
+void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, uint8_t hit,
+                        uint8_t lane_pct, sc_note *out);
 
 /* A fill on demand, to `end` (a beat, a bar line or the loop end), its first 16th at `first`.
  * Writes the hits whose tick lies in [from, end), unswung. The drummer picks among fills of
@@ -98,7 +133,7 @@ bool sc_band_drums_turns(int groove);
 int sc_band_drums_overlay(const sc_band_drummer *d, int bar);
 
 /* Ticks an open hat at `pattern_tick` rings: to the next open, closed or pedal hat of the
- * groove, which wraps on its own length; at most one bar. */
-int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int64_t pattern_tick);
+ * groove in this tier, which wraps on its own length; at most one bar. */
+int32_t sc_band_drums_open_hat_ticks(const sc_band_drum_groove *g, int tier, int64_t pattern_tick);
 
 #endif /* SC_BAND_DRUMS_H */

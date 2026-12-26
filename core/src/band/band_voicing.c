@@ -335,6 +335,12 @@ void sc_band_comp_target(uint8_t target, const sc_band_voicing *voicing, int roo
         }
         break;
     }
+    case SC_BAND_T_LOW: /* picking: one note of the chord as it is voiced */
+        if (voicing->count) note[count++] = voicing->midi[0];
+        break;
+    case SC_BAND_T_MID:
+        if (voicing->count) note[count++] = voicing->midi[voicing->count / 2];
+        break;
     default:
         break;
     }
