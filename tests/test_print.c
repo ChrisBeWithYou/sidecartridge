@@ -408,7 +408,7 @@ static void check_shots(uint8_t engine)
             CHECK(x[2 * R - 1] == 0.0f);
             CHECK_MSG(buf_peak(x + 2 * (R - R / 50), 2 * (R / 50)) < 0.004f, "kind %u slice %zu still sounds", kind, k);
         }
-        CHECK(fabsf(buf_peak(b.x, 2 * b.n) - 0.6f) < 0.02f); /* about -4.4 dBFS */
+        CHECK(fabsf(buf_peak_mono(b.x, b.n) - 0.6f) < 0.02f); /* about -4.4 dBFS */
         printf("shots: engine %u kind %u peak %.3f\n", engine, kind, (double)buf_peak(b.x, 2 * b.n));
         free(b.x);
         te_free(&t);

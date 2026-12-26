@@ -38,6 +38,9 @@ plays per groove and tier. After regenerating,
 update the expected counts at the top of `tests/test_band_tables.c` if the summary
 changed, and rebuild: that test checks the tables' invariants.
 
+`python tools/bandgen/test_drum_feels.py` tests the checks themselves on made-up data; it needs no
+private files and also runs with `ctest` where Python is found.
+
 `gen_voicing_vectors.py` writes the reference data for `tests/test_band_voicing.c` to
 `tests/vectors/voicing_vectors.inc` (also committed, inputs also private):
 

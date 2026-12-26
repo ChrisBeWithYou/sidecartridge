@@ -231,6 +231,12 @@ class Render(unittest.TestCase):
         out = codec.render_plain(pcm, 16, 65536, 80)
         self.assertEqual(out[40:48], out[56:64])      # the loop is 16 samples long
 
+    def test_the_sample_behind_a_wrap_is_the_last_of_the_loop(self):
+        out = codec.render_plain([0] * 16 + [4096] * 16, 16, 65536, 64)
+        self.assertEqual(out[16], (1310 + 369) * 4096 >> 11)   # first entry: the zero before the loop
+        self.assertEqual(out[32], 4096)                        # after a wrap: the zone's last sample
+        self.assertEqual(out[48], 4096)
+
     def test_one_shot_ends_in_silence(self):
         out = codec.render_plain([500] * 32, None, 65536, 40)
         self.assertEqual(out[34:], [0] * 6)

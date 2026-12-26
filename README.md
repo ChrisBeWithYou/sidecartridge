@@ -54,9 +54,8 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
   you hear, over three octaves. A strip on the screen shows which button is which note.
 - **Mutes and fills.** Mute any player at once from the Stage, or press R2 for a drum fill.
 - **The Print page.** Print a loop, a chop-ready loop cut into equal slices, several takes in
-  one file, or one-shots of drums or chords. A live print is silent first, then starts on an
-  exact sample while your sampler records. A file print saves a WAV. Muted players are left
-  out.
+  one file, or one-shots of drums or chords, each hit with every effect that is on. A live print is silent first, then starts on an exact sample while your
+  sampler records. A file print saves a WAV. Muted players are left out, but one-shots of the drums or chords can still be made.
 - **Help.** Hold Select for a page that lists every button.
 - **Prints from the command line,** with one stem per player as well.
 

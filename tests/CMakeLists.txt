@@ -22,6 +22,7 @@ set(SC_TESTS
   test_band_feels
   test_band_comp
   test_band_play
+  test_band_push
   test_band_takes
   test_band_touch
   test_band_chairs
@@ -43,6 +44,8 @@ set(SC_TESTS
   test_stereo
   test_tone
   test_room
+  test_tape
+  test_vinyl
 )
 
 foreach(t IN LISTS SC_TESTS)
@@ -54,7 +57,30 @@ foreach(t IN LISTS SC_TESTS)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# Songs as files. With sc_render to try it as a program, so not when that was built for another
+# machine; the test then also renders less, because it runs under an emulator.
+add_executable(test_song_file test_song_file.c)
+target_link_libraries(test_song_file PRIVATE sc_song_file sc_core sc_core_internal sc_warnings)
+target_compile_definitions(test_song_file PRIVATE
+  SONG_EXAMPLE="${PROJECT_SOURCE_DIR}/docs/design/song-example.song")
+if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME test_song_file COMMAND test_song_file $<TARGET_FILE:sc_render>)
+  add_dependencies(test_song_file sc_render)
+else()
+  add_test(NAME test_song_file COMMAND test_song_file)
+endif()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
+
+# --list marks the feel a style starts with under --drums-next where that is not feel 0.
+if(TARGET sc_render)
+  add_test(NAME test_render_list COMMAND sc_render --list)
+  set_tests_properties(test_render_list PROPERTIES PASS_REGULAR_EXPRESSION "3[*] Walk")
+  # and both tempo ranges where a feel's newer parts have another
+  add_test(NAME test_render_list_tempo COMMAND sc_render --list)
+  set_tests_properties(test_render_list_tempo PROPERTIES
+                       PASS_REGULAR_EXPRESSION "Bluegrass [^\n]*120-160 [(][+] 104-160[)]")
+endif()
 
 # The bundled samples: data, tables, manifest, licence texts and credits, checked by a
 # script that needs the Python standard library alone (3.11 or later), reads only the
@@ -66,5 +92,12 @@ if(NOT CMAKE_CROSSCOMPILING)
   if(Python3_Interpreter_FOUND)
     add_test(NAME samples_verify
       COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
+  else()
+    find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
+  endif()
+  # The checks of the table generator, on made-up data. Any Python 3.9 or later will do.
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME test_drum_feels
+      COMMAND ${Python3_EXECUTABLE} -B ${PROJECT_SOURCE_DIR}/tools/bandgen/test_drum_feels.py)
   endif()
 endif()

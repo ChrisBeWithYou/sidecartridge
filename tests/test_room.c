@@ -315,6 +315,45 @@ static void check_loop(uint8_t engine, uint32_t rate)
     free(b);
 }
 
+/* One-shots have the room if it is on, in slices that hold all of it: each hit alone, equal lengths,
+ * a silent end. With SPACE all the way down they are the dry ones, byte for byte. */
+static void check_shot_tails(const sc_song *on, const sc_song *dry, uint8_t kind)
+{
+    const uint32_t rate = 32000u;
+    sc_shots_plan p, q;
+    sc_song down = *on;
+    down.space = -100;
+    CHECK(sc_shots_plan_make(on, kind, rate, &p));
+    CHECK(sc_shots_plan_make(dry, kind, rate, &q));
+    CHECK(p.slices == q.slices && p.hits == q.hits && p.hit_frames == q.hit_frames && q.slice_frames == q.hit_frames);
+    CHECK(p.slice_frames > q.slice_frames && p.frames == p.slices * p.slice_frames);
+    sheet a = sheet_make((size_t)p.frames), b = sheet_make((size_t)q.frames), c = sheet_make((size_t)q.frames);
+    test_engine t = te_make(rate, 256u);
+    CHECK(sc_shots_render(t.e, on, kind, take_in, &a) == p.frames);
+    CHECK(sc_shots_render(t.e, dry, kind, take_in, &b) == q.frames);
+    CHECK(sc_shots_render(t.e, &down, kind, take_in, &c) == q.frames);
+    CHECK(same(b.x, c.x, b.n));
+    te_free(&t);
+    const size_t R = (size_t)p.slice_frames, D = (size_t)q.slice_frames, end = rate / 50u;
+    size_t wet = 0;
+    float left = 0.0f;
+    for (size_t k = 0; k < p.slices; ++k) {
+        const float *x = a.x + 2 * R * k, *y = b.x + 2 * D * k;
+        if (buf_peak(y, 2 * D) == 0.0f) {
+            CHECK(buf_peak(x, 2 * R) == 0.0f); /* nothing of the slice before */
+            continue;
+        }
+        wet += !same(x, y, D);
+        left = fmaxf(left, buf_peak(x + 2 * (R - end), 2 * end));
+    }
+    printf("one-shots %u: slices of %zu frames, dry %zu; the loudest end %.1f dB\n", kind, R, D,
+           20.0 * log10((double)left / 0.6 + 1.0e-9));
+    CHECK(wet > p.hits / 2 && left < 0.0006f && fabsf(buf_peak_mono(a.x, a.n) - 0.6f) < 0.02f);
+    free(a.x);
+    free(b.x);
+    free(c.x);
+}
+
 static void check_prints(uint8_t engine)
 {
     sc_song s;
@@ -356,19 +395,8 @@ static void check_prints(uint8_t engine)
 
     sc_song dry = s;
     set_room(&dry, 0);
-    s.space = 100;
-    for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind) {
-        sc_shots_plan sp;
-        CHECK(sc_shots_plan_make(&s, kind, 32000u, &sp));
-        sheet a = sheet_make((size_t)sp.frames), b = sheet_make((size_t)sp.frames);
-        t = te_make(32000u, 256u);
-        CHECK(sc_shots_render(t.e, &s, kind, take_in, &a) == sp.frames);
-        CHECK(sc_shots_render(t.e, &dry, kind, take_in, &b) == sp.frames);
-        CHECK(same(a.x, b.x, a.n));
-        te_free(&t);
-        free(a.x);
-        free(b.x);
-    }
+    for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind)
+        check_shot_tails(&s, &dry, kind);
 }
 
 /* ---- Changes ------------------------------------------------------------------------------------------ */

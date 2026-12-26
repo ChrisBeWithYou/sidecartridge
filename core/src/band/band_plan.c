@@ -188,7 +188,8 @@ static bool chords_voicing(const sc_band_plan *plan, int chords_seat, int slot,
 {
     if (chords_seat < 0)
         return false;
-    if (plan->seat[chords_seat].play == SC_BAND_PLAY_COMP) {
+    const uint8_t play = plan->seat[chords_seat].play;
+    if (play == SC_BAND_PLAY_COMP || play == SC_BAND_PLAY_HOLD) {
         *out = plan->seat[chords_seat].voicing[slot];
     } else {
         memset(out, 0, sizeof *out);
@@ -763,18 +764,45 @@ static int pad_notes(const sc_band_plan *plan, int seat, int64_t from, int64_t t
     return n;
 }
 
+/* A chord may start at a place no triplet part has written: a push puts it straight 8ths or 16ths
+ * ahead of its beat, the lengths of the chords before it anywhere on the 16ths. The bass and the
+ * chords swing that place as a held chord does, so they land there together. A start on a beat stays
+ * where it is either way. */
+static bool chord_start(const sc_band_timeline *tl, int64_t tick)
+{
+    for (int i = 0; tl && i < tl->count; ++i)
+        if (tl->win[i].start == tick)
+            return true;
+    return false;
+}
+
 /* Swings starts and ends. An end at or past the loop end belongs to the next pass and is
  * warped on that pass's grid: a loop may end in the middle of a swung pair, and a held
- * chord must still end exactly where the next pass begins. */
+ * chord must still end exactly where the next pass begins. `chords`: the chord starts the part
+ * follows, NULL for the drums, which play through them. */
 static void swing_notes(const sc_band_plan *plan, const sc_song *song, bool triplets,
-                        sc_note *notes, int n)
+                        const sc_band_timeline *chords, sc_note *notes, int n)
 {
     const int64_t total = plan->tl.total_ticks;
     for (int i = 0; i < n; ++i) {
         sc_note *nt = &notes[i];
         int64_t end = nt->tick + nt->length_ticks, base = end >= total ? total : 0;
-        end = base + played_tick(song, plan->swing, triplets, end - base);
-        nt->tick = played_tick(song, plan->swing, triplets, nt->tick);
+        const bool on_end = triplets && !chord_start(chords, end - base);
+        const bool on_start = triplets && !chord_start(chords, nt->tick);
+        end = base + played_tick(song, plan->swing, on_end, end - base);
+        const int64_t start = played_tick(song, plan->swing, on_start, nt->tick);
+        if (triplets && !on_start && on_end) { /* a short note keeps its length, clear of what follows */
+            const int64_t next = sc_band_on_triplet((int32_t)nt->tick) + SC_PPQ / 3;
+            const int64_t third = played_tick(song, plan->swing, true, next);
+            const int w = sc_band_window_at(chords, nt->tick);
+            const int64_t stop = w < 0 ? third : played_tick(song, plan->swing, false, chords->win[w].end);
+            int64_t least = start + nt->length_ticks;
+            least = least < third ? least : third;
+            least = least < stop ? least : stop;
+            if (end < least)
+                end = least;
+        }
+        nt->tick = start;
         nt->length_ticks = end > nt->tick ? (int32_t)(end - nt->tick) : 1;
     }
 }
@@ -802,14 +830,14 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         sc_band_touch_accents(&sp->touch, out, n);
         sc_band_touch_drums(&sp->touch, &sp->drummer, &sp->take.drums, false, out, n, sample_rate);
         scale_velocity(out, n, sp->vel_pct);
-        swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), out, n);
+        swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), NULL, out, n);
         return n;
     case SC_BAND_PLAY_BARE_DRUMS:
         n = sc_band_bare_drums_notes(&sp->take.bare, &sp->drummer, from, to, out, max);
         sc_band_touch_accents(&sp->touch, out, n);
         sc_band_touch_drums(&sp->touch, &sp->drummer, NULL, false, out, n, sample_rate);
         scale_velocity(out, n, sp->vel_pct);
-        swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), out, n);
+        swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), NULL, out, n);
         return n;
     case SC_BAND_PLAY_COMP:
         n = comp_notes(plan, song, seat, from, to, out, max);
@@ -833,7 +861,7 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
 
     sc_band_touch_notes(&sp->touch, out, n, sample_rate); /* reads ticks as written */
     if (swings || triplets)
-        swing_notes(plan, song, triplets, out, n);
+        swing_notes(plan, song, triplets, &plan->tl, out, n);
     for (int i = 0; i < n; ++i)
         out[i].seat = (uint8_t)seat;
     sc_feel_dynamics(&st->feel, out, n);

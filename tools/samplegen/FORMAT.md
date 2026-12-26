@@ -201,8 +201,12 @@ It starts at 0. Each output frame it advances by
 
     step = rate_q16 * 2^((key - root_key) / 12) / output_rate        (in 1/65536 sample)
 
-rounded to an integer once per note (or per modulation tick). For a looped zone, a position at
-or past the end (`16 * blocks` samples) goes back by the loop length, keeping its fraction.
+rounded to an integer once per note (or per modulation tick). In a looped zone the position
+runs on past the end (`16 * blocks` samples), and each sample read around it is folded back
+into the loop on its own, by the edge rules below. A voice may take the loop length off its
+position instead, keeping the fraction, but only if it carries the sample behind the position
+across the wrap: after a wrap, the sample before `loop_start` is the zone's last one. Only
+when the loop is first entered is it the sample that stands before the loop in the data.
 
 ### Interpolation
 

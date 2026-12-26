@@ -8,7 +8,9 @@
  * inside a held chord. A two-bar pattern takes its bar from the loop, so its second bar
  * plays under one-bar chords too. Pushed chords follow the bass player's rule: the grid
  * stays on the nominal slot, and a hit on its first step moves to the early start and is
- * held to where it would have ended. */
+ * held to where it would have ended. In a chord that starts between the beats a triplet pattern
+ * plays its first step there and the others on the triplets of the bar (sc_band_on_triplet); one that
+ * would come to the end of the chord is left out. */
 #ifndef SC_BAND_COMP_H
 #define SC_BAND_COMP_H
 
