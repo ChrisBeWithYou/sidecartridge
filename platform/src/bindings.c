@@ -71,6 +71,8 @@ const ui_binding ui_bindings[] = {
     { STYLE,  -1, BTN_SOUTH, ACT_BUSIER, B(BTN_SOUTH) | B(BTN_NORTH), 4, "how busy", /* as the effects' */
       "Busier (lower), calmer (upper)", 0, NULL },
     { STYLE,  -1, BTN_NORTH, ACT_CALMER, SAME },
+    { STYLE,  -1, BTN_L2, ACT_STYLES_PREV, B(BTN_L2) | B(BTN_R2), 5, "family", "Another family of styles", 0, NULL },
+    { STYLE,  -1, BTN_R2, ACT_STYLES_NEXT, SAME },
     { FLIP,   -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "flip",
       "Your chords, then the style's", 0, NULL },
     { FLIP,   -1, BTN_SOUTH, ACT_LIST, B(BTN_SOUTH), 4, "all chords", "The list of all chords", 0, NULL },
@@ -193,7 +195,7 @@ const ui_binding ui_bindings[] = {
     { PLAYED, BTN_L1, BTN_SOUTH, ACT_MUTE, SAME },
     { PLAYED, BTN_L1, BTN_WEST,  ACT_MUTE, SAME },
     { PLAYED, BTN_L1, BTN_START, ACT_PLAY, SAME },
-    { LIVE, BTN_L1, BTN_R2,    ACT_FILL, SAME },
+    { LIVE & ~STYLE, BTN_L1, BTN_R2, ACT_FILL, SAME },
     { PLAYED, -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 11, "print",
       "Print page: record the loop", 0, NULL },
     { PLAYED | PRINTING, BTN_R1, BTN_DOWN,  ACT_MELODY, DPAD | FACES, 12, "melody",
@@ -212,9 +214,10 @@ const ui_binding ui_bindings[] = {
     { PLAYED | PRINTING, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
     { PLAYED | PRINTING, BTN_R1, BTN_SELECT, ACT_FREEZE, B(BTN_SELECT), 0, "freeze scale",
       "Freeze melody to the key", ALT_FROZEN, "follow chord" },
-    { PICKER, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
+    { PICKER & ~STYLE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
     { STAGE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 14, "fill", "Drum fill; hold for more", 0, NULL },
-    { WRITE, BTN_L1, BTN_R2, ACT_FILL, B(BTN_R2), 0, "fill", "Drum fill; hold for more", 0, NULL },
+    /* where R2 has something else to do it is under the shoulders */
+    { WRITE | STYLE, BTN_L1, BTN_R2, ACT_FILL, B(BTN_R2), 0, "fill", "Drum fill; hold for more", 0, NULL },
 
     { PAGES, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 8, "help", "This page", 0, NULL },
     { HUD | ART | STAGE | WRITE | SHEETS, -1, LONG(BTN_SELECT), ACT_HELP, B(BTN_SELECT), 13, "help", "This page",

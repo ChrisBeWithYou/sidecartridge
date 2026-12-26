@@ -4,7 +4,8 @@
  * Up and Down move between the rows, Left and Right change the highlighted one:
  *   SONG     the song and its file: Left and Right pick what to do with it, South does it
  *   CHIP     the sound of the whole band
- *   STYLE    what kind of band it is, and with North and South how much it plays
+ *   STYLE    what kind of band it is, L2 and R2 the family of styles before and after
+ *            (style_order.h), and with North and South how much it plays
  *   CHORDS   the player's own chords and the style's progressions: Left and Right flip, South opens the
  *            list of all, North the Chords screen, West goes back to before the flipping (chord_flip.h)
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
@@ -48,6 +49,7 @@ typedef enum {
     REQ_CHIP,    /* seat: the next chip for this player alone */
     REQ_STYLE_SOUND, /* seat: back to the sound the style gives, on the band's chip */
     REQ_STYLE,   /* dir: next or previous sleeve */
+    REQ_STYLE_FAMILY, /* dir: the first sleeve of the next or previous family */
     REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it. FX_HARD: 1 on, -1 off */
 } picker_request_type;
 
@@ -75,8 +77,6 @@ int  label_slide_at(const label_slide *s, double now_ms, double span, double *ol
 
 /* "13 OF 31" for the 12th from 0; nothing for one that has no place there: a song without a style. */
 void place_text(int at, int count, char *out, size_t cap);
-/* The style after or before this one, round. Without a style (-1): the first one, or the last. */
-int  style_step(int style, int dir);
 
 /* ---- The page ------------------------------------------------------------------ */
 
@@ -107,6 +107,8 @@ void picker_move_row(picker *p, int dir, double now_ms);
 /* Left (dir < 0) or Right on the highlighted row. Returns 1 and what to ask of the band, or
  * 0 when only the picker itself moved. */
 int  picker_change(picker *p, int dir, double now_ms, picker_request *out);
+/* The STYLE row's L2 (dir < 0) and R2: to the first style of another family. Returns 0 on the other rows. */
+int  picker_jump(picker *p, int dir, double now_ms, picker_request *out);
 /* Somebody else in the chosen chair. Returns 0 on the other rows. */
 int  picker_sit(picker *p, int dir, double now_ms, picker_request *out);
 /* Another sound for the chosen chair, one of REQ_SOUND to REQ_STYLE_SOUND. Returns 0 on the

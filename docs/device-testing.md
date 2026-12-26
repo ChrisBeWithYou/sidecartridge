@@ -234,6 +234,8 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     the next one until you hear it? Save the song, flip to another stop, wait until the SONG row says SAVED,
     quit and open it again: is YOUR OWN still there? On the STYLE row South makes the band busier and North calmer, as South
     is more on the EFFECTS row: does that feel the right way round?
+    Go through the styles there with Left and Right, then with L2 and R2, which go from family to family (the name
+    is at the top right): do the neighbours sound related, and is each style in the family you would look in?
     Result: ____________________
 
 12b. **Back to the start screen.** While the band plays with some SPACE on, tap L1, go to the SONG row

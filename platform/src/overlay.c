@@ -1,6 +1,7 @@
 /* The picker over the Stage. See overlay.h. */
 #include "overlay.h"
 #include "chip_order.h"
+#include "style_order.h"
 #include "bindings.h"
 #include "fx_art.h"
 #include "chord_edit.h"
@@ -548,7 +549,7 @@ static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL
         style_name(style, name, sizeof name);
         big_name(g, x + (k ? b : a), cy - 44, right - x, landed(th->ink, style == v->style_heard, v->playing), name);
     }
-    place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
+    style_family_text(p->crate.to, buf, sizeof buf);
     heading(g, ROW_STYLE, x, in->y + 9, right, buf);
     if (v->playing && p->crate.to != v->style_heard) {
         gfx_text(g, FONT_UI_M, x, cy + 44, th->focus, "FROM THE NEXT BAR");
@@ -936,7 +937,7 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
             gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
         else
             gfx_text(g, FONT_UI_M, vx, cy - 10, th->ink, buf);
-        place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
+        place_text(style_place(p->crate.to), sc_style_count(), buf, sizeof buf);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         pips(g, right - 144, cy - 5, 10, v->density, th->ink, th->sec); /* left of the widest count */
         break;

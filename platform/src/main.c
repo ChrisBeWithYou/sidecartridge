@@ -15,6 +15,7 @@
 #define SDL_MAIN_HANDLED
 #include "app.h"
 #include "chip_order.h"
+#include "style_order.h"
 #include "audio.h"
 #include "band_state.h"
 #include "bindings.h"
@@ -468,6 +469,9 @@ static void band_requests(app *a)
         }
         case REQ_STYLE:
             band_set_style(a, style_step(a->band.style, r.dir));
+            continue;
+        case REQ_STYLE_FAMILY:
+            band_set_style(a, style_jump(a->band.style, r.dir));
             continue;
         case REQ_SOUND:
         case REQ_FAMILY:
@@ -1738,10 +1742,11 @@ static void button_act(app *a, const input_event *e)
         break;
     }
     case ACT_STYLE_PREV:
-    case ACT_STYLE_NEXT:
-        band_set_style(a, step_wrap(a->band.style, act == ACT_STYLE_NEXT ? 1 : -1, -1,
-                                    sc_style_count() - 1));
+    case ACT_STYLE_NEXT: { /* with one stop more: no style */
+        const int to = step_wrap(style_place(a->band.style), act == ACT_STYLE_NEXT ? 1 : -1, -1, sc_style_count() - 1);
+        band_set_style(a, to < 0 ? -1 : style_at(to));
         break;
+    }
     case ACT_OUT_PREV: output_step(a, -1); break;
     case ACT_OUT_NEXT: output_step(a, 1); break;
     case ACT_TAKE: /* lands at the next bar */

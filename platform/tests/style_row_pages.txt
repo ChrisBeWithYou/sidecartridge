@@ -1,0 +1,56 @@
+# The STYLE row: a step, a jump to the next and the previous family, round both ends, a held direction, the
+# fill under the shoulder, and the help page. The log says which style each press came to.
+#   sidecartridge --screen stage --style soul --script style_row_pages.txt
+100 Start
+400 L1
+600 Down
+1300 shot style-row-01-soul.bmp
+# one step on, still in the family; the slide and where it lands
+1500 Right
+1590 shot style-row-02-step-moving.bmp
+2100 shot style-row-03-step.bmp
+4600 shot style-row-04-step-heard.bmp
+# the next family, from the middle of this one: the same slide
+4800 R2
+4890 shot style-row-05-jump-moving.bmp
+5400 shot style-row-06-jump.bmp
+# back: the first of the family before, not the style it came from
+5700 L2
+6300 shot style-row-07-jump-back.bmp
+# round the end, both ways
+6500 L2
+7100 shot style-row-08-last-family.bmp
+7300 R2
+7500 Left
+8100 shot style-row-09-last-style.bmp
+8300 Right
+# every family, one press each
+8700 R2
+9300 shot style-row-10-family.bmp
+9500 R2
+10100 shot style-row-11-family.bmp
+10300 R2
+10900 shot style-row-12-family.bmp
+11100 R2
+11700 shot style-row-13-family.bmp
+11900 R2
+12500 shot style-row-14-family.bmp
+12700 R2
+13300 shot style-row-15-family.bmp
+# held, it keeps stepping
+13500 Right+
+15000 Right-
+15600 shot style-row-16-held.bmp
+# the row as a strip: which of all the styles
+15800 Down
+16500 shot style-row-17-strip.bmp
+16700 Up
+# the fill is under the shoulder here
+17200 L1+
+17400 R2
+17600 shot style-row-18-fill.bmp
+17900 L1-
+18500 Select+
+19400 shot style-row-19-help.bmp
+19500 Select-
+19700 East
