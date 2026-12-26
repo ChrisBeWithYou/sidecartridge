@@ -986,7 +986,7 @@ static double heard_tick(const ui_state *u, const sc_song *song)
 
 const sc_harmony_frame *ui_heard_frame(const ui_state *u, const sc_song *fallback)
 {
-    if (u->hand_heard)
+    if (u->hand_heard || u->hand_alone)
         return &u->hand_frame;
     const sc_song *song = u->heard.serial ? &u->heard.song : fallback;
     stage_position pos;
@@ -1174,16 +1174,17 @@ static void hand_view(ui_state *u, const sc_song *song, double tick, double per_
 {
     const double wait_ms = ((double)u->chord_at - u->heard_frame) * 1000.0 / (double)u->sample_rate;
     const int waits = u->chord_at && wait_ms > 0.0 ? u->chord_waits : SC_CHORD_WAITS_NOT;
-    if (!v->playing || v->pos.chord < 0)
+    if (v->pos.chord < 0 || (!v->playing && !u->hand_alone))
         return;
     if (lost) /* the keys make no chord: the band stays where it is */
         snprintf(nxt, SC_SYMBOL_MAX, "?");
-    if (!u->hand_heard && waits != SC_CHORD_WAITS)
+    const int by_hand = u->hand_heard || u->hand_alone;
+    if (!by_hand && waits != SC_CHORD_WAITS)
         return;
     sc_song *s = &u->hand_song;
     *s = *song;
     s->chord_count = 2;
-    if (u->hand_heard)
+    if (by_hand)
         hand_named(&u->hand, SC_SYMBOL_FULL, &s->chords[0], &s->frames[0], cur);
     else
         loop_chord(song, v->pos.chord, SC_SYMBOL_FULL, &s->chords[0], &s->frames[0], cur);
@@ -1203,8 +1204,8 @@ static void hand_view(ui_state *u, const sc_song *song, double tick, double per_
         v->next_word = "NEXT";
     }
     v->song = s;
-    v->by_hand = u->hand_heard;
-    if (u->hand_heard)
+    v->by_hand = by_hand;
+    if (by_hand)
         v->pos.since = (now_ms(u) - u->hand_at) * per_ms;
     v->pos.chord = 0;
     v->pos.next = 1;
@@ -1639,6 +1640,15 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
     uint64_t t_start = clock_us();
     double tnow = now_ms(u);
     u->now_us = t_start;
+    const int alone = band->hand_alone && !u->hand_heard;
+    if (alone && (!u->hand_alone || memcmp(&u->hand, &band->hand, sizeof u->hand))) {
+        sc_chord c;
+        u->hand = band->hand;
+        hand_chord(&u->hand, &c, &u->hand_frame);
+        u->hand_at = tnow;
+        ++u->hand_count;
+    }
+    u->hand_alone = alone;
     u->out_h = l->out_h;
     u->printing = band->print->live && with_band(u->screen);
     if (audio_ok)

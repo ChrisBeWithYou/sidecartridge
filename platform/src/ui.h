@@ -70,6 +70,8 @@ typedef struct ui_band {
     int            lead_hidden; /* nobody sits there: only the sound is there */
     int            keys;       /* MIDI keyboards: KEYS_* (stage.h), 0 = none */
     int            hand_lost;  /* the low keys held make no chord */
+    int            hand_alone; /* `hand` sounds by itself: it is held and the band is stopped */
+    sc_held_chord  hand;
     unsigned       fx_set;     /* effects set by hand, a bit per fx_id */
     unsigned       melody;     /* slots of melody.h being held */
     const print_status *print;
@@ -151,6 +153,7 @@ typedef struct ui_state {
     sc_held_chord hand;
     sc_harmony_frame hand_frame;
     double     hand_at;                   /* ms, since when */
+    int        hand_alone;                /* or by itself, with the band stopped */
     int        hand_log;                  /* a landing to write to the log */
     int        hand_count;                /* landings so far */
     uint8_t    chord_waits;               /* as in sc_stats */

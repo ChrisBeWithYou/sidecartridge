@@ -109,6 +109,7 @@ typedef struct app {
     desk          desk;           /* every command goes through it */
     int           keyboards;      /* connected */
     uint64_t      keys_us;        /* the last melody key */
+    sc_held_chord hand_now;       /* the chord held last */
     uint32_t      hand_seen;      /* desk.hand_serial */
     int           keys_low, keys_lost; /* low keys are down; they make no chord */
     const char   *midi_say;       /* for the Stage, once it is there */
@@ -720,8 +721,11 @@ static void hear_hand(app *a)
     desk_lock(&a->desk);
     const uint32_t serial = a->desk.hand_serial;
     const int held = a->desk.hand.held;
+    a->hand_now = a->desk.hand.now;
     memcpy(c.h, a->desk.hand.now.h, sizeof c.h);
     desk_unlock(&a->desk);
+    if (h->n && h->hand && (a->transport_playing || a->live_print))
+        hear_end(a); /* the band has it now */
     if (serial == a->hand_seen)
         return;
     a->hand_seen = serial;
@@ -2521,6 +2525,8 @@ int main(int argc, char **argv)
         band.keys = !a.keyboards ? 0 : KEYS_THERE | (clock_us() - a.keys_us < 120000u ? KEYS_MELODY : 0) |
                                        (a.keys_low ? KEYS_CHORD : 0);
         band.hand_lost = a.keys_lost;
+        band.hand_alone = a.hear.n && a.hear.hand;
+        band.hand = a.hand_now;
         for (int i = 0; i < MELODY_SLOTS; ++i)
             band.melody |= (unsigned)(a.melody.on[i] != 0) << i;
         band.print = &a.print;
