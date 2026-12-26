@@ -18,12 +18,14 @@ apart to find out what chord it is. Styles, feels, tempo ranges and the ids of t
 from the same program, so they are the engine's own.
 
 What stops it: an unknown style, a field that is missing, twice or out of order, an id that is
-malformed or taken, a name or note that is too long, a tempo outside the range of the first feel,
+malformed or taken, a name or note that is too long, a number with a zero in front, a tempo outside the range of the first feel,
 lengths that do not add up to the bars, a chord the reader refuses, warns about or names
 differently from its comment, a triplet feel with a push or a length that is no whole beat, not
 exactly one start block, a feel nobody lists, two equal blocks or names, and an id that the
 committed table has and the text files no longer do. Songs store ids, so one that shipped stays;
 --drop ID takes one out all the same.
+
+tests/test_gen_style_progs.py tries this script on broken files.
 
 Standard library only. The output depends on the text files alone.
 """
@@ -47,6 +49,7 @@ MODES = ["major", "minor", "dorian", "mixolydian", "phrygian", "lydian", "harmon
          "locrian"]  # sc_mode order
 ID_MAX, NAME_MAX, NOTE_MAX, LINE_MAX = 40, 24, 160, 255
 CHORDS_MAX, BARS_MAX, FEELS_MAX = 32, 32, 4
+NUMBER = r"(?:0|[1-9][0-9]*)"  # "08" is no number: in C a leading zero means octal
 PUSH_16THS = [0, 1, 2, 4]  # sc_push
 FLAG_INVALID = 128  # SC_HF_INVALID
 # Feels whose parts are in triplets. A chord cannot change inside their beats.
@@ -154,7 +157,7 @@ def check_block(style: str, b: dict, facts: Facts, errs: list[str]) -> bool:
     b["listed"] = []
     if f["feels"] == "all":
         b["listed"] = sorted(ranges)
-    elif re.fullmatch(r"\d+(,\d+)*", f["feels"]):
+    elif re.fullmatch(rf"{NUMBER}(,{NUMBER})*", f["feels"]):
         b["listed"] = [int(x) for x in f["feels"].split(",")]
     else:
         err(f"feels not understood: {f['feels']}")
@@ -163,14 +166,14 @@ def check_block(style: str, b: dict, facts: Facts, errs: list[str]) -> bool:
     for x in b["listed"]:
         if x not in ranges:
             err(f"the style has no feel {x}")
-    if not re.fullmatch(r"[0-9]+", f["tempo"]):
-        err("tempo must be a whole number")
+    if not re.fullmatch(NUMBER, f["tempo"]):
+        err("tempo must be a whole number without a zero in front")
     elif b["listed"] and b["listed"][0] in ranges:
         lo, hi = ranges[b["listed"][0]]
         if not lo <= int(f["tempo"]) <= hi:
             err(f"tempo {f['tempo']} is outside {lo}-{hi} of feel {b['listed'][0]}")
-    if not re.fullmatch(r"[0-9]+", f["bars"]) or not 1 <= int(f["bars"]) <= BARS_MAX:
-        err(f"bars must be 1 to {BARS_MAX}")
+    if not re.fullmatch(NUMBER, f["bars"]) or not 1 <= int(f["bars"]) <= BARS_MAX:
+        err(f"bars must be 1 to {BARS_MAX}, without a zero in front")
     if not 1 <= len(b["chords"]) <= CHORDS_MAX:
         err(f"{len(b['chords'])} chords; 1 to {CHORDS_MAX} allowed")
     for n, body, _ in b["chords"]:  # how a line is written; what it means is for the reader
@@ -267,7 +270,9 @@ def check_file(style: str, blocks: list[dict], facts: Facts, errs: list[str], no
 
 
 def c_str(s: str) -> str:
-    return '"' + s.replace("\\", "\\\\").replace('"', '\\"') + '"'
+    """A C string. No two question marks stay together: "??/" and its like are other characters in C11."""
+    s = s.replace("\\", "\\\\").replace('"', '\\"')
+    return '"' + re.sub(r"\?(?=\?)", r"?\\", s) + '"'
 
 
 def id_hash(blocks: list[dict]) -> int:
@@ -333,8 +338,8 @@ def tables_text(order: list[str], blocks: list[dict]) -> str:
     for b in blocks:
         f = b["f"]
         out.append(f"    {{ {c_str(b['id'])}, {c_str(f['name'])},\n"
-                   f"      SC_BAND_STYLE_{b['style'].replace('-', '_')}, {len(b['packed'])}, {at}, {f['tempo']}, "
-                   f"{f['bars']}, {b['root']}, {b['mode']}, {int(f['start'] == 'yes')}, {len(b['listed'])}, "
+                   f"      SC_BAND_STYLE_{b['style'].replace('-', '_')}, {len(b['packed'])}, {at}, {int(f['tempo'])}, "
+                   f"{int(f['bars'])}, {b['root']}, {b['mode']}, {int(f['start'] == 'yes')}, {len(b['listed'])}, "
                    f"{{ {', '.join(map(str, b['listed']))} }} }},\n")
         at += len(b["packed"])
     out.append("};\n\nconst sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT] = {\n")
