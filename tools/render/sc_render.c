@@ -95,7 +95,8 @@ static void usage(void)
             "              put another band in its place do not go with it: --style --tier --feel\n"
             "              --drums-next --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
-            "              prints; without --print, --live \"unmute:SEAT@1.1.1\" lets one in\n"
+            "              prints, but for one-shots, which are made all the same; without --print,\n"
+            "              --live \"unmute:SEAT@1.1.1\" lets one in\n"
             "  --save-song FILE  write the song all other options describe. Nothing is rendered unless -o,\n"
             "              --print or --session is there too\n"
             "  --replace   let --save-song write over a file that is there\n");

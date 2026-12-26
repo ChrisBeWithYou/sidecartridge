@@ -752,6 +752,19 @@ static void test_program(const char *program)
     CHECK(run(program, "--song " DIR_NAME "/a.song --print loop -o " DIR_NAME "/y.wav") == 0);
     CHECK(same_files(x, y));
 
+    /* but one-shots are made whoever is muted */
+    static const char *const shots[] = { "drum-shots", "chord-shots" };
+    for (int k = 0; k < 2; ++k) {
+        for (int muted = 0; muted < 2; ++muted) {
+            d.band.muted = muted ? 0xFF : 0;
+            CHECK(song_save(song, &d, true) == SONG_OK);
+            snprintf(args, sizeof args, "--song %s --print %s -o %s", song, shots[k], muted ? y : x);
+            CHECK_MSG(run(program, args) == 0, "%s", args);
+        }
+        CHECK_MSG(same_files(x, y), "%s", shots[k]);
+    }
+    d.band.muted = 0;
+
     /* --comp is for the chords wherever they sit, and for nobody when there are none */
     const sc_seat chords = d.song.seats[0], bass = d.song.seats[1];
     d.song.seats[0] = bass;

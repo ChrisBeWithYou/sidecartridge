@@ -252,6 +252,8 @@ songs in a folder.
 - Players in `muted-seats` stay silent, also with `--drums`. A plain render mutes them in the engine
   before it starts, as the Stage does, so `--live "unmute:bass@1.1.1"` can let one in. A `--print`
   leaves them out as the application's Print page does: they play on unheard and get no stem.
+  One-shots (`drum-shots`, `chord-shots`) are the exception, there as here: they are asked for by
+  instrument, so they are made whether or not its player is muted.
 - `--save-song FILE` writes the song that all other options describe. It renders only if `-o`,
   `--print` or `--session` is given as well, and it writes over a file only with `--replace`.
 
