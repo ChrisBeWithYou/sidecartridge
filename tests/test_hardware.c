@@ -769,6 +769,21 @@ static void check_shots(uint8_t engine)
     CHECK(fabsf(buf_peak(b.x, 2 * b.n) - 0.94f) < 0.002f && fabsf(buf_peak(a.x, 2 * a.n) - 0.94f) < 0.002f);
     for (size_t i = 0; i < b.n; ++i)
         if (fabsf(b.x[2 * i + 1]) > 1.0e-6f) { CHECK(!"a dry chord is not on the left alone"); break; }
+    /* a little tape or vinyl leaves it there: they are put on a set the limiter has no work with */
+    for (int k = 0; k < 2; ++k) {
+        sc_song m = dry;
+        *(k ? &m.vinyl : &m.tape) = 1;
+        take_buf t = shots(&m, SC_SHOTS_CHORDS);
+        double on[2] = { 0.0, 0.0 };
+        CHECK(t.n == b.n);
+        for (size_t i = 0; i < 2 * t.n; ++i)
+            on[i & 1] += (double)t.x[i] * (double)t.x[i];
+        const double leak = sqrt(on[1] / on[0]);
+        printf("engine %u, chord shots with a little %s: %.4f of the left speaker in the right, peak %.3f\n", engine,
+               k ? "vinyl" : "tape", leak, (double)buf_peak(t.x, 2 * t.n));
+        CHECK(leak < 0.03 && fabsf(buf_peak(t.x, 2 * t.n) - 0.94f) < 0.002f);
+        free(t.x);
+    }
     free(a.x);
     free(again.x);
     free(b.x);

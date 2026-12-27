@@ -287,7 +287,8 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
      * has nothing to do: first by the width the hits are mixed with, then for what tape and vinyl did.
      * Not in hardware mode: a chord wired to one speaker is all side, and would be drawn back to the
      * centre where the band never had it. There the set is made quieter instead, by just what the louder
-     * channel needs, and nothing is narrowed. */
+     * channel needs, and nothing is narrowed. That holds for both gains: a limiter that narrows the hits on
+     * their way to tape and vinyl cannot be undone by the last one. */
     const bool wired = sc__hardware(&s, seat);
     sc_song *const play = &e->songs[e->play_slot];
     const uint8_t tape = play->tape, vinyl = play->vinyl;
@@ -298,7 +299,7 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     for (uint32_t pass = 0; pass < rounds * plan.slices; ++pass) {
         const bool measuring = pass < (rounds - 1u) * plan.slices;
         const uint32_t k = pass % plan.slices;
-        if (wired && !measuring && pass % plan.slices == 0)
+        if (wired && pass > 0 && k == 0)
             peak = fmaxf(peak, loud * (SHOT_PEAK / SHOT_CEILING)); /* the gain puts `loud` at the ceiling */
         if (pass == plan.slices) {
             if (peak > 0.0f) {
