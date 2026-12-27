@@ -354,11 +354,43 @@ static void test_changes(void)
     CHECK(last == 1.0f);
 }
 
+/* A song that comes in where the old one still holds a note, a drone in another key, under a swell: the note
+ * ends on the very frame the song does come in, and that must not make a span of no frames. */
+static void test_drone_ends(void)
+{
+    sc_song s, t;
+    band(&s, "pop", SC_ENGINE_QUAD);
+    const int seat = SC_MAX_SEATS - 1;
+    sc_seat_default(&s.seats[seat], SC_SEAT_SECTION);
+    s.seats[seat].patch.engine = SC_ENGINE_QUAD;
+    s.seats[seat].level = 0.2f;
+    s.seats[seat].feel.pattern = 2;
+    s.seats[seat].swell_from = 60;
+    t = s;
+    t.key_root = (uint8_t)((s.key_root + 2) % 12);
+    sc_song_compile(&t);
+    test_engine e = te_make(RATE, 256);
+    te_post_song(&e, &s);
+    te_post(&e, SC_CMD_PLAY);
+    float *a = te_render(&e, RATE, 256);
+    te_post_song(&e, &t);
+    float *b = te_render(&e, 6 * RATE, 256);
+    sc_stats st;
+    sc_engine_stats(e.e, &st);
+    CHECK(st.song_serial == 2);
+    CHECK(sc_band_holds(&e.e->gen.plan, seat));
+    CHECK(buf_finite(b, 12 * RATE) && buf_peak(b, 12 * RATE) > 0.01f);
+    free(a);
+    free(b);
+    te_free(&e);
+}
+
 int main(void)
 {
     test_pump_places();
     test_swell_places();
     test_changes();
+    test_drone_ends();
     test_without_drums();
     for (int e = 0; e < SC_ENGINE_COUNT; ++e)
         test_engine_sound((uint8_t)e);
