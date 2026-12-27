@@ -156,8 +156,10 @@ static void check_plan(void)
         }
     /* a bare bass holds roots and slides nowhere; figures without slides have none */
     for (int f = 0; f < SC_BAND_BASS_COUNT; ++f) {
-        const bool sample = f == figures[0] || f == figures[1] || f == figures[2];
-        band(&s, f, SC_ENGINE_FM, sample ? SC_BUSY_BARE : 50);
+        bool slides = f == figures[0] || f == figures[1] || f == figures[2];
+        for (int i = 0; i < sc_band_bass_figures[f].steps; ++i)
+            slides |= sc_band_bass_slides[sc_band_bass_figures[f].offset + i].len > 0;
+        band(&s, f, SC_ENGINE_FM, slides ? SC_BUSY_BARE : 50);
         const int count = notes_of(&s, n, SC_BAND_BASS_MAX_NOTES);
         for (int i = 0; i < count; ++i)
             CHECK(!n[i].glide_ticks && !n[i].glide_semis && !(n[i].flags & SC_NOTE_LEGATO));

@@ -3,6 +3,7 @@
  * the same twice, steals no more voices than stated and drops nothing; then the dispatch
  * rules (pushes across the seam, slash bass, altered fifths, pinned top, swing, lean). */
 #include "test_util.h"
+#include "pedal_rule.h"
 #include "sc_internal.h"
 
 #include "band_feel.h"
@@ -181,8 +182,13 @@ static void test_balance(void)
                   (double)bass);
         int sec = seat_of(&s, SC_SEAT_SECTION);
         if (sec >= 0) {
+            /* its level is set for a pad that stands still: a pump or a swell of its own goes under it.
+             * One with a drone has a note more and holds, and on the plain voices here it is the louder part. */
+            const bool drone = s.seats[sec].feel.pattern > 1;
+            s.seats[sec].pump = 0;
+            s.seats[sec].swell_from = s.seats[sec].swell_to = 0;
             float r = solo_rms(&s, sec) / chords;
-            CHECK_MSG(r > 0.45f && r < 0.70f, "%s: section at %.2f of the chords",
+            CHECK_MSG(r > 0.45f && r < (drone ? 1.45f : 0.70f), "%s: section at %.2f of the chords",
                       sc_style_id(k), (double)r);
         }
     }
@@ -212,6 +218,8 @@ static void test_second_level(void)
         sc_seat *a = &s.seats[SC_SEAT_ARP];
         if (sc_band_comp_patterns[s.seats[c].feel.pattern - 1].flags & SC_BAND_PAT_RETARGET)
             continue;
+        s.seats[c].pump = s.seats[c].swell_from = s.seats[c].swell_to = 0; /* the arp has neither here */
+        a->pump = a->swell_from = a->swell_to = 0;
         a->enabled = 1;
         a->muted = 0;
         a->feel = s.seats[c].feel;
@@ -521,6 +529,9 @@ static void test_bass_notes(void)
     long walk = 0, walk_high = 0;
     for (int g = 0; g < SC_BAND_BASS_COUNT; ++g) {
         const int gen = sc_band_bass_figures[g].generator;
+        bool ties = false;
+        for (int i = 0; i < sc_band_bass_figures[g].steps; ++i)
+            ties |= (sc_band_bass_steps[sc_band_bass_figures[g].offset + i].flags & SC_BAND_B_TIE) != 0;
         long out = 0, moved_fitting = 0, rhythm = 0, range = 0, wide = 0;
         for (int p = 0; p < SC_BAND_PROG_COUNT; ++p)
             for (int key = 0; key < 12; ++key) {
@@ -537,8 +548,12 @@ static void test_bass_notes(void)
                 #define PLAIN(tick) (gen != SC_BAND_GEN_PATTERN || \
                                      sc_band_form((int)((tick) / BAR), bars) == SC_BAND_FORM_A)
                 int raw_plain = 0, plain = 0;
-                for (int i = 0; i < raw.count; ++i)
+                for (int i = 0; i < raw.count; ++i) {
+                    const sc_band_bass_note *on = sounding(line, raw.note[i].tick);
+                    if (ties && on && on->tick < raw.note[i].tick && (on->hold & raw.note[i].hold & SC_BAND_B_TIE))
+                        continue; /* not struck again: the note before rings on */
                     raw_plain += PLAIN(raw.note[i].tick);
+                }
                 for (int i = 0, j = 0; i < line->count; ++i) {
                     const sc_band_bass_note *n = &line->note[i];
                     while (j < raw.count && raw.note[j].tick < n->tick)
@@ -546,7 +561,8 @@ static void test_bass_notes(void)
                     if (!PLAIN(n->tick)) { /* a move: only the rules for its notes */
                         const sc_harmony_frame *mf =
                             &s.frames[g_plan.tl.win[sc_band_window_at(&g_plan.tl, n->tick)].slot];
-                        out += !in_scale(mf, (n->pitch + 120 - mf->root_pc) % 12);
+                        out += (n->hold & SC_BAND_B_PEDAL) ? !pedal_rule(&s, mf, n, false)
+                                                           : !in_scale(mf, (n->pitch + 120 - mf->root_pc) % 12);
                         range += n->pitch < 28 || n->pitch > 51;
                         continue;
                     }
@@ -560,7 +576,8 @@ static void test_bass_notes(void)
                         &s.frames[g_plan.tl.win[sc_band_window_at(&g_plan.tl, n->tick)].slot];
                     int iv = (n->pitch + 120 - f->root_pc) % 12;
                     int was = (r->pitch + 120 - f->root_pc) % 12;
-                    const bool held = (n->joins & 2) && n->length > r->length; /* up to a glide */
+                    const bool held = ((n->joins & 2) || (n->hold & SC_BAND_B_TIE)) &&
+                                      n->length > r->length; /* up to a glide, or tied on */
                     rhythm += n->tick != r->tick || (n->length != r->length && !held) || n->tier != r->tier;
                     range += n->pitch < 28 || n->pitch > 51;
                     if (gen == SC_BAND_GEN_WALKING) {
@@ -572,6 +589,10 @@ static void test_bass_notes(void)
                     }
                     if (gen != SC_BAND_GEN_PATTERN)
                         continue;
+                    if (n->hold & SC_BAND_B_PEDAL) {
+                        out += !pedal_rule(&s, f, n, true);
+                        continue;
+                    }
                     out += !in_scale(f, iv);
                     if ((f->stated_mask >> was) & 1) /* these chords state no tensions */
                         moved_fitting += n->pitch != r->pitch;
@@ -634,6 +655,8 @@ static void test_bass_chord_types(void)
                     if (f->family == SC_FAM_MINMAJ && iv == 11)
                         ok = ok && !strong && (nx->pitch % 12 == f->root_pc ||
                                                nx->pitch % 12 == s.frames[tl->win[nw].slot].root_pc);
+                    if (n->hold & SC_BAND_B_PEDAL)
+                        ok = n->pitch >= 28 && n->pitch <= 51 && pedal_rule(&s, f, n, false);
                     CHECK_MSG(ok, "%s, triad %d seventh %d, run %d: interval %d at tick %d",
                               sc_band_bass_figures[g].id, type[k][0], type[k][1], run, iv,
                               (int)n->tick);

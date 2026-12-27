@@ -842,7 +842,7 @@ static const char *const k_note[COUNT] = {
     /* trap_long_six */
     "Leaves home at once and rests on the major six for half the loop. Sad rather than threatening.",
     /* trap_eight_bar_turn */
-    "Home and six in two-bar blocks, then the flat two and the major V hurry the last two bars. Long enough for a drum fill.",
+    "Home and six in two-bar blocks, then the flat two and the major V hurry the last two bars. Long enough to call for a drum fill.",
     /* rnb_home_by_way_of_six */
     "A soft major ninth at home, a small minor two-five that melts into vi, then a suspended V that never bites. A singer fits between.",
     /* rnb_minor_two_answers */

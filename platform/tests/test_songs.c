@@ -945,7 +945,7 @@ static void test_feel_looks(void)
     band_build(&b, &e, 0, &now);
     sc_seat lead;
     band_lead_make(&b, &now, &lead);
-    CHECK(sc_seat_voice(&lead) == SC_VOICE_SQUARE);
+    CHECK(sc_seat_voice(&lead) == SC_VOICE_WHISTLE);
 }
 
 static void test_band(void)
@@ -981,6 +981,11 @@ static void test_band(void)
         chord_edit_init(&e);
         band_init(&b, SC_ENGINE_CHIP);
         band_restyle(&b, style);
+        if (sc_style_feel_drummer_waits(style, 0)) { /* he starts out: the first press brings him in */
+            CHECK(b.drums == DRUMMER_OUT);
+            band_next_drummer(&b);
+            CHECK(b.drums == DRUMMER_FULL);
+        }
         band_build(&b, &e, 0, &was);
         const int seat = sc_song_find_seat(&was, SC_SEAT_DRUMS);
         band_next_drummer(&b);

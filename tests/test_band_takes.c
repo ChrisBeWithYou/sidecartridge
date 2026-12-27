@@ -2,6 +2,7 @@
  * performance of the same part from the chords, the bass and the drummer, and the same seed
  * has to give the same notes. Run with an argument to print the full table. */
 #include "test_util.h"
+#include "pedal_rule.h"
 #include "sc_internal.h"
 
 #include "band_plan.h"
@@ -110,16 +111,14 @@ static bool bass_overlaps(const sc_band_bass_plan *p, int32_t total)
     return false;
 }
 
-/* A bass that is only tied notes stands still in every take. */
-static bool stands_still(const sc_seat *st)
+/* Without the shaker: he plays on under every take, and his strokes only thin out what the rest changes. */
+static const notes *no_shaker(const notes *from, notes *to)
 {
-    const sc_band_bass_figure *f = &sc_band_bass_figures[st->feel.pattern - 1];
-    for (int i = 0; i < f->steps; ++i) {
-        const uint8_t flags = sc_band_bass_steps[f->offset + i].flags;
-        if (flags && !(flags & SC_BAND_B_TIE))
-            return false;
-    }
-    return true;
+    to->n = 0;
+    for (int i = 0; i < from->n; ++i)
+        if (from->v[i].pitch != SC_BAND_DV_SHAKER)
+            to->v[to->n++] = from->v[i];
+    return to;
 }
 
 static void test_styles(void)
@@ -132,7 +131,7 @@ static void test_styles(void)
             for (int r = 0; r < 3; ++r) {
                 for (int which = 0; which < SONGS; ++which) {
                     int seat = -1, lo = 127, hi = 0;
-                    bool still = false;
+                    bool still = false, blocks = false;
                     for (uint32_t t = 0; t < TAKES; ++t) {
                         sc_song s;
                         make_song(&s, which);
@@ -141,7 +140,9 @@ static void test_styles(void)
                         seat = sc_song_find_seat(&s, k_roles[r]);
                         if (seat < 0)
                             break;
-                        still = r == 1 && stands_still(&s.seats[seat]);
+                        still = r == 1 && only_tied(s.seats[seat].feel.pattern - 1); /* in every take */
+                        blocks = r == 0 && (sc_band_comp_patterns[s.seats[seat].feel.pattern - 1].flags &
+                                            SC_BAND_PAT_PARALLEL);
                         sc_band_plan_build(&g_plan, &s);
                         collect(&s, seat, &g_take[t]);
                         sc_song other;
@@ -171,7 +172,10 @@ static void test_styles(void)
                     int varied = 0;
                     for (int t = 1; t < TAKES; ++t) {
                         double d = differ(&g_take[0], &g_take[t]);
-                        varied += d >= least[r];
+                        static notes a, b;
+                        /* chords moved as one block are never turned over: their moves are all that varies */
+                        varied += (r == 2 ? differ(no_shaker(&g_take[0], &a), no_shaker(&g_take[t], &b)) : d) >=
+                                  (blocks ? 0.025 : least[r]);
                         if (d < g_least[r]) g_least[r] = d;
                         if (d > g_most[r])  g_most[r] = d;
                         CHECK_MSG(d <= most[r], "%s tier %d song %d take %d: %s "
@@ -231,7 +235,8 @@ static void test_bass(void)
                         const sc_band_bass_note *n = &line->note[i];
                         int w = sc_band_window_at(tl, n->tick);
                         const sc_harmony_frame *f = &s.frames[tl->win[w].slot];
-                        out += !in_scale(f, (n->pitch + 120 - f->root_pc) % 12);
+                        out += (n->hold & SC_BAND_B_PEDAL) ? !pedal_rule(&s, f, n, n->tick == tl->win[w].start)
+                                                           : !in_scale(f, (n->pitch + 120 - f->root_pc) % 12);
                         range += n->pitch < 28 || n->pitch > 51;
                     }
                     for (int w = 0; w < tl->count; ++w) {
@@ -240,6 +245,10 @@ static void test_bass(void)
                             if (line->note[i].tick == tl->win[w].start) a = &line->note[i];
                         for (int i = 0; i < home.count; ++i)
                             if (home.note[i].tick == tl->win[w].start) b = &home.note[i];
+                        if (!a != !b && ((a ? a : b)->hold & SC_BAND_B_TIE)) { /* one rings on: the same note */
+                            a = sounding(line, tl->win[w].start);
+                            b = sounding(&home, tl->win[w].start);
+                        }
                         strikes += !a != !b || (a && a->pitch != b->pitch);
                     }
                 }
@@ -341,6 +350,8 @@ static void test_bass_chord_types(void)
                     if (f->family == SC_FAM_MINMAJ && iv == 11)
                         ok = ok && n->tick % (2 * SC_PPQ) != 0 &&
                              (nx->pitch % 12 == f->root_pc || nx->pitch % 12 == nr);
+                    if (n->hold & SC_BAND_B_PEDAL)
+                        ok = n->pitch >= 28 && n->pitch <= 51 && pedal_rule(&s, f, n, false);
                     CHECK_MSG(ok, "%s, triad %d seventh %d, take %u: interval %d at %d",
                               sc_band_bass_figures[g].id, type[k][0], type[k][1], (unsigned)t, iv,
                               (int)n->tick);

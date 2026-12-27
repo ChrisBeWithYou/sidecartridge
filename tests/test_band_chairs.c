@@ -42,7 +42,8 @@ static void test_any_role_anywhere(void)
                 CHECK(t->enabled && !t->muted && t->role == role && t->level > 0.0f);
                 CHECK(t->patch.engine == SC_ENGINE_COUNT - 1 && t->take_seed == 77u);
                 CHECK(t->print == (role != SC_SEAT_DRUMS));
-                CHECK((t->feel.pattern > 0) == (role != SC_SEAT_ARP && role != SC_SEAT_LEAD));
+                const bool plays = role == SC_SEAT_ARP ? sc_style_second_part(style, 0, 1) > 0 : role != SC_SEAT_LEAD;
+                CHECK((t->feel.pattern > 0) == plays);
                 s.seats[seat] = before.seats[seat];
                 CHECK(!memcmp(&s, &before, sizeof s)); /* nothing else moved */
             }

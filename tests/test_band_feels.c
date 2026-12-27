@@ -166,6 +166,10 @@ static void test_swing(void)
                     collect(&s, seat, &g_a);
                     for (int i = 0; i < g_a.n; ++i) {
                         const int64_t at = g_a.v[i].tick;
+                        if (g_a.v[i].roll) { /* a hit inside a roll divides the way to the next one */
+                            CHECK(s.seats[seat].role == SC_SEAT_DRUMS);
+                            continue;
+                        }
                         bool ok = false;
                         for (int slot = 0; slot < 12 && !ok; ++slot) { /* 80 ticks each */
                             const int64_t w = at / SC_PPQ * SC_PPQ + slot * 80;
