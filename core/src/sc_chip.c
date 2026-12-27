@@ -4,6 +4,9 @@
  *  - 16-level stepped triangle for the bass role, each step band-limited.
  *  - 15-bit LFSR noise, selected through the Tone macro.
  *  - 4-bit volume envelope: start level from velocity, decay steps from Shape.
+ *  - How hard a pulse note is struck is heard in its duty too, where the chip has its brightness: a soft
+ *    one is a step rounder, a hard one starts a step thinner for two frames. Notes in between, and
+ *    triangles and noise, only differ in level.
  *  - Vibrato from Motion with a delayed onset. Space is reserved.
  *  - Level changes glide over a short linear ramp so note on, note off, stealing
  *    and envelope steps never jump.
@@ -114,6 +117,9 @@ typedef struct chip_voice {
             float    slide_by;     /* the glide as a ratio, as last written */
             float    slide, slide_rate; /* semitones away from the note, see sc_glide.h */
             int32_t  slide_left;   /* frames to its next step */
+            float    trim;         /* evens out what a soft strike does to the duty */
+            uint8_t  strike;       /* 0..15, as struck */
+            uint32_t bite;         /* frames of the thin start to come */
         };
         struct {
             drum_layer layers[DRUM_LAYERS];
@@ -174,9 +180,19 @@ static float clamp01(float v)
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
+/* A strike of up to SOFT_VEL4 is soft, from HARD_VEL4 on hard. What is played by hand and the
+ * placeholder parts are in between. */
+#define SOFT_VEL4   7
+#define HARD_VEL4   14
+#define BITE_S      (2.0f / 60.0f)
+
+/* RMS of a pulse of 12.5, 25 and 50 percent, against the last. */
+static const float k_duty_rms[3] = { 0.6614f, 0.8660f, 1.0f };
+
 static void apply_tone(chip_voice *v)
 {
     static const float duties[4] = { 0.125f, 0.25f, 0.5f, 0.75f };
+    v->trim = 1.0f;
     float tone = clamp01(v->macros[SC_MACRO_TONE]);
     if (tone >= 0.8f) {
         v->wave = WAVE_NOISE;
@@ -185,6 +201,13 @@ static void apply_tone(chip_voice *v)
     } else {
         int zone = (int)(tone * 5.0f);
         if (zone > 3) zone = 3;
+        const int as_set = zone == 3 ? 1 : zone; /* 75 sounds as 25 */
+        const int struck = v->strike <= SOFT_VEL4 && as_set < 2 ? as_set + 1 : v->bite > 0 && as_set > 0 ? as_set - 1 : as_set;
+        if (struck != as_set) {
+            zone = struck;
+            if (struck > as_set) /* a thin start is left as it is: evened out it would stand out of the mix */
+                v->trim = k_duty_rms[as_set] / k_duty_rms[struck];
+        }
         v->wave = WAVE_PULSE;
         v->duty = duties[zone];
     }
@@ -882,7 +905,15 @@ static void prog_tick(chip_voice *v)
             duty = 2;
         }
     }
-    v->prog.duty = (uint8_t)(duty < 0 ? 0 : duty > 2 ? 2 : duty);
+    duty = duty < 0 ? 0 : duty > 2 ? 2 : duty;
+    if (v->prog.source == WAVE_PULSE && p->wave == WAVE_PULSE && !SC_VOICE_IS_FX(v->role)) {
+        const int struck = v->prog.vel4 <= SOFT_VEL4 && duty < 2 ? duty + 1
+                         : v->prog.vel4 >= HARD_VEL4 && t < 2 && duty > 0 ? duty - 1 : duty;
+        if (struck > duty)
+            v->prog.level *= k_duty_rms[duty] / k_duty_rms[struck];
+        duty = struck;
+    }
+    v->prog.duty = (uint8_t)duty;
 
     k = t / p->arp_ticks;
     k = p->arp_loop ? k % v->prog.steps : k < v->prog.steps ? k : v->prog.steps - 1;
@@ -1114,7 +1145,8 @@ static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
         v->macros[i] = macros[i];
 
     uint32_t vol = ((uint32_t)velocity * 15u + 32767u) / 65535u;
-    v->vol4 = (uint8_t)(vol < 1u ? 1u : vol);
+    v->vol4 = v->strike = (uint8_t)(vol < 1u ? 1u : vol);
+    v->bite = v->strike >= HARD_VEL4 ? (uint32_t)(BITE_S * v->sr) : 0u;
     v->released = 0;
     v->slide_rate = 0.0f;
     v->age = 0;
@@ -1199,6 +1231,22 @@ static void chip_set_glide(void *vs, float semis, uint32_t frames)
 
 static bool role_render(chip_voice *v, float *buf, uint32_t frames);
 
+static bool struck_render(chip_voice *v, float *buf, uint32_t frames)
+{
+    if (v->bite > 0) {
+        const uint32_t n = frames < v->bite ? frames : v->bite;
+        const bool sounding = role_render(v, buf, n);
+        v->bite -= n;
+        if (v->bite == 0)
+            apply_tone(v);
+        if (n == frames || !sounding)
+            return sounding;
+        buf += n;
+        frames -= n;
+    }
+    return role_render(v, buf, frames);
+}
+
 /* The driver writes the period again on every tick while the note glides. */
 static bool glide_render(chip_voice *v, float *buf, uint32_t frames)
 {
@@ -1216,13 +1264,13 @@ static bool glide_render(chip_voice *v, float *buf, uint32_t frames)
             v->slide_left = (int32_t)(v->sr * (1.0f / DRUM_TICK_HZ));
         }
         const uint32_t n = frames < (uint32_t)v->slide_left ? frames : (uint32_t)v->slide_left;
-        if (!role_render(v, buf, n))
+        if (!struck_render(v, buf, n))
             return false;
         v->slide_left -= (int32_t)n;
         buf += n;
         frames -= n;
     }
-    return frames == 0 || role_render(v, buf, frames);
+    return frames == 0 || struck_render(v, buf, frames);
 }
 
 static void chip_set_arp(void *vs, int8_t semi)
@@ -1266,7 +1314,7 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
         const bool faded = v->declick != 0.0f && declick_render(v, buf, frames);
         return sounding || faded;
     }
-    return v->slide_rate < 0.0f ? glide_render(v, buf, frames) : role_render(v, buf, frames);
+    return v->slide_rate < 0.0f ? glide_render(v, buf, frames) : struck_render(v, buf, frames);
 }
 
 static bool role_render(chip_voice *v, float *buf, uint32_t frames)
@@ -1281,7 +1329,7 @@ static bool role_render(chip_voice *v, float *buf, uint32_t frames)
     const uint8_t  k_released = v->released, k_wave = v->wave;
     const int32_t  k_decay_period = v->decay_period;
     const float    k_dt_base = v->dt_base, k_vib_depth = v->vib_depth, k_lfo_inc = v->lfo_inc;
-    const float    k_noise_dt = v->noise_dt, k_duty = v->duty;
+    const float    k_noise_dt = v->noise_dt, k_duty = v->duty, k_pulse = PULSE_GAIN * v->trim;
     const uint32_t k_vib_delay = v->vib_delay, k_vib_fade = v->vib_fade;
     uint8_t  vol4 = v->vol4;
     int32_t  decay_count = v->decay_count;
@@ -1362,7 +1410,7 @@ static bool role_render(chip_voice *v, float *buf, uint32_t frames)
             float t2 = t - d;
             if (t2 < 0.0f) t2 += 1.0f;
             out = naive + blep(t, dt) - blep(t2, dt);
-            out = (out - (2.0f * d - 1.0f)) * PULSE_GAIN;
+            out = (out - (2.0f * d - 1.0f)) * k_pulse;
             break;
         }
         }
