@@ -63,7 +63,8 @@ LOAD appear once there are saved songs.
 Some firmwares use Select + Start to leave a program. There it closes the app instead of asking for
 a new take.
 
-Mutes, by player:
+Mutes, in the usual lineup. The buttons belong to the chairs, so if you change who sits where, go by
+the button shown under each player.
 
 | L1 + | Player |
 |---|---|
