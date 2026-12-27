@@ -583,13 +583,15 @@ static void run_frame(quad_voice *v)
 
 /* SRC_ROUND: how far its edges are rounded each way, in clocks: a sample and a half, or more where Tone wants
  * it duller. That takes level, all of these partials being equally loud; the return value makes up
- * for what Tone took. */
+ * for what Tone took, and only for that: high up the pitch alone rounds them more than Tone asks, and
+ * then Tone takes and gives nothing. */
 static float round_edges(quad_voice *v)
 {
     const float own = 1.5f * (float)v->inc * ((float)QUAD_ROUND / TURN);
     const float asked = macro_line(v->macros[SC_MACRO_TONE], v->p->tone_mid, 8.0f, 3.0f, 1.5f);
     v->width = own > asked ? own : asked;
-    const float lost = 1.5f * asked; /* the power of a triangle this wide */
+    /* The power of a triangle this wide, against the width the note has where Tone is neutral. */
+    const float lost = own > 3.0f ? 4.5f * (v->width / own) : 1.5f * v->width;
     float root = 0.5f * (1.0f + lost); /* its square root: lost is 2 to 12 */
     for (int k = 0; k < 4; ++k)
         root = 0.5f * (root + lost / root);
