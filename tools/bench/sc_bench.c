@@ -7,7 +7,9 @@
 
 #define BENCH_TEMPO   180.0f
 #define BENCH_TIER    2      /* full */
-#define BENCH_LEVEL   0.12f
+/* Loud enough that the limiter holds the side back all the time. The middle gets no hotter from here on: the
+ * tape at its most bends it down to about the ceiling, whatever comes in. */
+#define BENCH_LEVEL   1.0f
 #define HELD_NOTES    24     /* live notes held on top of the band */
 
 /* A chord is pressed so late that it only just lands at once: the most notes to make over again. */
