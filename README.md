@@ -8,6 +8,10 @@
   <img src="docs/images/hero.gif" width="640" alt="The Stage in motion: a flower drawn from the notes of the current chord, the chord's name at the top, and the players in a row below, moving as they play.">
 </p>
 
+With sound, in 75 seconds: chips, styles, chords, mutes, a fill, a melody and a print.
+
+https://github.com/user-attachments/assets/c2f5dea3-5238-4df7-a045-c3888775c856
+
 sidecartridge is a chord machine with a band attached. Pick a sound chip, pick a style and
 place a few chords, and the band plays them: chords, bass and drums. Then it prints the loop
 for your hardware sampler, with a silent count, a hard downbeat and an end cut to the sample.
