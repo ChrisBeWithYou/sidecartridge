@@ -55,8 +55,10 @@ A print is audio made to be cut up. Tap R1 from the Stage and choose what kind.
 | **Session** | 2, 4, 8 or 16 takes of the same chords in one file, each looping by itself. | Digging, except that everything in the crate is in your key and at your tempo. |
 | **Drum hits** | 16 hits from the drummer's kit in equal slices: kicks, snares, stick, hats, ride, crash, toms, ghost notes. | A kit that matches the loop, one hit to a pad. |
 | **Chord hits** | The song's different chords, held. With up to eight of them, short stabs as well. | Replay the progression on pads, in your own order. |
+| **Lead notes** | 16 single notes in the sound of the melody, in equal slices: the low tonic, then two octaves of the scale going up. | A melody of your own on the pads, in key. Nothing in the file is a tune; that part is yours. |
+| **Chord notes** | A file for each different chord, with eight notes that fit it. | Two files fill 16 pads. Play each over its chord. |
 
-Loops and chops go out **live** or to a **file**. Sessions and hits are always files.
+Loops and chops go out **live** or to a **file**. Sessions, hits and notes are always files.
 
 **Live** means the audio output, with your sampler listening. The band goes silent for two bars
 while the screen counts down: ARM YOUR SAMPLER. The first beat arrives after clean silence, so
@@ -301,7 +303,7 @@ Because you have one. Every hour spent on an arranger here would make a worse co
 
 Finished and in review, not in this version yet:
 
-- single lead notes and chord notes as prints, and one-shots as separate files
+- one-shots as separate files
 - house, the first of a batch of new styles, with fills of its own
 - a flower and scenery of their own for the first five styles
 - a MIDI keyboard on the desktop builds

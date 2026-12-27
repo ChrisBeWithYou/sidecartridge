@@ -37,6 +37,8 @@
 9900 Right
 10400 shot print-chord-hits.bmp
 10500 Right
+10530 Right
+10560 Right
 10600 Down
 10700 Down
 10800 Right

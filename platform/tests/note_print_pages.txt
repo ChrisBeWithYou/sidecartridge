@@ -1,0 +1,18 @@
+# The two prints of single notes on the Print page: what it promises and what was saved.
+#   sidecartridge --screen stage --prints-dir OUT --script note_print_pages.txt
+100 Start
+1000 R1
+1500 Right
+1600 Right
+1700 Right
+1800 Right
+1900 Right
+2500 shot lead-notes.bmp
+2600 South
+9000 shot lead-notes-saved.bmp
+9100 Right
+9700 shot chord-notes.bmp
+9800 South
+20000 shot chord-notes-saved.bmp
+20100 Right
+20600 shot back-to-loop.bmp

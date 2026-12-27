@@ -1048,8 +1048,8 @@ static void test_program(const char *program)
     CHECK(same_files(x, y));
 
     /* but one-shots are made whoever is muted */
-    static const char *const shots[] = { "drum-shots", "chord-shots" };
-    for (int k = 0; k < 2; ++k) {
+    static const char *const shots[] = { "drum-shots", "chord-shots", "lead-notes", "chord-notes" };
+    for (int k = 0; k < 4; ++k) {
         for (int muted = 0; muted < 2; ++muted) {
             d.band.muted = muted ? 0xFF : 0;
             CHECK(song_save(song, &d, true) == SONG_OK);

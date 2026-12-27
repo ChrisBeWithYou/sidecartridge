@@ -14,7 +14,8 @@ static bool collect(void *user, const float *s, uint32_t n)
         b->x = realloc(b->x, b->cap * 2 * sizeof(float));
         if (!b->x) exit(2);
     }
-    memcpy(b->x + 2 * b->n, s, (size_t)n * 2 * sizeof(float));
+    if (n) /* one-shots first call without frames, when there is no buffer yet */
+        memcpy(b->x + 2 * b->n, s, (size_t)n * 2 * sizeof(float));
     b->n += n;
     return true;
 }
@@ -397,7 +398,8 @@ static void check_shots(uint8_t engine)
     for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind) {
         sc_shots_plan q;
         CHECK(sc_shots_plan_make(&s, kind, 44100u, &q));
-        CHECK(q.slices == (kind == SC_SHOTS_DRUMS ? 16u : 8u) && q.frames == q.slices * q.slice_frames);
+        CHECK(q.slices == (kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_LEAD_NOTES ? 16u
+                           : kind == SC_SHOTS_CHORDS ? 8u : 32u) && q.frames == q.slices * q.slice_frames);
         test_engine t = te_make(44100u, 256u);
         take_buf b = { NULL, 0, 0 };
         CHECK(sc_shots_render(t.e, &s, kind, collect, &b) == q.frames && b.n == q.frames);

@@ -157,6 +157,7 @@ typedef struct app {
      * edit copy waits until it is done. */
     int           live_print;                /* live_state */
     sc_song       print_song;
+    sc_song       notes_song; /* song_to_print() */
     print_job     print_req;
     print_status  print;
     printer       printer;
@@ -206,19 +207,17 @@ static void post_live(app *a, uint8_t type, uint8_t seat, uint8_t pitch)
     post(a, &c);
 }
 
-/* Finds the seat that plays the face buttons and the melody: the lead, or a free seat for a
- * player nobody sees, or the chords when every chair is taken. */
+/* Finds the seat that plays the face buttons and the melody, by the rule the prints of single notes
+ * have too, or a free seat for a player nobody sees. */
 static void lead_find(app *a)
 {
     const sc_seat *s = a->edit.seats;
-    int i = s[LIVE_PART].enabled && s[LIVE_PART].role == SC_SEAT_LEAD
-                ? (int)LIVE_PART : sc_song_find_seat(&a->edit, SC_SEAT_LEAD);
-    a->lead_hidden = i < 0;
+    int i = sc_song_melody_seat(&a->edit);
+    a->lead_hidden = i < 0 || s[i].role != SC_SEAT_LEAD;
     for (int k = 0; i < 0 && k < SC_MAX_SEATS; ++k) {
         const int seat = ((int)LIVE_PART + k) % SC_MAX_SEATS;
         if (!s[seat].enabled) i = seat;
     }
-    if (i < 0) i = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
     a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
 }
 
@@ -239,6 +238,16 @@ static void lead_hide(const app *a, sc_song *song)
     sc_seat *s = &song->seats[a->lead];
     if (a->lead_hidden && !s->enabled)
         lead_make(a, s);
+}
+
+/* The song the Print page is about. A print of the melody's notes needs its player too. */
+static const sc_song *song_to_print(app *a)
+{
+    if (!a->lead_hidden || !print_page_notes(&a->ui.print))
+        return &a->edit;
+    a->notes_song = a->edit;
+    lead_hide(a, &a->notes_song);
+    return &a->notes_song;
 }
 
 /* The name of what the melody sounds like. */
@@ -1279,11 +1288,11 @@ static void print_go(app *a)
         printer_stop(&a->printer);
         return;
     }
-    print_page_summary(p, &a->edit, a->mute_want, sc_style_id(a->band.style),
+    print_page_summary(p, song_to_print(a), a->mute_want, sc_style_id(a->band.style),
                        (uint32_t)a->audio.have.freq, &sum);
     if (!sum.ok) return; /* the button says why */
     if (print_page_to_file(p)) {
-        printer_start(&a->printer, p, &a->edit, a->mute_want, sc_style_id(a->band.style),
+        printer_start(&a->printer, p, song_to_print(a), a->mute_want, sc_style_id(a->band.style),
                       a->opt.prints_dir);
         a->result_row = p->t_row;
         a->result_nudge = p->t_nudge;
@@ -1368,8 +1377,11 @@ static void print_service(app *a)
     a->print.saving = w->running;
     a->print.saved = (double)SDL_AtomicGet(&w->permille) / 1000.0;
     a->print.result = w->has_result;
-    a->print.how = (int)w->job.result;
     a->print.name = w->job.name;
+    if (!w->running) { /* until then the worker writes them */
+        a->print.how = (int)w->job.result;
+        a->print.files = w->job.files;
+    }
 }
 
 /* title_sound: the first chord's tones, one after another, when the cartridge sits. */
@@ -2318,6 +2330,7 @@ int main(int argc, char **argv)
         for (int i = 0; i < MELODY_SLOTS; ++i)
             band.melody |= (unsigned)(a.melody.on[i] != 0) << i;
         band.print = &a.print;
+        band.print_song = song_to_print(&a);
         layout_apply(&a);
         if (!ui_frame(&a.ui, &a.lay, &band, &a.stats, a.audio_ok))
             draw_hud(&a);
