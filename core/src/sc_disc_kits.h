@@ -1,6 +1,6 @@
 /* The kits of the 32-bit disc era engine. Included by sc_disc.c. Of a hit: the recording, what lies under it
  * (0: nothing), semitones, level, the lower one's level beside it, dB a second on top. */
-static const disc_hit k_kit[KIT_ROWS][SC_BAND_DV_COUNT] = {
+static const layers_hit k_kit[KIT_ROWS][SC_BAND_DV_COUNT] = {
     [KIT_OWN] = { /* a big drummer in a room, with a machine under the drums */
         [SC_BAND_DV_KICK] = { Z(ROOM_KIT_KICK), Z(DANCE_KIT_KICK), 0.0f, 0.92f, 0.55f, 0.0f },
         [SC_BAND_DV_SNARE] = { Z(ROOM_KIT_SNARE), Z(DANCE_KIT_SNARE), 0.0f, 0.91f, 0.40f, 0.0f },
@@ -100,7 +100,7 @@ static const float k_perc_level[KIT_ROWS][SC_PERC_VOICES] = {
     [KIT_ROW(SC_KIT_HAND)] = { 1.32f, 0.52f, 0.81f, 0.92f, 1.02f, 0.84f, 1.09f, 0.69f },
     [KIT_ROW(SC_KIT_REAL)] = { 1.63f, 0.64f, 0.95f, 1.06f, 1.18f, 0.97f, 1.44f, 0.84f }
 };
-static const disc_hit k_perc[SC_PERC_VOICES] = {
+static const layers_hit k_perc[SC_PERC_VOICES] = {
     [SC_BAND_DV_CLAP - SC_BAND_DV_COUNT]       = { Z(HAND_PERC_CLAP), 0, 0.0f, 1.44f, 0.0f, 0.0f },
     [SC_BAND_DV_SHAKER - SC_BAND_DV_COUNT]     = { Z(HAND_PERC_SHAKER), 0, 0.0f, 0.78f, 0.0f, 0.0f },
     [SC_BAND_DV_COWBELL - SC_BAND_DV_COUNT]    = { Z(HAND_PERC_COWBELL), 0, 0.0f, 0.50f, 0.0f, 0.0f },
@@ -110,4 +110,4 @@ static const disc_hit k_perc[SC_PERC_VOICES] = {
     [SC_BAND_DV_CLAVE - SC_BAND_DV_COUNT]      = { Z(HAND_PERC_CLAVES), 0, 0.0f, 0.75f, 0.0f, 0.0f },
     [SC_BAND_DV_TAMBOURINE - SC_BAND_DV_COUNT] = { Z(HAND_PERC_TAMBOURINE), 0, 0.0f, 0.39f, 0.0f, 0.0f }
 };
-static const disc_hit k_unknown = { Z(DRY_KIT_HH_CLOSED), 0, 0.0f, 0.14f, 0.0f, 0.0f };
+static const layers_hit k_unknown = { Z(DRY_KIT_HH_CLOSED), 0, 0.0f, 0.14f, 0.0f, 0.0f };

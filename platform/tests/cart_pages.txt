@@ -1,0 +1,45 @@
+# The 64-bit look on every page. Ends stopped, so the self-test report says FAIL.
+#   sidecartridge --screen stage --engine wave --script cart_pages.txt
+# The cart chip is one step to the left of the wavetable chip.
+100 Start
+400 L1
+700 Left
+790 shot cart-chip-swap.bmp
+5000 shot cart-chip.bmp
+5100 Down
+5700 shot cart-style.bmp
+5800 Down
+6400 shot cart-chords.bmp
+6500 Down
+7100 shot cart-players.bmp
+7200 East
+7300 shot cart-closing.bmp
+10000 shot cart-stage-1.bmp
+10120 shot cart-stage-2.bmp
+10400 shot cart-stage-3.bmp
+10900 shot cart-stage-4.bmp
+11300 shot cart-stage-5.bmp
+12000 L1+
+12300 Up
+12500 Right
+12600 shot cart-mute-page.bmp
+12700 L1-
+14800 shot cart-muted.bmp
+15000 Select+
+15100 L1
+15200 Select-
+17500 R1+
+17900 shot cart-melody.bmp
+18000 South+
+18060 shot cart-melody-note.bmp
+18300 South-
+18400 R1-
+19000 R2+
+19500 shot cart-fill-1.bmp
+19900 shot cart-fill-2.bmp
+20000 R2-
+23000 R1
+23600 shot cart-print.bmp
+23700 R1
+24500 Start
+25500 shot cart-stopped.bmp

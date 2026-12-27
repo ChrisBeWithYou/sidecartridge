@@ -77,7 +77,9 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_DISC] = { 4, 0.45f, 0.58f, 8000.0f, /* clear, and lower than most: the hall is there as well */
                          { 0.8f, -0.8f, 0.6f, -0.6f } },
     [SC_ENGINE_OPL]  = { 4, 0.52f, 0.52f, 5000.0f, /* between the note again and the dark of the other FM */
-                         { 0.4f, -0.5f, 0.6f, -0.7f } }
+                         { 0.4f, -0.5f, 0.6f, -0.7f } },
+    [SC_ENGINE_CART] = { 4, 0.46f, 0.56f, 3400.0f, /* dull, as if from behind a hill */
+                         { 0.7f, -0.6f, 0.5f, -0.4f } }
 };
 
 /* The one repeat of hardware mode. Styles send 20 to 45, which puts it 9 to 16 dB under the note, and

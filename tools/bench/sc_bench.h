@@ -14,11 +14,11 @@
 
 /* One engine for every seat, or a different one per seat; the old chips once more in hardware mode, which
  * has an output stage per voice but no room, ensemble or filter (neither is the dearer one by definition,
- * so both are measured); then the first nine with a chord held on them, a new one every beat
+ * so both are measured); then the first ten with a chord held on them, a new one every beat
  * (SC_BENCH_HOLD + the band). */
 typedef enum {
     SC_BENCH_CHIP = 0, SC_BENCH_FM, SC_BENCH_WAVE, SC_BENCH_SID, SC_BENCH_QUAD, SC_BENCH_SAMPLER,
-    SC_BENCH_DISC, SC_BENCH_OPL, SC_BENCH_MIXED,
+    SC_BENCH_DISC, SC_BENCH_OPL, SC_BENCH_CART, SC_BENCH_MIXED,
     SC_BENCH_CHIP_HW, SC_BENCH_FM_HW, SC_BENCH_SID_HW, SC_BENCH_QUAD_HW, SC_BENCH_OPL_HW,
     SC_BENCH_HOLD,
     SC_BENCH_VARIANTS = SC_BENCH_HOLD + SC_BENCH_MIXED + 1

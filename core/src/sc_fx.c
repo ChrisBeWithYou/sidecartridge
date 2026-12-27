@@ -36,7 +36,9 @@ static const fx_info k_fx[SC_FX_ROWS] = {
     FX(SHATTER) = { "SHATTER", SC_ENGINE_DISC, 1, 72 },
     FX(BOOM)    = { "BOOM",    SC_ENGINE_DISC, 1, 28 },
     FX(LASER)   = { "LASER",   SC_ENGINE_OPL,  1, 60 },
-    FX(GROWL)   = { "GROWL",   SC_ENGINE_OPL,  1, 28 }
+    FX(GROWL)   = { "GROWL",   SC_ENGINE_OPL,  1, 28 },
+    FX(WARP)    = { "WARP",    SC_ENGINE_CART, 1, 60 },
+    FX(THUD)    = { "THUD",    SC_ENGINE_CART, 1, 36 }
 };
 
 const char *sc_fx_name(uint8_t engine, uint8_t id)

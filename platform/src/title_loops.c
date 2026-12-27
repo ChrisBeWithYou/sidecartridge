@@ -58,6 +58,13 @@ static const title_line table[] = {
     { SC_ENGINE_DISC,   "pop",        0, "pop_home_withheld",             112 },
     { SC_ENGINE_DISC,   "gospel",     0, "gospel_climb_past_four",         88 },
 
+    { SC_ENGINE_CART,   "cumbia",     0, "cumbia_down_from_three",       100 },
+    { SC_ENGINE_CART,   "film_score", 0, "film_score_thirds_circle",      88 },
+    { SC_ENGINE_CART,   "ragtime",    0, "ragtime_rise_and_creep",        96 },
+    { SC_ENGINE_CART,   "surf",       0, "surf_fall_to_v",               160 },
+    { SC_ENGINE_CART,   "reggae",     0, "reggae_major_there_and_back",   78 },
+    { SC_ENGINE_CART,   "techno",     0, "techno_same_shape_down",       130 },
+
     { SC_ENGINE_WAVE,   "house",      0, "house_minor_lift",              124 },
     { SC_ENGINE_WAVE,   "film_score", 0, "film_score_rising_flat_two",     96 },
     { SC_ENGINE_WAVE,   "ambient",    1, "ambient_soft_five_pair",         86 },

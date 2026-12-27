@@ -117,6 +117,8 @@ extern const material material_cut;
 extern const material material_facet;
 /* Bands of colour that move on by their palette, for the two-operator FM engine (material_cycle.c). */
 extern const material material_cycle;
+/* Round shapes in the light and hills in fog, for the 64-bit cart era engine (material_mist.c). */
+extern const material material_mist;
 
 /* Puts the materials' sprites into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when all of them fit. */

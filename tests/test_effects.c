@@ -40,14 +40,14 @@ static size_t note(uint8_t engine, uint8_t id, uint8_t pitch, uint32_t rate, uin
     return over;
 }
 
-_Static_assert(SC_VOICE_FX == 128 && SC_FX_FALL == 133 && SC_FX_DROP == 143 && SC_FX_RUMBLE == 145 && SC_FX_BOOM == 147 && SC_FX_GROWL == 149 && SC_VOICE_FX_END == 150, "never renumbered");
+_Static_assert(SC_VOICE_FX == 128 && SC_FX_FALL == 133 && SC_FX_DROP == 143 && SC_FX_RUMBLE == 145 && SC_FX_BOOM == 147 && SC_FX_GROWL == 149 && SC_FX_THUD == 151 && SC_VOICE_FX_END == 152, "never renumbered");
 
 static void check_table(void)
 {
     static const char *const own[SC_ENGINE_COUNT] = { [SC_ENGINE_CHIP] = "SPARKLE RATTLE", [SC_ENGINE_FM] = "CLANG DIVE",
         [SC_ENGINE_SID] = "TEAR RING", [SC_ENGINE_QUAD] = "STUTTER CRUNCH", [SC_ENGINE_WAVE] = "WHOOSH DROP",
         [SC_ENGINE_SAMPLER] = "BRAKE RUMBLE", [SC_ENGINE_DISC] = "SHATTER BOOM",
-        [SC_ENGINE_OPL] = "LASER GROWL" };
+        [SC_ENGINE_OPL] = "LASER GROWL", [SC_ENGINE_CART] = "WARP THUD" };
     for (uint8_t e = 0; e < SC_ENGINE_COUNT; ++e) {
         char all[120] = "", want[120];
         int n = 0;
