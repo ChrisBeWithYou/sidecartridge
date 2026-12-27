@@ -13,6 +13,7 @@
 #include "sc_ensemble.h"
 #include "sc_hardware.h"
 #include "sc_harmony.h"
+#include "sc_probe.h"
 #include "sc_ring.h"
 #include "sc_rng.h"
 #include "sc_room.h"
@@ -354,6 +355,8 @@ struct sc_engine {
     sc_ui_ring *ui_ring;
     int64_t     ui_beat_key;
 
+    sc_probe   *probe;      /* the benchmark's; NULL = nothing is measured */
+
     float    part_buf[SC_MAX_SEATS][SC_CHUNK];
     float    fade_buf[SC_CHUNK];
     float    side_buf[SC_MAX_SEATS][SC_CHUNK]; /* the seats' own width, before spread and pan */
@@ -460,7 +463,7 @@ void sc__engine_release(sc_engine *e);    /* releases every voice */
 /* Starts the voice of a note with the audible song's sound and reports it. */
 void sc__engine_play_note(sc_engine *e, const sc_event *ev);
 
-/* Test hook (not in the public header). */
+/* Test hooks (not in the public header). */
 void sc__engine_debug_offset(sc_engine *e, uint8_t seat, int32_t offset_frames);
 
 /* Interface event emitters (sc_events.c), audio thread only. */

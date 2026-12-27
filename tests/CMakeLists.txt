@@ -216,6 +216,15 @@ else()
   add_test(NAME test_feel_walk COMMAND test_feel_walk all)
 endif()
 
+# The benchmark looking into a block: nothing it plays may change by that.
+add_executable(test_probe test_probe.c ${PROJECT_SOURCE_DIR}/tools/bench/sc_bench.c)
+target_include_directories(test_probe PRIVATE ${PROJECT_SOURCE_DIR}/tools/bench)
+target_link_libraries(test_probe PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_probe PRIVATE m)
+endif()
+add_test(NAME test_probe COMMAND test_probe)
+
 # What a held chord is planned by, against the plan any song gets, on the benchmark's band: with the band's
 # tables, with the test style (parts_tables.h) and with chords in blocks (open_tables.h).
 set(bench_dir ${PROJECT_SOURCE_DIR}/tools/bench)

@@ -81,6 +81,8 @@ static void usage(FILE *f)
         "                           and scripts read and write none unless this is given\n"
         "  --bench                  time the heaviest band the engine can play (all seats, all\n"
         "                           effects, full voice pool), print the result and exit\n"
+        "  --bench-detail BAND      what is in the slowest blocks of one of its bands (such as\n"
+        "                           \"wave +ch\", or all), and exit. Six times as long per band\n"
         "  --stills DIR             save the Stage of every style that has a flower of its own, on every\n"
         "                           chip, as pictures in this folder and exit (--size, --style)\n"
         "  --still-frames N         and N more of each as a run, 40 ms apart\n"
@@ -371,6 +373,8 @@ int options_parse(app_options *o, int argc, char **argv)
             copy_str(o->songs_dir, sizeof o->songs_dir, argv[++i]);
         } else if (!strcmp(a, "--bench")) {
             o->bench = 1;
+        } else if (!strcmp(a, "--bench-detail") && next) {
+            copy_str(o->bench_detail, sizeof o->bench_detail, argv[++i]);
         } else if (!strcmp(a, "--stills") && next) {
             copy_str(o->stills, sizeof o->stills, argv[++i]);
         } else if (!strcmp(a, "--still-frames") && next) {

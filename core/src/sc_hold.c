@@ -185,10 +185,13 @@ static void change_at(sc_engine *e, const sc_held_chord *chord, int64_t at)
         h->next.buf = (uint8_t)(h->now.id ? h->now.buf ^ 1u : 0u);
         h->next.id = new_id(h);
         h->next.chord = *chord;
+        sc__book(e->probe, SC_PART_COMMANDS);
         sc__hold_plan(h, h->next.buf, &e->songs[at >= song_line(e) ? e->gen.slot : e->play_slot], chord);
+        sc__book(e->probe, SC_PART_PLAN);
     }
     h->at = at;
     catch_up(e, &h->next, at, SC_NEVER, true);
+    sc__book(e->probe, SC_PART_NOTES);
     if (at <= e->cursor)
         sc__hold_due(e, e->cursor);
 }

@@ -1,5 +1,6 @@
 /* The kitchen-sink benchmark. See sc_bench.h. */
 #include "sc_bench.h"
+#include "sc_internal.h" /* the probe, and nothing else of it */
 
 #include <stdlib.h>
 #include <string.h>
@@ -16,6 +17,25 @@ static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "w
                                                       "4-bit wave", "mixed", "8-bit hw", "FM hw",
                                                       "6581 hw", "4-bit hw", "8-bit +ch", "FM +ch",
                                                       "wave +ch", "6581 +ch", "4-bit +ch", "mixed +ch" };
+
+const char *sc_bench_name(sc_bench_variant v)
+{
+    return (unsigned)v < SC_BENCH_VARIANTS ? k_names[v] : NULL;
+}
+
+_Static_assert(SC_PART_COUNT == SC_BENCH_PARTS, "a part of the probe has no place in sc_bench_block");
+
+const char *sc_bench_part_name(int part)
+{
+    static const char *const names[SC_BENCH_PARTS] = {
+        [SC_PART_COMMANDS] = "commands", [SC_PART_PLAN] = "plan", [SC_PART_NOTES] = "notes",
+        [SC_PART_EVENTS] = "events", [SC_PART_STARTS] = "starts", [SC_PART_VOICES] = "voices",
+        [SC_PART_CHARACTER] = "character", [SC_PART_TONE] = "tone", [SC_PART_ENSEMBLE] = "ensemble",
+        [SC_PART_SHAPE] = "shape", [SC_PART_ECHO] = "echo", [SC_PART_MIX] = "mix", [SC_PART_ROOM] = "room",
+        [SC_PART_MEDIUM] = "tape+vinyl", [SC_PART_MASTER] = "master", [SC_PART_STATS] = "stats"
+    };
+    return part >= 0 && part < SC_BENCH_PARTS ? names[part] : NULL;
+}
 
 /* Who sits where: the usual six and a second chords and section player. */
 static const uint8_t k_roles[SC_MAX_SEATS] = {
@@ -204,9 +224,10 @@ static void post_chord(sc_engine *e, const sc_song *song, uint32_t k, uint64_t p
     sc_engine_post(e, &c);
 }
 
-uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, double seconds,
-                       void *mem, size_t mem_size, float *scratch, double *times, uint8_t *pressed,
-                       size_t times_cap, double (*now_us)(void), sc_bench_result *out)
+static uint32_t play(const sc_bench_case *k, uint32_t rate, uint32_t block, double seconds, void *mem,
+                     size_t mem_size, float *scratch, double *times, uint8_t *pressed, sc_bench_block *blocks,
+                     bool split, size_t times_cap, double (*now_us)(void), double (*own_us)(void),
+                     sc_bench_result *out)
 {
     static sc_song song; /* large; one thread at a time */
     sc_config cfg;
@@ -252,12 +273,18 @@ uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, do
     const uint64_t late = (uint64_t)rate * PRESS_LATE_MS / 1000u;
     uint32_t n = 0, chords = 0;
     int held = 0;
+    sc_probe probe;
+    memset(&probe, 0, sizeof probe);
+    probe.now_us = now_us;
+    if (split)
+        e->probe = &probe;
     for (uint32_t b = 0; b < total; ++b) {
         /* A few live notes per block, so the command queue never fills; then every half second
          * one is let go and struck again, which keeps releases and stealing in the picture. */
         for (int i = 0; i < 4 && held < HELD_NOTES; ++i)
             post_note(e, held++, true);
-        if (held == HELD_NOTES && b % (warm / 2 + 1) == 0) {
+        const bool strike = held == HELD_NOTES && b % (warm / 2 + 1) == 0;
+        if (strike) {
             const int i = (int)(b / (warm / 2 + 1)) % HELD_NOTES;
             post_note(e, i, false);
             post_note(e, i, true);
@@ -266,9 +293,17 @@ uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, do
         const bool press = k->v >= SC_BENCH_HOLD && (uint64_t)b * block >= at;
         if (press)
             post_chord(e, &song, chords++, at);
+        const uint64_t order = e->pool.order;
+        const uint32_t stolen = e->pool.stolen, serial = e->song_serial;
+        const double own = own_us ? own_us() : 0.0;
+        if (split) {
+            memset(probe.us, 0, sizeof probe.us);
+            probe.spans = probe.starts = probe.voice_spans = 0;
+            probe.last = now_us();
+        }
         const double t0 = now_us();
         sc_engine_render(e, scratch, block);
-        const double us = now_us() - t0;
+        const double us = now_us() - t0, had = own_us ? own_us() - own : 0.0;
 
         sc_stats st;
         sc_engine_stats(e, &st);
@@ -276,6 +311,23 @@ uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, do
             continue;
         if (pressed)
             pressed[n] = press ? 1u : 0u;
+        if (blocks) {
+            sc_bench_block *l = &blocks[n];
+            l->own_us = (float)had;
+            for (int i = 0; i < SC_BENCH_PARTS; ++i)
+                l->us[i] = (float)probe.us[i];
+            l->bar = st.bar;
+            l->beat = st.beat;
+            l->tick = st.tick_in_beat;
+            l->starts = (uint16_t)probe.starts;
+            l->stolen = (uint16_t)(e->pool.stolen - stolen);
+            l->ends = (uint16_t)(e->pool.order - order - probe.starts); /* starts and ends count there */
+            l->spans = (uint16_t)probe.spans;
+            l->voice_spans = (uint16_t)probe.voice_spans;
+            l->pressed = press;
+            l->struck = strike;
+            l->songs = (uint8_t)(e->song_serial - serial);
+        }
         times[n++] = us;
         if (st.voices_active > out->voices_max) out->voices_max = st.voices_active;
         out->voices_stolen = st.voices_stolen;
@@ -284,6 +336,23 @@ uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, do
     }
     out->blocks = n;
     return n;
+}
+
+uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, double seconds,
+                       void *mem, size_t mem_size, float *scratch, double *times, uint8_t *pressed,
+                       size_t times_cap, double (*now_us)(void), sc_bench_result *out)
+{
+    return play(k, rate, block, seconds, mem, mem_size, scratch, times, pressed, NULL, false,
+                times_cap, now_us, NULL, out);
+}
+
+uint32_t sc_bench_look(const sc_bench_case *k, uint32_t rate, uint32_t block, double seconds, void *mem,
+                       size_t mem_size, float *scratch, double *times, sc_bench_block *blocks,
+                       bool split, size_t times_cap, double (*now_us)(void), double (*own_us)(void),
+                       sc_bench_result *out)
+{
+    return play(k, rate, block, seconds, mem, mem_size, scratch, times, NULL, blocks, split && blocks,
+                times_cap, now_us, own_us, out);
 }
 
 bool sc_bench_run(sc_bench_variant v, uint32_t rate, uint32_t block, double seconds,

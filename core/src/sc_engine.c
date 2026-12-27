@@ -403,6 +403,7 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
     const sc_patch *patch = seat_patch(e, seat, &tmp);
     int64_t off = INT64_MAX;
     sc__print_join(e, seat);
+    sc__book(e->probe, SC_PART_COMMANDS);
     if (length_16ths && e->has_song)
         off = frame + sc__tick_frames(&e->songs[e->play_slot], e->sample_rate,
                                       (int64_t)length_16ths * SC_TICKS_PER_16);
@@ -412,6 +413,9 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
     sc_voice_set_span(v, voice_role(e, seat), off == INT64_MAX ? 0 : off - frame);
     v->room = sc__drum_room(pitch);
     sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, velocity, frame, SC_UI_FLAG_LIVE);
+    if (e->probe)
+        e->probe->starts++;
+    sc__book(e->probe, SC_PART_STARTS);
 }
 
 /* ---- Rendering ------------------------------------------------------------- */
@@ -431,6 +435,7 @@ static void end_arps(sc_engine *e, uint8_t seat, int64_t frame)
 
 void sc__engine_play_note(sc_engine *e, const sc_event *ev)
 {
+    sc__book(e->probe, SC_PART_EVENTS);
     if (ev->arp.count)
         end_arps(e, ev->seat, ev->frame);
     const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
@@ -447,6 +452,9 @@ void sc__engine_play_note(sc_engine *e, const sc_event *ev)
     v->grid = ev->grid;
     v->layer = ev->layer;
     sc__ui_chord(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, &ev->arp, ev->velocity, ev->frame, 0);
+    if (e->probe)
+        e->probe->starts++;
+    sc__book(e->probe, SC_PART_STARTS);
 }
 
 static void fire_event(sc_engine *e, const sc_event *ev)
@@ -835,6 +843,10 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             order[k] = order[k - 1];
         order[k] = (uint8_t)i;
     }
+    if (e->probe) {
+        e->probe->spans++;
+        e->probe->voice_spans += (uint32_t)active;
+    }
     for (int k = 0; k < active; ++k) {
         sc_voice *v = &e->pool.voices[order[k]];
         sounding[v->seat] = 1;
@@ -845,6 +857,7 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             v->off_frame = INT64_MAX;
         }
     }
+    sc__book(e->probe, SC_PART_VOICES);
 
     /* A seat with no voice, no gain and no gain target contributes nothing; its
      * character is not run, which keeps eight seats cheap when few are in use. */
@@ -868,9 +881,13 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             m->capi->process(m->sstate.bytes, e->side_buf[p], len);
         }
     }
+    sc__book(e->probe, SC_PART_CHARACTER);
     colour(e, pos, len, mixed, sided, kit);
+    sc__book(e->probe, SC_PART_TONE);
     thicken(e, pos, len, sided);
+    sc__book(e->probe, SC_PART_ENSEMBLE);
     ride(e, pos, len, mixed, sided);
+    sc__book(e->probe, SC_PART_SHAPE);
 
     const float step = e->gain_step;
 
@@ -917,6 +934,7 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
     const bool wet = sc__echo_read(&e->echo, len, solo != 0, wide);
     const bool hard_in = fed && sc__echo_hard(&e->echo), hard_wet = wet && e->echo.hard_out;
     hard = hard || hard_wet;
+    sc__book(e->probe, SC_PART_ECHO);
 
     for (uint32_t i = 0; i < len; ++i) {
         float m = 0.0f, stem = 0.0f, in = 0.0f, in_stem = 0.0f, side = 0.0f, side_stem = 0.0f;
@@ -1033,8 +1051,11 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             e->hard_out[1][i] = sane ? wired_stem * SC_MIX_CENTRE : 0.0f;
         }
     }
+    sc__book(e->probe, SC_PART_MIX);
     sc__echo_write(&e->echo, len, fed, solo != 0);
+    sc__book(e->probe, SC_PART_ECHO);
     reflect(e, len, room_fed, wide, kit);
+    sc__book(e->probe, SC_PART_ROOM);
 
     for (int k = 0; k < 2; ++k) { /* the lows of the side go, whatever they came from */
         if (wide && (k == 0 || solo))
@@ -1044,8 +1065,11 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
         for (uint32_t i = 0; hard && i < len; ++i) /* but one speaker alone is one speaker, down to the lows */
             e->side_out[k][i] += e->hard_out[k][i];
     }
+    sc__book(e->probe, SC_PART_MASTER);
     play_back(e, pos, len, wide);
+    sc__book(e->probe, SC_PART_MEDIUM);
     master(e, out, len, wide, solo != 0, peak);
+    sc__book(e->probe, SC_PART_MASTER);
 }
 
 static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CHANNELS])
@@ -1055,6 +1079,7 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
 
     if (e->gen.running)
         sc_gen_run(e, end + e->lookahead);
+    sc__book(e->probe, SC_PART_NOTES);
 
     int64_t pos = start;
     while (pos < end) {
@@ -1096,6 +1121,7 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
             if (v->active && v->off_frame < next)
                 next = v->off_frame;
         }
+        sc__book(e->probe, SC_PART_EVENTS);
         if (next > pos) /* a song that has just come in may end held notes right here: once more, from the top */
             render_span(e, out + 2 * (pos - start), (uint32_t)(next - pos), pos, peak);
         pos = next;
@@ -1169,6 +1195,7 @@ static void take_commands(sc_engine *e)
             (void)sc__print_step(e); /* on the downbeat or the end itself: whatever the block size */
         handle_command(e, &c);
     }
+    sc__book(e->probe, SC_PART_COMMANDS);
 }
 
 void sc_engine_render(sc_engine *e, float *out, uint32_t frames)
@@ -1206,6 +1233,7 @@ void sc_engine_render(sc_engine *e, float *out, uint32_t frames)
         (void)sc__print_step(e); /* so the stats show an end reached with this block */
 
     publish_stats(e, peak);
+    sc__book(e->probe, SC_PART_STATS);
     sc_fpu_leave(fpu);
 }
 
