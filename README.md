@@ -216,7 +216,7 @@ START goes on with the band you hear and opens the Stage. `--no-title-sound` kee
 | Select + Start | New take |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | The next of the style's own progressions, with its feel; its name shows until you hear it |
+| Select + Down | The next stop of the CHORDS row: your own chords, those left from another style, then the style's, which bring their feel; its name shows until you hear it |
 | Select (hold) | Help |
 | Menu + Start | Quit |
 
@@ -231,7 +231,7 @@ the app instead.
 | STYLE: L2 / R2 | To the family of styles before / after, such as SOUL, ROCK or JAZZ |
 | STYLE: South / North | Busier / calmer: full, groove or sparse |
 | STYLE: West | The style's next feel, such as SHUFFLE, SLOW 12/8 or JUMP for BLUES. The chords stay. The tempo moves only if the feel is not meant for the one that is playing: then it goes to the feel's own, and a line says so |
-| CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop. Each of the style's brings the feel it was written for, and the tempo moves as with STYLE: West; your own leave the feel as it is |
+| CHORDS: Left / Right | Flip through your own chords, those left from another style, then the style's own progressions, and round. Each of the style's brings the feel it was written for, and the tempo moves as with STYLE: West; your own leave the feel as it is |
 | CHORDS: South | The list of all chords: your songs, the style's and the general ones |
 | CHORDS: North | Write your own on the Chords screen |
 | CHORDS: West | Back to the chords, and the feel, from before you flipped; the tempo too if the feel had moved it and you have not changed it since |

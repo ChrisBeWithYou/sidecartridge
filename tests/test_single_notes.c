@@ -19,7 +19,7 @@ typedef struct sheet { float *x; size_t n, cap; int calls, stop_at; } sheet;
 static bool take_in(void *user, const float *x, uint32_t frames)
 {
     sheet *s = user;
-    if (s->n + frames <= s->cap)
+    if (frames && s->n + frames <= s->cap) /* a call without frames may come before there is a sheet */
         memcpy(s->x + 2 * s->n, x, frames * 2 * sizeof(float));
     s->n += frames;
     return ++s->calls != s->stop_at;
@@ -344,6 +344,44 @@ static void check_player(uint8_t kind)
     b = print_of(&t, &o, kind, &q);
     CHECK(!same(&a, &b));
     free(b.x);
+
+    o = s; /* of two leads the one on the lead's own chair plays, as the melody does in the band */
+    o.seats[SC_SEAT_CHORDS].role = SC_SEAT_LEAD;
+    CHECK(sc_seat_set_voice(&o.seats[SC_SEAT_CHORDS], 1 + SC_SEAT_BASS));
+    b = print_of(&t, &o, kind, &q);
+    CHECK(same(&a, &b));
+    free(b.x);
+    o.seats[SC_SEAT_LEAD].enabled = 0; /* and without that one, the other */
+    b = print_of(&t, &o, kind, &q);
+    CHECK(!same(&a, &b));
+    free(b.x);
+
+    o = s; /* every chair taken and no lead: the melody is played on the chords' sound */
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        o.seats[i].enabled = 1;
+        if (o.seats[i].role == SC_SEAT_LEAD)
+            sc_seat_default(&o.seats[i], SC_SEAT_SECTION);
+    }
+    b = print_of(&t, &o, kind, &q);
+    CHECK(sc_seat_set_voice(&o.seats[SC_SEAT_CHORDS], 1 + SC_SEAT_BASS));
+    sheet other = print_of(&t, &o, kind, &q);
+    CHECK(!same(&b, &other));
+    free(b.x);
+    free(other.x);
+    if (kind == SC_SHOTS_LEAD_NOTES) { /* an effect does not: it would get the chords' place and ensemble */
+        o.hardware = 1;
+        b = print_of(&t, &o, SC_SHOTS_EFFECTS, &q);
+        o.seats[SC_SEAT_CHORDS].echo = o.seats[SC_SEAT_CHORDS].room = 0.0f;
+        o.seats[SC_SEAT_CHORDS].level *= 0.5f;
+        other = print_of(&t, &o, SC_SHOTS_EFFECTS, &q);
+        CHECK(b.n > 0 && same(&b, &other));
+        bool middle = true;
+        for (size_t i = 0; i < b.n; ++i)
+            middle = middle && b.x[2 * i] == b.x[2 * i + 1];
+        CHECK(middle);
+        free(b.x);
+        free(other.x);
+    }
 
     o = s; /* nobody anywhere: the engine's own lead */
     for (int i = 0; i < SC_MAX_SEATS; ++i)

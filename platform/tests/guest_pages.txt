@@ -1,0 +1,13 @@
+# A progression with a long name, of a style with a long name, as the stop that is left of another style: open on
+# the CHORDS row while another is still heard, and once it is heard itself.
+#   sidecartridge --screen stage --progression manouche_jazz_minor_long_form --script guest_pages.txt
+100 Start
+400 L1
+700 Down
+900 Right
+4000 Down
+5500 shot guest-01-heard.bmp
+5700 Right
+9000 shot guest-02-another.bmp
+9100 Left
+9300 shot guest-03-waiting.bmp

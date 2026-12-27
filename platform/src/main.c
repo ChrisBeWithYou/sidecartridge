@@ -244,18 +244,17 @@ static void post_played(app *a, uint8_t type, uint8_t seat, uint8_t pitch, uint6
     desk_note(&a->desk, type == SC_CMD_NOTE_ON, seat, pitch, (uint16_t)LIVE_VEL, t_us);
 }
 
-/* Finds the seat that plays the face buttons and the melody: the lead, the first of two as a print of
- * his notes has it, or a free seat for a player nobody sees, or the chords when every chair is taken. */
+/* Finds the seat that plays the face buttons and the melody, by the rule the prints of single notes
+ * have too, or a free seat for a player nobody sees. */
 static uint8_t lead_seat(const sc_song *song, int *hidden)
 {
     const sc_seat *s = song->seats;
-    int i = sc_song_find_seat(song, SC_SEAT_LEAD);
-    *hidden = i < 0;
+    int i = sc_song_melody_seat(song);
+    *hidden = i < 0 || s[i].role != SC_SEAT_LEAD;
     for (int k = 0; i < 0 && k < SC_MAX_SEATS; ++k) {
         const int seat = ((int)LIVE_PART + k) % SC_MAX_SEATS;
         if (!s[seat].enabled) i = seat;
     }
-    if (i < 0) i = sc_song_find_seat(song, SC_SEAT_CHORDS);
     return (uint8_t)(i < 0 ? LIVE_PART : i);
 }
 
@@ -1632,11 +1631,13 @@ static void print_service(app *a)
     a->print.saving = w->running;
     a->print.saved = (double)SDL_AtomicGet(&w->permille) / 1000.0;
     a->print.result = w->has_result;
-    a->print.how = (int)w->job.result;
     a->print.name = w->job.name;
-    a->print.files = w->job.files;
-    a->print.folders = w->job.folders;
-    a->print.line = w->job.live && w->job.line[0];
+    if (!w->running) { /* until then the worker writes them */
+        a->print.how = (int)w->job.result;
+        a->print.files = w->job.files;
+        a->print.folders = w->job.folders;
+        a->print.line = w->job.live && w->job.line[0];
+    }
 }
 
 /* ---- The start screen's cartridges ------------------------------------------------ */

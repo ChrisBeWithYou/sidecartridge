@@ -104,6 +104,74 @@ static void test_ways(void)
     CHECK(!sc__pcm_render(&v, x, 10, &last) && last == 0.0f);
 }
 
+/* The value of a step, worked out from the table alone. */
+static float step_value(const sc_pcm_sample *s, int way, const uint8_t *counter, uint32_t k)
+{
+    if (way == SC_PCM_DELTA)
+        return (float)((int)counter[k] - 64) / 64.0f;
+    const int x = (int)s->held[k] - 128;
+    if (way == SC_PCM_HELD8)
+        return (float)x / 128.0f;
+    const int level = (int)floor((x + 8) / 16.0);
+    return (float)(level > 7 ? 7 : level) / 8.0f;
+}
+
+/* Every frame is the mean of the staircase over that frame, each step weighed by how long it lasts, also where
+ * a frame crosses several: the one-bit way has 33144 steps a second. */
+static void test_staircase(void)
+{
+    static const uint32_t rates[4] = { RATE, 44100u, 32000u, 8000u };
+    static uint8_t counter[32768];
+    for (int kit = 0; kit < KITS; ++kit)
+        for (int d = 0; d < 6; ++d)
+            for (int way = SC_PCM_HELD8; way <= SC_PCM_HELD4; ++way)
+                for (int r = 0; r < 4; ++r)
+                    for (int m = 0; m < 2; ++m) {
+                        const float macros[SC_MACROS] = { m ? 1.0f : 0.3f, 0.25f, m ? 1.0f : 0.0f, 0.0f };
+                        const sc_pcm_hit *h = sc__pcm_hit((uint8_t)(FIRST + kit), k_drums[d]);
+                        const sc_pcm_sample *s = h->sample;
+                        const uint32_t count = way == SC_PCM_DELTA ? s->delta_count : s->held_count;
+                        CHECK(s->delta_count <= sizeof counter);
+                        int c = 64;
+                        for (uint32_t k = 0; k < s->delta_count; ++k) {
+                            const int to = c + ((s->delta[k >> 3] >> (k & 7u)) & 1u ? 2 : -2);
+                            c = to >= 0 && to <= 127 ? to : c;
+                            counter[k] = (uint8_t)c;
+                        }
+                        sc_pcm_voice v;
+                        double worst = 0.0;
+                        uint32_t several = 0;
+                        sc__pcm_start(&v, h, (sc_pcm_way)way, (float)rates[r], 65535, macros);
+                        while (v.left > 64u) { /* before the fade at the end */
+                            uint32_t k = v.at, at = v.part, rest = v.step;
+                            const uint32_t step = v.step, one = 1u << 24;
+                            const double gain = v.gain;
+                            double sum = 0.0;
+                            float x = 0.0f, last;
+                            if (k + (at + step) / one >= count)
+                                break;
+                            several += (at + step) / one > 1u;
+                            while (rest > 0u) {
+                                const uint32_t here = one - at < rest ? one - at : rest;
+                                sum += (double)step_value(s, way, counter, k) * here;
+                                rest -= here;
+                                at += here;
+                                if (at == one) {
+                                    at = 0;
+                                    ++k;
+                                }
+                            }
+                            (void)sc__pcm_render(&v, &x, 1, &last);
+                            const double off = fabs(x - sum / step * gain);
+                            if (off > worst) worst = off;
+                        }
+                        CHECK_MSG(worst < 1.0e-5, "kit %d drum %u way %d at %u Hz, corner %d: off by %f, %u frames with several steps",
+                                  kit, k_drums[d], way, rates[r], m, worst, several);
+                        if (way == SC_PCM_DELTA && k_drums[d] == SC_BAND_DV_TOM_HI)
+                            CHECK(several > 100u);
+                    }
+}
+
 static void test_hits(void)
 {
     static const float macros[4][SC_MACROS] = { { 0.3f, 0.25f, 0.0f, 0.0f }, { 1.0f, 1.0f, 1.0f, 1.0f },
@@ -276,6 +344,7 @@ int main(int argc, char **argv)
     g_all = argc > 1 && !strcmp(argv[1], "all");
     test_tables();
     test_ways();
+    test_staircase();
     test_hits();
     test_rest();
     test_loops();
