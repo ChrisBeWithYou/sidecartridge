@@ -444,6 +444,7 @@ static void step_begin(chord_edit *e, int slot, int merge)
     s->by = (uint8_t)(s->whole ? merge : MERGE_NONE);
     s->feel_style = -1;
     s->feel_from = s->feel_to = 0;
+    s->tempo_from = s->tempo_to = 0.0f;
     e->merge = merge;
 }
 
@@ -532,8 +533,26 @@ void chord_step_feel_mark(chord_edit *e, int style, int from, int to)
     if (s->feel_style != style || s->feel_to != from) { /* the first of a run, or changed by hand within it */
         s->feel_style = (int8_t)style;
         s->feel_from = (uint8_t)from;
+        s->tempo_from = s->tempo_to = 0.0f; /* and so for the tempo */
     }
     s->feel_to = (uint8_t)to;
+}
+
+void chord_step_tempo_mark(chord_edit *e, float from, float to)
+{
+    if (!e->undos || e->merge == MERGE_NONE)
+        return;
+    chord_step *s = step_at(e, e->undos - 1);
+    if (s->tempo_to < from || s->tempo_to > from) /* the first of a run, or changed by hand within it */
+        s->tempo_from = from;
+    s->tempo_to = to;
+}
+
+chord_step *chord_step_next(chord_edit *e, int redo)
+{
+    if (redo ? !e->redos : !e->undos)
+        return NULL;
+    return step_at(e, e->undos - (redo ? 0 : 1));
 }
 
 int chord_step_feel(const chord_edit *e, int redo, int style, int feel)

@@ -25,6 +25,9 @@ void follow_start(follow *f, int style, int feel, int next, chord_edit *e, float
 void follow_mine(follow *f);
 /* After every press: if anything is not as it was given, the song is the player's. */
 void follow_look(follow *f, const chord_edit *e, float tempo);
+/* The tempo went along with another feel of the style (feel_tempo.h), not by the player's hand: whose song
+ * it is stays as it was. */
+void follow_tempo(follow *f, float tempo);
 /* Another style. While the song is the app's, puts the style's opening progression in; one step to undo,
  * however many styles one goes through. Returns 1 when it did. */
 int  follow_style(follow *f, int style, int feel, int next, chord_edit *e, float *tempo);

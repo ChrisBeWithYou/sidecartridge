@@ -5,6 +5,8 @@
 
 void follow_mine(follow *f) { f->on = 0; }
 
+void follow_tempo(follow *f, float tempo) { f->tempo = tempo; }
+
 void follow_look(follow *f, const chord_edit *e, float tempo)
 {
     const chord_song *a = &f->chords, *b = &e->now;

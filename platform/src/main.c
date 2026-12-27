@@ -22,6 +22,7 @@
 #include "chord_edit.h"
 #include "chord_flip.h"
 #include "desk.h"
+#include "feel_tempo.h"
 #include "follow.h"
 #include "from_top.h"
 #include "sc_bench.h"
@@ -146,6 +147,7 @@ typedef struct app {
     chord_flip    flip;                      /* the player's own among the chords one can flip through */
     from_top      top;                       /* whether the next song starts from its first chord */
     follow        follow;                    /* whether that and the tempo go along with the style */
+    feel_tempo    feel_tempo;                /* the tempo moved with the feel and is not heard yet */
     float         tempo_next, tempo_played;  /* of the song posted last, and of the one the engine has */
     audition      hear;
     uint32_t      mute_want;                 /* seats asked to be muted live, a bit each. The
@@ -330,6 +332,8 @@ static void song_service(app *a)
     if (a->song_pending && a->stats.song_serial != a->serial_at_post) {
         a->song_pending = 0;
         a->tempo_played = a->tempo_next;
+        if (!a->song_dirty)
+            feel_tempo_settled(&a->feel_tempo);
         if (a->stats.playing) /* within a frame of its bar line */
             printf("song: %u is in, the loop is at bar %u beat %u\n", (unsigned)a->stats.song_serial,
                    (unsigned)a->stats.bar + 1u, (unsigned)a->stats.beat + 1u);
@@ -427,6 +431,25 @@ static void band_set_style(app *a, int style)
     band_apply(a);
 }
 
+/* The feel has changed and the tempo was `was`: says so when that moved with it, and nothing when not. */
+static void tempo_say(app *a, float was, int back)
+{
+    const float now = a->edit.tempo_bpm;
+    const char *feel = sc_style_feel_id(a->band.style, a->band.feel);
+    char line[sizeof a->ui.note];
+    const int moved = now < was || now > was;
+    printf("feel: %s, tempo %.0f%s%.0f\n", feel ? feel : "-", (double)was, moved ? " > " : " stays ", (double)now);
+    if (!moved)
+        return;
+    if (back)
+        snprintf(line, sizeof line, "TEMPO BACK TO %.0f", (double)now);
+    else if (!(now < a->feel_tempo.from) && !(now > a->feel_tempo.from)) /* a feel in between was never heard */
+        snprintf(line, sizeof line, "TEMPO STAYS AT %.0f", (double)now);
+    else
+        snprintf(line, sizeof line, "TEMPO GOES TO %.0f TO SUIT THE FEEL", (double)now);
+    ui_say(&a->ui, line);
+}
+
 /* The next chords or the ones before: the row and the Stage's shortcut go the same round. Returns 0 when
  * there are no others. */
 static int chords_flip(app *a, int dir)
@@ -435,7 +458,9 @@ static int chords_flip(app *a, int dir)
         ui_say(&a->ui, a->band.style < 0 ? "PICK A STYLE: IT BRINGS CHORDS" : "THIS STYLE HAS NO OTHER CHORDS");
         return 0;
     }
-    band_chords_feel(&a->band, &a->chords);
+    const float was = a->edit.tempo_bpm;
+    feel_tempo_chords(&a->feel_tempo, &a->band, &a->chords, &a->edit.tempo_bpm);
+    tempo_say(a, was, 0);
     follow_mine(&a->follow);
     from_top_new(&a->top);
     band_apply(a);
@@ -459,10 +484,14 @@ static void band_requests(app *a)
                 continue;
             a->band.tier += r.dir;
             break;
-        case REQ_FEEL: /* the chords and the tempo stay, and so does who sits where */
-            if (!band_next_feel(&a->band))
+        case REQ_FEEL: { /* the chords stay, and so does who sits where; the tempo if the feel allows it */
+            const float was = a->edit.tempo_bpm;
+            if (!feel_tempo_next(&a->feel_tempo, &a->band, &a->edit.tempo_bpm))
                 continue;
+            follow_tempo(&a->follow, a->edit.tempo_bpm);
+            tempo_say(a, was, 0);
             break;
+        }
         case REQ_CHORDS:
             if (!chords_flip(a, r.dir))
                 label_slide_reset(&a->ui.pick.chords, 0); /* the name stays put */
@@ -807,10 +836,12 @@ static void chords_button(app *a, int act, int button)
     case ACT_UNDO:
     case ACT_REDO: {
         const int swap = chord_step_whole(e, act == ACT_REDO);
-        band_undo_feel(&a->band, e, act == ACT_REDO);
+        const float tempo = a->edit.tempo_bpm;
+        feel_tempo_undo(&a->feel_tempo, &a->band, e, act == ACT_REDO, &a->edit.tempo_bpm);
         if (act == ACT_UNDO ? chord_undo(e) : chord_redo(e)) {
             from_top_back(&a->top, e, swap, a->ui.sheet.kind != SHEET_CHORDS); /* the list, or writing */
             hear_end(a);
+            tempo_say(a, tempo, act == ACT_UNDO);
             band_apply(a);
         } else {
             ui_say(&a->ui, act == ACT_UNDO ? "NOTHING TO UNDO" : "NOTHING TO REDO");
@@ -905,6 +936,7 @@ static void song_take_over(app *a, const song_doc *d)
 {
     hear_end(a);
     band_from_doc(d, &a->band, &a->chords, &a->edit, &a->mute_want);
+    feel_tempo_settled(&a->feel_tempo);
     follow_mine(&a->follow);
     flip_from_doc(&a->flip, &a->chords, d);
     flip_look(&a->flip, &a->chords, a->band.style);
@@ -973,6 +1005,7 @@ static void song_begin(app *a, begin_kind kind, int engine)
     }
     a->chords.undos = 0; /* that is how it begins */
     a->edit.tempo_bpm = tempo;
+    feel_tempo_settled(&a->feel_tempo);
     a->mute_want = 0;
     a->mutes_due = 1;
     session_adopt(&a->songs, "", "", 0);
@@ -1272,7 +1305,9 @@ static void sheet_choose(app *a)
         } else {
             chord_load(&a->chords, l.source);
         }
-        band_chords_feel(&a->band, &a->chords);
+        const float was = a->edit.tempo_bpm;
+        feel_tempo_chords(&a->feel_tempo, &a->band, &a->chords, &a->edit.tempo_bpm);
+        tempo_say(a, was, 0);
         follow_mine(&a->follow);
         from_top_new(&a->top);
         band_apply(a);
@@ -1733,6 +1768,7 @@ static void button_act(app *a, const input_event *e)
         if (t < TEMPO_MIN) t = TEMPO_MIN;
         if (t > TEMPO_MAX) t = TEMPO_MAX;
         a->edit.tempo_bpm = t;
+        feel_tempo_settled(&a->feel_tempo); /* by hand */
         a->song_dirty = 1;
         break;
     }
@@ -1777,24 +1813,32 @@ static void button_act(app *a, const input_event *e)
         ui_say(&a->ui, a->band.drums == DRUMMER_OUT ? "DRUMMER OUT"
                        : a->band.drums == DRUMMER_PLAIN ? "PLAIN DRUMMER: NO FILLS" : "DRUMMER IN");
         break;
-    case ACT_FLIP:
+    case ACT_FLIP: {
+        const float was = a->edit.tempo_bpm;
         if (chords_flip(a, 1)) { /* until it is heard the Stage says NEXT before it */
-            char line[48];
-            snprintf(line, sizeof line, "%.40s", flip_name(&a->flip, &a->chords));
+            const float now = a->edit.tempo_bpm;
+            char line[sizeof a->ui.note];
+            int n = snprintf(line, sizeof line, "%.40s", flip_name(&a->flip, &a->chords));
+            if (now < was || now > was)
+                snprintf(line + n, sizeof line - (size_t)n, ", TEMPO %.0f", (double)now);
             ui_say(&a->ui, line);
         }
         break;
-    case ACT_FLIP_BACK:
+    }
+    case ACT_FLIP_BACK: {
+        const float was = a->edit.tempo_bpm;
         if (chord_flipped(&a->chords))
-            band_undo_feel(&a->band, &a->chords, 0);
+            feel_tempo_undo(&a->feel_tempo, &a->band, &a->chords, 0, &a->edit.tempo_bpm);
         if (!chord_flip_back(&a->chords)) {
             ui_say(&a->ui, "NOTHING FLIPPED");
             break;
         }
+        tempo_say(a, was, 1);
         from_top_back(&a->top, &a->chords, 1, 0);
         follow_mine(&a->follow);
         band_apply(a);
         break;
+    }
     case ACT_LIST:     list_open(a, SHEET_CHORDS); break;
     case ACT_TEST_PREV:
     case ACT_TEST_NEXT:

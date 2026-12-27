@@ -227,11 +227,11 @@ the app instead.
 | STYLE: Left / Right | Flip through the styles and their sounds; hold to keep flipping. Related styles are neighbours |
 | STYLE: L2 / R2 | To the family of styles before / after, such as SOUL, ROCK or JAZZ |
 | STYLE: South / North | Busier / calmer: full, groove or sparse |
-| STYLE: West | The style's next feel, such as SHUFFLE, SLOW 12/8 or JUMP for BLUES; the chords and the tempo stay |
-| CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop. Each of the style's brings the feel it was written for; your own leave the feel as it is |
+| STYLE: West | The style's next feel, such as SHUFFLE, SLOW 12/8 or JUMP for BLUES. The chords stay. The tempo moves only if the feel is not meant for the one that is playing: then it goes to the feel's own, and a line says so |
+| CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop. Each of the style's brings the feel it was written for, and the tempo moves as with STYLE: West; your own leave the feel as it is |
 | CHORDS: South | The list of all chords: your songs, the style's and the general ones |
 | CHORDS: North | Write your own on the Chords screen |
-| CHORDS: West | Back to the chords, and the feel, from before you flipped |
+| CHORDS: West | Back to the chords, and the feel, from before you flipped; the tempo too if the feel had moved it and you have not changed it since |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | The next sound of the family for that player; hold to go through them |
