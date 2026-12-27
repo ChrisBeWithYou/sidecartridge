@@ -2,6 +2,7 @@
  * of its waves and levels, macros, repeats, drum kit, folded partials, and the loudness of each role
  * against the FM engine. Kept short: it runs under an emulator too. */
 #include "test_util.h"
+#include "sc_internal.h"
 #include "band_tables.h"
 #include "sc_quad.h"
 #include "sc_quad_waves.h"
@@ -20,7 +21,7 @@ static void role_song(sc_song *s, uint8_t engine, uint8_t role)
 {
     sc_song_demo(s);
     sc_seat_default(&s->seats[0], role);
-    s->seats[0].level = 1.0f;
+    s->seats[0].level = 1.0f / SC_OUTPUT_GAIN; /* the sound itself, not the limiter */
     sc_song_set_engine(s, engine);
     s->seats[0].patch.character = SC_CHAR_CLEAN;
 }
@@ -494,7 +495,7 @@ static void test_takeover(void)
 
 /* A band that steals voices all the time (chords and section with two each, long repeats): pass 2
  * equals pass 3, a second engine at another block size agrees, nothing is dropped, and the mix
- * stays under the limiter. test_bank plays every style. */
+ * stays under the ceiling. test_bank plays every style. */
 static void test_styles(void)
 {
     float loudest = 0.0f;
@@ -526,7 +527,7 @@ static void test_styles(void)
         CHECK_MSG(!memcmp(b[0] + 2 * L, b[0] + 4 * L, sizeof(float) * 2 * L),
                   "%s: pass 2 and 3 differ", sc_style_id(style));
         const float p = buf_peak(b[0], 6 * L);
-        CHECK_MSG(clean_numbers(b[0], 6 * L) && p > 0.05f && p < 0.95f, "%s peak %f",
+        CHECK_MSG(clean_numbers(b[0], 6 * L) && p > 0.05f && p <= 0.95f, "%s peak %f",
                   sc_style_id(style), (double)p);
         if (p > loudest) loudest = p;
         free(b[0]);

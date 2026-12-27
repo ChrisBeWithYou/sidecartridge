@@ -10,6 +10,7 @@
 #define ENGINE_ALIGN   64u
 #define LIMIT_CEILING  0.95f   /* the limiter never lets a sample past this */
 #define LIMIT_RELEASE_S 0.08f
+#define SIDE_RELEASE_S 0.03f   /* the width comes back sooner than the level: see master() */
 #define GAIN_GLIDE_S   0.01f
 #define LIVE_GAIN      0.25f   /* seat gain for live notes before any song */
 
@@ -43,6 +44,7 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     e->lookahead = ((int64_t)cfg->sample_rate * SC_LOOKAHEAD_MS + 999) / 1000;
     e->lim_env = 0.0f;
     e->lim_release = 1.0f - 1.0f / (LIMIT_RELEASE_S * (float)cfg->sample_rate);
+    e->side_release = 1.0f - 1.0f / (SIDE_RELEASE_S * (float)cfg->sample_rate);
     e->gain_step = 1.0f / (GAIN_GLIDE_S * (float)cfg->sample_rate);
 
     sc_cmd_ring_init(&e->cmds);
@@ -666,22 +668,31 @@ static void ride(sc_engine *e, int64_t at, uint32_t len, const uint8_t mixed[SC_
     }
 }
 
-/* From the mix to the output: width, limiter, peaks. `wide`: side_out holds something.
+/* From the mix to the output: gain, width, limiter, peaks. `wide`: side_out holds something.
+ *
+ * SC_OUTPUT_GAIN comes in here, behind everything that makes sound and ahead of the limiter. Earlier, it
+ * would drive tape and record harder than they are tuned for and leave their noise, which has a level of its
+ * own, 6 dB lower against the band; echo and room would have to be raised as well. Later, nothing would hold
+ * the peaks. The middle, the side (a seat wired to one speaker is in it) and the stem all get it, so what
+ * they are to each other stays. One-shots do without: they are levelled by their own rule
+ * (sc_print_file.c) to what the output holds already.
  *
  * The limiter has two steps. The first is the mono one: instant attack, smooth release, set by
  * the middle and applied to the middle and the side alike, so to both channels. Only if a channel
  * would still go past the ceiling the side gives way, again to both channels alike: a mix driven
- * too hot gets narrower, it never leans over, and its mono sum stays what it was. */
+ * too hot gets narrower, it never leans over, and its mono sum stays what it was. A drum at the ceiling
+ * leaves the side no room at all, so the band is mono for that moment; the width then comes back at a rate
+ * of its own, faster than the level, or it would shut and open for a quarter of a second at every kick. */
 static void master(sc_engine *e, float *out, uint32_t len, bool wide, bool solo, float peak[SC_CHANNELS])
 {
-    const float ceiling = LIMIT_CEILING;
-    const float rel = e->lim_release, step = e->gain_step;
+    const float ceiling = LIMIT_CEILING, drive = e->slice.len ? 1.0f : SC_OUTPUT_GAIN;
+    const float rel = e->lim_release, side_rel = e->side_release, step = e->gain_step;
     const float width_to = target_width(e);
     float env = e->lim_env, narrow = e->lim_narrow, width = e->width;
     float pl = peak[0], pr = peak[1];
 
     for (uint32_t i = 0; i < len; ++i) {
-        float m = e->mid_out[0][i], stem = solo ? e->mid_out[1][i] : 0.0f;
+        float m = e->mid_out[0][i] * drive, stem = solo ? e->mid_out[1][i] * drive : 0.0f;
         float gain = 1.0f;
         float a = fabsf(m);
         env *= rel;
@@ -707,10 +718,10 @@ static void master(sc_engine *e, float *out, uint32_t len, bool wide, bool solo,
 
         if (width != width_to)
             width = glide(width, width_to, step);
-        gain *= width;
+        gain *= width * drive;
         const float s = e->side_out[0][i] * gain;
         const float room = ceiling - fabsf(m), as = fabsf(s);
-        narrow *= rel;
+        narrow *= side_rel;
         if (as > room && 1.0f - room / as > narrow)
             narrow = 1.0f - room / as;
         const float keep = 1.0f - narrow;

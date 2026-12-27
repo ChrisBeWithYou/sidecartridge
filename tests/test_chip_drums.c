@@ -1,6 +1,7 @@
 /* Chip engine on a drums seat: every drum voice sounds, ends in exact silence, is
  * deterministic, follows velocity, and sits in the right part of the spectrum. */
 #include "test_util.h"
+#include "sc_internal.h"
 #include "band_tables.h"
 
 #define RATE  48000u
@@ -28,12 +29,12 @@ static void drum_song(sc_song *s, float tone, float shape, float motion)
 {
     sc_song_demo(s);
     sc_seat_default(&s->seats[SEAT], SC_SEAT_DRUMS);
-    s->seats[SEAT].level = 1.0f;
+    s->seats[SEAT].level = 1.0f / SC_OUTPUT_GAIN; /* the sound itself, not the limiter */
     s->seats[SEAT].patch.character = SC_CHAR_CLEAN; /* no DC blocker: zeros stay zeros */
     s->seats[SEAT].patch.macros[SC_MACRO_TONE] = tone;
     s->seats[SEAT].patch.macros[SC_MACRO_SHAPE] = shape;
     s->seats[SEAT].patch.macros[SC_MACRO_MOTION] = motion;
-    s->seats[0].level = 1.0f;
+    s->seats[0].level = 1.0f / SC_OUTPUT_GAIN;
     s->seats[0].muted = 0;
     s->seats[0].patch.character = SC_CHAR_CLEAN;
 }

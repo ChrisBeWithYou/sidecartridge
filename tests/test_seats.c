@@ -158,10 +158,12 @@ static void test_flags_and_helpers(void)
 
     /* an added enabled seat with a role plays (a second chords seat doubles it) */
     sc_song_demo(&a);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        a.seats[i].level /= SC_OUTPUT_GAIN; /* clear of the limiter: peaks are compared */
+    b = a;
     a.seats[4] = a.seats[SC_SEAT_CHORDS];
     a.seats[4].enabled = 1;
     float *re = render_loops(&a, 1, &L);
-    sc_song_demo(&b);
     float *rf = render_loops(&b, 1, &L);
     CHECK(buf_peak(re, 2 * L) > buf_peak(rf, 2 * L));
     free(re); free(rf);

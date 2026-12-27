@@ -1,6 +1,7 @@
 /* Voice choice per seat (sc_patch.voice): 0 is the seat's own voice sample for sample, another
  * value changes that seat and no other, and drums stay drums. Every engine. */
 #include "test_util.h"
+#include "sc_internal.h"
 
 #define FRAMES 96000u /* two seconds: chords, bass and arp all play in it */
 #define RATE   48000u
@@ -64,6 +65,8 @@ static void test_one_seat(uint8_t engine)
     test_engine e = te_make(RATE, 512);
     sc_song s, t;
     sc_song_demo(&s);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        s.seats[i].level /= SC_OUTPUT_GAIN; /* clear of the limiter, which goes by the whole mix */
     sc_song_set_engine(&s, engine);
     static const uint8_t playing[3] = { SC_SEAT_CHORDS, SC_SEAT_BASS, SC_SEAT_ARP };
     for (int k = 0; k < 3; ++k)

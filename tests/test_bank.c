@@ -144,6 +144,8 @@ static void test_styles(void)
                 CHECK(s.seats[i].level == was.seats[i].level && s.seats[i].role == was.seats[i].role &&
                       !memcmp(&s.seats[i].feel, &was.seats[i].feel, sizeof s.seats[i].feel));
             s.seats[SC_SEAT_ARP].enabled = 0;
+            for (int i = 0; i < SC_MAX_SEATS; ++i)
+                s.seats[i].level /= SC_OUTPUT_GAIN; /* the peak is asked for ahead of the gain and the limiter */
             const size_t L = (size_t)sc_song_loop_frames(&s, RATE);
             test_engine t = te_make(RATE, 512u);
             te_post_song(&t, &s);

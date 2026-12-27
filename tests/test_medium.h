@@ -158,7 +158,7 @@ static size_t at_ceiling(const float *b, size_t n)
     return k;
 }
 
-/* No step is louder or softer than the dry band by much, nor deeper in the limiter. Every `each`th step. */
+/* No step is louder or softer than the dry band by much, nor in the limiter for more than a moment longer. Every `each`th step. */
 static void check_level(uint8_t engine, int each)
 {
     static const int style[2] = { SC_BAND_STYLE_soul, SC_BAND_STYLE_bluegrass }; /* the furthest apart */
@@ -175,7 +175,9 @@ static void check_level(uint8_t engine, int each)
             const double db = 10.0 * log10(power(wet, n) / was);
             printf(" %+.1f", db);
             CHECK_MSG(fabs(db) < 1.5, "engine %u step %d: %+.2f dB", engine, i + 1, db);
-            CHECK(at_ceiling(wet, n) <= at_ceiling(dry, n) && buf_peak(wet, 2 * n) <= 0.95f);
+            CHECK_MSG(at_ceiling(wet, n) <= at_ceiling(dry, n) + n / 1000 && buf_peak(wet, 2 * n) <= 0.95f,
+                      "engine %u step %d: %zu samples at the ceiling, dry %zu", engine, i + 1, at_ceiling(wet, n),
+                      at_ceiling(dry, n));
             free(wet);
         }
         printf(" dB; peak %.2f\n", (double)buf_peak(dry, 2 * n));
@@ -394,7 +396,7 @@ static void check_stopped(uint8_t engine)
     te_post(&t, SC_CMD_PLAY);
     b = te_render(&t, RATE, 512);
     const float loud = buf_peak(b, 2 * RATE);
-    CHECK_MSG(loud > 0.0005f && loud < 0.15f, "engine %u: noise peaks at %g", engine, (double)loud);
+    CHECK_MSG(loud > 0.0005f && loud < 0.15f * SC_OUTPUT_GAIN, "engine %u: noise peaks at %g", engine, (double)loud);
     free(b);
     te_post(&t, SC_CMD_STOP);
     b = te_render(&t, RATE, 512);

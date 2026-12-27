@@ -65,6 +65,7 @@ set(SC_TESTS
   test_room
   test_tape
   test_vinyl
+  test_output
 )
 
 foreach(t IN LISTS SC_TESTS)

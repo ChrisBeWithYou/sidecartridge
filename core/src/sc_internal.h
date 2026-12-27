@@ -30,6 +30,12 @@
 #define SC_TICKS_PER_BAR SC_TICKS_PER_BAR_44
 #define SC_STEP_TICKS   SC_TICKS_PER_16
 #define SC_MIX_CENTRE   0.70710678f  /* equal-power centre: cos(pi/4) */
+/* How loud the band leaves the engine: +6 dB on the finished mix, for the line input of a sampler. Applied
+ * once, in master() in sc_engine.c. A power of two, so it is exact: below the limiter every sample is just
+ * twice what it was. Another value can be given to a build to compare (1.0f: the level before this). */
+#ifndef SC_OUTPUT_GAIN
+#define SC_OUTPUT_GAIN  2.0f
+#endif
 
 /* ---- Song timing helpers (sc_song.c) ------------------------------------ */
 
@@ -340,6 +346,7 @@ struct sc_engine {
 
     float    lim_env;
     float    lim_release;
+    float    side_release;
     float    lim_narrow;    /* how much of the side the limiter holds back, 0..1 */
     float    gain_step;
     float    peak_acc[SC_CHANNELS];

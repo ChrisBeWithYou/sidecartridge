@@ -125,7 +125,7 @@ static void test_every_style(void)
 {
     static const char *const tiers[] = { "sparse", "groove", "full" };
     CHECK(sc_style_count() == SC_BAND_STYLE_COUNT);
-    printf("peak per style, whole band with drums (limiter works above 0.950):\n");
+    printf("peak per style, whole band with drums, ahead of the output gain:\n");
     FOR_PLAYED_STYLES(k, 2) {
         printf("  %-14s", sc_style_id(k));
         for (int tier = 0; tier < 3; ++tier) {
@@ -136,9 +136,10 @@ static void test_every_style(void)
             s.seats[SC_SEAT_ARP].enabled = s.seats[SC_SEAT_ARP].feel.pattern > 0;
             snprintf(what, sizeof what, "%s %s", sc_style_id(k), tiers[tier]);
             outcome o = play(&s, what);
-            CHECK_MSG(o.env <= 0.95f, "%s: the limiter works, level %.3f", what, (double)o.env);
-            CHECK_MSG(o.peak < 0.7079f, "%s peaks at %.3f, above -3 dBFS", what, (double)o.peak);
-            printf("  %s %.3f", tiers[tier], (double)o.peak);
+            const float level = o.env / SC_OUTPUT_GAIN;
+            CHECK_MSG(o.peak <= 0.95f, "%s goes past the ceiling, %.3f", what, (double)o.peak);
+            CHECK_MSG(level < 0.7079f, "%s peaks at %.3f, above -3 dBFS", what, (double)level);
+            printf("  %s %.3f", tiers[tier], (double)level);
         }
         printf("\n");
     }
