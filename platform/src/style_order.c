@@ -9,7 +9,7 @@
 /* The first of a family is where a jump lands, so it is the one the family is known by. The last of one
  * and the first of the next are chosen to go together as well. */
 static const struct { const char *id; uint8_t family; } table[] = {
-    { "soul", STYLES_SOUL }, /* what START plays: the first of all */
+    { "soul", STYLES_SOUL }, /* the first of all: the ready band where no loop was drawn */
     { "gospel", STYLES_SOUL },
     { "funk", STYLES_SOUL },
     { "city-pop", STYLES_SOUL },

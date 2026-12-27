@@ -10,7 +10,7 @@
  * frame, of the press and of the moment the band is heard, so a late frame shows what belongs
  * there and nothing runs behind.
  *
- * Along the bottom stands what can be done: START plays a ready band, CONTINUE the last song, LOAD
+ * Along the bottom stands what can be done: START goes on with the band heard, CONTINUE the last song, LOAD
  * shows the saved ones, NEW is a blank song, EXIT ends the app. The last song is pointed at when there is one, else
  * START, so any button gets the band playing; only the D-pad does not: it points at another.
  *
