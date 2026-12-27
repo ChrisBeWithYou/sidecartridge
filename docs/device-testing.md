@@ -250,6 +250,8 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     band plays, turn the switch off (North) and on (South): is the difference clear from the next bar
     line, in headphones and over the speaker, and without a click? Which one would you rather sample?
     Does the name say what you hear? On the wavetable chip the switch must say NOT HERE.
+    One step further left is PUMP: turn it up to MAX while the band plays. Does the band dip with the kick, and
+    still do it with the drums muted (hold L1, Left)? Is MAX too much, and does the name say what it does?
     Result: ____________________
 
 12d. **Effect hits and separate files.** While the band plays, tap R1, press Right until WHAT says EFFECT

@@ -126,8 +126,8 @@ opens on the row used last.
 | PLAYERS: West | Another sound for that player; hold to go through them |
 | PLAYERS: L2 (tap) / R2 | To the family of sounds before / after |
 | PLAYERS: L2 (hold) | Another chip, for that player alone |
-| EFFECTS: Left / Right | Pick an effect: SPACE or TONE |
-| EFFECTS: South / North | More / less of it |
+| EFFECTS: Left / Right | Pick an effect: SPACE, TONE or PUMP, or the RAW CHIP switch |
+| EFFECTS: South / North | More / less of it; RAW CHIP on / off |
 | EFFECTS: West | As much as the style has |
 | Band page: East | Close it |
 

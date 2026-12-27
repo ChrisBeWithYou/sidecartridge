@@ -219,6 +219,7 @@ int         fx_waits(const sc_song *want, const sc_song *heard, int which);
 /* What a song has now, and what its style gives it: 0..100. */
 int         fx_now(const sc_song *song, int which);
 int         fx_home(const sc_song *song, int which);
+int         fx_value(const sc_song *song, int which); /* as the song stores it: -100..100 from the style's */
 /* Carries out REQ_FX on a pick for each effect. Stops at both ends. Returns 0 when nothing
  * changed. `home` is the style's amount. */
 int         fx_change(uint8_t pick[FX_COUNT], int which, int dir, int home);

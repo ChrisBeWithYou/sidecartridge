@@ -48,8 +48,10 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
 - **The band page.** Chip, style and how busy it is, chords, who plays and the sound each player
   has, all on one page. Flip through a style's own progressions as you flip through the styles. Every style brings its own instruments, and each player has a shelf of
   others to pick from, sorted into families; a drummer has five kits.
-- **Two effects for the whole band.** SPACE is echo and a room, TONE closes a filter and adds
-  dirt. Every style sets its own amounts; turn them up or down, or leave them to the style.
+- **Three effects for the whole band.** SPACE is echo and a room, TONE closes a filter and adds
+  dirt, and PUMP makes the band dip with the kick, also with the drums out, so there is room for a
+  kick of your own; the lead does not dip. Every style sets its own amounts; turn them up or down, or
+  leave them to the style.
 - **The sound of the old hardware.** The RAW CHIP switch beside the effects, on in a new song, plays
   the old chips without a room or a filter, with one echo and with players far left and right.
 - **Melody.** Hold R1 and the D-pad and the face buttons play eight notes that fit the chord
@@ -235,7 +237,7 @@ the app instead.
 | PLAYERS: L2 (tap) / R2 | The family of sounds before / after |
 | PLAYERS: L2 (hold) | The next chip, for that player alone |
 | PLAYERS: Select + West | Back to the sound the style gives that player, on the band's chip |
-| EFFECTS: Left / Right | Pick SPACE, TONE or RAW CHIP |
+| EFFECTS: Left / Right | Pick SPACE, TONE, PUMP or RAW CHIP |
 | EFFECTS: South / North | More / less of it; RAW CHIP on / off |
 | EFFECTS: West | Back to the amount the style gives it |
 | East, or L1 (tap) | Close the page |

@@ -490,12 +490,17 @@ const char *fx_word(int step)
 
 int fx_home(const sc_song *song, int which)
 {
-    return which == FX_SPACE ? sc_song_space_home(song) : sc_song_tone_home(song);
+    return which == FX_SPACE ? sc_song_space_home(song) : which == FX_TONE ? sc_song_tone_home(song) : sc_song_pump_home(song);
+}
+
+int fx_value(const sc_song *song, int which)
+{
+    return which == FX_SPACE ? song->space : which == FX_TONE ? song->tone : song->pump;
 }
 
 int fx_now(const sc_song *song, int which)
 {
-    const int home = fx_home(song, which), by = which == FX_SPACE ? song->space : song->tone;
+    const int home = fx_home(song, which), by = fx_value(song, which);
     return by < 0 ? (home * (100 + by) + 50) / 100 : home + ((100 - home) * by + 50) / 100;
 }
 
@@ -547,8 +552,19 @@ int fx_heard(const sc_song *song, int which)
 
 const char *fx_name(int which)
 {
-    static const char *const name[FX_STOPS] = { "SPACE", "TONE", FX_HARD_NAME };
+    static const char *const name[FX_STOPS] = { "SPACE", "TONE", "PUMP", FX_HARD_NAME };
     return which >= 0 && which < FX_STOPS ? name[which] : "";
+}
+
+/* Where the dips of PUMP are (sc_shape.c): on the kicks the drummer's part has, whether he is in the band or
+ * not; on every beat when the style wants that or there is no such part. */
+static int pump_on_beats(const sc_song *song)
+{
+    int seat = sc_song_find_seat(song, SC_SEAT_DRUMS);
+    for (int i = 0; seat < 0 && i < SC_MAX_SEATS; ++i)
+        if (song->seats[i].role == SC_SEAT_DRUMS)
+            seat = i;
+    return song->pump_four || seat < 0 || !song->seats[seat].feel.pattern;
 }
 
 const char *fx_about(const sc_song *song, int which)
@@ -559,6 +575,8 @@ const char *fx_about(const sc_song *song, int which)
     if (which == FX_TONE)
         return mode == HARD_ALL ? "not heard with " FX_HARD_NAME " on"
                                 : mode == HARD_SOME ? "filter and drive for some" : "filter and drive";
+    if (which == FX_PUMP)
+        return pump_on_beats(song) ? "dips on every beat, drums in or out" : "dips with the kick, drums in or out";
     if (who == HARD_NONE)
         return song->hardware ? "ON again with an old chip" : "OFF with an old chip too";
     return who == HARD_SOME ? "for those on an old chip" : "as the old chips sounded";
@@ -587,6 +605,8 @@ void fx_apply(const uint8_t pick[FX_COUNT], sc_song *song)
         sc_song_set_space(song, (uint8_t)fx_amount_of(pick[FX_SPACE]));
     if (pick[FX_TONE] != FX_FOLLOW)
         sc_song_set_tone(song, (uint8_t)fx_amount_of(pick[FX_TONE]));
+    if (pick[FX_PUMP] != FX_FOLLOW)
+        sc_song_set_pump(song, (uint8_t)fx_amount_of(pick[FX_PUMP]));
 }
 
 int picker_fill_more(int *asked, double held_ms, double since_bar_ms, double to_bar_ms)

@@ -93,6 +93,7 @@ static const field k_band[] = {
     { "chords-tone", K_FLOAT, offsetof(song_band, chords_tone), 0, 1, 1, "style", -1, NULL },
     { "set-tone", K_U8, offsetof(song_band, set_tone), 0, 100, 100, "style", SONG_AS_STYLE, NULL },
     { "set-space", K_U8, offsetof(song_band, set_space), 0, 100, 100, "style", SONG_AS_STYLE, NULL },
+    { "set-pump", K_U8, offsetof(song_band, set_pump), 0, 100, 100, "style", SONG_AS_STYLE, NULL },
     BAND("melody-frozen", K_YESNO, melody_frozen, 0, 1)
 };
 
@@ -178,7 +179,7 @@ void song_doc_init(song_doc *d)
     d->band.style = d->band.progression = -1;
     d->kept.progression = d->kept.other_style = -1;
     d->band.tier = SC_TIER_GROOVE;
-    d->band.richness = d->band.set_tone = d->band.set_space = SONG_AS_STYLE;
+    d->band.richness = d->band.set_tone = d->band.set_space = d->band.set_pump = SONG_AS_STYLE;
     d->band.drummer = 1;
     d->band.chords_tone = -1.0f;
     sc_song_compile(&d->song);

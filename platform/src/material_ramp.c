@@ -465,6 +465,26 @@ static void ramp_shadow(gfx *g, float cx, float feet, float size, float lift)
 
 /* ---- Effects ------------------------------------------------------------------------- */
 
+static void ramp_ball(gfx *g, const mat_effect *e, float cx, float cy, float r, uint32_t c, double hit)
+{
+    float pts[32];
+    mat_shape s;
+    for (int i = 0; i < 16; ++i) {
+        const float a = 2.0f * PI_F * ((float)i + 0.5f) / 16.0f;
+        pts[2 * i] = cx + r * cosf(a);
+        pts[2 * i + 1] = cy + r * sinf(a);
+    }
+    memset(&s, 0, sizeof s);
+    s.pts = pts;
+    s.n = 16;
+    s.colour = c;
+    s.ground = e->ground;
+    s.hit = hit;
+    s.phase = 1.0;
+    s.keyline = 1;
+    ramp_fill(g, &s);
+}
+
 /* Balls going off into the room, each smaller and dimmer. */
 static void ramp_space(gfx *g, const mat_effect *e)
 {
@@ -477,36 +497,19 @@ static void ramp_space(gfx *g, const mat_effect *e)
         const fx_square *q = &fx_space_shape[k];
         const float r = 0.5f * (float)(q->size * u), cx = (float)(e->x + q->x * u) + r;
         const float cy = (float)(e->y + q->y * u) + r - (k ? 0.0f : (float)even(4.0f * (float)(e->jump * u)));
-        float pts[32];
         if (q->size < 4) {
             gfx_rect(g, (int)(cx - r), (int)(cy - r), q->size * u, q->size * u,
                      material_mix(material_mix(e->accent, e->ground, 0.09 * k), SC_RGB(0xFFFFFF), 0.5 * e->light[k]));
             continue;
         }
-        for (int i = 0; i < 16; ++i) {
-            const float a = 2.0f * PI_F * ((float)i + 0.5f) / 16.0f;
-            pts[2 * i] = cx + r * cosf(a);
-            pts[2 * i + 1] = cy + r * sinf(a);
-        }
-        mat_shape s;
-        memset(&s, 0, sizeof s);
-        s.pts = pts;
-        s.n = 16;
-        s.colour = k ? material_mix(e->accent, e->ground, 0.09 * k) : theme_dark.ink;
-        s.ground = e->ground;
-        s.hit = e->light[k];
-        s.phase = 1.0;
-        s.keyline = 1;
-        ramp_fill(g, &s);
+        ramp_ball(g, e, cx, cy, r, k ? material_mix(e->accent, e->ground, 0.09 * k) : theme_dark.ink, e->light[k]);
     }
 }
 
 /* The hill in the light of the horizon: a bright rim, its foot dithered into the dark. */
-static void ramp_tone(gfx *g, const mat_effect *e)
+static void ramp_hill(gfx *g, const mat_effect *e, const int high[FX_COLUMNS])
 {
-    int high[FX_COLUMNS];
     const int u = e->unit, w = 2 * u, foot = e->y + FX_UNITS * u;
-    const int gone = fx_tone_heights(e->n, (int)(2.0 * e->lift + 0.5), high);
     const uint32_t rim = material_mix(e->accent, SC_RGB(0xFFFFFF), 0.72);
     for (int i = 0; i < FX_COLUMNS; ++i) {
         const int x = e->x + i * w, h = high[i] * u, low = high[i] < FX_LEVEL ? h : FX_LEVEL * u;
@@ -520,14 +523,35 @@ static void ramp_tone(gfx *g, const mat_effect *e)
         if (i && high[i] > high[i - 1]) /* the side that faces the light */
             gfx_rect(g, x, foot - h, PX, (high[i] - high[i - 1]) * u, rim);
     }
+}
+
+static void ramp_tone(gfx *g, const mat_effect *e)
+{
+    int high[FX_COLUMNS];
+    const int u = e->unit, w = 2 * u, foot = e->y + FX_UNITS * u;
+    const int gone = fx_tone_heights(e->n, (int)(2.0 * e->lift + 0.5), high);
+    ramp_hill(g, e, high);
     for (int i = gone; i < FX_COLUMNS; i += 2)
         gfx_rect(g, e->x + i * w, foot - FX_LEVEL * u, w, PX, theme_dark.sec);
+}
+
+static void ramp_pump(gfx *g, const mat_effect *e)
+{
+    int high[FX_COLUMNS];
+    const float r = 0.5f * (float)(FX_KICK * e->unit);
+    fx_pump_heights(e->n, high);
+    ramp_hill(g, e, high);
+    for (int i = 0; i < FX_KICKS; ++i)
+        ramp_ball(g, e, (float)(e->x + fx_kick_x(i) * e->unit) + r, (float)(e->y + fx_kick_y(e->n, e->jump) * e->unit) + r,
+                  r, e->accent, e->light[0]);
 }
 
 static void ramp_effect(gfx *g, const mat_effect *e)
 {
     if (e->which == FX_SPACE)
         ramp_space(g, e);
+    else if (e->which == FX_PUMP)
+        ramp_pump(g, e);
     else
         ramp_tone(g, e);
 }

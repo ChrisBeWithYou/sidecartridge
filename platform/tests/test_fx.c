@@ -101,6 +101,30 @@ static void test_tone(void)
     }
 }
 
+static void test_pump(void)
+{
+    int all[FX_STEPS + 1][FX_COLUMNS];
+    for (int n = 0; n <= FX_STEPS; ++n) {
+        int low = FX_LEVEL;
+        fx_pump_heights(n, all[n]);
+        for (int i = 0; i < FX_COLUMNS; ++i) {
+            CHECK(all[n][i] > 0 && all[n][i] <= FX_LEVEL && (n || all[n][i] == FX_LEVEL)); /* off: flat */
+            low = all[n][i] < low ? all[n][i] : low;
+            all[n][i] = (all[n][i] + 1) / 2 * 2; /* as the coarse looks draw it */
+        }
+        for (int k = 0; k < n; ++k)
+            CHECK(memcmp(all[k], all[n], sizeof all[n]) != 0); /* each step is another picture */
+        for (int k = 0; k < FX_KICKS; ++k) {
+            const int x = fx_kick_x(k), on = fx_kick_y(n, 1.0), up = fx_kick_y(n, 0.0);
+            CHECK(x >= 0 && x % 2 == 0 && x + FX_KICK <= FX_UNITS && up >= 0 && up < on && on % 2 == 0 && up % 2 == 0);
+            for (int i = x / 2; i < (x + FX_KICK) / 2; ++i) /* on the beat it stands on the floor of the dip */
+                CHECK(on + FX_KICK == FX_UNITS - all[n][i] && all[n][i] == (low + 1) / 2 * 2);
+            CHECK(x == 0 || all[n][x / 2 - 1] == FX_LEVEL); /* it has come all the way back before each */
+        }
+    }
+    CHECK(fx_kick_y(3, -1.0) == fx_kick_y(3, 0.0) && fx_kick_y(3, 2.0) == fx_kick_y(3, 1.0));
+}
+
 static void test_small(void)
 {
     for (int e = 0; e < FX_STOPS; ++e) {
@@ -122,6 +146,7 @@ int main(void)
     test_layout();
     test_space();
     test_tone();
+    test_pump();
     test_small();
     printf("test_fx: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

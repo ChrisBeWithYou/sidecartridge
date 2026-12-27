@@ -1242,7 +1242,7 @@ static void test_hardware_switch(void)
     for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine)
         for (int mixed = 0; mixed < 2; ++mixed)
             for (int on = 0; on < 2; ++on) {
-                const uint8_t pick[FX_COUNT] = { FX_FOLLOW, FX_FOLLOW };
+                const uint8_t pick[FX_COUNT] = { FX_FOLLOW, FX_FOLLOW, FX_FOLLOW };
                 fx_song(&s, pick, 0);
                 for (int i = 0; i < SC_MAX_SEATS; ++i)
                     s.seats[i].patch.engine = (uint8_t)engine;
@@ -1254,7 +1254,7 @@ static void test_hardware_switch(void)
                 seen[who] = 1;
                 CHECK(who == (mixed ? HARD_SOME : old ? HARD_ALL : HARD_NONE));
                 CHECK(hard_all(&s) == (on && old && !mixed));
-                CHECK(fx_heard(&s, FX_SPACE) && fx_heard(&s, FX_TONE) == !hard_all(&s) && fx_heard(&s, FX_HARD) == (who != HARD_NONE));
+                CHECK(fx_heard(&s, FX_SPACE) && fx_heard(&s, FX_TONE) == !hard_all(&s) && fx_heard(&s, FX_PUMP) && fx_heard(&s, FX_HARD) == (who != HARD_NONE));
 
                 /* it turns one way at a time, and not at all where nobody has a use for it */
                 for (int dir = -1; dir <= 1; ++dir) {
@@ -1266,7 +1266,7 @@ static void test_hardware_switch(void)
                 CHECK(!strcmp(fx_about(&s, FX_SPACE), "echo and a room") == (!on || who == HARD_NONE));
                 CHECK(!strcmp(fx_about(&s, FX_TONE), "filter and drive") == (!on || who == HARD_NONE));
                 for (int e = 0; e < FX_STOPS; ++e) {
-                    CHECK(fx_name(e)[0] && font_measure(FONT_UI_M, fx_name(e)) <= 136);
+                    CHECK(fx_name(e)[0] && font_measure(FONT_UI_M, fx_name(e)) <= 116); /* its panel */
                     CHECK(font_measure(FONT_UI_M, fx_about(&s, e)) <= 400);
                     for (int set = 0; set < 2; ++set) /* clear of the buttons beside it */
                         CHECK(font_measure(FONT_UI_M, fx_state(&s, e, set, set - 1)) <= 380);
@@ -1277,6 +1277,7 @@ static void test_hardware_switch(void)
                 CHECK(!fx_waits(&s, &s, FX_HARD) && !fx_waits(&s, &s, FX_SPACE) && !fx_waits(&s, &s, FX_TONE));
                 CHECK(fx_waits(&other, &s, FX_HARD) == 1 || who == HARD_NONE);
                 CHECK(fx_waits(&other, &s, FX_SPACE) == (who != HARD_NONE) && fx_waits(&other, &s, FX_TONE) == (who != HARD_NONE));
+                CHECK(!fx_waits(&other, &s, FX_PUMP) && !strcmp(fx_about(&other, FX_PUMP), fx_about(&s, FX_PUMP))); /* it goes on */
             }
     CHECK(seen[HARD_NONE] && seen[HARD_SOME] && seen[HARD_ALL]);
 
@@ -1303,7 +1304,7 @@ static void test_hardware_switch(void)
 static void test_effects(void)
 {
     static sc_song s, own;
-    uint8_t pick[FX_COUNT] = { FX_FOLLOW, FX_FOLLOW };
+    uint8_t pick[FX_COUNT];
     /* steps: there and back, and the style's mark for 0, 1, 50 and 100 */
     for (int n = 0; n <= FX_STEPS; ++n) {
         CHECK(fx_step_of(fx_amount_of(n)) == n && fx_word(n)[0]);
@@ -1319,16 +1320,17 @@ static void test_effects(void)
         for (int e = 0; e < FX_COUNT; ++e) {
             memset(pick, FX_FOLLOW, sizeof pick);
             fx_song(&own, pick, style);
-            CHECK(own.space == 0 && own.tone == 0); /* untouched: exactly the style's */
+            CHECK(own.space == 0 && own.tone == 0 && own.pump == 0); /* untouched: exactly the style's */
             const int home = fx_home(&own, e);
             CHECK(fx_now(&own, e) == home);
             some |= (home > 0) << e;
-            /* every step is what the song says it is, and touches the other effect not at all */
+            /* every step is what the song says it is, and touches the other effects not at all */
             for (int n = 0; n <= FX_STEPS; ++n) {
                 pick[e] = (uint8_t)n;
                 fx_song(&s, pick, style);
                 CHECK(fx_step_of(fx_now(&s, e)) == n && fx_home(&s, e) == home);
-                CHECK(fx_now(&s, !e) == fx_now(&own, !e));
+                for (int o = 0; o < FX_COUNT; ++o)
+                    CHECK(o == e || (fx_now(&s, o) == fx_now(&own, o) && fx_value(&s, o) == 0));
             }
             /* from the style's step up to the end and down to the other, one at a time */
             memset(pick, FX_FOLLOW, sizeof pick);
@@ -1337,13 +1339,15 @@ static void test_effects(void)
             CHECK(fx_change(pick, e, 1, home) == 0); /* it does not go round */
             for (int n = pick[e] == FX_FOLLOW ? FX_STEPS : pick[e]; n > 0; --n)
                 CHECK(fx_change(pick, e, -1, home) == 1 && pick[e] == n - 1);
-            CHECK(fx_change(pick, e, -1, home) == 0 && pick[!e] == FX_FOLLOW);
+            CHECK(fx_change(pick, e, -1, home) == 0);
+            for (int o = 0; o < FX_COUNT; ++o)
+                CHECK(o == e || pick[o] == FX_FOLLOW);
             /* West lets go, once, and the exact value is back */
             CHECK(fx_change(pick, e, 0, home) == 1 && pick[e] == FX_FOLLOW && fx_change(pick, e, 0, home) == 0);
             fx_song(&s, pick, style);
-            CHECK(s.space == 0 && s.tone == 0);
+            CHECK(s.space == 0 && s.tone == 0 && s.pump == 0);
         }
-    CHECK(some == (1 << FX_COUNT) - 1); /* some style uses each */
+    CHECK((some & (1 << FX_SPACE)) && (some & (1 << FX_TONE))); /* some style uses each; for PUMP see below */
 
     /* another style: what was set stays, the other goes along */
     const int wave = style_of("synthwave"), jazz = style_of("jazz");
@@ -1357,6 +1361,42 @@ static void test_effects(void)
     const int home = fx_home(&s, FX_SPACE), same = fx_step_of(home);
     pick[FX_SPACE] = (uint8_t)(same + 1);
     CHECK(fx_change(pick, FX_SPACE, -1, home) == 1 && pick[FX_SPACE] == same);
+}
+
+/* PUMP on a band that has some of its own, whether a style gives it yet or not: the home, every step, a real
+ * none, and the way back. And what the row says of where the dips are. */
+static void test_pump(void)
+{
+    static sc_song own, s;
+    uint8_t pick[FX_COUNT];
+    memset(pick, FX_FOLLOW, sizeof pick);
+    fx_song(&own, pick, style_of("synthwave"));
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        own.seats[i].pump = own.seats[i].role == SC_SEAT_CHORDS ? 30 : own.seats[i].role == SC_SEAT_BASS ? 12 : 0;
+    const int home = fx_home(&own, FX_PUMP);
+    CHECK(home == 40 && fx_now(&own, FX_PUMP) == home && fx_step_of(home) == 2);
+    for (int n = 0; n <= FX_STEPS; ++n) {
+        s = own;
+        pick[FX_PUMP] = (uint8_t)n;
+        fx_apply(pick, &s);
+        CHECK(fx_step_of(fx_now(&s, FX_PUMP)) == n && fx_home(&s, FX_PUMP) == home);
+        CHECK((s.pump == -100) == (n == 0) && (s.pump == 100) == (n == FX_STEPS));
+        CHECK(fx_waits(&s, &own, FX_PUMP) && !fx_waits(&s, &own, FX_TONE));
+    }
+    CHECK(fx_change(pick, FX_PUMP, 0, home) == 1);
+    s = own;
+    fx_apply(pick, &s);
+    CHECK(s.pump == 0 && !fx_waits(&s, &own, FX_PUMP));
+
+    const int drums = sc_song_find_seat(&s, SC_SEAT_DRUMS);
+    CHECK(drums >= 0 && strstr(fx_about(&s, FX_PUMP), "kick"));
+    s.seats[drums].enabled = 0; /* sent home: his part still says where */
+    CHECK(strstr(fx_about(&s, FX_PUMP), "kick") != NULL);
+    s.pump_four = 1;
+    CHECK(strstr(fx_about(&s, FX_PUMP), "every beat") != NULL);
+    s.pump_four = 0;
+    s.seats[drums].feel.pattern = 0;
+    CHECK(strstr(fx_about(&s, FX_PUMP), "every beat") != NULL && fx_waits(&s, &own, FX_PUMP));
 }
 
 /* A held fill button: plays the presses against a bar of 2 s at 60 frames a second. Returns the
@@ -1407,6 +1447,7 @@ int main(void)
     test_stray();
     test_round_trip();
     test_effects();
+    test_pump();
     test_hardware_switch();
     test_fill_hold();
     printf("test_picker: %d checks, %d failures\n", checks, failures);

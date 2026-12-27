@@ -390,9 +390,9 @@ static void band_apply(app *a)
            sc_engine_label((uint8_t)a->band.engine), a->band.style >= 0 ? sc_style_id(a->band.style) : "(demo)", a->band.tier,
            a->band.rich, drummer_word(&a->band), a->band.take, chord_source_name(a->chords.now.source));
     for (int i = 0; i < FX_COUNT; ++i)
-        printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", i == FX_SPACE ? "space" : "tone",
+        printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", fx_name(i),
                a->band.fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
-               i == FX_SPACE ? a->edit.space : a->edit.tone);
+               fx_value(&a->edit, i));
     printf("effects: hardware mode %s, %s\n", a->edit.hardware ? "on" : "off", fx_state(&a->edit, FX_HARD, 0, a->band.style));
 }
 
@@ -1315,8 +1315,8 @@ static void print_log_asked(const app *a)
            (double)plan->tempo_bpm, (unsigned long long)plan->preroll_frames,
            (unsigned long long)plan->loop_frames, (unsigned)plan->loops, (unsigned)plan->seats,
            (unsigned)a->mute_want, (unsigned)a->stats.live_mutes);
-    printf("print:   space %d (song value %d), tone %d (song value %d)\n", fx_now(&a->print_song, FX_SPACE),
-           a->print_song.space, fx_now(&a->print_song, FX_TONE), a->print_song.tone);
+    for (int i = 0; i < FX_COUNT; ++i)
+        printf("print:   %s %d (song value %d)\n", fx_name(i), fx_now(&a->print_song, i), fx_value(&a->print_song, i));
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const sc_seat *s = &a->print_song.seats[i];
         if (s->enabled || s->print)

@@ -12,6 +12,7 @@
 4700 Right
 5100 South
 5400 shot hw-03-tone-refused.bmp
+5450 Right
 5500 Right
 7600 shot hw-04-switch-on.bmp
 # on already: nothing happens; then off, before the bar line and after it
@@ -27,11 +28,14 @@
 12700 South
 15500 shot hw-09-tone-set.bmp
 # on again: what was set by hand waits
+15550 Right
 15600 Right
 15700 South
 19000 shot hw-10-on-again.bmp
+19050 Left
 19100 Left
 19500 shot hw-11-tone-waits.bmp
+19550 Right
 19600 Right
 20900 Down
 21000 Down
@@ -49,6 +53,7 @@
 29500 shot hw-16-space-wave.bmp
 29600 Right
 30000 shot hw-17-tone-wave.bmp
+30050 Right
 30100 Right
 # one player on another chip
 30200 Up
