@@ -72,6 +72,10 @@ included.
 Optional settings go in `conf/sidecartridge.cfg`; copy `sidecartridge.cfg.example` there
 and edit it (audio output device, sample rate, buffer size, face-button swap).
 
+While the app runs, the launch script keeps the processor at full speed so that the sound does not
+crackle, and puts the firmware's own setting back when the app ends. That costs some battery;
+`full_speed = 0` in the config file turns it off.
+
 With `debug = 1` in the config file the app opens on a test readout of audio and button timing,
 and a Select tap switches between it and the Stage. The rows marked "test readout" below are
 for that; without the setting no button leads there.

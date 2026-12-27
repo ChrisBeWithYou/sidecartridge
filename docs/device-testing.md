@@ -93,7 +93,42 @@ system default output, so whatever output Knulli has selected is what you hear.
   folder and set `audio_device =` to the device's number or part of its name.
 - Volume comes from the handheld's own volume buttons.
 
-## 6. Hardware checklist
+## 6. Full speed
+
+Most firmwares let the processor slow down when it has little to do. The app makes its sound in short
+bursts with pauses between them, so the processor slows down in the pauses and the next burst can take too
+long. On an H700-based handheld running Knulli, the built-in benchmark showed blocks of sound that took up
+to 142% of the time they have, which can be heard as a crackle. At full speed no block in 32 rows went
+over, and the slowest took 56%.
+
+So the launch script switches the processor to full speed when the app starts and puts the firmware's own
+setting back when it ends, also after a crash. There is nothing to set in the firmware's menus. It costs some
+battery; how much has not been measured. For the longest battery life put `full_speed = 0` in
+`conf/sidecartridge.cfg`.
+
+To check it, look for the lines in `log.txt` that start with `speed:`, one at the start and one at the end:
+
+```
+speed: policy0 was schedutil, is performance while the app runs (1512 MHz)
+speed: policy0 restored to schedutil (1008 MHz)
+```
+
+The number is the speed at that moment, so the second one varies. A handheld with two kinds of cores has
+two lines each way. Other lines say why nothing was changed: it is switched off in the config file, the
+firmware does not offer `performance`, it was at `performance` already, or the change was refused. The app
+starts in every case.
+
+Over SSH, once while the app runs and once after quitting:
+
+```sh
+grep . /sys/devices/system/cpu/cpufreq/policy*/scaling_governor /sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq
+```
+
+It should say `performance` while the app runs, and afterwards what it said before the app was started.
+If the launch script itself is killed the hard way (`kill -9`), nothing is left to put the setting back:
+restart the handheld, and the firmware sets its own again.
+
+## 7. Hardware checklist
 
 Fill in one line per item. "Not tested" is a fine answer. Send the filled list with
 the `log.txt` and `input-log.csv` files.
@@ -213,6 +248,11 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
 10. **D-pad release feel.** Hold and release each D-pad direction while watching the
     `held:` line and the event list. Does every release register at once? Do you ever
     see a direction stuck as held, or a diagonal you did not mean?
+    Result: ____________________
+
+10a. **Full speed.** Do both `speed:` lines of section 6 stand in `log.txt` after quitting, and does the
+    second name the setting the first one started from? Quit once with Menu + Start and once with EXIT on
+    the start screen. Put the handheld to sleep and wake it while the app runs: is it still at `performance`?
     Result: ____________________
 
 11. **Exit.** Quit with the shortcut. Does the sound stop cleanly, without a click,

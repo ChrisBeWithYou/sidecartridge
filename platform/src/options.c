@@ -99,7 +99,8 @@ static void usage(FILE *f)
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
         "sample_rate, buffer, size, cell, edge_margin, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
         "midi, midi_audio_devices,\n"
-        "screen, debug, title_sound, title_seed, theme, motion, capture_prints, bench.\n");
+        "screen, debug, title_sound, title_seed, theme, motion, capture_prints, bench,\n"
+        "full_speed (read by the handheld's launch script, not by the app).\n");
 }
 
 static void copy_str(char *dst, size_t cap, const char *src)
@@ -175,6 +176,10 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "fast_input")) return parse_bool(val, &o->fast_input);
     if (!strcmp(key, "capture_prints")) return parse_bool(val, &o->capture_prints);
     if (!strcmp(key, "bench"))      return parse_bool(val, &o->bench);
+    if (!strcmp(key, "full_speed")) { /* for the handheld's launch script: only checked here */
+        int unused;
+        return parse_bool(val, &unused);
+    }
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
     if (!strcmp(key, "midi"))       return parse_bool(val, &o->midi);

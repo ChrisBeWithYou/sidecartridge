@@ -16,6 +16,11 @@
 # screen show what was obtained.
 #buffer = 256
 
+# While the app runs the processor is kept at full speed, because the firmware's own setting can slow
+# it down between two bits of sound, and then the sound may crackle. It costs some battery. The
+# firmware's setting comes back when the app ends. 0 leaves the processor alone.
+#full_speed = 1
+
 # 1 swaps South/East and West/North, for controller mappings that follow printed
 # labels instead of positions.
 #face_swap = 0

@@ -91,6 +91,10 @@ but nobody has built it yet.
 - `--capture-prints`: also keeps every live print as a WAV file in `captures/` beside the
   program (`--captures-dir DIR` for another folder): what was sent to the sound output,
   silence included. Config key `capture_prints`.
+- Config key `full_speed`, no option: on a handheld the launch script keeps the processor at full speed
+  while the app runs, because the firmware's setting can slow it down between two bursts of sound work and
+  make a block late. It costs some battery, how much is not measured yet. 0 turns it off. The app only
+  checks the value; on a desktop it does nothing.
 - `--self-test`, `--self-test-quiet`, `--self-test-seconds S`, `--screenshot FILE.bmp`:
   run the self-test.
 
@@ -186,6 +190,15 @@ installed by PortMaster or dropped, unextracted, into the autoinstall folder (on
   `/proc/asound/devices` and `/dev/snd`, into the log. These support the USB audio and
   MIDI checks.
 - `chmod +x` on the binary, because zip extraction drops the exec bit [2].
+- Full speed: before the app starts, every cpufreq policy that offers the `performance` governor is set to
+  it, through `$ESUDO`; what each one had goes back when the app ends. `full_speed = 0` in the config file
+  turns it off. Minimum and maximum frequency and the firmware's settings file are not touched. The log
+  lines start with `speed:`. If the script itself is killed with SIGKILL nothing can restore it, and the next
+  start finds `performance` and leaves it; the firmware sets its own governor again when it boots.
+- The app runs in the background and the script waits for it, with a `trap` for TERM, INT and HUP: the
+  setting goes back at once and the app is told to stop. There is no EXIT trap, because PortMaster's
+  `funcs.txt` has one that ours would replace. `tests/test_launch_script.sh` runs the script against
+  made-up folders (part of `ctest` on Linux, or `bash tests/test_launch_script.sh`).
 - The binary is started with `--fullscreen --no-keyboard`,
   `--size ${DISPLAY_WIDTH}x${DISPLAY_HEIGHT}` and
   `--log-input conf/input-log.csv`.
@@ -200,7 +213,8 @@ The rest follows the template exactly:
 - starts `$GPTOKEYB2 "$BINARY" &`, calls `pm_platform_helper` and ends with
   `pm_finish`.
 
-It does not use `trap` or `pkill`, and it does not set `SDL_AUDIODRIVER` or
+PortMaster's guidelines say to use no `trap` [2]; this script departs from that on purpose, for full speed
+(see above). It does not use `pkill`, and it does not set `SDL_AUDIODRIVER` or
 `SDL_VIDEODRIVER` [2].
 
 What the pieces are:
@@ -270,6 +284,8 @@ Still to do, and required [2][3]:
 - A real 640x480 screenshot from a device, at most 100 KB. The packaged `screenshot.png` is a
   capture from the desktop build at the same size; replace it before submitting.
 - Documented testing on PortMaster's firmware matrix, at 640x480 at least.
+- Asking the PortMaster maintainers whether the `trap` and the change of governor in the launch script are
+  acceptable: their guidelines say no `trap` and do not mention governors (read 2026-12-26).
 - Asking the PortMaster maintainers whether a music tool fits their catalogue.
 
 ## Sources
