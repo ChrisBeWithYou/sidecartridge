@@ -165,6 +165,46 @@ static void test_macros(void)
     }
 }
 
+/* One partial of a held note, over 0.1 to 0.3 s. */
+static double partial(const float *x, double hz)
+{
+    const int n = 9600;
+    double re = 0.0, im = 0.0;
+    for (int i = 0; i < n; ++i) {
+        const double w = x[4800 + i] * (0.5 - 0.5 * cos(2.0 * PI * i / n)), at = 2.0 * PI * hz * i / 48000.0;
+        re += w * cos(at);
+        im += w * sin(at);
+    }
+    return sqrt(re * re + im * im);
+}
+
+/* Feedback is taken behind the level of the operator, also of one that is heard itself. The organ's second
+ * partial comes of nothing else (its other pipes are at 3, 5 and 8), so a soft note has less of it. At full
+ * Tone a loud one stands at fb_max. */
+static void test_touch(void)
+{
+    const sc_engine_api *api = sc_engine_api_get(SC_ENGINE_FM);
+    static const uint16_t vel[3] = { 65535, 32768, 16384 };
+    static const float tones[3] = { 0.0f, 0.3f, 1.0f };
+    static float x[14400];
+    for (int t = 0; t < 3; ++t) {
+        double second[3];
+        for (int k = 0; k < 3; ++k) {
+            const float macros[SC_MACROS] = { tones[t], 0.25f, 0.0f, 0.0f };
+            union { double d; void *p; uint8_t b[SC_VOICE_STATE_MAX]; } v;
+            memset(&v, 0, sizeof v);
+            memset(x, 0, sizeof x);
+            api->voice_init(v.b, 48000);
+            api->note_on(v.b, SC_VOICE_HOLLOW_ORGAN, 60, vel[k], macros);
+            api->render(v.b, x, 14400);
+            second[k] = 20.0 * log10(partial(x, 2.0 * pitch_hz(60)) / partial(x, pitch_hz(60)));
+        }
+        printf("tone organ, tone %.1f: second partial %.1f dB, struck half %.1f, a quarter %.1f\n", (double)tones[t],
+               second[0], second[1], second[2]);
+        CHECK(second[1] < second[0] - 1.5 && second[2] < second[1] - 4.0);
+    }
+}
+
 /* A band of the new sounds, three loops, with the voice pool in use. */
 static void test_loops(void)
 {
@@ -216,6 +256,7 @@ int main(void)
     test_keyboard_and_rates();
     test_on_pitch();
     test_macros();
+    test_touch();
     test_loops();
     test_style_table();
     return test_finish("test_fm_signature");
