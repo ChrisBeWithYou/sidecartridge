@@ -210,7 +210,7 @@ START goes on with the band you hear and opens the Stage. `--no-title-sound` kee
 | R1 (hold) + Select | Freeze the melody: the scale of the key in a row, D-pad then face buttons, the same over every chord. Again: back to the notes of each chord |
 | R2 | Drum fill to the next bar; keep holding for more |
 | Select + L1 | Everyone back in, no fill |
-| D-pad Up / Down | Tempo up / down, from the next bar |
+| D-pad Up / Down | Tempo up / down by 1 BPM; held, it runs on, faster and faster. The number moves at once, the band from the next bar |
 | D-pad Left / Right | How much the band plays |
 | South, West, North, East | Play one note of the first chord while held |
 | Select + Start | New take |

@@ -64,9 +64,6 @@
 #define C_WARN  0xFF6B6Bu
 #define C_HOT   0xFFB347u
 
-#define TEMPO_STEP   5.0f
-#define TEMPO_MIN    40.0f
-#define TEMPO_MAX    240.0f
 #define TONE_STEP    0.05f
 #define LIVE_VEL     52000u
 
@@ -292,6 +289,16 @@ static const char *lead_sound(const app *a)
     return name ? name : "";
 }
 
+/* By hand, so many BPM up or down. */
+static void tempo_step(app *a, int steps)
+{
+    const float t = tempo_by_hand(a->edit.tempo_bpm, steps);
+    if (!tempo_differs(t, a->edit.tempo_bpm))
+        return;
+    a->edit.tempo_bpm = t;
+    a->song_dirty = 1;
+}
+
 /* The tempo the band is playing at now: another one waits for the bar line like everything else. */
 static float tempo_now(const app *a)
 {
@@ -382,6 +389,7 @@ static void song_service(app *a)
                    (unsigned)a->stats.beat + 1u, c.from_top ? "from the top" : "the loop keeps its place");
         from_top_posted(&a->top, &a->chords);
         a->song_dirty = 0;
+        a->dirty_us = clock_us(); /* a tempo that is still running is dirty again before the next look */
         song_posted(a, &a->edit, &a->band, slot->tempo_bpm);
         if (a->mutes_due) /* off as well as on */
             a->mutes_left = (1u << SC_MAX_SEATS) - 1u;
@@ -1922,15 +1930,12 @@ static void button_act(app *a, const input_event *e)
             songs_ask(a, ASK_RESTORE, NULL);
         break;
     case ACT_TEMPO_UP:
-    case ACT_TEMPO_DOWN: {
-        float t = a->edit.tempo_bpm + (act == ACT_TEMPO_UP ? TEMPO_STEP : -TEMPO_STEP);
-        if (t < TEMPO_MIN) t = TEMPO_MIN;
-        if (t > TEMPO_MAX) t = TEMPO_MAX;
-        a->edit.tempo_bpm = t;
+    case ACT_TEMPO_DOWN: /* held on, it runs: ui_tempo_run() */
+        if ((a->input.mask >> BTN_UP) & (a->input.mask >> BTN_DOWN) & 1u)
+            break;
+        tempo_step(a, act == ACT_TEMPO_UP ? 1 : -1);
         feel_tempo_settled(&a->feel_tempo); /* by hand */
-        a->song_dirty = 1;
         break;
-    }
     case ACT_LESS:
     case ACT_MORE: {
         if (a->band.style >= 0) { /* with a band: density tier */
@@ -2227,8 +2232,8 @@ static void draw_hud(app *a)
     ++r;
     static const char *modes[] = { "off", "1kHz -12dBFS", "silence" };
     if (st->playing)
-        hud_text(h, 0, r++, C_GOOD, "PLAYING bar %u beat %u  %.0f bpm", st->bar + 1, st->beat + 1,
-                 (double)a->edit.tempo_bpm);
+        hud_text(h, 0, r++, C_GOOD, "PLAYING bar %u beat %u  %.0f bpm%s", st->bar + 1, st->beat + 1,
+                 (double)a->edit.tempo_bpm, tempo_differs(a->edit.tempo_bpm, tempo_now(a)) ? " from the next bar" : "");
     else
         hud_text(h, 0, r++, C_VALUE, "STOPPED  %.0f bpm", (double)a->edit.tempo_bpm);
     {
@@ -2763,6 +2768,7 @@ int main(int argc, char **argv)
         stats_update(&a, now);
         route_service(&a);
         band_requests(&a); /* from a direction held on a page */
+        tempo_step(&a, ui_tempo_run(&a.ui, clock_us()));
         hush_service(&a);
         songs_service(&a);
         song_service(&a);

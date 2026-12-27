@@ -73,8 +73,13 @@ static void head(gfx *g, const chords_view *v, const chords_places *p)
     gfx_text(g, FONT_UI_L, 12, y, th->ink, line);
     bars_text(chord_edit_bars16(v->edit), bars, sizeof bars);
     text_caps(bars);
-    snprintf(line, sizeof line, "%s   %d BPM", bars, (int)(v->song->tempo_bpm + 0.5f));
-    gfx_text_right(g, FONT_UI_M, v->w - 12, p->head_h / 2 - 8, th->ink, line);
+    const int room = v->w - 12 - 24 - 12 - font_measure(FONT_UI_L, line) - font_measure(FONT_UI_M, bars) - 12;
+    const int bpm = (int)(v->song->tempo_bpm + 0.5f), top = p->head_h / 2 - 8;
+    snprintf(line, sizeof line, "%d BPM%s", bpm, v->tempo_waits ? " FROM THE NEXT BAR" : "");
+    if (font_measure(FONT_UI_M, line) > room)
+        snprintf(line, sizeof line, "%d BPM", bpm);
+    gfx_text_right(g, FONT_UI_M, v->w - 12, top, v->tempo_waits ? th->focus : th->ink, line);
+    gfx_text_right(g, FONT_UI_M, v->w - 12 - font_measure(FONT_UI_M, line) - 12, top, th->ink, bars);
 }
 
 static uint32_t slot_colour(const chords_view *v, int slot)

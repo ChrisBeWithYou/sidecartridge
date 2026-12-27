@@ -311,8 +311,21 @@ static void test_follow(void)
     CHECK(!f.on && !follow_style(&f, blues, 0, 0, &e, &tempo));
 }
 
+static void test_steps(void)
+{
+    float bpm = 104.0f;
+    for (int i = 0; i < 14; ++i)
+        bpm = tempo_by_hand(bpm, -1);
+    CHECK(!tempo_differs(bpm, 90.0f) && tempo_differs(bpm, 90.5f));
+    CHECK(!tempo_differs(tempo_by_hand(104.5f, 1), 106.0f)); /* shown as 105 */
+    CHECK(!tempo_differs(tempo_by_hand(104.5f, -1), 104.0f));
+    CHECK(!tempo_differs(tempo_by_hand(104.4f, 1), 105.0f) && !tempo_differs(tempo_by_hand(104.4f, -1), 103.0f));
+    CHECK(!tempo_differs(tempo_by_hand(239.0f, 5), 240.0f) && !tempo_differs(tempo_by_hand(41.0f, -5), 40.0f));
+}
+
 int main(void)
 {
+    test_steps();
     test_rule();
     test_every_feel();
     test_passing();

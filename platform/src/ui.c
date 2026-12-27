@@ -3,6 +3,7 @@
 #include "ui.h"
 #include "chords_shape.h"
 #include "chords_view.h"
+#include "feel_tempo.h"
 #include "fx_art.h"
 #include "keys.h"
 #include "material.h"
@@ -611,6 +612,16 @@ int ui_button(ui_state *u, const input_event *e, uint32_t held)
     return button_down(u, e->button, layer, (int)((held >> BTN_SELECT) & 1u), e->t_us);
 }
 
+int ui_tempo_run(ui_state *u, uint64_t now_us)
+{
+    int button = -1;
+    const int n = u->ok ? press_run(&u->press, 1u << BTN_UP | 1u << BTN_DOWN, now_us, &button) : 0;
+    if (!n || u->help || ((u->eaten >> button) & 1u) || ((u->press.held >> BTN_SELECT) & 1u))
+        return 0;
+    const ui_binding *b = binding_find(context(u), button, -1);
+    return !b ? 0 : b->action == ACT_TEMPO_UP ? n : b->action == ACT_TEMPO_DOWN ? -n : 0;
+}
+
 /* ---- Audio clock and heard events ---------------------------------------------- */
 
 /* As the STYLE row has it; empty without a style. */
@@ -1163,6 +1174,13 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     print_page_draw(&u->g, &u->print, &v);
 }
 
+/* The tempo that was asked for is not the one that is heard yet: it comes at the bar line. */
+static int tempo_waits(const ui_state *u, const ui_band *band)
+{
+    return u->heard_playing && u->heard.serial && u->title.phase == TITLE_GONE &&
+           tempo_differs(band->song->tempo_bpm, u->heard.song.tempo_bpm);
+}
+
 /* The name of the progression the chords are, NULL when they are nobody's but the player's. Worked out when
  * they have changed. */
 static const char *chords_title(const chord_edit *e)
@@ -1193,6 +1211,7 @@ static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, 
     v.moves = chord_keys_moves(&u->keys, (uint32_t)(u->now_us / CHORD_POLL_US));
     v.modifier = u->help ? -1 : chord_keys_modifier(&u->keys);
     v.title = chords_title(u->chords);
+    v.tempo_waits = tempo_waits(u, band);
     chords_draw(&u->g, &v);
 }
 
@@ -1317,6 +1336,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.playing = u->heard_playing && !pose->stopped && !waits;
     v.beat_ms = motion_beat_ms(song->tempo_bpm);
     v.style = heard ? heard->style : "";
+    v.tempo = u->title.phase == TITLE_GONE ? edit->tempo_bpm : song->tempo_bpm; /* under the title, the cartridge's */
+    v.tempo_waits = v.playing && tempo_waits(u, band);
     v.density = heard ? heard->density : 1;
     v.selected = pose->selected;
     v.motion = pose->motion;
