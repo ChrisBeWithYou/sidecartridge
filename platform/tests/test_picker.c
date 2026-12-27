@@ -1165,7 +1165,7 @@ static void test_picks(void)
 /* The order of the chips in every list. An engine nobody gave a place would be missing from them. */
 static void test_chip_order(void)
 {
-    static const int want[] = { SC_ENGINE_SID, SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_FM, SC_ENGINE_SAMPLER, SC_ENGINE_DISC,
+    static const int want[] = { SC_ENGINE_SID, SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_OPL, SC_ENGINE_FM, SC_ENGINE_SAMPLER, SC_ENGINE_DISC,
                                 SC_ENGINE_WAVE };
     int seen[SC_ENGINE_COUNT] = { 0 };
     for (int i = 0; i < SC_ENGINE_COUNT; ++i) {

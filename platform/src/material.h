@@ -115,6 +115,8 @@ extern const material material_cell;
 extern const material material_cut;
 /* Solids of flat triangles over a floor of them, for the 32-bit disc era engine (material_facet.c). */
 extern const material material_facet;
+/* Bands of colour that move on by their palette, for the two-operator FM engine (material_cycle.c). */
+extern const material material_cycle;
 
 /* Puts the materials' sprites into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when all of them fit. */

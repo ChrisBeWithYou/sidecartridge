@@ -233,7 +233,8 @@ const char *sc_engine_label(uint8_t engine)
         [SC_ENGINE_SID] = "6581 SYNTH",
         [SC_ENGINE_QUAD] = "4-BIT WAVE",
         [SC_ENGINE_SAMPLER] = "16-BIT SAMPLER",
-        [SC_ENGINE_DISC] = "32-BIT DISC"
+        [SC_ENGINE_DISC] = "32-BIT DISC",
+        [SC_ENGINE_OPL]  = "2-OP FM"
     };
     return engine < SC_ENGINE_COUNT ? label[engine] : NULL;
 }
@@ -284,7 +285,9 @@ const char *sc_voice_label(uint8_t engine, uint8_t role)
         [SC_ENGINE_SAMPLER] = { "GRAND PIANO", "FINGER BASS", "KALIMBA", "OBOE", "STRINGS",
                                 "STUDIO KIT" },
         [SC_ENGINE_DISC] = { "TINE+PIANO", "BIG BASS", "HARP+VIBES", "FLUTE+CHOIR", "STRINGS+PAD",
-                             "HALL KIT" }
+                             "HALL KIT" },
+        [SC_ENGINE_OPL] = { "WIRE PIANO", "BUZZ BASS", "TIN PLUCK", "NASAL LEAD", "TWIN SAWS",
+                            "CARD KIT" }
     };
     return engine < SC_ENGINE_COUNT && role < SC_SEAT_ROLE_COUNT ? label[engine][role] : NULL;
 }

@@ -9,8 +9,8 @@
 #include "sc_fx.h"
 
 #define RATE 32000u
-#define OLD_CHIPS 4
-static const uint8_t k_old[OLD_CHIPS] = { SC_ENGINE_CHIP, SC_ENGINE_FM, SC_ENGINE_SID, SC_ENGINE_QUAD };
+#define OLD_CHIPS 5
+static const uint8_t k_old[OLD_CHIPS] = { SC_ENGINE_CHIP, SC_ENGINE_FM, SC_ENGINE_SID, SC_ENGINE_QUAD, SC_ENGINE_OPL };
 
 static bool g_all; /* the whole sweep; otherwise fewer bands, of two bars each */
 
@@ -286,7 +286,7 @@ static void check_board(void)
         api->process(st.bytes, x, N);
         CHECK(buf_peak(x, N) == 0.0f); /* no hiss that nobody asked for */
     }
-    CHECK(boards == 3);
+    CHECK(boards == 4);
 }
 
 /* A whole band, dry and in mono, so that nothing but the output stages is left of the mode: every seat of
@@ -407,7 +407,8 @@ static void check_places(void)
     /* Which engines have the mode, said once more and on purpose: a new engine is not among them until
      * it is entered, and then this line and its echo have to be written too. */
     for (int e = 0; e < 256; ++e) {
-        const bool old = e == SC_ENGINE_CHIP || e == SC_ENGINE_FM || e == SC_ENGINE_SID || e == SC_ENGINE_QUAD;
+        const bool old = e == SC_ENGINE_CHIP || e == SC_ENGINE_FM || e == SC_ENGINE_SID || e == SC_ENGINE_QUAD ||
+                         e == SC_ENGINE_OPL;
         CHECK(sc_engine_has_hardware((uint8_t)e) == old);
         sc_song s;
         sc_echo_cfg c;

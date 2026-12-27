@@ -23,7 +23,8 @@ const char *const song_engine_ids[SC_ENGINE_COUNT] = {
     [SC_ENGINE_SID] = "sid",
     [SC_ENGINE_QUAD] = "quad",
     [SC_ENGINE_SAMPLER] = "sampler",
-    [SC_ENGINE_DISC] = "disc"
+    [SC_ENGINE_DISC] = "disc",
+    [SC_ENGINE_OPL]  = "opl"
 };
 const char *const song_role_ids[SC_SEAT_ROLE_COUNT] = { "chords", "bass", "arp", "lead", "section",
                                                         "drums" };

@@ -59,7 +59,8 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_SID]  = { 16000.0f, 1.19f, 0.0020f, 0.0028f, 24.0f, 0.060f, 1.2f, 0.10f, 1.10f },
     [SC_ENGINE_QUAD] = { 17000.0f, 1.09f, 0.0018f, 0.0020f, 18.0f, 0.050f, 0.9f, 0.09f, 1.09f },
     [SC_ENGINE_SAMPLER] = { 16000.0f, 1.18f, 0.0026f, 0.0028f, 24.0f, 0.060f, 1.2f, 0.10f, 1.09f },
-    [SC_ENGINE_DISC] = { 16000.0f, 1.18f, 0.0026f, 0.0028f, 24.0f, 0.060f, 1.2f, 0.10f, 1.09f }
+    [SC_ENGINE_DISC] = { 16000.0f, 1.18f, 0.0026f, 0.0028f, 24.0f, 0.060f, 1.2f, 0.10f, 1.09f },
+    [SC_ENGINE_OPL]  = { 17000.0f, 1.18f, 0.0022f, 0.0024f, 21.0f, 0.055f, 1.0f, 0.10f, 1.10f }
 };
 
 static const float k_rumble_hz[SC_VINYL_RUMBLES] = { 23.0f, 31.0f, 44.0f };

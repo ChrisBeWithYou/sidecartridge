@@ -75,7 +75,9 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_SAMPLER] = { 5, 0.55f, 0.66f, 4200.0f, /* its own echo: it feeds back a lot and gets duller each time */
                          { 0.4f, -0.4f, 0.5f, -0.5f, 0.6f } },
     [SC_ENGINE_DISC] = { 4, 0.45f, 0.58f, 8000.0f, /* clear, and lower than most: the hall is there as well */
-                         { 0.8f, -0.8f, 0.6f, -0.6f } }
+                         { 0.8f, -0.8f, 0.6f, -0.6f } },
+    [SC_ENGINE_OPL]  = { 4, 0.52f, 0.52f, 5000.0f, /* between the note again and the dark of the other FM */
+                         { 0.4f, -0.5f, 0.6f, -0.7f } }
 };
 
 /* The one repeat of hardware mode. Styles send 20 to 45, which puts it 9 to 16 dB under the note, and
@@ -85,7 +87,8 @@ static const voicing k_again[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = { 1, 0.75f, 0.0f, 0.0f, { 0.0f } },
     [SC_ENGINE_FM]   = { 1, 0.75f, 0.0f, 0.0f, { 0.0f } },
     [SC_ENGINE_SID]  = { 1, 0.75f, 0.0f, 0.0f, { 0.0f } },
-    [SC_ENGINE_QUAD] = { 1, 0.75f, 0.0f, 0.0f, { 0.0f } }
+    [SC_ENGINE_QUAD] = { 1, 0.75f, 0.0f, 0.0f, { 0.0f } },
+    [SC_ENGINE_OPL]  = { 1, 0.75f, 0.0f, 0.0f, { 0.0f } }
 };
 
 /* ---- Working it out ------------------------------------------------------------ */

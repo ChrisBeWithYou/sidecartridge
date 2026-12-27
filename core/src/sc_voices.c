@@ -105,7 +105,8 @@ bool sc_song_apply_style_sounds(sc_song *song, int style)
                          : s->patch.engine == SC_ENGINE_SID ? k_style_sound_sid
                          : s->patch.engine == SC_ENGINE_QUAD ? k_style_sound_quad
                          : s->patch.engine == SC_ENGINE_SAMPLER ? k_style_sound_sampler
-                         : s->patch.engine == SC_ENGINE_DISC ? k_style_sound_disc : k_style_sound)[style][s->role];
+                         : s->patch.engine == SC_ENGINE_DISC ? k_style_sound_disc
+                         : s->patch.engine == SC_ENGINE_OPL ? k_style_sound_opl : k_style_sound)[style][s->role];
         (void)sc_seat_set_voice(s, sc_band_look_sound(style, song->feel, s->patch.engine, s->role, v)); /* 0 gives the role its own voice back */
         if (sc__pattern_has_shape(s))
             s->patch.macros[SC_MACRO_SHAPE] = shape;

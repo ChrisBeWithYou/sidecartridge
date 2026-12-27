@@ -16,10 +16,10 @@
 #define PRESS_LATE_MS 80u  /* under a quarter of a beat at BENCH_TEMPO */
 
 static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "wavetable", "6581",
-                                                      "4-bit wave", "sampler", "disc", "mixed", "8-bit hw", "FM hw",
-                                                      "6581 hw", "4-bit hw", "8-bit +ch", "FM +ch",
+                                                      "4-bit wave", "sampler", "disc", "2-op FM", "mixed", "8-bit hw", "FM hw",
+                                                      "6581 hw", "4-bit hw", "2-op hw", "8-bit +ch", "FM +ch",
                                                       "wave +ch", "6581 +ch", "4-bit +ch", "smplr +ch",
-                                                      "disc +ch", "mixed +ch" };
+                                                      "disc +ch", "2-op +ch", "mixed +ch" };
 
 const char *sc_bench_name(sc_bench_variant v)
 {
@@ -64,7 +64,9 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
     [SC_ENGINE_SAMPLER] = { SC_VOICE_FIDDLE, SC_VOICE_FIDDLE, SC_VOICE_WHISTLE, SC_VOICE_WHISTLE,
                             SC_VOICE_CHOIR, 0, SC_VOICE_WHISTLE, SC_VOICE_CHOIR },
     [SC_ENGINE_DISC] = { SC_VOICE_SWEEP_PAD, SC_VOICE_CHOIR, SC_VOICE_WHISTLE, SC_VOICE_WHISTLE,
-                         SC_VOICE_CHOIR, 0, SC_VOICE_WHISTLE, SC_VOICE_CHOIR }
+                         SC_VOICE_CHOIR, 0, SC_VOICE_WHISTLE, SC_VOICE_CHOIR },
+    [SC_ENGINE_OPL] = { SC_VOICE_STRINGS, SC_VOICE_GROWL_BASS, SC_VOICE_ORGAN, SC_VOICE_PIPE_ORGAN,
+                        SC_VOICE_STRINGS, 0, SC_VOICE_ORGAN, SC_VOICE_PIPE_ORGAN }
 };
 
 /* Not here: the effect sounds (sc_fx_id), since no seat of a song can hold one. The riser and the fall cost
@@ -100,6 +102,7 @@ static int engine_of(sc_bench_variant v)
     case SC_BENCH_FM_HW:   return SC_ENGINE_FM;
     case SC_BENCH_SID_HW:  return SC_ENGINE_SID;
     case SC_BENCH_QUAD_HW: return SC_ENGINE_QUAD;
+    case SC_BENCH_OPL_HW:  return SC_ENGINE_OPL;
     default:               return (int)v;
     }
 }

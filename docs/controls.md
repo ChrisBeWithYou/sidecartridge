@@ -109,7 +109,7 @@ melody and fills work here as on the Stage.
 A sound you picked stays when the chip changes: the new chip plays the same instrument, or the
 nearest one it has.
 
-New songs on the four older chips start in hardware mode. In it, players on those chips have no TONE,
+New songs on the five older chips start in hardware mode. In it, players on those chips have no TONE,
 and SPACE is only the echo for them. The HARDWARE switch turns the mode off and on. A player on the
 sampler, the 32-bit disc chip or the wavetable chip has no such mode and keeps both.
 
