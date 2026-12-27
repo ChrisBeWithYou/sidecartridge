@@ -41,7 +41,10 @@ static int begin(printer *w)
 int printer_start_live(printer *w, const print_job *job, const sc_song *song, uint32_t rate, int n,
                        const char *style, const char *dir)
 {
-    if (w->running || !save_job_live(&w->job, job, song, rate, n, style, dir))
+    if (w->running)
+        return 0;
+    w->has_result = 0; /* the job is written over even if there is nothing to save */
+    if (!save_job_live(&w->job, job, song, rate, n, style, dir))
         return 0;
     return begin(w) == 0;
 }

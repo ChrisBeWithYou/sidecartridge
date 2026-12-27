@@ -101,6 +101,9 @@ void bindings_debug(int on);
 /* The binding of a key in a context, pressed inside the hold of `with` (-1 = none). First
  * match wins; NULL when nothing is bound. */
 const ui_binding *binding_find(int ctx, int key, int with);
+/* What a press comes to while a live print has the screen: what CTX_PRINTING has for it, and once the
+ * end has been heard (`over`) the way out, whatever the button and whatever is held. */
+int binding_printing(int button, int with, int over);
 /* The entry shown at place n (from 1) of the hint bar, or NULL. */
 const ui_binding *binding_hint(int ctx, int n);
 /* The n-th entry (from 0) that holds while `with` is held, for the hint bar meanwhile. */

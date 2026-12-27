@@ -1,0 +1,17 @@
+# A live print stopped with Start, and South at once, before the engine has stopped: the new print has
+# to wait, or the stopped one is saved with the song and the job of the new one. The long buffer makes
+# the engine slow to answer.
+#   sidecartridge --screen stage --script live_again_pages.txt --buffer 8192 --prints-dir DIR/prints
+# The log says "print: not yet", then SAVED with two bars and their line; "live asked" is there once.
+100 Start
+1500 R1
+2000 Down
+2300 Left
+2600 South
+9000 R1+
+9100 South+
+9500 South-
+9600 R1-
+12000 Start
+12060 South
+16500 East

@@ -536,11 +536,9 @@ static int button_down(ui_state *u, int button, int layer, int select, uint64_t 
         u->t_note = -1e9;
     }
     if (u->printing) { /* what the table has for it and no more: a tap means nothing afterwards */
-        const ui_binding *b = binding_find(CTX_PRINTING, button, layer >= 0 ? layer : select ? BTN_SELECT : -1);
         u->eaten |= 1u << button;
         u->select_armed = 0;
-        return u->print_over && layer < 0 ? ACT_PRINT_STOP : !b ? ACT_NONE
-             : u->print_over && b->action != ACT_PRINT_STOP ? ACT_NONE : do_action(u, b->action);
+        return do_action(u, binding_printing(button, layer >= 0 ? layer : select ? BTN_SELECT : -1, u->print_over));
     }
     if (u->help) {
         /* Any button closes the page and does nothing else, except a Select combination

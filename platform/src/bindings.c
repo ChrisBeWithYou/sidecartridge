@@ -310,6 +310,12 @@ const ui_binding *binding_find(int ctx, int key, int with)
     return NULL;
 }
 
+int binding_printing(int button, int with, int over)
+{
+    const ui_binding *b = binding_find(CTX_PRINTING, button, with);
+    return over ? ACT_PRINT_STOP : b ? b->action : ACT_NONE;
+}
+
 const ui_binding *binding_hint(int ctx, int n)
 {
     /* places are shared out over all contexts, so the n-th one here is the n-th lowest */

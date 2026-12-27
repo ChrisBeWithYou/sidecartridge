@@ -195,6 +195,7 @@ typedef struct app {
     hear_fx       effects;                   /* the effect hits, played by the Print page */
     uint32_t      prints_seen;             /* live prints that have ended, as far as was looked */
     uint32_t      print_cut;               /* one was stopped after so many 16ths, whole bars; 0 = none */
+    uint64_t      cut_us;                  /* since when that waits for the engine to stop */
     double        result_row, result_nudge;  /* the page as it was when a file was done */
 
     int           out_index;     /* -1 = system default, else index in SDL's output list */
@@ -1502,6 +1503,11 @@ static void print_go(app *a)
         printer_stop(&a->printer);
         return;
     }
+    if (a->print_cut && clock_us() - a->cut_us < 1000000u) {
+        printf("print: not yet, the stopped one is still to be saved\n");
+        return; /* print_keep() needs its song, its job and the notes in the engine */
+    }
+    a->print_cut = 0; /* the sound output has gone: nothing will come of that one */
     print_page_summary(p, song_to_print(a), a->mute_want, sc_style_id(a->band.style),
                        (uint32_t)a->audio.have.freq, &sum);
     if (!sum.ok) return; /* the button says why */
@@ -1537,10 +1543,9 @@ static void print_live_end(app *a)
            a->live_print == LIVE_ASKED ? "waiting to start" :
            a->live_print == LIVE_RUNNING ? "running" : "off",
            print_phase_name(a->stats.print_phase));
-    const sc_print_plan *plan = &a->print.plan;
-    if (a->live_print == LIVE_RUNNING && a->stats.print_phase == SC_PRINT_LOOP && plan->loop_frames)
-        a->print_cut = (uint32_t)((a->stats.frames_rendered - a->stats.print_downbeat) * plan->loop_16ths /
-                                  plan->loop_frames / 16u * 16u);
+    if (a->live_print == LIVE_RUNNING)
+        a->print_cut = print_live_cut(a->audio.engine, &a->print.plan, &a->stats);
+    a->cut_us = clock_us();
     post_simple(a, SC_CMD_STOP);
     a->live_print = LIVE_OFF;
     a->song_dirty = 1; /* the engine still has the print's song */

@@ -655,6 +655,8 @@ static void test_bindings(void)
             const int played = with == BTN_R1 && (melody_button_of(k) || k == BTN_L1 || k == BTN_L2 || k == BTN_SELECT);
             const int quit = k == BTN_START && with == BTN_MENU;
             CHECK(stop ? p && p->action == ACT_PRINT_STOP : played || quit ? p && p == s : !p);
+            CHECK(binding_printing(k, with, 0) == (p ? p->action : ACT_NONE));
+            CHECK(binding_printing(k, with, 1) == ACT_PRINT_STOP); /* over: any button, R1 held or not */
         }
     CHECK(binding_hint(CTX_PRINTING, 1)->action == ACT_PRINT_STOP && binding_layer(CTX_PRINTING, BTN_R1, 1));
     CHECK(binding_place(CTX_PRINTING)[0]);

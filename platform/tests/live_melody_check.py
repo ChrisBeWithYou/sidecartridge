@@ -27,7 +27,10 @@ def samples(data):
 
 
 def worst(a, b):
-    return max(abs(x - y) for x, y in zip(a, b))
+    """The largest difference; without end if one is longer than the other."""
+    if len(a) != len(b):
+        return float("inf")
+    return max((abs(x - y) for x, y in zip(a, b)), default=0)
 
 
 def clear(full, *takes):
@@ -69,6 +72,7 @@ def main():
     heard, alone, stopped = (print_in(read(p)) for p in captures)
 
     check(len(whole) == len(line) and len(cut) == len(cut_line), "a print and its line are equally long")
+    check(len(alone) >= len(whole), "the band alone was heard for as long as that")
     check(heard[:len(whole)] == whole, "the saved print is bit for bit what went to the output")
     check(not any(heard[len(whole):]), "and nothing sounds after its end")
     band, w, li = samples(alone[:len(whole)]), samples(whole), samples(line)
@@ -86,7 +90,7 @@ def main():
     check(stopped[:len(cut)] == cut and 0 < len(cut) < len(whole),
           f"the stopped print is what was heard up to its last whole bar ({len(cut) / len(whole) * 4:g} bars)")
     c, cl = samples(cut), samples(cut_line)
-    diff = worst([a - b for a, b in zip(c, cl)], band)
+    diff = worst([a - b for a, b in zip(c, cl)], band[:len(c)])
     check(diff <= 3 and any(cl), f"and less its line the band alone, to {diff} steps")
     notes = (where / "prints" / "prints.txt").read_text()
     check(all(n in notes for n in saved) and "stopped there" in notes, "each file has its line in prints.txt")
