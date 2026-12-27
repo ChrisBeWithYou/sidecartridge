@@ -646,6 +646,16 @@ static void test_bindings(void)
     const ui_binding *freeze = binding_find(CTX_STAGE, BTN_SELECT, BTN_R1);
     CHECK(!strcmp(binding_label(freeze, 1, 1), "freeze scale") && !strcmp(binding_label(freeze, 0, 3), "follow chord"));
 
+    /* in the detail view Select and North make all parts of a letter alike, and the hint names the letter */
+    const ui_binding *alike = binding_find(CTX_DETAIL, BTN_NORTH, BTN_SELECT);
+    CHECK(alike && alike->action == ACT_COPY_PART && binding_find(CTX_DETAIL, BTN_NORTH, -1)->action == ACT_COPY);
+    CHECK(!strcmp(binding_label(alike, 0, 7), "all alike") && !strcmp(binding_label(alike, 0, 7 | BAND_PART(1)), "all A") &&
+          !strcmp(binding_label(alike, 1, BAND_PART(3)), "all C"));
+    int layer = 0, room = 0;
+    for (const ui_binding *b; (b = binding_layer(CTX_DETAIL, BTN_SELECT, layer)) != NULL; ++layer)
+        room += keys_measure(b->show, KEYS_S) + 5 + font_measure(FONT_UI_M, binding_label(b, 0, 0)) + 20;
+    CHECK(layer >= 5 && room <= 640);
+
     /* a live print: Start ends it whatever shoulder is held, R1 plays as on the Stage, no other button
      * does anything, and the way out is the usual one */
     for (int with = -1; with <= PRESS_SPENT; ++with)

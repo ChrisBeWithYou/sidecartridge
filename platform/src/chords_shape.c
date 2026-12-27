@@ -7,7 +7,8 @@
 #define TAB_W 52
 #define TAB_H 18
 #define KEY_X 20
-#define KEY_GAP 14
+#define KEY_GAP 12
+#define KEY_WORD 6
 
 void chords_places_make(chords_places *p, int w, int h)
 {
@@ -58,11 +59,12 @@ const char *chords_tab_text(int page) { return page ? "17-32" : "1-16"; }
 
 void chords_key_field(const chords_places *p, int column, int *word_x, chords_box *value)
 {
-    static const int width[CHORD_KEY_COLS] = { 56, 264, 0 }; /* the last one has what is left */
+    /* the last one has what is left; the longest mode is set smaller at 640, a wider screen has room for it */
+    const int width[CHORD_KEY_COLS] = { 56, 132 + p->w - 640, 59, 0 };
     int x = KEY_X;
     for (int c = 0;; ++c) {
         *word_x = x;
-        x += font_measure(FONT_UI_M, chord_column_name(-1, c)) + 8;
+        x += font_measure(FONT_UI_M, chord_column_name(-1, c)) + KEY_WORD;
         if (c == column || c == CHORD_KEY_COLS - 1) {
             value->x = x;
             value->y = p->head_h + 2;

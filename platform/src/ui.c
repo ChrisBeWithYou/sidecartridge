@@ -1568,6 +1568,9 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
     else if (with_band(screen) && (u->printing || !u->print.open) && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
         hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing,
                         (band->style >= 0) | (band->frozen ? 2 : 0));
+    else if (ctx == CTX_DETAIL && chord_keys_modifier(&u->keys) == BTN_SELECT)
+        hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_SELECT, u->heard_playing,
+                        (band->style >= 0) | BAND_PART(chord_part_letter(u->chords)));
     else if (with_band(screen) && (u->pick.open || (u->print.open && !u->printing)) && !u->sheet.kind && note_shows(u, now_ms(u)))
         note_bar_draw(&u->g, l->out_w, l->out_h, u->note);
     else

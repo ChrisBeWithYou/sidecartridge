@@ -66,6 +66,8 @@ static void test_texts(const chords_places *p)
     chords_box b, before = { 0, 0, 0, 0 };
     const int cw = chords_cell_w(p, &x0);
     CHECK(x0 + COL_COUNT * cw <= p->w - 8);
+    for (int c = 0; c < COL_COUNT; ++c)
+        CHECK(font_measure(FONT_UI_M, chord_column_name(0, c)) <= cw - 6);
     for (int n = 0; n <= 512; ++n) {
         length_text(n, s, sizeof s);
         CHECK(font_measure(FONT_UI_S, s) <= cw - 2);
@@ -79,21 +81,30 @@ static void test_texts(const chords_places *p)
         chords_key_field(p, c, &x, &b);
         CHECK(x >= before.x + before.w && b.x > x && b.x + b.w <= p->w - 8);
         before = b;
-        const int most = c == KEY_ROOT ? 12 : c == KEY_MODE ? SC_MODE_COUNT : 513;
+        const int most = c == KEY_ROOT ? 12 : c == KEY_MODE ? SC_MODE_COUNT : c == KEY_BARS ? 513 : 9;
         for (int i = 0; i < most; ++i) {
             if (c == KEY_ROOT)
                 ed.now.key_root = (uint8_t)i;
             else if (c == KEY_MODE)
                 ed.now.key_mode = (uint8_t)i;
-            else
+            else if (c == KEY_BARS)
                 ed.now.count = 1, ed.now.chord[0].length_16ths = (uint16_t)i;
+            else { /* the widest row of letters, and those one steps to */
+                static const char *const form[9] = { "", "AABA", "ABAB", "AAB", "AB", "ABAC", "AABB", "ABC", "CACACACA" };
+                ed.now.count = (uint8_t)(strlen(form[i]) ? strlen(form[i]) : 1);
+                for (int k = 0; k < ed.now.count; ++k)
+                    ed.now.chord[k].length_16ths = 32, ed.now.chord[k].section = (uint8_t)(form[i][0] ? form[i][k] - 'A' + 1 : 0);
+            }
             chord_detail_text(&ed, -1, c, s, sizeof s);
-            const int face = chords_face(s, b.w - 6);
+            const int face = chords_face(s, b.w - 2);
             if (font_measure(face, s) > b.w - 2)
                 printf("too wide at %d: %s\n", p->w, s);
             CHECK(font_measure(face, s) <= b.w - 2);
-            if (c != KEY_BARS || i % 16 == 0) /* what one sees every day is large */
+            const int daily = c == KEY_BARS ? i % 16 == 0 : c == KEY_FORM ? i < 8 : c == KEY_ROOT || i < 2;
+            if (daily) /* what one sees every day is large */
                 CHECK(face == FONT_UI_L);
+            else
+                CHECK(face != FONT_UI_S || c == KEY_BARS);
         }
     }
 

@@ -814,6 +814,33 @@ static void hear_service(app *a)
         hear_end(a);
 }
 
+/* What an edit did to a form, when that is news. */
+static int form_say(app *a, const char *fault_before)
+{
+    char fault[40];
+    chord_form_fault(&a->chords, fault, sizeof fault);
+    const int news = fault[0] && strcmp(fault, fault_before) != 0;
+    if (news)
+        ui_say(&a->ui, fault);
+    return news;
+}
+
+/* Why nothing was done, for what needs no more than a sentence. */
+static const char *refusal(chord_result r)
+{
+    switch (r) {
+    case CHORD_MANY:     return "32 CHORDS IS THE MOST";
+    case CHORD_NOT_BARS: return "A FORM NEEDS WHOLE BARS";
+    case CHORD_SHORT:    return "PARTS NEED 2 BARS OR MORE";
+    case CHORD_OFF_BAR:  return "A PART STARTS ON A BAR LINE";
+    case CHORD_PARTS:    return "8 PARTS IS THE MOST";
+    case CHORD_NO_FORM:  return "NO PARTS YET: SEE FORM OR PART";
+    case CHORD_ONLY:     return "NO OTHER PART HAS THIS LETTER";
+    case CHORD_ALIKE:    return "THEY ARE ALIKE ALREADY";
+    default:             return NULL;
+    }
+}
+
 /* A press on the Chords screen; ui.gesture says which button it was and what was held with it. */
 static void chords_button(app *a, int act, int button)
 {
@@ -821,11 +848,14 @@ static void chords_button(app *a, int act, int button)
     const chord_press *p = &a->ui.gesture;
     const int key = KEY_BUTTON(p->key), up = key == BTN_UP ? 1 : -1;
     chord_result r = CHORD_NOTHING;
-    const int whole = act == ACT_VALUE && e->on_key && e->column == KEY_BARS;
-    char line[sizeof a->ui.note], was[24], is[24];
+    const int change = act == ACT_VALUE || act == ACT_AUTO;
+    const int whole = change && e->on_key && e->column == KEY_BARS, form = change && e->on_key && e->column == KEY_FORM;
+    const int part = change && !e->on_key && e->column == COL_PART;
+    char line[sizeof a->ui.note], was[24], is[24], fault[40];
     sc_chord heard;
     memset(&heard, 0, sizeof heard);
     bars_text(chord_edit_bars16(e), was, sizeof was);
+    chord_form_fault(e, fault, sizeof fault);
 
     switch (act) {
     case ACT_PLACE:
@@ -838,6 +868,7 @@ static void chords_button(app *a, int act, int button)
             ui_say(&a->ui, r == CHORD_LONG ? "32 BARS IS THE MOST" : "LOOP FULL: MOVE THE CURSOR TO REPLACE");
         else
             band_apply(a);
+        form_say(a, fault);
         hear_chord(a, &heard, key); /* the face button, also when a late direction coloured it */
         return;
     case ACT_SLOT:     chord_move(e, key); return;
@@ -855,6 +886,7 @@ static void chords_button(app *a, int act, int button)
             hear_end(a);
             tempo_say(a, tempo, act == ACT_UNDO);
             band_apply(a);
+            form_say(a, fault);
         } else {
             ui_say(&a->ui, act == ACT_UNDO ? "NOTHING TO UNDO" : "NOTHING TO REDO");
         }
@@ -865,6 +897,7 @@ static void chords_button(app *a, int act, int button)
         if (r == CHORD_DONE) {
             hear_end(a);
             band_apply(a);
+            form_say(a, fault);
             return;
         }
         break;
@@ -873,6 +906,7 @@ static void chords_button(app *a, int act, int button)
     case ACT_HALF:  r = chord_detail_half(e, up); break;
     case ACT_AUTO:  r = chord_detail_reset(e); break;
     case ACT_COPY:  r = chord_detail_copy(e); break;
+    case ACT_COPY_PART: r = chord_part_copy(e); break;
     default: return;
     }
     if (r == CHORD_NO_SLOT)
@@ -885,9 +919,26 @@ static void chords_button(app *a, int act, int button)
         snprintf(line, sizeof line, "CHORD %d CAN'T BE HALVED", chord_edit_odd(e) + 1);
         ui_say(&a->ui, line);
     }
+    if (refusal(r))
+        ui_say(&a->ui, refusal(r));
     if (r != CHORD_DONE)
         return;
     band_apply(a);
+    if (form_say(a, fault) && (whole || part)) /* the marks are kept, the band plays without a form */
+        return;
+    if (act == ACT_COPY_PART) {
+        snprintf(line, sizeof line, "ALL %c LIKE THIS NOW", 'A' + chord_part_letter(e) - 1);
+        ui_say(&a->ui, line);
+        return;
+    }
+    if (part)
+        return;
+    if (form) { /* the new length with it: a loop may have grown */
+        form_text(e->now.chord, e->now.count, 0, line, sizeof line);
+        text_caps(line);
+        ui_say(&a->ui, line);
+        return;
+    }
     if (whole) { /* the same chords: nothing new to hear */
         bars_text(chord_edit_bars16(e), is, sizeof is);
         snprintf(line, sizeof line, "%s > %s", was, is);

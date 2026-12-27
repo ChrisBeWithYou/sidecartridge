@@ -376,7 +376,7 @@ static void detail(gfx *g, const chords_view *v, const chords_places *p)
         chords_key_field(p, c, &x, &b);
         chord_detail_text(e, -1, c, text, sizeof text);
         gfx_text(g, FONT_UI_M, x, p->head_h + 11, th->sec, chord_column_name(-1, c));
-        cell(g, b.x, b.y, b.w, b.h, text, e->on_key && e->column == c, chords_face(text, b.w - 6));
+        cell(g, b.x, b.y, b.w, b.h, text, e->on_key && e->column == c, chords_face(text, b.w - 2));
     }
 
     for (int c = 0; c < COL_COUNT; ++c)

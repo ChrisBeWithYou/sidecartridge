@@ -53,7 +53,7 @@ typedef enum {
     ACT_FREEZE,                      /* the melody follows the chord, or keeps the key's scale (melody.h) */
     /* the Chords screen; ui_state.gesture says which button and what was held with it */
     ACT_PLACE, ACT_SLOT, ACT_PART, ACT_BANK, ACT_DELETE, ACT_UNDO, ACT_REDO,
-    ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
+    ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_COPY_PART, ACT_KEY_LINE,
     ACT_HEAR,                        /* plays the effect hits, or stops them (hear_fx.h) */
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
     ACT_PRINT_STOP,                  /* ends a live print, or leaves its last screen */
@@ -78,7 +78,7 @@ typedef enum {
 /* For ui_binding.hold: any one of the four directions. */
 #define HOLD_DPAD (BTN_COUNT + 1)
 
-typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND, ALT_FROZEN, ALT_HEARING } binding_alt;
+typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND, ALT_FROZEN, ALT_HEARING, ALT_PART } binding_alt;
 
 typedef struct ui_binding {
     uint32_t    where;   /* a bit per binding_context */
@@ -108,7 +108,8 @@ const ui_binding *binding_layer(int ctx, int with, int n);
 /* The i-th entry of a context that has something to show, or NULL past the last. */
 const ui_binding *binding_shown(int ctx, int i);
 /* band: bit 0, there is a style; bit 1, the melody's scale is frozen; bit 2, the effect hits are
- * being played. */
+ * being played; bits 3 and 4, the letter of the part the cursor is in, 1 to 3. */
+#define BAND_PART(letter) ((letter) << 3)
 const char *binding_label(const ui_binding *b, int playing, int band);
 /* The keys in words, for the debug readout: "L1", "hold Select", "Select+Up". */
 void binding_keys(const ui_binding *b, char *out, size_t cap);
