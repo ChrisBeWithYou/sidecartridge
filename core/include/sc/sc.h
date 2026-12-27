@@ -1245,6 +1245,9 @@ typedef enum { SC_RHYTHM_LOW = 0, SC_RHYTHM_MID, SC_RHYTHM_HIGH, SC_RHYTHM_ROWS 
 typedef struct sc_rhythm { uint8_t hit[SC_RHYTHM_ROWS][SC_RHYTHM_STEPS]; } sc_rhythm;
 /* False (all rests) for an unknown style. The nearest tier the style has is used. */
 bool sc_style_rhythm(int style, int tier, sc_rhythm *out);
+/* The same for one of its feels, `next` as in sc_style_feel_name(); feel 0 without it is the one above.
+ * False for a feel the style does not have as well. */
+bool sc_style_feel_rhythm(int style, int feel, bool next, int tier, sc_rhythm *out);
 
 int         sc_style_count(void);
 const char *sc_style_id(int style);     /* NULL out of range */

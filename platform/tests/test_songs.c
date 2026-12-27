@@ -862,7 +862,8 @@ static void as_before(int style, int engine, int tier, int rich, int drums, int 
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (out->seats[i].enabled)
             sound_pick_apply(&none, &out->seats[i], engine, style, out->feel);
-    const uint8_t follow[FX_COUNT] = { FX_FOLLOW, FX_FOLLOW };
+    uint8_t follow[FX_COUNT];
+    memset(follow, FX_FOLLOW, sizeof follow);
     fx_apply(follow, out);
     sc_song_compile(out);
 }
@@ -1041,6 +1042,7 @@ static void test_band(void)
     CHECK(b.frozen == 0);
     b.frozen = 1;
     b.fx_pick[FX_SPACE] = 5;
+    b.fx_pick[FX_PUMP] = 2;
     b.chair_role[2] = SC_SEAT_LEAD;
     b.chair_role[4] = CHAIR_NOBODY;
     chord_edit_init(&e);
@@ -1056,6 +1058,7 @@ static void test_band(void)
     uint32_t muted = 0;
     band_from_doc(&d, &b2, &e2, &back, &muted);
     CHECK(b2.frozen == 1);
+    CHECK(!memcmp(b2.fx_pick, b.fx_pick, sizeof b.fx_pick) && back.pump == now.pump && fx_step_of(fx_now(&back, FX_PUMP)) == 2);
     CHECK(muted == 0x12 && e2.now.source == 11 && e2.now.count == e.now.count && !e2.undos && !e2.redos);
     text_of(&b, &e, &now, muted, text_a);
     text_of(&b2, &e2, &back, muted, text_b);

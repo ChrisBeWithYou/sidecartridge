@@ -209,6 +209,7 @@ static void test_every_field(test_engine *t)
     d.band.chords_tone = 0.35f;
     d.band.set_tone = 17;
     d.band.set_space = 0;
+    d.band.set_pump = 83;
     d.band.melody_frozen = 1;
     const song_doc back = round_trip(&d, "every field");
     CHECK(!strcmp(back.name, d.name));
@@ -216,7 +217,7 @@ static void test_every_field(test_engine *t)
     const song_band *a = &d.band, *b = &back.band;
     CHECK(a->style == b->style && a->progression == b->progression && a->tier == b->tier && a->engine == b->engine &&
           a->richness == b->richness && a->drummer == b->drummer && a->plain_drummer == b->plain_drummer && a->muted == b->muted && a->take == b->take &&
-          a->chords_tone == b->chords_tone && a->set_tone == b->set_tone && a->set_space == b->set_space &&
+          a->chords_tone == b->chords_tone && a->set_tone == b->set_tone && a->set_space == b->set_space && a->set_pump == b->set_pump &&
           a->melody_frozen == b->melody_frozen &&
           !memcmp(a->chair, b->chair, sizeof a->chair));
 
@@ -596,6 +597,7 @@ static void test_wrong(void)
         { "]", "']' is not a setting" },
         { "=", "'=' is not a setting" },
         { "[band]\nset-tone = 101", "set-tone must be 0 to 100 or style" },
+        { "[band]\nset-pump = 101", "set-pump must be 0 to 100 or style" },
         { "[band]\ntake = 1000000000", "take must be 0 to 999999999" },
         { "[band]\nrichness = 5", "richness must be 0 to 4 or style" },
         { "[band]\nset-tone = 1\nset-tone = 1", "set-tone is there twice" },

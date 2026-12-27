@@ -51,8 +51,9 @@ typedef struct song_band {
                                SC_CMD_SEAT_MUTE. Not sc_seat.muted, which is the song's own */
     uint32_t   take;        /* 0 = the first one; the seats' seeds are those of this take */
     float      chords_tone; /* the chords seat's Tone, below 0 = not set by hand */
-    uint8_t    set_tone;    /* TONE and SPACE set by hand, 0..100, or SONG_AS_STYLE */
+    uint8_t    set_tone;    /* TONE, SPACE and PUMP set by hand, 0..100, or SONG_AS_STYLE */
     uint8_t    set_space;
+    uint8_t    set_pump;
     uint8_t    melody_frozen; /* the melody buttons keep the key's scale; 0 = they follow the chord */
     song_chair chair[SC_MAX_SEATS]; /* by seat */
 } song_band;

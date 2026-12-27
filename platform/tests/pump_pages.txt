@@ -1,0 +1,79 @@
+# PUMP on the EFFECTS row: as the style has it, up to the end, down to none by hand, with the old chip's
+# switch on, and what a style change leaves. The log says the amounts after each press.
+#   sidecartridge --screen stage --style synthwave --script pump_pages.txt
+100 Start
+400 L1
+600 Up
+650 Up
+800 Right
+900 Right
+3000 shot pump-01-as-the-style.bmp
+3100 South
+3140 shot pump-02-changing.bmp
+3400 South
+3600 South
+6500 shot pump-03-half.bmp
+6600 South
+6700 South
+6800 South
+6900 South
+6940 shot pump-04-at-the-end.bmp
+9900 shot pump-05-full.bmp
+10000 North
+10100 North
+10200 North
+10300 North
+10400 North
+10500 North
+13500 shot pump-06-none-by-hand.bmp
+13600 South
+13700 South
+13800 South
+13900 Right
+14000 South
+17000 shot pump-07-switch-on.bmp
+17100 Left
+17600 shot pump-08-with-the-switch-on.bmp
+# another style: what was set by hand stays, until West
+17700 Down
+17750 Down
+17800 Down
+17900 Right
+21000 Up
+21050 Up
+21100 Up
+21600 shot pump-09-another-style.bmp
+21700 West
+24500 shot pump-10-back-to-the-style.bmp
+# as a strip, on, and on every other chip
+24600 South
+24700 South
+24750 Down
+24800 Down
+24900 Right
+28000 shot pump-11-strip.bmp
+28100 Up
+28150 Up
+28700 shot pump-12-next-chip.bmp
+28750 Down
+28800 Down
+28900 Right
+32000 Up
+32050 Up
+32600 shot pump-13-next-chip.bmp
+32650 Down
+32700 Down
+32800 Right
+35500 shot pump-14-strip.bmp
+35900 Up
+35950 Up
+36500 shot pump-15-next-chip.bmp
+36550 Down
+36600 Down
+36700 Right
+39800 Up
+39850 Up
+40400 shot pump-16-next-chip.bmp
+40500 Select+
+41300 shot pump-17-help.bmp
+41400 Select-

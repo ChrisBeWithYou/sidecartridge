@@ -1,5 +1,5 @@
 # The STYLE row: a step, a jump to the next and the previous family, round both ends, a held direction, the
-# fill under the shoulder, and the help page. The log says which style each press came to.
+# no fill with a shoulder held, and the help page. The log says which style each press came to.
 #   sidecartridge --screen stage --style soul --script style_row_pages.txt
 100 Start
 400 L1
@@ -47,10 +47,10 @@
 16600 Down
 17300 shot style-row-18-strip.bmp
 17500 Up
-# the fill is under the shoulder here
+# no fill on this page: R2 with a shoulder held does nothing
 18000 L1+
 18200 R2
-18400 shot style-row-19-fill.bmp
+18400 shot style-row-19-no-fill.bmp
 18700 L1-
 19300 Select+
 20200 shot style-row-20-help.bmp

@@ -118,7 +118,7 @@ static void usage(void)
             "saved songs:\n"
             "  --song FILE  render this song instead of the demo. Options given with it change it, whatever\n"
             "              their order: --engine --bpm --prog --style-prog --comp --arp-rate --richness --echo --ensemble --width\n"
-            "              --tone --sweep --room --song-tone --space --hardware --voice --drums --take. Those that would\n"
+            "              --tone --sweep --room --song-tone --space --pump --hardware --voice --drums --take. Those that would\n"
             "              put another band in its place do not go with it: --style --tier --feel\n"
             "              --drums-next --plain-drums --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
@@ -1408,6 +1408,7 @@ int main(int argc, char **argv)
         if (richness >= 0) doc.band.richness = (uint8_t)richness;
         if (song_tone >= 0.0) doc.band.set_tone = percent(song_tone);
         if (space >= 0.0) doc.band.set_space = percent(space);
+        if (pump >= 0.0) doc.band.set_pump = percent(pump);
         if (!save_song(save_path, &doc, replace))
             return 1;
         if (only_save)

@@ -45,6 +45,13 @@ void band_restyle(band_state *b, int style);
 /* Another feel of the style. One whose drummer waits (sc_style_feel_drummer_waits) sends him out, and the
  * next one that does not brings him back, unless the player stepped the drummer in between. */
 void band_set_feel(band_state *b, int feel);
+/* The style's next feel, round. 0 = it has no other. */
+int  band_next_feel(band_state *b);
+/* Chords were just picked: one of the style's own progressions brings the feel it was written for, the first
+ * it lists. The player's own chords, the general ones and those of another style leave the feel alone. */
+void band_chords_feel(band_state *b, chord_edit *chords);
+/* Before an undo or a redo of the chords: the feel that goes with it. */
+void band_undo_feel(band_state *b, const chord_edit *chords, int redo);
 /* The next drummer: full, plain where the style has one, out. The plain wish of a style without one
  * counts as full. */
 void band_next_drummer(band_state *b);

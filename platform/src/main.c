@@ -386,13 +386,15 @@ static void band_apply(app *a)
     lead_find(a);
     chord_notes_from_demo(a);
     a->song_dirty = 1;
-    printf("band: %s, style %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
-           sc_engine_label((uint8_t)a->band.engine), a->band.style >= 0 ? sc_style_id(a->band.style) : "(demo)", a->band.tier,
+    const char *feel = sc_style_feel_id(a->band.style, a->band.feel);
+    printf("band: %s, style %s, feel %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
+           sc_engine_label((uint8_t)a->band.engine), a->band.style >= 0 ? sc_style_id(a->band.style) : "(demo)",
+           feel ? feel : "-", a->band.tier,
            a->band.rich, drummer_word(&a->band), a->band.take, chord_source_name(a->chords.now.source));
     for (int i = 0; i < FX_COUNT; ++i)
-        printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", i == FX_SPACE ? "space" : "tone",
+        printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", fx_name(i),
                a->band.fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
-               i == FX_SPACE ? a->edit.space : a->edit.tone);
+               fx_value(&a->edit, i));
     printf("effects: hardware mode %s, %s\n", a->edit.hardware ? "on" : "off", fx_state(&a->edit, FX_HARD, 0, a->band.style));
 }
 
@@ -433,6 +435,7 @@ static int chords_flip(app *a, int dir)
         ui_say(&a->ui, a->band.style < 0 ? "PICK A STYLE: IT BRINGS CHORDS" : "THIS STYLE HAS NO OTHER CHORDS");
         return 0;
     }
+    band_chords_feel(&a->band, &a->chords);
     follow_mine(&a->follow);
     from_top_new(&a->top);
     band_apply(a);
@@ -456,6 +459,10 @@ static void band_requests(app *a)
                 continue;
             a->band.tier += r.dir;
             break;
+        case REQ_FEEL: /* the chords and the tempo stay, and so does who sits where */
+            if (!band_next_feel(&a->band))
+                continue;
+            break;
         case REQ_CHORDS:
             if (!chords_flip(a, r.dir))
                 label_slide_reset(&a->ui.pick.chords, 0); /* the name stays put */
@@ -475,6 +482,7 @@ static void band_requests(app *a)
             continue;
         case REQ_SOUND:
         case REQ_FAMILY:
+        case REQ_FAMILY_PREV:
         case REQ_CHIP:
         case REQ_STYLE_SOUND: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
@@ -799,6 +807,7 @@ static void chords_button(app *a, int act, int button)
     case ACT_UNDO:
     case ACT_REDO: {
         const int swap = chord_step_whole(e, act == ACT_REDO);
+        band_undo_feel(&a->band, e, act == ACT_REDO);
         if (act == ACT_UNDO ? chord_undo(e) : chord_redo(e)) {
             from_top_back(&a->top, e, swap, a->ui.sheet.kind != SHEET_CHORDS); /* the list, or writing */
             hear_end(a);
@@ -1263,6 +1272,7 @@ static void sheet_choose(app *a)
         } else {
             chord_load(&a->chords, l.source);
         }
+        band_chords_feel(&a->band, &a->chords);
         follow_mine(&a->follow);
         from_top_new(&a->top);
         band_apply(a);
@@ -1314,8 +1324,8 @@ static void print_log_asked(const app *a)
            (double)plan->tempo_bpm, (unsigned long long)plan->preroll_frames,
            (unsigned long long)plan->loop_frames, (unsigned)plan->loops, (unsigned)plan->seats,
            (unsigned)a->mute_want, (unsigned)a->stats.live_mutes);
-    printf("print:   space %d (song value %d), tone %d (song value %d)\n", fx_now(&a->print_song, FX_SPACE),
-           a->print_song.space, fx_now(&a->print_song, FX_TONE), a->print_song.tone);
+    for (int i = 0; i < FX_COUNT; ++i)
+        printf("print:   %s %d (song value %d)\n", fx_name(i), fx_now(&a->print_song, i), fx_value(&a->print_song, i));
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const sc_seat *s = &a->print_song.seats[i];
         if (s->enabled || s->print)
@@ -1775,6 +1785,8 @@ static void button_act(app *a, const input_event *e)
         }
         break;
     case ACT_FLIP_BACK:
+        if (chord_flipped(&a->chords))
+            band_undo_feel(&a->band, &a->chords, 0);
         if (!chord_flip_back(&a->chords)) {
             ui_say(&a->ui, "NOTHING FLIPPED");
             break;

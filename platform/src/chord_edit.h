@@ -76,6 +76,8 @@ typedef struct chord_step {
     uint8_t    advance;     /* the arrow it left behind */
     uint8_t    whole;       /* another progression took the place of this one */
     uint8_t    by;          /* and what brought it: a style, or flipping */
+    int8_t     feel_style;  /* the picked progression changed the band's feel in this style, */
+    uint8_t    feel_from, feel_to; /* from this one to that; feel_style -1 = it did not */
 } chord_step;
 
 typedef struct chord_edit {
@@ -151,6 +153,12 @@ int  chord_undo(chord_edit *e);             /* 0 = nothing to undo */
 int  chord_redo(chord_edit *e);
 /* Whether the next undo (or redo) swaps the whole progression, not a part of it. */
 int  chord_step_whole(const chord_edit *e, int redo);
+/* A progression that is picked brings the band's feel along (band_state.h), so the way back has it too.
+ * _mark: right after a pick, the feel before and after it, also when they are the same; a run of flips has
+ * one before. chord_step_feel: the feel the next undo (or redo) leads to, for a band in this style and feel;
+ * asked before it is done. A feel that was changed by hand since stays. */
+void chord_step_feel_mark(chord_edit *e, int style, int from, int to);
+int  chord_step_feel(const chord_edit *e, int redo, int style, int feel);
 void chord_lock(chord_edit *e);             /* the other bank from now on; not an edit */
 /* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
  * the mode is the progression's. Leafing through several is one step to undo. */

@@ -5,12 +5,12 @@
  *   SONG     the song and its file: Left and Right pick what to do with it, South does it
  *   CHIP     the sound of the whole band
  *   STYLE    what kind of band it is, L2 and R2 the family of styles before and after
- *            (style_order.h), and with North and South how much it plays
+ *            (style_order.h), West its next feel, and with North and South how much it plays
  *   CHORDS   the player's own chords and the style's progressions: Left and Right flip, South opens the
  *            list of all, North the Chords screen, West goes back to before the flipping (chord_flip.h)
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
- *            change who is in it, West the player's sound, L2 the family of sounds; L2 held gives
- *            this one player another chip
+ *            change who is in it, West the player's sound, L2 and R2 the family of sounds before and
+ *            after; L2 held gives this one player another chip
  *   EFFECTS  what the whole band goes through: Left and Right pick an effect, South and North
  *            turn it up and down, West leaves it to the style
  *
@@ -46,10 +46,12 @@ typedef enum {
     REQ_PLAYER,  /* seat, dir: somebody else sits there */
     REQ_SOUND,   /* seat: the next sound of the family for whoever sits there */
     REQ_FAMILY,  /* seat: the next family of sounds */
+    REQ_FAMILY_PREV, /* seat: the family before */
     REQ_CHIP,    /* seat: the next chip for this player alone */
     REQ_STYLE_SOUND, /* seat: back to the sound the style gives, on the band's chip */
     REQ_STYLE,   /* dir: next or previous sleeve */
     REQ_STYLE_FAMILY, /* dir: the first sleeve of the next or previous family */
+    REQ_FEEL,    /* the style's next feel, with the same chords */
     REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it. FX_HARD: 1 on, -1 off */
 } picker_request_type;
 
@@ -118,6 +120,9 @@ int  picker_sound(picker *p, int type, double now_ms, picker_request *out);
 /* The STYLE row's second thing: busier (dir 1) or calmer (-1). Returns 0 on the other rows. */
 int  picker_busy(picker *p, int dir, picker_request *out);
 
+/* And its third: the next feel. Returns 0 on the other rows. */
+int  picker_feel(const picker *p, picker_request *out);
+
 /* The chosen effect: dir 1 more, -1 less, 0 as the style has it. Returns 0 on the other rows. */
 int  picker_effect(picker *p, int dir, double now_ms, picker_request *out);
 /* Nothing came of that: it was at its end, or as the style has it already. */
@@ -159,7 +164,8 @@ void shelf_make(shelf *s, int engine, int role, int style, int feel); /* style -
 int  shelf_find(const shelf *s, int voice);                 /* its place, 0 when it is not there */
 int  shelf_family(const shelf *s, int at);                  /* which of the families holds a place */
 int  shelf_next(const shelf *s, int at);                    /* the next one in the family, round */
-int  shelf_next_family(const shelf *s, int at);             /* the first one of the next, round */
+int  shelf_step_family(const shelf *s, int at, int dir);    /* the first one of the next, or of the one before
+                                                               (dir < 0), round */
 const char *shelf_family_name(int family);
 
 /* A sound picked by hand, over the one the style gives. It belongs to a chair, to the kind of
@@ -217,6 +223,7 @@ int         fx_waits(const sc_song *want, const sc_song *heard, int which);
 /* What a song has now, and what its style gives it: 0..100. */
 int         fx_now(const sc_song *song, int which);
 int         fx_home(const sc_song *song, int which);
+int         fx_value(const sc_song *song, int which); /* as the song stores it: -100..100 from the style's */
 /* Carries out REQ_FX on a pick for each effect. Stops at both ends. Returns 0 when nothing
  * changed. `home` is the style's amount. */
 int         fx_change(uint8_t pick[FX_COUNT], int which, int dir, int home);

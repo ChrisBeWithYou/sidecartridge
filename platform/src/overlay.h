@@ -1,7 +1,7 @@
 /* The picker over the Stage: six rows on one page, all of them readable at once. The
  * highlighted row is tall and shows its thing in full: the song its name and what can be done
  * with it, the chip a label with a window, the
- * style a sleeve with its rhythm pressed into it and how busy the band is, the chords their
+ * style a sleeve with the rhythm of its feel pressed into it and how busy the band is, the chords their
  * names with the one that sounds lit, the players their chairs with who sits there and which sound that player has, the effects
  * their pictures. Window and sleeve are cut around the living picture: the flower goes
  * on dancing inside. Every other row is a strip with its name and value. */

@@ -89,7 +89,7 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 |---|---|
 | 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept. `melody-frozen`. A file without it has the melody buttons follow the chord |
 | 1.2 | `plain-drummer`. A file without it has the full drummer |
-| 1.3 | `arp-rate`. A file without it has the chip's own speed, which matters only to a seat whose chords come from one voice. Also `pump`, `pump-release`, `pump-every-beat`, the seats' `pump` and `swell-...`, and `drag-least` and `drag-most`. A file without them has no pump, no swell and no drag |
+| 1.3 | `arp-rate`. A file without it has the chip's own speed, which matters only to a seat whose chords come from one voice. Also `pump`, `pump-release`, `pump-every-beat`, the seats' `pump` and `swell-...`, `drag-least` and `drag-most`, and the band's `set-pump`. A file without them has no pump, no swell and no drag, and nobody has set PUMP by hand |
 
 ## 4. Every field
 
@@ -203,7 +203,7 @@ The application needs the others to rebuild the band when the player goes on cha
 | `[band]` | `muted-seats` | The players who were muted on the Stage: seat numbers with commas between them, like `2,8`, or `none` | `none` |
 | `[band]` | `take` | Which take the seats' seeds belong to, 0 is the first | 0 |
 | `[band]` | `chords-tone` | 0 to 1: the chords' Tone set by hand, or `style` | `style` |
-| `[band]` | `set-tone`, `set-space` | 0 to 100: TONE and SPACE set by hand, or `style` | `style` |
+| `[band]` | `set-tone`, `set-space`, `set-pump` | 0 to 100: TONE, SPACE and PUMP set by hand, or `style` | `style` |
 | `[band]` | `melody-frozen` | yes: the melody buttons keep the scale of the key over every chord. no: they follow the chord | no |
 | `[seat N]` | `seated` | Who was put in this chair by hand: a role, `nobody`, or `style` | `style` |
 | `[seat N]` | `picked` | A sound picked by hand: `role=` and `style=` it was picked for, then `voice=` and `engine=` if set; or `none` | `none` |
@@ -293,7 +293,7 @@ with the reason, and names ending in `.song.txt`, which it does not load.
 
 - `--song FILE` renders a saved song. Options given with it change it, wherever they stand on the
   line: `--engine`, `--bpm`, `--prog`, `--comp`, `--richness`, `--echo`, `--ensemble`, `--width`,
-  `--tone`, `--sweep`, `--room`, `--song-tone`, `--space`, `--hardware`, `--voice`, `--drums` and `--take`.
+  `--tone`, `--sweep`, `--room`, `--song-tone`, `--space`, `--pump`, `--hardware`, `--voice`, `--drums` and `--take`.
 - `--style`, `--tier`, `--feel`, `--drums-next`, `--sounds` and `--kit` are refused with it. They set
   up another band, and it would be a guess which of the song's own settings should survive that.
 - `--take N` is take N of the song, whichever take was saved. Without it the saved take is rendered.

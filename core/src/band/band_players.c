@@ -811,14 +811,20 @@ bool sc_song_seat_player(sc_song *song, int seat, uint8_t role, int style, int t
 
 bool sc_style_rhythm(int style, int tier, sc_rhythm *out)
 {
+    return sc_style_feel_rhythm(style, 0, false, tier, out);
+}
+
+bool sc_style_feel_rhythm(int style, int feel, bool next, int tier, sc_rhythm *out)
+{
     static const uint8_t of_hit[SC_BAND_HIT_COUNT] = { 0, 3, 2, 1, 1 };
     if (!out)
         return false;
     bool bare;
     tier = base_tier(tier, &bare);
     memset(out, 0, sizeof *out);
-    const sc_band_recipe *r = style >= 0 && style < SC_BAND_STYLE_COUNT
-                                  ? find_recipe(style, SC_BAND_FEEL_default, tier) : NULL;
+    sc_band_recipe parts;
+    const sc_band_style_feel *of = feel_row(style, feel);
+    const sc_band_recipe *r = find_parts(of, tier, next_of(of, next), &parts) ? &parts : NULL;
     if (!r)
         return false;
 

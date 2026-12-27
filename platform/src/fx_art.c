@@ -51,6 +51,20 @@ static void outline(gfx *g, const mat_effect *e, const fx_square *q, int thick, 
                      thick, c);
 }
 
+/* A block lit from the top left, like the players. */
+static void plain_block(gfx *g, const mat_effect *e, int x, int y, int size, uint32_t c)
+{
+    const int s = size * e->unit, edge = size < 10 ? e->unit : 2 * e->unit;
+    const uint32_t high = material_mix(c, WHITE, 0.55), low = material_mix(c, e->ground, 0.42);
+    gfx_rect(g, x, y, s, s, c);
+    if (size < 6)
+        return;
+    gfx_rect(g, x, y + s - edge, s, edge, low);
+    gfx_rect(g, x + s - edge, y, edge, s, low);
+    gfx_rect(g, x, y, s - edge, edge, high);
+    gfx_rect(g, x, y, edge, s - edge, high);
+}
+
 static void plain_space(gfx *g, const mat_effect *e)
 {
     const int cell = 2 * e->unit;
@@ -64,26 +78,15 @@ static void plain_space(gfx *g, const mat_effect *e)
         if (e->light[k] > 0.7)
             c = material_mix(c, WHITE, 0.5);
         gfx_rect(g, x - e->unit, y - e->unit, s + 2 * e->unit, s + 2 * e->unit, e->ground);
-        gfx_rect(g, x, y, s, s, c);
-        if (q->size < 6)
-            continue;
-        /* lit from the top left, like the players */
-        const uint32_t high = material_mix(c, WHITE, 0.55), low = material_mix(c, e->ground, 0.42);
-        const int edge = q->size < 10 ? e->unit : cell;
-        gfx_rect(g, x, y + s - edge, s, edge, low);
-        gfx_rect(g, x + s - edge, y, edge, s, low);
-        gfx_rect(g, x, y, s - edge, edge, high);
-        gfx_rect(g, x, y, edge, s - edge, high);
+        plain_block(g, e, x, y, q->size, c);
     }
 }
 
 static int even_up(int v) { return (v + 1) / 2 * 2; }
 
-static void plain_tone(gfx *g, const mat_effect *e)
+static void plain_hill(gfx *g, const mat_effect *e, const int high[FX_COLUMNS])
 {
-    int high[FX_COLUMNS];
     const int u = e->unit, foot = e->y + FX_UNITS * u;
-    const int gone = fx_tone_heights(e->n, (int)(e->lift + 0.5) * 2, high);
     for (int i = 0; i < FX_COLUMNS;) {
         const int h = even_up(high[i]), x = e->x + 2 * i * u;
         int run = 1;
@@ -95,8 +98,25 @@ static void plain_tone(gfx *g, const mat_effect *e)
             gfx_rect(g, x, foot - h * u, 2 * run * u, (h - FX_LEVEL) * u, e->accent);
         i += run;
     }
+}
+
+static void plain_tone(gfx *g, const mat_effect *e)
+{
+    int high[FX_COLUMNS];
+    const int u = e->unit, foot = e->y + FX_UNITS * u;
+    const int gone = fx_tone_heights(e->n, (int)(e->lift + 0.5) * 2, high);
+    plain_hill(g, e, high);
     for (int i = gone; i < FX_COLUMNS; i += 2)
         gfx_rect(g, e->x + 2 * i * u, foot - FX_LEVEL * u, 2 * u, 2 * u, theme_dark.sec);
+}
+
+static void plain_pump(gfx *g, const mat_effect *e)
+{
+    int high[FX_COLUMNS];
+    fx_pump_heights(e->n, high);
+    plain_hill(g, e, high);
+    for (int i = 0; i < FX_KICKS; ++i)
+        plain_block(g, e, e->x + fx_kick_x(i) * e->unit, e->y + fx_kick_y(e->n, e->jump) * e->unit, FX_KICK, e->accent);
 }
 
 static void plain_hard(gfx *g, const mat_effect *e)
@@ -139,6 +159,8 @@ void fx_art_draw(gfx *g, int engine, int which, int n, int hard, int x, int y, i
         mat->effect(g, &e);
     else if (which == FX_SPACE)
         plain_space(g, &e);
+    else if (which == FX_PUMP)
+        plain_pump(g, &e);
     else
         plain_tone(g, &e);
 }

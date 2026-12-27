@@ -48,8 +48,10 @@ You cannot enter your own chords in the app yet; it plays built-in progressions.
 - **The band page.** Chip, style and how busy it is, chords, who plays and the sound each player
   has, all on one page. Flip through a style's own progressions as you flip through the styles. Every style brings its own instruments, and each player has a shelf of
   others to pick from, sorted into families; a drummer has five kits.
-- **Two effects for the whole band.** SPACE is echo and a room, TONE closes a filter and adds
-  dirt. Every style sets its own amounts; turn them up or down, or leave them to the style.
+- **Three effects for the whole band.** SPACE is echo and a room, TONE closes a filter and adds
+  dirt, and PUMP makes the band dip with the kick, also with the drums out, so there is room for a
+  kick of your own; the lead does not dip. Every style sets its own amounts; turn them up or down, or
+  leave them to the style.
 - **The sound of the old hardware.** The RAW CHIP switch beside the effects, on in a new song, plays
   the old chips without a room or a filter, with one echo and with players far left and right.
 - **Melody.** Hold R1 and the D-pad and the face buttons play eight notes that fit the chord
@@ -211,7 +213,7 @@ The app opens on a start screen. Any button starts the band and opens the Stage.
 | Select + Start | New take |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | The next of the style's own progressions; its name shows until you hear it |
+| Select + Down | The next of the style's own progressions, with its feel; its name shows until you hear it |
 | Select (hold) | Help |
 | Menu + Start | Quit |
 
@@ -223,25 +225,26 @@ the app instead.
 | Up / Down | Go to another row |
 | CHIP: Left / Right | Swap the chip for the whole band |
 | STYLE: Left / Right | Flip through the styles and their sounds; hold to keep flipping. Related styles are neighbours |
-| STYLE: L2 / R2 | To the family of styles before / after, such as SOUL, ROCK or JAZZ. The drum fill is on L1 (hold) + R2 here |
+| STYLE: L2 / R2 | To the family of styles before / after, such as SOUL, ROCK or JAZZ |
 | STYLE: South / North | Busier / calmer: full, groove or sparse |
-| CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop |
+| STYLE: West | The style's next feel, such as SHUFFLE, SLOW 12/8 or JUMP for BLUES; the chords and the tempo stay |
+| CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop. Each of the style's brings the feel it was written for; your own leave the feel as it is |
 | CHORDS: South | The list of all chords: your songs, the style's and the general ones |
 | CHORDS: North | Write your own on the Chords screen |
-| CHORDS: West | Back to the chords from before you flipped |
+| CHORDS: West | Back to the chords, and the feel, from before you flipped |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | The next sound of the family for that player; hold to go through them |
-| PLAYERS: L2 (tap) | The next family of sounds |
+| PLAYERS: L2 (tap) / R2 | The family of sounds before / after |
 | PLAYERS: L2 (hold) | The next chip, for that player alone |
 | PLAYERS: Select + West | Back to the sound the style gives that player, on the band's chip |
-| EFFECTS: Left / Right | Pick SPACE, TONE or RAW CHIP |
+| EFFECTS: Left / Right | Pick SPACE, TONE, PUMP or RAW CHIP |
 | EFFECTS: South / North | More / less of it; RAW CHIP on / off |
 | EFFECTS: West | Back to the amount the style gives it |
 | East, or L1 (tap) | Close the page |
 
 The music keeps playing while the band page is open. Changes are heard from the next bar.
-Mutes, the melody and fills work there too. A picked sound stays when you swap the chip: the
+Mutes and the melody work there too; drum fills are for the Stage. A picked sound stays when you swap the chip: the
 new chip plays the same instrument, or the nearest one it has. Another style plays with its own
 sounds; go back to the first one and your pick is there again. A player on a chip of its own
 joins the others when you swap the band's chip. An effect you set stays when you change the
