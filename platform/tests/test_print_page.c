@@ -588,7 +588,7 @@ static void test_note_files(const char *render)
 }
 
 /* The path sc_render is given is the one it writes to, however long. Windows opens none that is longer
- * than 260 characters, so there is nothing to see there. */
+ * than 260 characters, and other systems have limits too, so there may be nothing to see. */
 static void test_long_path(const char *render)
 {
 #ifdef _WIN32
@@ -598,7 +598,10 @@ static void test_long_path(const char *render)
     size_t n = (size_t)snprintf(path, sizeof path, "%s", DIR_OUT);
     while (n < 1200u)
         n += (size_t)snprintf(path + n, sizeof path - n, "/.");
-    snprintf(path + n, sizeof path - n, "/long.wav");
+    n += (size_t)snprintf(path + n, sizeof path - n, "/long.wav");
+    const long most = pathconf(DIR_OUT, _PC_PATH_MAX); /* with the 0 at the end; -1 = no limit */
+    if (most >= 0 && n >= (size_t)most)
+        return;
     snprintf(cmd, sizeof cmd, "\"%s\" --style soul --print drum-shots -o %s", render, path);
     CHECK(system(cmd) == 0 && there("long.wav"));
     gone("long.wav");
