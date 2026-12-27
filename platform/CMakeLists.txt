@@ -298,6 +298,16 @@ if(SC_BUILD_TESTS)
   target_link_libraries(test_band_parts PRIVATE sc_core_parts sc_warnings)
   add_test(NAME test_band_parts COMMAND test_band_parts)
 
+  # The feel button and PUMP over every feel of every style, saved and opened too. No SDL.
+  add_executable(test_feels tests/test_feels.c src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c
+    src/stage_model.c src/motion.c src/font.c src/font_data.c)
+  target_include_directories(test_feels PRIVATE src ${PROJECT_SOURCE_DIR}/tests)
+  target_link_libraries(test_feels PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_feels PRIVATE m)
+  endif()
+  add_test(NAME test_feels COMMAND test_feels)
+
   # Which changes make the band start the loop from its first chord. No SDL.
   add_executable(test_from_top_flag tests/test_from_top_flag.c src/from_top.c src/follow.c src/chord_edit.c)
   target_include_directories(test_from_top_flag PRIVATE src)

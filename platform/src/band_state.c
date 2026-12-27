@@ -258,6 +258,8 @@ void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song
         b->sounds[i].voice = c->pick_voice == SONG_AS_STYLE ? (uint8_t)PICK_NONE : c->pick_voice;
         b->sounds[i].chip = c->pick_engine == SONG_AS_STYLE ? (uint8_t)PICK_NONE : c->pick_engine;
     }
+    if (b->drums == DRUMMER_OUT && sc_style_feel_drummer_waits(b->style, b->feel))
+        b->drums_after = DRUMMER_FULL; /* the file does not say who sent him out: this feel starts that way */
     *song = d->song;
     sc_song_compile(song);
     chord_edit_open(chords, song, o->progression);
