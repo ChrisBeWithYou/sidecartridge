@@ -70,6 +70,8 @@ def run(app, script, args):
     done = subprocess.run(cmd, cwd=WORK, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                           errors="replace")
     (WORK / (script.stem + ".log")).write_text(done.stdout)
+    if "audio: running without sound" in done.stdout and "title" not in args:
+        sys.exit(f"shots: {script.name} ran without sound, so the band did not play; see {WORK / (script.stem + '.log')}")
     for name in wanted:
         if not (WORK / name).is_file():
             sys.exit(f"shots: {script.name} did not make {name}; see {WORK / (script.stem + '.log')}")
