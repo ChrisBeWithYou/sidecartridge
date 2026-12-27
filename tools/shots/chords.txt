@@ -1,0 +1,47 @@
+# Eight chords written over the ones that were there, then the detail view on the third of them.
+# args: --screen chords --engine fm
+100 Start
+# Cmaj9
+500 Left+
+600 South
+700 Left-
+# Am7
+900 Up+
+1000 North
+1100 Up-
+# Dm9: the other bank, then its ninth
+1300 L2+
+1400 South
+1550 Left
+1700 L2-
+# G7
+1900 Up+
+2000 East
+2100 Up-
+# Cmaj7
+2300 Up+
+2400 South
+2500 Up-
+# C7
+2700 Right+
+2800 South
+2900 Right-
+# Fmaj7
+3100 Up+
+3200 West
+3300 Up-
+# Fm, borrowed from C minor
+3500 Select+
+3600 West
+3700 Select-
+5200 shot chords-screen.bmp
+5300 Select
+5700 Up
+5850 Up
+6000 Up
+6150 Up
+6300 Up
+6500 Right
+6650 Right
+6800 Right
+7800 shot chord-detail.bmp
