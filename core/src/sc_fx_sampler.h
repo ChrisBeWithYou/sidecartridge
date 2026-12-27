@@ -6,9 +6,9 @@ static const smp_fx k_fx[SC_FX_ROWS] = {
     /* an organ flicked up two octaves; a fifth of a second */
     FX(CHIRP) = { .p = { INS(DRAWBAR_ORGAN), 0, 0.60f, 0.0f, 200.0f, 40.0f, 0.0f, 0.0f, 0.0f, -24.0f, 16.0f, 0, 0, 0, 0 } },
     /* a block of wood an octave up */
-    FX(TICK) = { Z(LATIN_PERC_WOODBLOCK), { 0, 12, 0.60f, 0.0f, 120.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0 } },
+    FX(TICK) = { .zone = Z(LATIN_PERC_WOODBLOCK), .p = { 0, 12, 0.60f, 0.0f, 120.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0 } },
     /* a cymbal on a tape at two fifths of its speed, running slower still */
-    FX(BURST) = { Z(ROOM_KIT_CRASH), { 0, 11, 1.00f, 0.0f, 48.0f, 40.0f, 0.0f, 0.0f, 0.0f, 14.0f, 90.0f, 0, 0, 0, 0 } },
+    FX(BURST) = { .zone = Z(ROOM_KIT_CRASH), .p = { 0, 11, 1.00f, 0.0f, 48.0f, 40.0f, 0.0f, 0.0f, 0.0f, 14.0f, 90.0f, 0, 0, 0, 0 } },
     /* a pad from two octaves below, dull, to the note, bright; one bar */
     FX(RISER) = { .p = { INS(WARM_PAD), 0, 0.80f, 0.0f, 0.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0, 0, 0, 0 },
         .ride = { -24.0f, 0.0f, -4.0f, 1.0f, 0.03f, 1 } },

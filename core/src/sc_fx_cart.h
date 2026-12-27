@@ -9,10 +9,10 @@ static const layers_fx k_fx[SC_FX_ROWS] = {
     FX(CHIRP) = { .p = { 4.10f, { INS(RECORDER), 0, 1.0f, 0.0f, 0.0f }, NONE,
         180.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, -18.0f, 22.0f } },
     /* a block of wood */
-    FX(TICK) = { Z(LATIN_PERC_WOODBLOCK), { 1.00f, { 0, 5, 1.0f, 0.0f, 0.0f }, NONE,
+    FX(TICK) = { .zone = Z(LATIN_PERC_WOODBLOCK), .p = { 1.00f, { 0, 5, 1.0f, 0.0f, 0.0f }, NONE,
         110.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } },
     /* a cymbal slowed down until it is a wave on a beach */
-    FX(BURST) = { Z(ROOM_KIT_CRASH), { 1.50f, { 0, 3, 1.0f, 0.0f, 0.0f }, { INS(TIMPANI), 0, 0.4f, 0.0f, 0.0f },
+    FX(BURST) = { .zone = Z(ROOM_KIT_CRASH), .p = { 1.50f, { 0, 3, 1.0f, 0.0f, 0.0f }, { INS(TIMPANI), 0, 0.4f, 0.0f, 0.0f },
         42.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 12.0f, 90.0f } },
     /* voices from two octaves below, dull, to the note; one bar */
     FX(RISER) = { .p = { 1.10f, { INS(CHOIR), 0, 1.0f, 0.0f, 0.0f }, { INS(WARM_PAD), 0, 0.5f, 6.0f, 0.0f },
@@ -24,6 +24,6 @@ static const layers_fx k_fx[SC_FX_ROWS] = {
     FX(WARP) = { .p = { 2.60f, { INS(CHOIR), 0, 1.0f, -6.0f, 40.0f }, { INS(VIBES), 12, 0.5f, 6.0f, 0.0f },
         50.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, -24.0f, 160.0f } },
     /* something heavy put down in a cave */
-    FX(THUD) = { Z(ROOM_KIT_KICK), { 1.20f, { 0, 26, 1.0f, 0.0f, 0.0f }, { INS(LOG_DRUM), 0, 0.7f, 0.0f, 0.0f },
+    FX(THUD) = { .zone = Z(ROOM_KIT_KICK), .p = { 1.20f, { 0, 26, 1.0f, 0.0f, 0.0f }, { INS(LOG_DRUM), 0, 0.7f, 0.0f, 0.0f },
         40.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 9.0f, 45.0f } }
 };
