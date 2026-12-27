@@ -5,8 +5,8 @@
  * there, so the app asks the server to change its default output instead. This uses
  * the server's command-line tool (pactl); where that is missing, routing is off and
  * nothing here does anything. Every call starts a program and waits for it, up to two seconds when the
- * sound server hangs, so only the thread of route_watch.h calls these; route_installed() alone is
- * for everybody.
+ * sound server hangs, so only the thread of route_watch.h calls these; route_installed() and
+ * route_hurry() alone are for everybody.
  */
 #ifndef SC_ROUTE_H
 #define SC_ROUTE_H
@@ -20,6 +20,8 @@
 int route_installed(void);
 /* 1 when the last question got no answer in time. */
 int route_hung(void);
+/* 1: the app is ending, questions are given up after one second, the one being asked included. Any thread. */
+void route_hurry(int on);
 /* 1 when the sound server answers. */
 int route_available(void);
 /* Fills names with the server's output names; returns how many. */

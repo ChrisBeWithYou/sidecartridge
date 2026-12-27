@@ -57,7 +57,8 @@ static int usb_try(int tries)
 {
     char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
     const int cnt = route_list(names);
-    (void)route_get_default(cur, sizeof cur);
+    if (route_hung() || (route_get_default(cur, sizeof cur) != 0 && route_hung()))
+        return tries - 1;
     for (int k = 0; k < cnt; ++k) {
         if (!route_is_usb(names[k]))
             continue;
@@ -189,7 +190,7 @@ static int SDLCALL work(void *user)
                     printf("route: the sound server's report ended, starting it again every %u s\n", REPORT_MS / 1000u);
             }
         }
-        if (news || due(look_at)) {
+        if ((news || due(look_at)) && !SDL_AtomicGet(&w->quit)) {
             const Uint32 since = SDL_GetTicks() - looked;
             if (since < APART_MS)
                 SDL_Delay(APART_MS - since);
@@ -211,6 +212,7 @@ int route_watch_start(route_watch *w)
     memset(w, 0, sizeof *w);
     if (!route_installed())
         return 0;
+    route_hurry(0);
     SDL_AtomicSet(&w->usb, 1);
     w->lock = SDL_CreateMutex();
     w->thread = w->lock ? SDL_CreateThread(work, "route", w) : NULL;
@@ -243,6 +245,7 @@ void route_watch_stop(route_watch *w)
     if (!w->thread)
         return;
     SDL_AtomicSet(&w->quit, 1);
+    route_hurry(1);
     SDL_WaitThread(w->thread, NULL);
     SDL_DestroyMutex(w->lock);
     w->thread = NULL;

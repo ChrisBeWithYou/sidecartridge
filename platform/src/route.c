@@ -27,19 +27,22 @@ route_home_plan route_plan_home(const char *home, const char *cur,
 #include <poll.h>
 #include <signal.h>
 #include <spawn.h>
+#include <stdatomic.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
 extern char **environ;
 
-#define ANSWER_MS 2000 /* a question that takes longer is given up */
+#define ANSWER_MS 2000 /* a question that takes longer is given up, */
+#define HURRY_MS  1000 /* and sooner when the app wants to end */
 
 /* The server's socket lives under XDG_RUNTIME_DIR; some firmwares leave it unset for
  * ports and keep the socket in /var/run. */
 #define ROUTE_ENV "export LC_ALL=C LANG=C XDG_RUNTIME_DIR=\"${XDG_RUNTIME_DIR:-/var/run}\"; "
 
 static int hung;
+static atomic_int hurry;
 
 static long long now_ms(void)
 {
@@ -110,19 +113,19 @@ static int run_lines(const char *cmd, char *buf, size_t cap)
 {
     route_report r;
     size_t n = 0;
-    const long long until = now_ms() + ANSWER_MS;
+    const long long began = now_ms();
     buf[0] = '\0';
     if (start(cmd, &r) != 0)
         return -1;
     for (;;) {
         char more[256];
-        const long long left = until - now_ms();
+        const long long left = began + (atomic_load(&hurry) ? HURRY_MS : ANSWER_MS) - now_ms();
         if (left <= 0) {
             hung = 1;
             finish(&r, 1);
             return -1;
         }
-        if (!readable(r.fd, left))
+        if (!readable(r.fd, left < 100 ? left : 100)) /* somebody may be in a hurry by then */
             continue;
         const ssize_t got = read(r.fd, more, sizeof more);
         if (got < 0 && errno == EINTR)
@@ -139,6 +142,8 @@ static int run_lines(const char *cmd, char *buf, size_t cap)
 }
 
 int route_hung(void) { return hung; }
+
+void route_hurry(int on) { atomic_store(&hurry, on); }
 
 /* Output names go into a shell command, so only plain characters are accepted. */
 static int name_safe(const char *s)
@@ -276,6 +281,7 @@ int route_set_default(const char *name) { (void)name; return -1; }
 int route_look(char *answer, size_t cap, char name[ROUTE_NAME_MAX]) { (void)answer; (void)cap; (void)name; return -1; }
 int route_installed(void) { return 0; }
 int route_hung(void) { return 0; }
+void route_hurry(int on) { (void)on; }
 int route_report_open(route_report *r) { (void)r; return -1; }
 int route_report_wait(route_report *r, char *line, size_t cap, int ms) { (void)r; (void)line; (void)cap; (void)ms; return -1; }
 void route_report_close(route_report *r) { (void)r; }

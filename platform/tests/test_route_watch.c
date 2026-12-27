@@ -205,7 +205,7 @@ int main(void)
     route_watch_stop(&w);
     ms = (int)(SDL_GetTicks() - t);
     printf("ended after %d ms with a sound server that hangs\n", ms);
-    CHECK(ms < 6000);
+    CHECK(ms < 3000);
 
     static const char *const all[] = { "pactl", "sink", "vol", "mute", "news", "usb", "asked", "pid", "hang", "down" };
     for (int i = 0; i < (int)(sizeof all / sizeof all[0]); ++i)
