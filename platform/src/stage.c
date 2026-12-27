@@ -278,6 +278,21 @@ static void draw_text(const painter *p, const stage_layout *l)
     }
 }
 
+/* The form under the style's name, a cell for each section: the one that plays is lit, and in its last bar the
+ * next one beats. */
+static void draw_form(const painter *p, const stage_layout *l)
+{
+    const stage_form *f = &p->v->form;
+    for (int i = 0; i < f->count; ++i) {
+        const char s[2] = { f->letter[i], 0 };
+        const int x = l->left + 16 * i, lit = p->v->playing && i == f->now;
+        const double beat = !p->v->playing || i != f->next ? 0.0 : p->v->motion == MOTION_OFF ? 0.5 : 1.0 - f->beat;
+        if (lit)
+            gfx_rect(p->g, x, 112, 15, 18, p->th->ink);
+        gfx_text_center(p->g, FONT_UI_M, x + 8, 113, lit ? p->th->label_ink : material_mix(p->th->sec, p->th->focus, beat), s);
+    }
+}
+
 /* ---- Pieces for the pages over the Stage ---------------------------------------- */
 
 static void painter_ground(painter *p, uint32_t ground)
@@ -555,4 +570,6 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         draw_players(&p, m, &l, chairs);
     if (v->show & STAGE_SHOW_TEXT)
         draw_text(&p, &l);
+    if (v->show & STAGE_SHOW_TEXT)
+        draw_form(&p, &l);
 }

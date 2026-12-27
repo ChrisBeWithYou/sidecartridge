@@ -19,6 +19,7 @@ set(SC_TESTS
   test_chord_model
   test_chord_find
   test_seats
+  test_sections
   test_band_tables
   test_band_timeline
   test_band_feel

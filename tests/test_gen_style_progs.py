@@ -141,6 +141,38 @@ def main(reader):
     refused("33 chords", "33 chords", block(chords=CHORDS[:1] * 33))
     refused("a chord of no length", "error", block(chords=["1 triad=maj seventh=none length=0 # C"] + CHORDS[1:]))
 
+    # a form: the marks are in the table, and what is no form of the list or does not fit is refused
+    eight = [f"# {'AB'[i // 4]}" if j == 0 and i % 4 == 0 else CHORDS[i % 4] if j else None
+             for i in range(8) for j in (0, 1)]
+
+    def formed(lines, form="A4 B4", **more):
+        text = block(chords=[], **{"name": "Two parts", "bars": "8", "start": "no", "form": form, **more})
+        order = ["name", "key", "tempo", "bars", "form", "feels", "start", "note"]
+        head, *rest = text.splitlines()
+        rest.sort(key=lambda x: order.index(x.split(" = ")[0]))
+        return "\n".join([head, *rest, *(x if x[0] == "#" else "chord = " + x for x in lines if x)]) + "\n"
+
+    plain = block(STYLE + "_first")
+    with new_folder() as folder:
+        code, said, c = generate(reader, folder, plain + formed(eight))
+        marks = re.findall(r"\}, 0, -1, 4, (\d), 16 \}", c)
+        check(code == 0 and marks == list("0000" + "1000" + "2000"), f"a form: exit {code}, {said.strip()[:300]}, {marks}")
+    twelve = [x for x in eight if x][:5] + ["# A2"] + CHORDS + [x for x in eight if x][5:]
+    with new_folder() as folder:
+        code, said, c = generate(reader, folder, formed(twelve, "A4 A4 B4", bars="12", start="yes"))
+        check(code == 0, f"a style may open with a 12-bar: {said.strip()[:300]}")
+    for form in ("A4 C4", "B4 A4", "A2 B6", "A4B4", "A4  B4", "a4 b4", "A04 B4", "A8", "A4 A4", "A4 B4 A4 B4 A4"):
+        refused(f"the form '{form}'", "no form a style", plain + formed(eight, form))
+    refused("a form that is longer", "does not fit", plain + formed(eight, "A8 B8"))
+    refused("a section inside a chord", "does not fit", plain + formed(
+        [x.replace("length=16", "length=32") if i == 4 else x for i, x in enumerate(x for x in eight if x) if i != 5]))
+    refused("a section without its line", "needs a comment line", plain + formed([x for x in eight if x and x[0] != "#"]))
+    refused("a section under another's name", "needs a comment line", plain + formed(
+        [x.replace("# B", "# A") for x in eight if x]))
+    refused("a style that opens with a form", "a style opens with", formed(eight, start="yes"))
+    refused("a form in another place", "once and in this order",
+            plain + formed(eight).replace("bars = 8\nform = A4 B4", "form = A4 B4\nbars = 8"))
+
     # a length is read by the song library; whatever it takes comes out as a plain number
     with new_folder() as folder:
         chords = [x.replace("length=16", "length=016") for x in CHORDS]

@@ -101,7 +101,7 @@ typedef struct sc_chord {
     uint8_t  push;          /* sc_push */
     int8_t   top_tone;      /* index into the frame tone list (7.1), -1 = free */
     int8_t   top_octave;
-    uint8_t  reserved;      /* 0 */
+    uint8_t  section;       /* 0 = goes on; 1, 2, 3 = section A, B, C starts here */
     uint16_t length_16ths;
 } sc_chord;                 /* 10 bytes */
 ```

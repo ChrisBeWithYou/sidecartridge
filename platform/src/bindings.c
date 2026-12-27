@@ -180,7 +180,9 @@ const ui_binding ui_bindings[] = {
     { DETAIL, BTN_WEST, BTN_DOWN, ACT_HALF, SAME },
     { DETAIL, -1, BTN_EAST,  ACT_AUTO, B(BTN_EAST), 5, "auto", "Back to automatic", 0, NULL },
     { DETAIL, -1, BTN_NORTH, ACT_COPY, B(BTN_NORTH), 8, "copy", "Double this chord", 0, NULL },
-    { DETAIL, -1, TAP(BTN_L2), ACT_KEY_LINE, B(BTN_L2), 3, "key", "Key, mode, bars; and back", 0, NULL },
+    { DETAIL, BTN_SELECT, BTN_NORTH, ACT_COPY_PART, B(BTN_NORTH), 0, "all alike", "Every A like this one (or B, C)",
+      ALT_PART, NULL }, /* "all A": the letter is the cursor's */
+    { DETAIL, -1, TAP(BTN_L2), ACT_KEY_LINE, B(BTN_L2), 3, "key", "Key, mode, bars and form", 0, NULL },
 
     { WRITE, -1, BTN_R2, ACT_UNDO, B(BTN_R2), 7, "undo", "Undo", 0, NULL },
     { WRITE, BTN_SELECT, BTN_R2, ACT_REDO, B(BTN_R2), 0, "redo", "Redo", 0, NULL },
@@ -353,6 +355,9 @@ const ui_binding *binding_shown(int ctx, int n)
 
 const char *binding_label(const ui_binding *b, int playing, int band)
 {
+    static const char *const all[4] = { NULL, "all A", "all B", "all C" };
+    if (b->alt == ALT_PART && all[(band >> 3) & 3])
+        return all[(band >> 3) & 3];
     if ((b->alt == ALT_PLAYING && playing) || (b->alt == ALT_BAND && (band & 1)) ||
         (b->alt == ALT_FROZEN && (band & 2)) || (b->alt == ALT_HEARING && (band & 4)))
         return b->alt_label;

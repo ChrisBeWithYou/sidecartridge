@@ -55,7 +55,8 @@ static void facts(void)
 }
 
 /* error LINE TEXT | warning LINE TEXT | song ROOT MODE TEMPO |
- * chord H0 H1 H2 H3 PUSH TOP OCTAVE LENGTH VALID ROOT BASS STATED FLAGS SYMBOL */
+ * chord H0 H1 H2 H3 PUSH TOP OCTAVE LENGTH VALID ROOT BASS STATED FLAGS SYMBOL |
+ * section CHORD LETTER BARS, both numbers from 0 and 1 up, for each section of the form */
 static void read_one(const char *text, size_t len)
 {
     static song_doc d;
@@ -78,6 +79,10 @@ static void read_one(const char *text, size_t len)
                c->top_tone, c->top_octave, c->length_16ths, sc_slot_valid(c->h), f->root_pc, f->bass_pc,
                f->stated_mask, f->flags, symbol);
     }
+    sc_section part[SC_MAX_SECTIONS];
+    const int parts = sc_song_sections(s, part, NULL);
+    for (int i = 0; i < parts; ++i)
+        printf("section %u %u %u\n", part[i].chord, part[i].letter, part[i].bars);
 }
 
 static int read_all(const char *path)

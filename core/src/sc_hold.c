@@ -58,6 +58,8 @@ void sc__hold_plan(sc_hold *h, int buf, const sc_song *base, const sc_held_chord
     s->key_mode = c->key_mode;
     int64_t left = sc__song_total_ticks(base);
     int n = 0;
+    sc_section part[SC_MAX_SECTIONS]; /* the form stays that of the loop */
+    const int parts = sc_song_sections(base, part, NULL);
     for (; left > 0 && n < SC_MAX_CHORDS; ++n, left -= SC_TICKS_PER_BAR) {
         sc_chord *k = &s->chords[n];
         memset(k, 0, sizeof *k);
@@ -65,6 +67,8 @@ void sc__hold_plan(sc_hold *h, int buf, const sc_song *base, const sc_held_chord
         k->top_tone = -1;
         k->length_16ths = (uint16_t)((left < SC_TICKS_PER_BAR ? left : SC_TICKS_PER_BAR) / SC_TICKS_PER_16);
     }
+    for (int i = 0; i < parts; ++i) /* a chord a bar: a section's first bar is its first chord */
+        s->chords[part[i].bar].section = part[i].letter;
     s->chord_count = (uint8_t)n;
     if (h->plain) {
         sc_song_compile(s);

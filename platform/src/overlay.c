@@ -643,7 +643,7 @@ static void tall_chords(gfx *g, const picker *p, const overlay_view *v, const SD
     (void)slide(&p->chords, v, SLIDE_SPAN, &a, &b);
 
     if (v->chords->now.count) {
-        bars_text(chord_edit_bars16(v->chords), bars, sizeof bars);
+        form_text(v->chords->now.chord, v->chords->now.count, 0, bars, sizeof bars);
         gfx_text_right(g, FONT_UI_M, right, in->y + FLIP_NAME_Y, wait ? th->focus : th->ink, wait ? "FROM THE NEXT BAR" : bars);
     }
     const int right_w = wait || bars[0] ? font_measure(FONT_UI_M, wait ? "FROM THE NEXT BAR" : bars) : 0;

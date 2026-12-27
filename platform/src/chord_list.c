@@ -109,7 +109,10 @@ const chord_look *chord_source_look(chord_key key, int source)
     have += have < KEPT;
     o->source = source;
     o->key = key;
-    o->sixteenths = chord_source_16ths(source);
+    chord_song s;
+    chord_song_of(&s, source);
+    o->sixteenths = chord_loop_16ths(s.chord, s.count);
+    form_text(s.chord, s.count, 1, o->length, sizeof o->length);
     chord_source_text(key, source, o->chords, sizeof o->chords);
     return o;
 }
