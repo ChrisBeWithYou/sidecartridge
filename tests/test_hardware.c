@@ -462,6 +462,8 @@ static void check_one_side(void)
                 s.seats[i].enabled = i == k_who[dir + 1];
             s.seats[SC_SEAT_ARP].muted = 0;
             s.seats[SC_SEAT_ARP].level = 0.3f;
+            for (int i = 0; i < SC_MAX_SEATS; ++i)
+                s.seats[i].level /= SC_OUTPUT_GAIN; /* clear of the limiter, which would hold the side back */
             s.width = c & 1 ? 100 : 45;
             mono = s;
             mono.width = 0;

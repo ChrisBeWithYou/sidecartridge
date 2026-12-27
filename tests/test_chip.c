@@ -11,7 +11,7 @@ static void patch_song(sc_song *s, uint8_t part, float tone, float shape, float 
     sc_song_demo(s);
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
         s->seats[p].muted = 0;
-        s->seats[p].level = 1.0f;
+        s->seats[p].level = 1.0f / SC_OUTPUT_GAIN; /* the sound itself, not the limiter */
         s->seats[p].patch.character = SC_CHAR_CLEAN;
     }
     s->seats[part].patch.macros[SC_MACRO_TONE] = tone;

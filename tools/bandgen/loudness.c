@@ -8,8 +8,8 @@
  * level 1, per mille of full scale: averaged over six progressions, 84 and 124 BPM and richness 0 and
  * 1 (0 alone for a style that voices only what is written), played as hard as in the groove tier, with
  * the default chip sounds, the Shape and the swing the style gives it, the pump and the swell of its
- * seat, and no effects. */
-#include "sc/sc.h"
+ * seat, and no effects. SC_OUTPUT_GAIN is taken off again: the tables are about the mix ahead of it. */
+#include "sc_internal.h"
 #include "band_tables.h"
 
 #include <math.h>
@@ -50,7 +50,7 @@ static double loudness(const sc_song *song, void *mem, size_t size)
         }
         left -= n;
     }
-    return sqrt(sum / (double)all) / (double)QUIET * 1000.0;
+    return sqrt(sum / (double)all) / (double)(QUIET * SC_OUTPUT_GAIN) * 1000.0;
 }
 
 /* second: the pattern of the second part, but as the chords would play it, since its level comes from the

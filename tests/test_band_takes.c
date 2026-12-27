@@ -419,8 +419,8 @@ static void test_voicings(void)
     CHECK(turned > 0);
 }
 
-/* Through the engine: nothing dropped, two engines agree, loop 3 equals loop 2, the limiter
- * rests and no more voices are stolen than by patterns that ring anyway. */
+/* Through the engine: nothing dropped, two engines agree, loop 3 equals loop 2, nothing passes
+ * the ceiling and no more voices are stolen than by patterns that ring anyway. */
 static void test_engine_takes(void)
 {
     static const uint32_t block[2] = { 256u, 331u };
@@ -443,7 +443,7 @@ static void test_engine_takes(void)
                     sc_stats st;
                     sc_engine_stats(te.e, &st);
                     CHECK(te.e->queue.dropped == 0);
-                    CHECK_MSG(te.e->lim_env <= 0.95f, "%s tier %d", sc_style_id(k), tier);
+                    CHECK_MSG(te.e->lim_env < 0.7943f * SC_OUTPUT_GAIN, "%s tier %d", sc_style_id(k), tier);
                     stolen[t > 0] = st.voices_stolen > stolen[t > 0] ? st.voices_stolen
                                                                      : stolen[t > 0];
                     te_free(&te);
@@ -454,7 +454,7 @@ static void test_engine_takes(void)
                           "%s tier %d take %u: loop 3 differs from loop 2", sc_style_id(k), tier,
                           (unsigned)t);
                 float peak = buf_peak(b[0], 6 * L);
-                CHECK_MSG(peak > 0.01f && peak < 0.7943f, "%s tier %d take %u peaks at %.3f",
+                CHECK_MSG(peak > 0.01f && peak <= 0.95f, "%s tier %d take %u peaks at %.3f",
                           sc_style_id(k), tier, (unsigned)t, (double)peak);
                 free(b[0]);
                 free(b[1]);

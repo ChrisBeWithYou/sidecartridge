@@ -174,7 +174,7 @@ static void test_loops(void)
         sc_engine_stats(t.e, &st);
         CHECK(st.voices_stolen == 0);
         CHECK(!memcmp(b + 2 * n, b + 4 * n, 2 * n * sizeof *b));
-        CHECK(buf_peak(b, 6 * n) < 0.95f);
+        CHECK(buf_peak(b, 6 * n) <= 0.95f);
         free(b);
         te_free(&t);
     }
