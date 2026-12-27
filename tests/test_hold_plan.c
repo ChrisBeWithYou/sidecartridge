@@ -1,7 +1,7 @@
 /* A held chord is planned the short way: bars that come to the same are copied (sc_band_plan_build_same).
  * Here the long way is the measure, the one every song takes (sc_hold.plain). The two plans are the same to
  * the note for every pattern, figure and length of loop, and so is every sample, whatever is pressed, let
- * go or posted in between and in whatever blocks.
+ * go or posted in between and in whatever blocks. So they are for every style in every feel.
  *
  * Built three times (CMakeLists.txt): with the band's tables, with the test style that has tied basses,
  * pedals and octaves (HOLD_PARTS, parts_tables.h), and with every chords pattern played in blocks
@@ -388,6 +388,51 @@ static void check_sound(int engine)
     }
 }
 
+#if !defined HOLD_PARTS && !defined HOLD_BLOCKS
+/* Every style in every feel, as the application has it: its own chords, sounds, pump and swell. */
+static void check_feels(void)
+{
+    static script k;
+    static sc_song s, other;
+    int heard = 0, no = 0;
+    for (int style = 0; style < sc_style_count(); ++style)
+        for (int feel = 0; feel < sc_style_feel_count(style); ++feel, ++no) {
+            char what[64];
+            const int engine = no % SC_ENGINE_COUNT;
+            g_dice = 500u + (uint32_t)no;
+            for (int tier = 0; tier < SC_TIER_COUNT; ++tier) { /* the plans at every density, over the whole loop */
+                sc_song_demo(&s);
+                CHECK(sc_song_apply_style_prog(&s, sc_style_prog_opening(style, feel), true));
+                CHECK(sc_song_apply_style(&s, style, feel, tier, false));
+                sc_song_set_engine(&s, (uint8_t)engine);
+                CHECK(sc_song_apply_style_sounds(&s, style));
+                sc_song_set_take(&s, dice(2) ? dice(99) : 0);
+                sc_song_compile(&s);
+                snprintf(what, sizeof what, "%s, tier %d, feel", sc_style_id(style), tier);
+                for (int i = 0; i < (g_all ? 8 : 1); ++i)
+                    compare(&s, what, feel);
+                if (tier == SC_TIER_GROOVE)
+                    other = s;
+            }
+            if (!g_all && no % 12)
+                continue;
+            s = other; /* and what is heard, with the next feel coming in now and then */
+            sc_song_apply_style(&other, style, (feel + 1) % sc_style_feel_count(style), SC_TIER_GROOVE, false);
+            CHECK(sc_song_apply_style_sounds(&other, style));
+            const int64_t frames = 6 * sc__tick_frames(&s, RATE, SC_TICKS_PER_BAR);
+            any_script(&k, &s, &other, frames);
+            float *a = play(&s, &k, frames, 256, true, NULL), *b = play(&s, &k, frames, 0u, false, NULL);
+            CHECK(buf_peak(a, (size_t)(2 * frames)) > 0.01f);
+            snprintf(what, sizeof what, "%s, feel %d, the long way", sc_style_id(style), feel);
+            compare_sound(a, b, frames, what, engine, (int)(sc__song_total_ticks(&s) / SC_TICKS_PER_16), 0u);
+            free(a);
+            free(b);
+            ++heard;
+        }
+    printf("%d feels planned, %d heard\n", no, heard);
+}
+#endif
+
 int main(int argc, char **argv)
 {
     (void)argv;
@@ -400,6 +445,9 @@ int main(int argc, char **argv)
     check_plans();
     for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine)
         check_sound(engine);
+#if !defined HOLD_PARTS && !defined HOLD_BLOCKS
+    check_feels();
+#endif
     CHECK(g_landed > 100);
     return test_finish("test_hold_plan");
 }
