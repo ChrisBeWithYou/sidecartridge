@@ -404,7 +404,8 @@ static void roll(writer *w, int before, uint8_t r, int step)
 /* A roll is a machine's: one stroke of one limb, however many hits it has. So nothing here or in the
  * touch counts its hits as strokes, and the limbs keep their rules where it begins. */
 #define RAMP_LOW 40 /* percent of the written level at the soft end */
-int sc_band_drums_unroll(sc_note *notes, int count, int max)
+#define FLAM_PCT 45 /* the soft stroke of a flam */
+int sc_band_drums_unroll(sc_note *notes, int count, uint32_t sample_rate, int max)
 {
     sc_note head[SC_BAND_DRUM_MAX_PER_STEP * 3];
     bool any = false;
@@ -416,6 +417,18 @@ int sc_band_drums_unroll(sc_note *notes, int count, int max)
     int n = 0;
     for (int i = 0; i < count; ++i) {
         const uint8_t r = head[i].roll;
+        if (sc_band_is_flam(r)) {
+            sc_note *hit = &notes[n++];
+            *hit = head[i];
+            hit->roll = SC_BAND_ROLL_NONE;
+            if (hit->tick == 0 || n + count - i - 1 >= max)
+                continue; /* nothing comes before the loop's start */
+            notes[n] = head[i];
+            notes[n].offset_frames -= sc_band_flam_frames(sample_rate);
+            notes[n].velocity = (uint16_t)((uint32_t)notes[n].velocity * FLAM_PCT / 100u);
+            n++;
+            continue;
+        }
         const int hits = sc_band_roll_hits(r), ramp = sc_band_roll_ramp(r);
         const int32_t apart = head[i].length_ticks / hits;
         for (int k = 0; k < hits && n + count - i - 1 < max; ++k) {

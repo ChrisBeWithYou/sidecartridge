@@ -33,7 +33,7 @@ KEPT = {"kick": ("kick",), "hand": ("snare", "snare_xstick", "clap", *TOMS),
         "time": (*HATS, "ride", "tom_floor"), "pedal": ("hh_pedal",)}
 LIMB = {"clap": "hand", "hh_pedal": "pedal"}
 ROLLED = ("kick", "snare", "snare_xstick", "clap", "hh_closed", *TOMS)
-HITS_OF, STEPS_OF = (1, 2, 3, 4, 6, 3, 6), (1, 1, 1, 1, 1, 2, 2)  # by the kind of a roll
+HITS_OF, STEPS_OF = (1, 2, 3, 4, 6, 3, 6, 2), (1, 1, 1, 1, 1, 2, 2, 1)  # by the kind of a roll
 LOUDNESS = (0, 3, 2, 1, 1)  # of a hit, to compare
 
 

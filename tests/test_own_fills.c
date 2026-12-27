@@ -60,8 +60,9 @@ static int written(const sc_band_fill_def *f, int64_t at, sc_note out[CAP])
         for (int k = 0; k < l->steps; ++k) {
             const uint8_t s = sc_band_fill_steps[l->offset + k];
             const int hits = sc_band_roll_hits((uint8_t)(s >> 3)), step = SC_PPQ / l->div;
+            const int apart = sc_band_is_flam((uint8_t)(s >> 3)) ? 0 : step * sc_band_roll_steps((uint8_t)(s >> 3)) / hits;
             for (int h = 0; (s & 7u) && h < hits; ++h) {
-                out[n].tick = at + k * step + h * (step * sc_band_roll_steps((uint8_t)(s >> 3)) / hits);
+                out[n].tick = at + k * step + h * apart;
                 out[n++].pitch = l->voice;
             }
         }
@@ -144,12 +145,11 @@ static void check_in_the_loop(void)
     static sc_band_plan plan, usual;
     static sc_song s;
     static sc_note n[CAP], u[CAP], w[CAP];
-    const int trap = groove("trap_half"), jungle = groove("jungle_break"), sample = groove(SAMPLE);
-    const int gs[] = { trap, jungle, sample };
-    for (int q = 0; q < 3; ++q)
-        for (int tier = SC_TIER_GROOVE; tier <= SC_TIER_FULL; ++tier)
+    const int trap = groove("trap_half"), sample = groove(SAMPLE);
+    int with = 0;
+    for (int g = 0; g < SC_BAND_DRUM_COUNT; with += sc_band_groove_fills[g].count > 0, ++g)
+        for (int tier = SC_TIER_SPARSE; tier <= SC_TIER_FULL && sc_band_groove_fills[g].count; ++tier)
             for (uint32_t take = 0; take < 6; ++take) {
-                const int g = gs[q];
                 song_of(&s, g, 16, tier, take);
                 sc_band_plan_build(&plan, &s);
                 const sc_band_seat_plan *sp = &plan.seat[g_drums];
@@ -184,6 +184,8 @@ static void check_in_the_loop(void)
                 }
             }
 
+    CHECK(with > 20);
+
     /* The hole: nothing at all from the drums in the last beat, and everything as ever in the beat before. */
     song_of(&s, trap, 4, SC_TIER_FULL, 0);
     sc_band_plan_build(&plan, &s);
@@ -193,7 +195,7 @@ static void check_in_the_loop(void)
     song_of(&s, trap, 8, SC_TIER_FULL, 0);
     sc_band_plan_build(&plan, &s);
     int c = notes_of(&plan.seat[g_drums], 7 * BAR + 2 * SC_PPQ + 480, 7 * BAR + 2 * SC_PPQ + 560, n);
-    c = sc_band_drums_unroll(n, c, CAP);
+    c = sc_band_drums_unroll(n, c, RATE, CAP);
     CHECK(c == 3 && n[1].tick - n[0].tick == 160 && n[2].tick - n[1].tick == 160 &&
           n[0].velocity < n[1].velocity && n[1].velocity < n[2].velocity);
     /* Which one says whether it lands on a crash; the first of these does not. */
@@ -272,7 +274,7 @@ static void check_cut(void)
                                 const bool added = energy == 2 && n[i].pitch == SC_BAND_DV_KICK &&
                                                    !has(w, all, n[i].tick, SC_BAND_DV_KICK);
                                 got += n[i].tick >= at && n[i].tick < end && !added;
-                                CHECK(!added || n[i].tick % SC_PPQ == 0);
+                                same = same && (!added || n[i].tick % SC_PPQ == 0); /* else it is another fill's */
                             }
                             found = same && want == got;
                             if (found && got > most)
@@ -448,6 +450,84 @@ static void check_engine(void)
     CHECK_MSG(silent > 0 && kept > 0, "%d silent, %d beside limbs that play on", silent, kept);
 }
 
+/* A flam: the hit stays where and as loud as it is, a softer one comes 25 ms before it, whatever the tempo.
+ * It is not on the loop's first tick, not before the line of a chop's region and not on a press that is
+ * too late for it. */
+static void check_flam(void)
+{
+    static sc_band_plan plan;
+    static sc_song s;
+    static sc_note n[CAP];
+    const int g = groove("house_four"), before = (int)sc_band_flam_frames(RATE);
+    CHECK(before == 1200 && sc_band_flam_frames(44100u) == 1102);
+    const int64_t at = 3 * BAR + 15 * SC_TICKS_PER_16;
+    for (int bpm = 60; bpm <= 180; bpm += 60)
+        for (int swing = 50; swing <= 62; swing += 12) {
+            song_of(&s, g, 4, SC_TIER_GROOVE, 0);
+            s.tempo_bpm = (float)bpm;
+            s.swing_pct = (uint8_t)swing;
+            s.swing_grid = 16;
+            sc_song_compile(&s);
+            sc_band_plan_build(&plan, &s);
+            const int c = sc_band_seat_notes(&plan, &s, g_drums, at, at + SC_TICKS_PER_16, RATE, n, CAP);
+            int claps = 0;
+            for (int i = 0; i < c; ++i)
+                claps += n[i].pitch == SC_BAND_DV_CLAP;
+            CHECK(claps == 2);
+            for (int i = 0; i + 1 < c; ++i)
+                if (sc_band_is_flam(n[i + 1].roll)) {
+                    CHECK(n[i].roll == 0 && n[i].pitch == SC_BAND_DV_CLAP && n[i + 1].pitch == SC_BAND_DV_CLAP);
+                    CHECK(n[i].tick == n[i + 1].tick && n[i].tick == sc_band_live_tick(&s, g_drums, at));
+                    CHECK(n[i].offset_frames - n[i + 1].offset_frames == before && 2 * n[i + 1].velocity < n[i].velocity);
+                }
+        }
+
+    memset(n, 0, sizeof n);
+    n[0].roll = SC_BAND_ROLL_FLAM;
+    n[0].velocity = 50000;
+    CHECK(sc_band_drums_unroll(n, 1, RATE, CAP) == 1 && n[0].roll == 0 && n[0].velocity == 50000);
+    n[0].roll = SC_BAND_ROLL_FLAM;
+    n[0].tick = SC_PPQ;
+    n[1] = n[2] = n[0];
+    CHECK(sc_band_drums_unroll(n, 3, RATE, 4) == 4 && n[0].roll == 0 && sc_band_is_flam(n[1].roll) && n[2].roll == 0 &&
+          n[3].roll == 0); /* little room: the soft strokes go, never a hit */
+
+    /* In the engine, on every engine: heard that much earlier, the same in every pass and block size. */
+    for (int e = 0; e < 5; ++e) {
+        static const uint8_t engines[] = { SC_ENGINE_CHIP, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_SID, SC_ENGINE_QUAD };
+        song_of(&s, g, 4, SC_TIER_GROOVE, 0);
+        sc_song_set_engine(&s, engines[e]);
+        sc_song_compile(&s);
+        const size_t loop = (size_t)frame_of(&s, 4 * BAR);
+        heard *h = play(&s, -1, 0, 0, 2 * loop, 256), *other = play(&s, -1, 0, 0, 2 * loop, 77);
+        CHECK(!memcmp(h->x, other->x, sizeof(float) * 4 * loop));
+        for (int pass = 0; pass < 2; ++pass) {
+            const int64_t near = (int64_t)loop * pass + frame_of(&s, at);
+            int64_t hit[4] = { 0 };
+            int k = 0;
+            for (int i = 0; i < h->n && k < 4; ++i)
+                if (h->ev[i].type == SC_UI_NOTE_ON && h->ev[i].seat == g_drums && h->ev[i].pitch == SC_BAND_DV_CLAP &&
+                    h->ev[i].frame > near - 2400 && h->ev[i].frame < near + 2400)
+                    hit[k++] = h->ev[i].frame;
+            CHECK_MSG(k == 2 && hit[1] - hit[0] == before, "engine %d pass %d: %d claps, %lld apart", e, pass, k,
+                      (long long)(hit[1] - hit[0]));
+        }
+        drop(other);
+        drop(h);
+
+        /* Pressed between the soft stroke and the hit: the hit alone. */
+        const int64_t late = frame_of(&s, BAR + 15 * SC_TICKS_PER_16) - 400;
+        h = play(&s, late, SC_FILL_TO_BAR, 1, loop, 256);
+        const sc_band_press p = sc_band_live_press(&s, g_drums, BAR + 15 * SC_TICKS_PER_16, 2 * BAR, 1);
+        int claps = 0;
+        for (int i = 0; i < h->n; ++i)
+            claps += h->ev[i].type == SC_UI_NOTE_ON && h->ev[i].seat == g_drums && h->ev[i].pitch == SC_BAND_DV_CLAP &&
+                     h->ev[i].frame >= late && h->ev[i].frame < late + 2400;
+        CHECK(p.own && claps <= 1);
+        drop(h);
+    }
+}
+
 int main(void)
 {
     check_pick();
@@ -455,5 +535,6 @@ int main(void)
     check_cut();
     check_played();
     check_engine();
+    check_flam();
     return test_finish("test_own_fills");
 }

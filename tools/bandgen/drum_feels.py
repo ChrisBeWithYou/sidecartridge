@@ -11,6 +11,7 @@ drummer's and goes on through his fills. `from` holds one digit per
 hit: the first tier it plays in. `lock` holds the kick's tie to the bass: A anchor, f fixed,
 m may move, p optional on an empty step. `roll` splits a hit into even ones over its own step: 2, 3, 4
 or 6 of them, or over two steps: t for three, s for six. `ramp` makes them louder (u) or softer (d).
+`f` is a flam: a soft stroke just before the hit, which stays where it is; it has no ramp.
 
 Drum step byte: bits 0-2 hit, 3-4 from, 5-7 lock. Standard library only."""
 
@@ -22,7 +23,8 @@ from pathlib import Path
 HITS = ".angx"
 TIERS = ["sparse", "groove", "full"]
 LOCKS = " Afmp"
-ROLLS = {"2": (1, 2, 1), "3": (2, 3, 1), "4": (3, 4, 1), "6": (4, 6, 1), "t": (5, 3, 2), "s": (6, 6, 2)}
+ROLLS = {"2": (1, 2, 1), "3": (2, 3, 1), "4": (3, 4, 1), "6": (4, 6, 1), "t": (5, 3, 2), "s": (6, 6, 2),
+         "f": (7, 2, 1)}
                        # code, hits, steps: sc_band_roll in band_tables.h
 RAMPS = ".ud"
 PPQ = 960
@@ -74,6 +76,8 @@ def roll_code(where: str, roll: str, ramp: str, div: int) -> int:
     """The roll byte of a hit: bits 0-2 the kind, 3-4 the ramp."""
     if roll not in ROLLS or ramp not in RAMPS:
         fail(f"{where}: roll {roll!r} with ramp {ramp!r}")
+    if roll == "f" and ramp != ".":
+        fail(f"{where}: a flam has no ramp")
     code, hits, steps = ROLLS[roll]
     if PPQ // div * steps % hits:
         fail(f"{where}: {hits} hits do not divide {steps} step(s) of a grid of {div} a beat")
@@ -826,7 +830,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             w = f"{st}:{f['id']}"
             extra = set(f) - {"id", "name", "recipe", "comp", "bass", "drums", "drumsNext", "bpm",
                               "swing", "grid", "lean", "kitLevel", "compNext", "bassNext", "swingNext", "leanNext", "bpmNext", "nameNext",
-                              "easeNext", "hold", "loose", "looseNext", "strum", "strumNext",
+                              "easeNext", "hold", "insteadOf", "loose", "looseNext", "strum", "strumNext",
                               "second", "drag", "drone", "drummer", "arp"}
             if extra:
                 rep.error(w, f"unknown fields {sorted(extra)}")
@@ -856,12 +860,23 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
                     rep.error(w, "recipe not in the arrangements")
                     continue
                 figure = arr[f"{st}:{f['id']}:groove"]["picks"]["bass"]
+                if "insteadOf" in f: # the style has a copy of a groove it shared
+                    keys = [f"{st}:{f['id']}:{t}" for t in ("bare", *TIERS)]
+                    mine = [k for k in keys if k in arr and arr[k]["picks"].get("drums") == f["insteadOf"]]
+                    if not mine or f["drums"] not in s.grooves:
+                        rep.error(w, f"no recipe plays {f['insteadOf']}, or there is no groove {f['drums']}")
+                        continue
+                    copies = {k: {**arr[k], "picks": {**arr[k]["picks"], "drums": f["drums"]}} for k in mine}
+                    s.recipes.update(copies)
+                    arr = {**arr, **copies}
                 plays = {t: arr[k]["picks"].get("drums") for t in TIERS
                          if (k := f"{st}:{f['id']}:{t}") in arr}
                 if plays.get("groove") != f["drums"]:
                     rep.error(w, f"drums {f['drums']}, but the recipe plays {plays.get('groove')}")
                 plays = set(plays.values())
             else:
+                if "insteadOf" in f:
+                    rep.error(w, "insteadOf is for a feel with a recipe")
                 for key, tab in (("comp", all_comp), ("bass", all_bass)):
                     if len(f[key]) != 3 or any(x not in tab for x in f[key]):
                         rep.error(w, f"{key} {f[key]}")

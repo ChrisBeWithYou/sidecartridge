@@ -173,6 +173,8 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         } else if (ev.frame >= l->end) {
             ev.frame = l->end - 1;
         }
+        if (ev.frame < pos && sc_band_is_flam(nt->roll))
+            continue; /* the hit it leads to is still to come */
         if (ev.frame < pos)
             ev.frame = pos;
         ev.off_frame = sc__spot_frame(e, &p, nt->tick + nt->length_ticks);
