@@ -20,6 +20,7 @@ typedef enum {
     CTX_SONGS, CTX_LIST, /* the sheets with the saved songs and with the progressions (song_sheet.h) */
     CTX_DELETE, CTX_NAME, /* and those with the question and with the name */
     CTX_SWITCH, /* the EFFECTS row pointing at its switch and not at an amount */
+    CTX_STYLE_ONE, /* the STYLE row where there is no other feel to go to: without a style */
     CTX_PRINT_FX, /* the Print page while it is about the effect hits, which it can play */
     CTX_PRINTING, /* until its end is heard; after that any button leaves its screen */
     CTX_TITLE,
@@ -36,6 +37,7 @@ typedef enum {
     ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
     ACT_BUSIER, ACT_CALMER,          /* how much the band plays, on the STYLE row */
     ACT_STYLES_PREV, ACT_STYLES_NEXT, /* there too: another family of styles */
+    ACT_FEEL,                        /* and the style's next feel */
     ACT_OCTAVE,                      /* works while it is held (melody.h) */
     ACT_WRITE,                       /* between the Stage and the Chords screen */
     ACT_GO_UP, ACT_GO_DOWN, ACT_GO_LEFT, ACT_GO_RIGHT, ACT_ERASE, /* on a song sheet */

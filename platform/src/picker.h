@@ -5,7 +5,7 @@
  *   SONG     the song and its file: Left and Right pick what to do with it, South does it
  *   CHIP     the sound of the whole band
  *   STYLE    what kind of band it is, L2 and R2 the family of styles before and after
- *            (style_order.h), and with North and South how much it plays
+ *            (style_order.h), West its next feel, and with North and South how much it plays
  *   CHORDS   the player's own chords and the style's progressions: Left and Right flip, South opens the
  *            list of all, North the Chords screen, West goes back to before the flipping (chord_flip.h)
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
@@ -51,6 +51,7 @@ typedef enum {
     REQ_STYLE_SOUND, /* seat: back to the sound the style gives, on the band's chip */
     REQ_STYLE,   /* dir: next or previous sleeve */
     REQ_STYLE_FAMILY, /* dir: the first sleeve of the next or previous family */
+    REQ_FEEL,    /* the style's next feel, with the same chords */
     REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it. FX_HARD: 1 on, -1 off */
 } picker_request_type;
 
@@ -118,6 +119,9 @@ int  picker_sound(picker *p, int type, double now_ms, picker_request *out);
 
 /* The STYLE row's second thing: busier (dir 1) or calmer (-1). Returns 0 on the other rows. */
 int  picker_busy(picker *p, int dir, picker_request *out);
+
+/* And its third: the next feel. Returns 0 on the other rows. */
+int  picker_feel(const picker *p, picker_request *out);
 
 /* The chosen effect: dir 1 more, -1 less, 0 as the style has it. Returns 0 on the other rows. */
 int  picker_effect(picker *p, int dir, double now_ms, picker_request *out);

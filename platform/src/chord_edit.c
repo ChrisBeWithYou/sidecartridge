@@ -442,6 +442,8 @@ static void step_begin(chord_edit *e, int slot, int merge)
     s->slot = (int8_t)slot;
     s->whole = merge == MERGE_LOAD || merge == MERGE_STYLE || merge == MERGE_FLIP;
     s->by = (uint8_t)(s->whole ? merge : MERGE_NONE);
+    s->feel_style = -1;
+    s->feel_from = s->feel_to = 0;
     e->merge = merge;
 }
 
@@ -520,6 +522,28 @@ int chord_step_whole(const chord_edit *e, int redo)
     if (redo ? !e->redos : !e->undos)
         return 0;
     return e->step[(e->head + e->undos - (redo ? 0 : 1)) % CHORD_HISTORY].whole;
+}
+
+void chord_step_feel_mark(chord_edit *e, int style, int from, int to)
+{
+    if (!e->undos || e->merge == MERGE_NONE) /* the pick came back to where it began: there is no step */
+        return;
+    chord_step *s = step_at(e, e->undos - 1);
+    if (s->feel_style != style || s->feel_to != from) { /* the first of a run, or changed by hand within it */
+        s->feel_style = (int8_t)style;
+        s->feel_from = (uint8_t)from;
+    }
+    s->feel_to = (uint8_t)to;
+}
+
+int chord_step_feel(const chord_edit *e, int redo, int style, int feel)
+{
+    if (style < 0 || (redo ? !e->redos : !e->undos))
+        return feel;
+    const chord_step *s = &e->step[(e->head + e->undos - (redo ? 0 : 1)) % CHORD_HISTORY];
+    if (s->feel_style != style || feel != (redo ? s->feel_from : s->feel_to))
+        return feel;
+    return redo ? s->feel_to : s->feel_from;
 }
 
 /* ---- Placing ---------------------------------------------------------------------------------------- */

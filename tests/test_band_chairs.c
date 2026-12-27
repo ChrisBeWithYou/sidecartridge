@@ -137,6 +137,22 @@ static void test_rhythm(void)
     CHECK(!sc_style_rhythm(-1, 1, &r) && row_sum(&r, SC_RHYTHM_LOW) == 0);
     CHECK(!sc_style_rhythm(sc_style_count(), 1, &r));
     CHECK(!sc_style_rhythm(0, 1, NULL));
+
+    /* every feel has a picture; the first one's is the style's, and another groove looks different */
+    for (int style = 0; style < sc_style_count(); ++style)
+        for (int tier = 0; tier < 3; ++tier) {
+            const int feels = sc_style_feel_count(style);
+            for (int feel = 0; feel < feels; ++feel)
+                for (int next = 0; next < 2; ++next) {
+                    CHECK(sc_style_feel_rhythm(style, feel, next != 0, tier, &q));
+                    CHECK_MSG(row_sum(&q, SC_RHYTHM_LOW) + row_sum(&q, SC_RHYTHM_MID) + row_sum(&q, SC_RHYTHM_HIGH) > 0,
+                              "%s, feel %d is empty", sc_style_id(style), feel);
+                }
+            CHECK(sc_style_rhythm(style, tier, &r) && sc_style_feel_rhythm(style, 0, false, tier, &q) && !memcmp(&r, &q, sizeof r));
+            CHECK(!sc_style_feel_rhythm(style, feels, false, tier, &q) && !sc_style_feel_rhythm(style, -1, false, tier, &q));
+        }
+    CHECK(sc_style_feel_rhythm(style_named("reggae"), 0, false, 1, &r) && sc_style_feel_rhythm(style_named("reggae"), 2, false, 1, &q));
+    CHECK(memcmp(&r, &q, sizeof r) != 0); /* steppers: the kick on every beat */
 }
 
 int main(void)

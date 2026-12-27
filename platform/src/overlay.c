@@ -219,6 +219,20 @@ static const sleeve_colours *sleeve_of(int style)
     return &sleeve_colour[(style < 0 ? THEME_SLEEVES - 1 : style) % THEME_SLEEVES];
 }
 
+/* The feel of the style that is picked, for the row; nothing where the style has only one. */
+static void feel_text(const overlay_view *v, char *out, size_t cap)
+{
+    const char *name = sc_style_feel_count(v->style) > 1 ? sc_style_feel_name(v->style, v->want->feel, v->want->drums_next != 0) : NULL;
+    snprintf(out, cap, "%s", name ? name : "");
+    text_caps(out);
+}
+
+/* The style is heard already, in another feel. */
+static int feel_waits(const overlay_view *v)
+{
+    return v->style >= 0 && v->style == v->style_heard && v->want->feel != v->heard->feel;
+}
+
 /* The record: dark, with the rhythm pressed into it and a hole in the middle. */
 static void record(gfx *g, const overlay_view *v, int style, float cx, float cy, float R, int small)
 {
@@ -226,10 +240,12 @@ static void record(gfx *g, const overlay_view *v, int style, float cx, float cy,
     static const float reach[4] = { 0.02f, 0.05f, 0.09f, 0.125f };
     const sleeve_colours *pal = sleeve_of(style);
     const uint32_t row_c[SC_RHYTHM_ROWS] = { theme_dark.ink, pal->mid, pal->high };
+    const int feel = style == v->style ? v->want->feel : 0;
+    const bool next = style == v->style && v->want->drums_next;
     sc_rhythm beat;
     gfx_disc(g, cx, cy, R, small ? 24 : 64, material_mix(pal->card, SC_RGB(0x08090C), 0.62));
     if (small) { /* in a strip: the low row alone */
-        if (sc_style_rhythm(style, v->density, &beat))
+        if (sc_style_feel_rhythm(style, feel, next, v->density, &beat))
             for (int i = 0; i < SC_RHYTHM_STEPS; i += 2)
                 if (beat.hit[SC_RHYTHM_LOW][i] || beat.hit[SC_RHYTHM_MID][i])
                     spoke(g, cx, cy, i, 0.45f * R, 0.9f * R,
@@ -237,8 +253,8 @@ static void record(gfx *g, const overlay_view *v, int style, float cx, float cy,
         gfx_disc(g, cx, cy, 0.25f * R, 12, pal->mid);
         return;
     }
-    sc_style_rhythm(style, v->density, &beat);
-    int now = style == v->style_heard && v->playing ? (int)v->step & 15 : -1;
+    sc_style_feel_rhythm(style, feel, next, v->density, &beat);
+    int now = style == v->style_heard && !feel_waits(v) && v->playing ? (int)v->step & 15 : -1;
     for (int row = 0; row < SC_RHYTHM_ROWS; ++row)
         for (int i = 0; i < SC_RHYTHM_STEPS; ++i) {
             int hit = beat.hit[row][i] & 3;
@@ -538,6 +554,7 @@ static int card_key(gfx *g, int button, const char *word, int x, int y, int lit)
     return k + gfx_text(g, FONT_UI_M, x + k, y, lit ? th->ink : th->sec, word);
 }
 
+#define FEEL_LINE 24
 static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in, int front)
 {
     const theme *th = &theme_dark;
@@ -553,11 +570,21 @@ static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL
     for (int k = moving ? 0 : 1; k < 2; ++k) {
         int style = k ? p->crate.to : p->crate.from;
         style_name(style, name, sizeof name);
-        big_name(g, x + (k ? b : a), cy - 44, right - x, landed(th->ink, style == v->style_heard, v->playing), name);
+        const int up = sc_style_feel_count(style) > 1 ? FEEL_LINE : 0; /* room for the feel below it */
+        big_name(g, x + (k ? b : a), cy - 44 - up, right - x, landed(th->ink, style == v->style_heard, v->playing), name);
     }
     style_family_text(p->crate.to, buf, sizeof buf);
     heading(g, ROW_STYLE, x, in->y + 9, right, buf);
-    if (v->playing && p->crate.to != v->style_heard) {
+    feel_text(v, name, sizeof name);
+    if (name[0] && p->crate.to == v->style) { /* its button, its name, which of how many */
+        const int feels = sc_style_feel_count(v->style), y = cy + 14;
+        int pen = x + b;
+        pen += keys_draw(g, 1u << BTN_WEST, pen, y, KEYS_S, th->focus, th->sec) + 5;
+        pen += gfx_text(g, FONT_UI_M, pen, y, landed(th->ink, v->style == v->style_heard && !feel_waits(v), v->playing), name) + 14;
+        place_text(v->want->feel, feels, buf, sizeof buf);
+        gfx_text(g, FONT_UI_M, pen, y, SC_ALPHA(th->ink, 180), buf);
+    }
+    if (v->playing && (p->crate.to != v->style_heard || feel_waits(v))) {
         gfx_text(g, FONT_UI_M, x, cy + 44, th->focus, "FROM THE NEXT BAR");
     } else if (p->crate.to < 0) { /* nothing is pressed into the record */
         snprintf(buf, sizeof buf, "%d styles to pick from", sc_style_count());
@@ -937,17 +964,27 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         break;
     }
-    case ROW_STYLE:
+    case ROW_STYLE: {
+        char feel[24];
+        const int end = right - 150; /* clear of the busy marks */
         record(g, v, p->crate.to, (float)ax, (float)cy, 17.0f, 1);
         style_name(p->crate.to, buf, sizeof buf);
-        if (vx + font_measure(FONT_UI_L, buf) <= right - 154) /* clear of the busy marks */
-            gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
+        feel_text(v, feel, sizeof feel);
+        const int beside = feel[0] ? 8 + font_measure(FONT_UI_M, feel) : 0;
+        int pen = vx;
+        char *second = strstr(buf, " / "); /* of a double name the first half, where the feel needs the room */
+        if (second && vx + font_measure(FONT_UI_M, buf) + beside > end)
+            *second = '\0';
+        if (vx + font_measure(FONT_UI_L, buf) + beside <= end)
+            pen += gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
         else
-            gfx_text(g, FONT_UI_M, vx, cy - 10, th->ink, buf);
+            pen += gfx_text(g, FONT_UI_M, vx, cy - 10, th->ink, buf);
+        gfx_text(g, FONT_UI_M, pen + 8, cy - 10, th->sec, feel);
         place_text(style_place(p->crate.to), sc_style_count(), buf, sizeof buf);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         pips(g, right - 144, cy - 5, 10, v->density, th->ink, th->sec); /* left of the widest count */
         break;
+    }
     case ROW_CHORDS: {
         const flip_words *f = v->words;
         char syms[96];

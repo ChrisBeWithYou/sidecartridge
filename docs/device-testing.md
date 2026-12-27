@@ -236,6 +236,9 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     is more on the EFFECTS row: does that feel the right way round?
     Go through the styles there with Left and Right, then with L2 and R2, which go from family to family (the name
     is at the top right): do the neighbours sound related, and is each style in the family you would look in?
+    Press West there on BLUES, HOUSE and REGGAE: does each feel (its name is below the style's) sound like its
+    name from the next bar, with the same chords? Then flip on the CHORDS row: the feel beside the style's name
+    changes with the chords. Does a slow feel at a fast tempo, or the other way round, bother you?
     On the PLAYERS row L2 and R2 do the same with a player's sounds: does one press each way feel the same?
     Result: ____________________
 

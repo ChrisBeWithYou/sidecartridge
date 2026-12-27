@@ -11,6 +11,7 @@
 #include "route.h"
 #include "stage_model.h"
 
+#include <ctype.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -338,6 +339,12 @@ static void test_rows(void)
             CHECK(picker_busy(&p, dir, &r) == (row == ROW_STYLE));
             CHECK(row == ROW_STYLE ? r.type == REQ_DENSITY && r.dir == dir : r.type == REQ_NONE);
         }
+
+    for (int row = 0; row < ROW_COUNT; ++row) { /* and so is the feel */
+        p.row = row;
+        memset(&r, 0, sizeof r);
+        CHECK(picker_feel(&p, &r) == (row == ROW_STYLE) && r.type == (row == ROW_STYLE ? REQ_FEEL : REQ_NONE));
+    }
 
     /* on the players row Left and Right only point, round at both ends */
     p.row = ROW_PLAYERS;
@@ -714,7 +721,8 @@ static void test_bindings(void)
         CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_WRITE) && hinted_at(CTX_FLIP, 640, playing, ACT_FLIP_BACK));
         CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_HELP) && hinted_at(CTX_STYLE, 640, playing, ACT_BUSIER));
         CHECK(hinted_at(CTX_STYLE, 640, playing, ACT_PREV) && hinted_at(CTX_STYLE, 640, playing, ACT_STYLES_PREV));
-        CHECK(hinted_at(CTX_STYLE, 640, playing, ACT_HELP));
+        CHECK(hinted_at(CTX_STYLE, 640, playing, ACT_HELP) && hinted_at(CTX_STYLE, 640, playing, ACT_FEEL));
+        CHECK(hinted_at(CTX_STYLE_ONE, 640, playing, ACT_HELP) && hinted_at(CTX_STYLE_ONE, 640, playing, ACT_BUSIER));
         CHECK(hinted_at(CTX_PLAYERS, 640, playing, ACT_FAMILY_PREV) && hinted_at(CTX_PLAYERS, 640, playing, ACT_HELP));
         CHECK(hinted_at(CTX_SONG, 640, playing, ACT_MUTE)); /* the Stage's has no room for it */
     }
@@ -783,6 +791,11 @@ static void test_bindings(void)
         CHECK(binding_find(c, BTN_EAST, -1)->action == ACT_PICKER);
         CHECK(!binding_find(c, BTN_SOUTH, -1) == (c == CTX_CHIP));
     }
+    /* West is the next feel, and nothing at all where there is only one: no hint, no line on the help page */
+    CHECK(binding_find(CTX_STYLE, BTN_WEST, -1)->action == ACT_FEEL && !binding_find(CTX_STYLE_ONE, BTN_WEST, -1));
+    for (int with = -1; with <= PRESS_SPENT; ++with)
+        for (int k = 0; k < 256; ++k)
+            CHECK((k == BTN_WEST && with == -1) || binding_find(CTX_STYLE, k, with) == binding_find(CTX_STYLE_ONE, k, with));
     /* South is more and North is less, on the style as on the effects */
     CHECK(binding_find(CTX_STYLE, BTN_SOUTH, -1)->action == ACT_BUSIER && binding_find(CTX_STYLE, BTN_NORTH, -1)->action == ACT_CALMER);
     CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
@@ -1301,6 +1314,42 @@ static void test_hardware_switch(void)
                 CHECK(binding_find(CTX_SWITCH, k, with) == binding_find(CTX_EFFECTS, k, with));
 }
 
+/* Every feel's name on the STYLE row at 640: on the open row in one line with its button and "4 OF 4", as a
+ * strip beside the style's name. The measures are overlay.c's. */
+static void test_feel_room(void)
+{
+    for (int style = 0; style < sc_style_count(); ++style) {
+        const int n = sc_style_feel_count(style);
+        char name[40], feel[24], place[16];
+        size_t k = 0;
+        for (const char *s = sc_style_label(style); *s && k + 1 < sizeof name; ++s)
+            if (!((unsigned char)*s & 0x80) || ((unsigned char)*s & 0x40)) /* a letter with a mark counts as one */
+                name[k++] = (unsigned char)*s & 0x80 ? 'N' : (char)toupper((unsigned char)*s);
+        name[k] = '\0';
+        CHECK(n >= 1);
+        for (int f = 0; f < n; ++f)
+            for (int next = 0; next < 2; ++next) {
+                const char *s = sc_style_feel_name(style, f, next != 0);
+                CHECK(s && s[0] && strlen(s) <= 12);
+                for (k = 0; s[k]; ++k)
+                    feel[k] = (char)toupper((unsigned char)s[k]);
+                feel[k] = '\0';
+                place_text(f, n, place, sizeof place);
+                const int open = KEYS_S + 8 + font_measure(FONT_UI_M, feel) + 14 + font_measure(FONT_UI_M, place);
+                int strip = font_measure(FONT_UI_M, name) + 8 + font_measure(FONT_UI_M, feel);
+                char half[40];
+                strcpy(half, name);
+                if (strip > 284 && strstr(half, " / ")) { /* then the first half of a double name */
+                    *strstr(half, " / ") = '\0';
+                    strip = font_measure(FONT_UI_M, half) + 8 + font_measure(FONT_UI_M, feel);
+                }
+                if (open > 254 || strip > 284)
+                    printf("no room: %s %s, %d and %d\n", name, feel, open, strip);
+                CHECK(open <= 254 && strip <= 284);
+            }
+    }
+}
+
 static void test_effects(void)
 {
     static sc_song s, own;
@@ -1432,6 +1481,7 @@ int main(void)
     test_rows();
     test_no_style();
     test_style_order();
+    test_feel_room();
     test_style_jump();
     test_reopen();
     test_row_layout();

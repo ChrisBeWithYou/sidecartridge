@@ -92,7 +92,7 @@ for that; without the setting no button leads there.
 | Select + Start | New take: the band plays the same chords differently |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | Other chords: the built-in progressions one after another, and "empty" |
+| Select + Down | The next of the style's own progressions, with its feel |
 | Select + R1 | The Chords screen, to write your own; and back |
 | Select + L1 / R1 (test readout) | Test tone, silence or the band |
 | Select (hold) | Help: every button of the current screen |
@@ -102,7 +102,7 @@ a second on any screen after the start screen for a help page with every button 
 any button closes it. The start screen names its buttons along the bottom.
 
 On the Stage, tapping L1 opens the band: one page with six rows, SONG, CHIP, STYLE,
-BUSY, PLAYERS and EFFECTS. The music keeps playing and every change is heard from the next bar on. The page
+CHORDS, PLAYERS and EFFECTS. The music keeps playing and every change is heard from the next bar on. The page
 opens on the row used last.
 
 | Button | Action |
@@ -120,7 +120,12 @@ opens on the row used last.
 | CHIP: Left / Right | Swap the chip for the whole band. From old to new: 6581 style, 8-bit, 4-bit wave, 16-bit FM, wavetable |
 | STYLE: Left / Right | Flip through the styles; hold to keep flipping |
 | STYLE: L2 / R2 | To the family of styles before / after |
-| BUSY: Left / Right | How much the band plays: sparse, groove, full |
+| STYLE: West | The style's next feel; chords and tempo stay |
+| STYLE: South / North | Busier / calmer: full, groove or sparse |
+| CHORDS: Left / Right | Your own chords, then the style's progressions, each with the feel it was written for |
+| CHORDS: South | The list of all chords |
+| CHORDS: North | The Chords screen, to write your own |
+| CHORDS: West | The chords and the feel from before you flipped |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | Another sound for that player; hold to go through them |

@@ -133,6 +133,14 @@ int picker_busy(picker *p, int dir, picker_request *out)
     return 1;
 }
 
+int picker_feel(const picker *p, picker_request *out)
+{
+    if (p->row != ROW_STYLE)
+        return 0;
+    ask(out, REQ_FEEL, 1, 0);
+    return 1;
+}
+
 int picker_sit(picker *p, int dir, double now, picker_request *out)
 {
     if (p->row != ROW_PLAYERS)

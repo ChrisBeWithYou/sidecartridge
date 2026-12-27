@@ -53,6 +53,8 @@ static int context(const ui_state *u)
         return u->screen;
     if (u->print.open)
         return print_page_effects(&u->print) ? CTX_PRINT_FX : CTX_PRINT;
+    if (u->pick.open && u->pick.row == ROW_STYLE)
+        return sc_style_feel_count(u->pick.crate.to) > 1 ? CTX_STYLE : CTX_STYLE_ONE;
     if (u->pick.open)
         return u->pick.row == ROW_EFFECTS && u->pick.fx == FX_HARD ? CTX_SWITCH : CTX_SONG + u->pick.row;
     return u->screen == SCREEN_STAGE ? CTX_STAGE : u->chords->detail ? CTX_DETAIL : CTX_CHORDS;
@@ -470,6 +472,10 @@ static int do_action(ui_state *u, int action)
     case ACT_BUSIER:
     case ACT_CALMER:
         if (picker_busy(&u->pick, action == ACT_BUSIER ? 1 : -1, &r))
+            request(u, &r);
+        break;
+    case ACT_FEEL:
+        if (picker_feel(&u->pick, &r))
             request(u, &r);
         break;
     case ACT_STYLES_PREV:

@@ -352,6 +352,199 @@ static void test_taken(void)
     CHECK(!strcmp(flip_name(&f, &e), "NO CHORDS YET"));
 }
 
+static int feel_named(int style, const char *id)
+{
+    for (int i = 0; i < sc_style_feel_count(style); ++i)
+        if (!strcmp(sc_style_feel_id(style, i), id))
+            return i;
+    return -1;
+}
+
+/* A press on the CHORDS row or in the list, with the band, as main.c does it. */
+static void flip_band(band_state *b, int dir)
+{
+    CHECK(flip_go(&f, &e, b->style, dir));
+    band_chords_feel(b, &e);
+    flip_look(&f, &e, b->style);
+}
+static void pick_band(band_state *b, int source)
+{
+    chord_load(&e, source);
+    band_chords_feel(b, &e);
+    flip_look(&f, &e, b->style);
+}
+static int back_band(band_state *b)
+{
+    if (chord_flipped(&e))
+        band_undo_feel(b, &e, 0);
+    const int did = chord_flip_back(&e);
+    flip_look(&f, &e, b->style);
+    return did;
+}
+
+static int written_for(int source)
+{
+    sc_style_prog p;
+    return sc_style_prog_info(source, &p) ? p.feels[0] : -1;
+}
+
+/* A progression brings the feel it was written for; nothing else on the row changes the feel. */
+static void test_feel(void)
+{
+    const int blues = style_of("blues"), funk = style_of("funk"), n = sc_style_prog_count(blues);
+    band_state b;
+    int changed = 0;
+    for (int style = 0; style < sc_style_count(); ++style) { /* round every style, both ways */
+        band_init(&b, 0);
+        band_restyle(&b, style);
+        on_style(style, 0);
+        for (int dir = -1; dir <= 1; dir += 2)
+            for (int i = 0; i < sc_style_prog_count(style); ++i) {
+                const int was = b.feel;
+                flip_band(&b, dir);
+                CHECK(b.feel == written_for(e.now.source) && b.feel < sc_style_feel_count(style));
+                changed += b.feel != was;
+            }
+    }
+    CHECK(changed > 0);
+
+    /* the control: round, and back where it began; a style with one feel, or none, stays put */
+    for (int style = 0; style < sc_style_count(); ++style) {
+        const int count = sc_style_feel_count(style);
+        band_init(&b, 0);
+        band_restyle(&b, style);
+        for (int i = 1; i <= count; ++i)
+            CHECK(band_next_feel(&b) == (count > 1) && b.feel == i % count);
+    }
+    band_init(&b, 0);
+    CHECK(!band_next_feel(&b) && b.feel == 0 && b.style == -1);
+
+    /* the player's own chords leave the feel as it is: written, a general one, those of another style, and
+     * ones that began as a progression of the style and were changed */
+    const int jump = feel_named(blues, "jump");
+    CHECK(jump > 0);
+    band_init(&b, 0);
+    band_restyle(&b, blues);
+    on_style(blues, 0);
+    write_own();
+    flip_look(&f, &e, blues);
+    const chord_song own = e.now;
+    b.feel = jump;
+    flip_band(&b, 1);
+    CHECK(b.feel == written_for(e.now.source) && b.feel != jump);
+    int feel = b.feel;
+    flip_band(&b, -1); /* on to the own ones: the feel stays */
+    CHECK(same(&e.now, &own) && b.feel == feel);
+    band_set_feel(&b, jump);
+    pick_band(&b, chord_source_find("I-V-vi-IV"));
+    CHECK(b.feel == jump);
+    pick_band(&b, sc_style_prog_at(funk, 1));
+    CHECK(b.feel == jump);
+    on_style(blues, 0);
+    CHECK(chord_delete(&e) == CHORD_DONE);
+    flip_look(&f, &e, blues);
+    flip_band(&b, 1);
+    band_set_feel(&b, jump);
+    flip_band(&b, -1);
+    CHECK(!strcmp(flip_name(&f, &e), "YOUR OWN") && e.now.source == sc_style_prog_at(blues, 0) && b.feel == jump);
+
+    /* one press takes a run of flips back with the feel from before it, however far it went */
+    for (int run = 1; run < n; ++run) {
+        on_style(blues, 0);
+        write_own();
+        flip_look(&f, &e, blues);
+        b.feel = jump;
+        for (int i = 0; i < run; ++i)
+            flip_band(&b, 1);
+        feel = b.feel;
+        CHECK(feel == written_for(e.now.source) && back_band(&b) && b.feel == jump && !back_band(&b) && b.feel == jump);
+        band_undo_feel(&b, &e, 1); /* and doing it again brings it again */
+        CHECK(chord_redo(&e) && b.feel == feel);
+    }
+    /* a feel set by hand after the flip is the player's: the way back leaves it */
+    on_style(blues, 0);
+    b.feel = 0;
+    write_own();
+    flip_look(&f, &e, blues);
+    for (int i = 0; i < 2; ++i)
+        flip_band(&b, 1);
+    CHECK(b.feel != 0 && b.feel != jump);
+    band_set_feel(&b, jump);
+    CHECK(back_band(&b) && b.feel == jump);
+    /* undoing something else has nothing to do with it */
+    sc_chord heard;
+    CHECK(chord_place(&e, BTN_SOUTH, 0, 0, COLOUR_NONE, &heard) == CHORD_DONE);
+    band_undo_feel(&b, &e, 0);
+    CHECK(b.feel == jump && chord_undo(&e));
+    /* nor has a feel of another style with the same number */
+    b.feel = 0;
+    flip_band(&b, 1);
+    flip_band(&b, 1);
+    feel = b.feel;
+    band_restyle(&b, funk);
+    b.feel = feel;
+    CHECK(back_band(&b) && b.feel == feel);
+
+    /* picked from the list it is the same, and undo is the same */
+    band_restyle(&b, blues);
+    on_style(blues, 0);
+    for (int i = 1; i < n; ++i) {
+        b.feel = jump;
+        pick_band(&b, sc_style_prog_at(blues, i));
+        CHECK(b.feel == written_for(e.now.source));
+        band_undo_feel(&b, &e, 0);
+        CHECK(chord_undo(&e) && b.feel == jump);
+    }
+}
+
+/* What was set by hand is there in every feel, and a feel reached by the control is saved, also with chords
+ * of one's own. */
+static void test_feel_kept(void)
+{
+    static sc_song now, back;
+    static song_doc d, d2;
+    static char text[SONG_TEXT_MAX];
+    song_report r;
+    band_state b, b2;
+    chord_edit e2;
+    uint32_t muted;
+    const int house = style_of("house");
+    band_init(&b, SC_ENGINE_FM);
+    band_restyle(&b, house);
+    on_style(house, 0);
+    memset(&now, 0, sizeof now);
+    now.tempo_bpm = 124.0f;
+    band_build(&b, &e, 0, &now);
+    CHECK(sound_pick_change(&b.sounds[0], &now.seats[0], b.engine, b.style, now.feel, REQ_FAMILY));
+    band_build(&b, &e, 0, &now);
+    const int mine = sc_seat_voice(&now.seats[0]), keys = b.sounds[0].voice;
+    b.fx_pick[FX_SPACE] = 2;
+    for (int i = 0; i < sc_style_prog_count(house); ++i) { /* by a progression */
+        flip_band(&b, 1);
+        band_build(&b, &e, 0, &now);
+        CHECK(now.feel == b.feel && sc_seat_voice(&now.seats[0]) == mine && fx_step_of(fx_now(&now, FX_SPACE)) == 2);
+    }
+    write_own();
+    flip_look(&f, &e, house);
+    const chord_song own = e.now;
+    for (int i = 0; i < sc_style_feel_count(house); ++i) { /* and by the control */
+        CHECK(band_next_feel(&b));
+        band_build(&b, &e, 0, &now);
+        CHECK(now.feel == b.feel && sc_seat_voice(&now.seats[0]) == mine && b.sounds[0].voice == keys);
+        CHECK(fx_step_of(fx_now(&now, FX_SPACE)) == 2 && now.tempo_bpm == 124.0f);
+        CHECK(now.chord_count == own.count && !memcmp(now.chords, own.chord, own.count * sizeof own.chord[0]));
+        band_to_doc(&b, &e, &now, 0, "Porch", &d);
+        flip_to_doc(&f, &e, house, &d);
+        const size_t n = song_write(&d, text, sizeof text);
+        CHECK(n > 0 && song_read(&d2, text, n, &r) && !r.warnings);
+        band_from_doc(&d2, &b2, &e2, &back, &muted);
+        CHECK(b2.feel == b.feel && back.feel == b.feel && same(&e2.now, &own));
+        CHECK(!memcmp(back.seats, now.seats, sizeof now.seats));
+        band_build(&b2, &e2, 0, &back); /* the first press after it was opened */
+        CHECK(back.feel == b.feel && !memcmp(back.seats, now.seats, sizeof now.seats));
+    }
+}
+
 /* Every progression in every key on the open row, by the row's own measures: all of them, readable, the
  * sentence whole, and the names beside what stands at the right. */
 static void test_room(void)
@@ -401,6 +594,8 @@ int main(void)
     test_heard();
     test_kept();
     test_taken();
+    test_feel();
+    test_feel_kept();
     test_room();
     printf("test_chord_flip: %d checks, %d failures\n", checks, failures);
     return failures != 0;

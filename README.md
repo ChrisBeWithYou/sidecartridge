@@ -213,7 +213,7 @@ The app opens on a start screen. Any button starts the band and opens the Stage.
 | Select + Start | New take |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | The next of the style's own progressions; its name shows until you hear it |
+| Select + Down | The next of the style's own progressions, with its feel; its name shows until you hear it |
 | Select (hold) | Help |
 | Menu + Start | Quit |
 
@@ -227,10 +227,11 @@ the app instead.
 | STYLE: Left / Right | Flip through the styles and their sounds; hold to keep flipping. Related styles are neighbours |
 | STYLE: L2 / R2 | To the family of styles before / after, such as SOUL, ROCK or JAZZ |
 | STYLE: South / North | Busier / calmer: full, groove or sparse |
-| CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop |
+| STYLE: West | The style's next feel, such as SHUFFLE, SLOW 12/8 or JUMP for BLUES; the chords and the tempo stay |
+| CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop. Each of the style's brings the feel it was written for; your own leave the feel as it is |
 | CHORDS: South | The list of all chords: your songs, the style's and the general ones |
 | CHORDS: North | Write your own on the Chords screen |
-| CHORDS: West | Back to the chords from before you flipped |
+| CHORDS: West | Back to the chords, and the feel, from before you flipped |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | The next sound of the family for that player; hold to go through them |
