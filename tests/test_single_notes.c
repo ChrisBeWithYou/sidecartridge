@@ -378,6 +378,23 @@ static void check_player(uint8_t kind)
     free(b.x);
     free(a.x);
 
+    /* one chair free, and it is not the last: the lead takes that one, and the only chords seat, by whose
+     * engine tape and record are voiced, stays where it is */
+    effects(&o, true);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        o.seats[i].role = i == SC_MAX_SEATS - 1 ? SC_SEAT_CHORDS : SC_SEAT_SECTION;
+        o.seats[i].enabled = i != SC_SEAT_LEAD;
+    }
+    o.seats[SC_MAX_SEATS - 1].patch.engine = SC_ENGINE_CHIP;
+    CHECK(sc_song_melody_seat(&o) == -1);
+    a = print_of(&t, &o, kind, &q);
+    sc_seat_default(&o.seats[SC_SEAT_LEAD], SC_SEAT_LEAD);
+    o.seats[SC_SEAT_LEAD].patch.engine = o.seats[0].patch.engine;
+    b = print_of(&t, &o, kind, &q);
+    CHECK(same(&a, &b));
+    free(b.x);
+    free(a.x);
+
     /* given up while it is still measuring, nothing has come out; the engine is fit for the next one */
     sheet c = { NULL, 0, 0, 0, 3 };
     CHECK(sc_shots_render(t.e, &s, kind, take_in, &c) == 0 && c.n == 0 && c.calls == 3);

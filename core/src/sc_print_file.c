@@ -222,7 +222,8 @@ int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pit
 }
 
 /* A seat to play the kit or the single notes on: the song's drums seat or the melody's, or a default one
- * with the band's engine. */
+ * with the band's engine on the last free chair. The last of all gives way only when every one is taken,
+ * which happens to the kit alone: the melody then has a seat of the song. */
 static int own_seat(sc_song *s, uint8_t role)
 {
     int seat = role == SC_SEAT_LEAD ? sc_song_melody_seat(s) : -1;
@@ -231,7 +232,10 @@ static int own_seat(sc_song *s, uint8_t role)
             seat = i;
     if (seat < 0) {
         const uint8_t engine = s->seats[0].patch.engine;
-        seat = SC_MAX_SEATS - 1;
+        for (seat = SC_MAX_SEATS - 1; seat > 0 && s->seats[seat].enabled; --seat)
+            ;
+        if (s->seats[seat].enabled)
+            seat = SC_MAX_SEATS - 1;
         sc_seat_default(&s->seats[seat], role);
         s->seats[seat].patch.engine = engine;
     }
