@@ -1605,6 +1605,11 @@ static void draw_volume(ui_state *u, const layout *l)
         return;
     volume_meter m;
     volume_meter_place(&m, l->cell, l->origin_x, l->origin_y);
+    if (writing(u) && !u->printing && !u->chords->detail && !u->help) { /* there it would hide the chord's name */
+        chords_places p;
+        chords_places_make(&p, l->out_w, l->out_h);
+        volume_meter_to(&m, chords_volume_y(&p, m.h));
+    }
     const int full = volume_full(v), fill = volume_bar(v, m.bar_h);
     const uint32_t c = v->high > 100 && !v->muted ? SC_RGB(0xFF7A66) : full ? th->focus : th->ink;
     char word[16], value[16];

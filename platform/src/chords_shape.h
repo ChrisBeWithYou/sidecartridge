@@ -22,6 +22,13 @@ int  chords_slot_box(const chords_places *p, int count, int cursor, int slot, ch
 int  chords_tab_box(const chords_places *p, int count, int page, chords_box *out);
 const char *chords_tab_text(int page);
 
+/* The top of a volume meter h high at the left edge: between the words of the first slot and the big name of
+ * the chord, over the second row of slots. It is a little too high for that and takes the rest from the top
+ * of the name, CHORDS_NAME_CUT pixels. */
+#define CHORDS_NAME_CUT 8
+#define CHORDS_NAME_UP  33 /* the line of the big name begins so far over the middle of its room */
+int  chords_volume_y(const chords_places *p, int h);
+
 /* A field of the detail view's key line: where its word starts, and the box of its value. */
 void chords_key_field(const chords_places *p, int column, int *word_x, chords_box *value);
 /* The largest face a text fits in, FONT_UI_L, _M or _S; the small one when none does. */

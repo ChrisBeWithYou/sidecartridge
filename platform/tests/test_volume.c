@@ -134,11 +134,15 @@ static void test_meter(void)
                 CHECK(m.word_cx - wide / 2 > m.bar_x + m.bar_w && m.word_cx + (wide + 1) / 2 <= m.x + m.w);
             }
     }
-    /* 640x480: under the tempo's line, over the melody strip (232), left of the cartridge (64), and clear of the
+    /* 640x480: under the tempo's two lines (113), over the melody strip (232), left of the cartridge (64), and clear of the
      * frame round a live print (10) */
     volume_meter m;
     volume_meter_place(&m, 16, 0, 0);
-    CHECK(m.x >= 10 && m.x + m.w <= 64 && m.y >= 104 && m.y + m.h <= 232);
+    CHECK(m.x >= 10 && m.x + m.w <= 64 && m.y >= 116 && m.y + m.h <= 232);
+    const volume_meter was = m;
+    volume_meter_to(&m, 40);
+    CHECK(m.y == 40 && m.x == was.x && m.bar_y - m.y == was.bar_y - was.y && m.word_y - m.y == was.word_y - was.y &&
+          m.number_cy - m.y == was.number_cy - was.y);
 }
 
 static int note(volume_level v, const char *want)

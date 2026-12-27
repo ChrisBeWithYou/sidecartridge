@@ -198,6 +198,9 @@ int main(void)
         chords_places p;
         chords_places_make(&p, size[i][0], size[i][1]);
         CHECK(p.tile_y + 3 * p.tile_h <= p.line_y + 6);
+        chords_box first; /* a volume meter of 7 cells starts under its middle and ends in the name's room */
+        const int top = chords_volume_y(&p, 112);
+        CHECK(chords_slot_box(&p, 1, 0, 0, &first) && top > first.y + first.h * 3 / 4 && top + 112 < p.big_y + p.big_h / 2);
         test_slots(&p);
         test_texts(&p);
     }

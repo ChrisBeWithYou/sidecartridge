@@ -136,7 +136,7 @@ void volume_meter_place(volume_meter *m, int cell, int origin_x, int origin_y)
 {
     const int q = cell / 4; /* every cell size is a multiple of four */
     m->x = origin_x + 3 * q;
-    m->y = origin_y + 7 * cell;
+    m->y = origin_y + 30 * q; /* seven rows and a half */
     m->w = 3 * cell;
     m->h = 7 * cell;
     m->number_cx = m->x + m->w / 2;
@@ -152,6 +152,15 @@ void volume_meter_place(volume_meter *m, int cell, int origin_x, int origin_y)
     m->number_face = cell >= 32 ? FONT_UI_L : FONT_UI_M;
     m->sign_face = m->number_face - 1;
     m->word_face = cell >= 24 ? FONT_UI_M : FONT_UI_S;
+}
+
+void volume_meter_to(volume_meter *m, int y)
+{
+    const int by = y - m->y;
+    m->y += by;
+    m->bar_y += by;
+    m->number_cy += by;
+    m->word_y += by;
 }
 
 const char *volume_print_note(const volume_level *v, char *out, size_t cap)

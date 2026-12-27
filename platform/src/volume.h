@@ -46,8 +46,8 @@ void volume_words(const volume_level *v, char word[16], char value[16]);
 /* How much of a bar of n pixels is filled: all of it only at 100% and up, none only at 0 or muted. */
 int  volume_bar(const volume_level *v, int n);
 
-/* Where it stands: a narrow meter at the left edge, in the same place on every screen. On the Stage that is
- * under the style and the tempo and over the melody strip, left of the flower; the start screen's
+/* Where it stands: a narrow meter at the left edge, in the same place on every screen but the Chords screen
+ * (chords_volume_y). On the Stage that is under the tempo and FROM THE NEXT BAR and over the melody strip, left of the flower; the start screen's
  * cartridge begins to the right of it, and the frame round a live print runs past its left side. */
 #define VOLUME_WORD_MOST 7 /* letters, one below the other */
 
@@ -61,6 +61,8 @@ typedef struct volume_meter {
 
 /* cell and the grid's corner as the layout has them. */
 void volume_meter_place(volume_meter *m, int cell, int origin_x, int origin_y);
+/* The same meter with its top at y. */
+void volume_meter_to(volume_meter *m, int y);
 
 /* What the Print page says beside LIVE. NULL when the volume is not known. */
 const char *volume_print_note(const volume_level *v, char *out, size_t cap);

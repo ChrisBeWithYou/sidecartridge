@@ -25,6 +25,7 @@
 10300 shot volume-09-band-62.bmp
 12000 L1
 12300 R1
+# The Print page's own line, without the meter: that has gone by now.
 14000 shot volume-10-print-62.bmp
 14100 volume 65
 14300 shot volume-11-print-65-readout.bmp
