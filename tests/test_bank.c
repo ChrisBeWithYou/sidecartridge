@@ -6,6 +6,8 @@
 
 #define RATE 48000u
 
+_Static_assert(SC_VOICE_TRAVEL_PAD == 112 && SC_VOICE_WIDE_STACK == 119, "ids are stored in songs");
+
 static float *play(uint8_t engine, uint8_t code, const sc_seat *s, uint32_t block, size_t hold, size_t n, bool *ended)
 {
     const sc_engine_api *api = sc_engine_api_get(engine);
@@ -53,6 +55,8 @@ static void test_ids(void)
             own += bank && name;
         }
         CHECK(own >= 20);
+        for (int id = SC_VOICE_TRAVEL_PAD; id <= SC_VOICE_WIDE_STACK; ++id) /* the long wave tables */
+            CHECK((sc_voice_name(e, (uint8_t)id) != NULL) == (e == SC_ENGINE_WAVE));
     }
     sc_seat d;
     sc_seat_default(&d, SC_SEAT_DRUMS);

@@ -634,6 +634,154 @@ static void test_instruments(void)
     CHECK(count >= 30);
 }
 
+/* One voice of an instrument straight at the plug interface, held. */
+static void hold_note(float *x, size_t n, uint8_t id, uint8_t pitch)
+{
+    const float macros[SC_MACROS] = { 0.3f, 0.25f, 0.0f, 0.0f };
+    union { double align; void *p; uint8_t bytes[SC_VOICE_STATE_MAX]; } v;
+    memset(x, 0, n * sizeof *x);
+    sc_sid_engine.voice_init(v.bytes, RATE);
+    sc_sid_engine.note_on(v.bytes, id, pitch, VEL, macros);
+    (void)sc_sid_engine.render(v.bytes, x, (uint32_t)n);
+}
+
+/* Power of a sine of this frequency in a Hann window, against 1 for a full-scale one. */
+static double tone_at(const float *x, int n, double hz)
+{
+    double re = 0.0, im = 0.0;
+    for (int i = 0; i < n; ++i) {
+        const double w = 0.5 - 0.5 * cos(6.283185307179586 * i / n), a = 6.283185307179586 * hz * i / RATE;
+        re += (double)x[i] * w * cos(a);
+        im += (double)x[i] * w * sin(a);
+    }
+    return (re * re + im * im) * 16.0 / ((double)n * n);
+}
+
+static double power(const float *x, int n) /* windowed the same way */
+{
+    double e = 0.0;
+    for (int i = 0; i < n; ++i) {
+        const double w = 0.5 - 0.5 * cos(6.283185307179586 * i / n);
+        e += (double)x[i] * x[i] * w * w;
+    }
+    return e * 16.0 / (3.0 * n);
+}
+
+static double edge(const float *x, int n) /* brightness() of a mono buffer */
+{
+    double d = 0.0, e = 1e-30;
+    for (int i = 1; i < n; ++i) {
+        d += ((double)x[i] - x[i - 1]) * ((double)x[i] - x[i - 1]);
+        e += (double)x[i] * x[i];
+    }
+    return d / e;
+}
+
+/* The signature sounds are what they say they are. */
+static void test_signatures(void)
+{
+    enum { FRAME = RATE / 50, LONG = 2 * RATE };
+    static float x[LONG];
+    static const uint8_t id[4] = { SC_VOICE_HIT_BASS, SC_VOICE_FIFTH_ARP, SC_VOICE_SWEEP_LEAD, SC_VOICE_RING_LEAD };
+    for (int i = 0; i < 4; ++i)
+        CHECK(id[i] == 120 + i && sc_voice_name(SC_ENGINE_SID, id[i]) != NULL);
+
+    /* A snare and a bass in one voice: noise, pulse, noise, then a bass that is as loud on every key
+     * and brighter than the older one-voice bass and drum. */
+    double low = 1e9, high = 0.0;
+    for (uint8_t pitch = 28; pitch <= 48; pitch = (uint8_t)(pitch + 5)) {
+        hold_note(x, LONG, id[0], pitch);
+        const double hit[4] = { edge(x, FRAME), edge(x + FRAME, FRAME), edge(x + 2 * FRAME, FRAME), edge(x + 5 * FRAME, FRAME) };
+        CHECK_MSG(hit[0] > 10.0 * hit[1] && hit[2] > 10.0 * hit[1] && hit[2] > 10.0 * hit[3],
+                  "hit bass key %d: frames %f %f %f, note %f", pitch, hit[0], hit[1], hit[2], hit[3]);
+        const double e = power(x + 5 * FRAME, 5 * FRAME);
+        if (e < low) low = e;
+        if (e > high) high = e;
+    }
+    CHECK_MSG(high < 1.4 * low, "hit bass: %.1f dB between keys", 10.0 * log10(high / low));
+    hold_note(x, LONG, id[0], 36);
+    const double open = edge(x + 7 * FRAME, 8 * FRAME);
+    hold_note(x, LONG, SC_VOICE_THUMP_BASS, 36);
+    const double shut = edge(x + 7 * FRAME, 8 * FRAME);
+    CHECK_MSG(open > 3.0 * shut, "hit bass: %f against %f", open, shut);
+
+    /* Root, fifth, octave: one a frame, round and round. */
+    hold_note(x, LONG, id[1], 72);
+    for (int k = 0; k < 12; ++k) {
+        static const double ratio[3] = { 1.0, 1.4983070768766815, 2.0 };
+        const double f0 = 523.2511306, own = tone_at(x + k * FRAME, FRAME, f0 * ratio[k % 3]);
+        for (int o = 0; o < k % 3; ++o) /* the ones below it are not there; above it are its partials */
+            CHECK_MSG(own > 10.0 * tone_at(x + k * FRAME, FRAME, f0 * ratio[o]), "fifth arp frame %d", k);
+        CHECK_MSG(own > 0.05 * power(x + k * FRAME, FRAME), "fifth arp frame %d: %f", k, own / power(x + k * FRAME, FRAME));
+    }
+
+    /* The filter opens over the note, and the second partial comes and goes with the pulse width. */
+    hold_note(x, LONG, id[2], 72);
+    const double early = edge(x, 2 * FRAME), late = edge(x + 20 * FRAME, 5 * FRAME);
+    double least = 1e9, most = 0.0;
+    for (int k = 20; k < 95; k += 5) {
+        const double r = tone_at(x + k * FRAME, 5 * FRAME, 1046.5022612) / power(x + k * FRAME, 5 * FRAME);
+        if (r < least) least = r;
+        if (r > most) most = r;
+    }
+    printf("sweep lead: brightness %.3f to %.3f, second partial moves %.0f dB\n", early, late, 10.0 * log10(most / least));
+    CHECK(late > 4.0 * early && most > 10.0 * least);
+
+    /* Struck metal first, in tune later. */
+    double share[2] = { 0.0, 0.0 };
+    hold_note(x, LONG, id[3], 60);
+    for (int w = 0; w < 2; ++w) {
+        const float *p = x + (w ? 80 * FRAME : FRAME / 2);
+        for (int h = 1; h * 261.6255653 < 20000.0; ++h)
+            share[w] += tone_at(p, 7 * FRAME, h * 261.6255653) / power(p, 7 * FRAME);
+    }
+    printf("ring lead: %.0f %% on the harmonics at first, %.0f %% in the end\n", 100.0 * share[0], 100.0 * share[1]);
+    CHECK(share[0] < 0.35 && share[1] > 0.6);
+
+    for (int i = 0; i < 4; ++i) {
+        /* every key and corner: finite, bounded, never silent */
+        const uint8_t home = i == 0 ? SC_SEAT_BASS : i == 1 ? SC_SEAT_ARP : SC_SEAT_LEAD;
+        for (int pitch = 0; pitch < 128; ++pitch)
+            for (int corner = 0; corner < 16; ++corner) {
+                union { double align; void *p; uint8_t bytes[SC_VOICE_STATE_MAX]; } v;
+                float macros[SC_MACROS];
+                for (int m = 0; m < SC_MACROS; ++m)
+                    macros[m] = (corner >> m) & 1 ? 1.0f : 0.0f;
+                memset(x, 0, 8192 * sizeof *x);
+                sc_sid_engine.voice_init(v.bytes, corner & 1 ? 32000u : RATE);
+                sc_sid_engine.note_on(v.bytes, id[i], (uint8_t)pitch, 65535u, macros);
+                (void)sc_sid_engine.render(v.bytes, x, 6000u);
+                sc_sid_engine.note_off(v.bytes);
+                (void)sc_sid_engine.render(v.bytes, x + 6000, 2192u);
+                const float p = buf_peak(x, 8192);
+                CHECK_MSG(buf_finite(x, 8192) && p > 0.005f && p < 2.0f, "%u key %d corner %d peak %f",
+                          id[i], pitch, corner, (double)p);
+            }
+
+        /* in a band: the third pass is the second, whatever the block, stolen voices or not */
+        sc_song s;
+        sc_song_demo(&s);
+        sc_song_apply_style(&s, 0, 0, 1, false);
+        sc_song_set_engine(&s, SC_ENGINE_SID);
+        const int seat = i == 0 ? SC_SEAT_BASS : SC_SEAT_CHORDS;
+        CHECK(sc_seat_set_voice(&s.seats[seat], id[i]) && sc_seat_voice_role(&s.seats[seat]) == home);
+        s.seats[seat].voice_cap = 2;
+        const size_t L = (size_t)sc_song_loop_frames(&s, RATE);
+        float *b[2];
+        for (int k = 0; k < 2; ++k) {
+            test_engine t = te_make(RATE, 512u);
+            te_post_song(&t, &s);
+            te_post(&t, SC_CMD_PLAY);
+            b[k] = te_render(&t, 3 * L, k ? 333u : 512u);
+            te_free(&t);
+        }
+        CHECK_MSG(!memcmp(b[0], b[1], sizeof(float) * 6 * L), "%u differs by block", id[i]);
+        CHECK_MSG(!memcmp(b[0] + 2 * L, b[0] + 4 * L, sizeof(float) * 2 * L), "%u does not repeat", id[i]);
+        free(b[0]);
+        free(b[1]);
+    }
+}
+
 int main(void)
 {
     test_api();
@@ -648,5 +796,6 @@ int main(void)
     test_levels();
     test_character();
     test_instruments();
+    test_signatures();
     return test_finish("test_sid");
 }

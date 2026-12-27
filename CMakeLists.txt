@@ -34,6 +34,7 @@ add_subdirectory(tools/bench)
 if(SC_BUILD_TOOLS)
   add_subdirectory(tools/render)
   add_subdirectory(tools/bandgen)
+  add_subdirectory(tools/pcmgen)
 endif()
 
 if(SC_BUILD_APP)
