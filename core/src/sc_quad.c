@@ -69,6 +69,7 @@
 #define NOISE_MAX_HZ 262144.0f  /* bounds the work: at most 9 clocks a sample */
 #define REPEAT_GAP  26          /* sequencer ticks from the end of a note to its repeat */
 #define REPEAT_STEP 6           /* ticks per count while it dies away */
+#define SOFT_STRIKE 7           /* of 15: ghost notes and the inside of a chord */
 #define ROUND_TOP   95          /* highest key of SRC_ROUND: 127 clocks a cycle, 262144 a second */
 
 /* ---- Patches ----------------------------------------------------------------------- */
@@ -629,6 +630,8 @@ static void run_frame(quad_voice *v)
     if (p->source == SRC_PULSE) {
         place = tone < 0.67f * p->tone_mid ? (place == D50 ? D50 : place == D12 ? D25 : D50)
               : up >= 0.7f ? D12 : up >= 0.35f ? (place == D50 ? D25 : D12) : place;
+        if (v->strike <= SOFT_STRIKE && !p->soft && !v->fx && place < D50)
+            ++place; /* a soft one is a step rounder, where the patch does not say how */
         v->duty = (uint8_t)place;
         return;
     }

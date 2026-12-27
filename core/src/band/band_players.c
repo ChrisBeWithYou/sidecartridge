@@ -23,7 +23,7 @@
 #define CHORDS_RMS      0.0325f /* target */
 #define CHORDS_MAX      0.19f   /* level cap: three or four stabbed pulses peak high */
 #define BASS_OVER       1.41f   /* bass RMS over chords RMS: +3 dB */
-#define SECTION_OVER    0.52f   /* section: -5.7 dB */
+#define SECTION_OVER    0.50f   /* section: -6 dB; with dynamics the chords come to a little less than their table */
 #define SECTION_LOUD    139
 #define LEVEL_DRUMS     0.35f
 
@@ -416,6 +416,58 @@ static void chords_touch(sc_feel *f, uint8_t comp)
     f->strum_dir = strings ? SC_STRUM_ALTERNATE : SC_STRUM_DOWN; /* down: the low note first */
 }
 
+/* ---- Dynamics ---------------------------------------------------------------------
+ *
+ * How hard the pitched seats play where (band_dynamics.h), by style. Tune it here. Every style must be
+ * listed: one that is missing plays flat, and test_band_dynamics fails on it. */
+typedef struct manner_of { uint8_t shape, depth, balance; } manner_of; /* sc_feel.accent_shape and on */
+#define STEADY   { SC_ACCENT_STEADY, 100, 45 }
+#define HARD     { SC_ACCENT_STEADY, 80, 20 } /* loud guitars: a wall, little under its top */
+#define POCKET   { SC_ACCENT_POCKET, 100, 60 }
+#define SWINGING { SC_ACCENT_SWING, 100, 65 }
+#define OFFBEAT  { SC_ACCENT_OFFBEAT, 100, 45 }
+#define CLAVE    { SC_ACCENT_CLAVE, 100, 55 }
+#define SINGING  { SC_ACCENT_SINGING, 100, 75 }
+#define MACHINE  { SC_ACCENT_MACHINE, 80, 20 }
+static const manner_of k_style_manner[SC_BAND_STYLE_COUNT] = {
+    [SC_BAND_STYLE_blues] = SWINGING,      [SC_BAND_STYLE_rock] = STEADY,
+    [SC_BAND_STYLE_metal] = HARD,          [SC_BAND_STYLE_djent] = HARD,
+    [SC_BAND_STYLE_jazz] = SWINGING,       [SC_BAND_STYLE_funk] = POCKET,
+    [SC_BAND_STYLE_pop] = STEADY,          [SC_BAND_STYLE_country] = STEADY,
+    [SC_BAND_STYLE_gospel] = POCKET,       [SC_BAND_STYLE_reggae] = OFFBEAT,
+    [SC_BAND_STYLE_disco] = OFFBEAT,       [SC_BAND_STYLE_latin] = CLAVE,
+    [SC_BAND_STYLE_soul] = POCKET,         [SC_BAND_STYLE_afrobeat] = POCKET,
+    [SC_BAND_STYLE_norteno] = OFFBEAT,     [SC_BAND_STYLE_tango] = CLAVE,
+    [SC_BAND_STYLE_bluegrass] = { SC_ACCENT_OFFBEAT, 65, 10 }, /* its chop is short: level strings */
+    [SC_BAND_STYLE_city_pop] = POCKET,
+    [SC_BAND_STYLE_new_orleans] = POCKET,  [SC_BAND_STYLE_classical] = SINGING,
+    [SC_BAND_STYLE_flamenco] = CLAVE,      [SC_BAND_STYLE_folk] = SINGING,
+    [SC_BAND_STYLE_manouche_jazz] = SWINGING, [SC_BAND_STYLE_ragtime] = SWINGING,
+    [SC_BAND_STYLE_surf] = STEADY,         [SC_BAND_STYLE_shoegaze] = HARD,
+    [SC_BAND_STYLE_emo] = STEADY,          [SC_BAND_STYLE_punk] = HARD,
+    [SC_BAND_STYLE_prog] = STEADY,         [SC_BAND_STYLE_western_swing] = { SC_ACCENT_SWING, 80, 25 },
+    [SC_BAND_STYLE_synthwave] = MACHINE,   [SC_BAND_STYLE_house] = OFFBEAT,
+    [SC_BAND_STYLE_hiphop] = POCKET,       [SC_BAND_STYLE_trap] = MACHINE,
+    [SC_BAND_STYLE_rnb] = POCKET,          [SC_BAND_STYLE_chiptune] = MACHINE,
+    [SC_BAND_STYLE_film_score] = SINGING,  [SC_BAND_STYLE_ambient] = { SC_ACCENT_SINGING, 80, 60 },
+    [SC_BAND_STYLE_boogie] = POCKET,       [SC_BAND_STYLE_uk_garage] = OFFBEAT,
+    [SC_BAND_STYLE_jungle] = MACHINE,      [SC_BAND_STYLE_electro] = MACHINE,
+    [SC_BAND_STYLE_techno] = MACHINE,      [SC_BAND_STYLE_trance] = MACHINE,
+    [SC_BAND_STYLE_afropop] = POCKET,      [SC_BAND_STYLE_amapiano] = POCKET,
+    [SC_BAND_STYLE_reggaeton] = MACHINE,   [SC_BAND_STYLE_cumbia] = CLAVE,
+    [SC_BAND_STYLE_salsa] = CLAVE,
+};
+
+static void style_manner(sc_seat *st, int style)
+{
+    if (st->role == SC_SEAT_DRUMS || st->role == SC_SEAT_LEAD)
+        return;
+    const manner_of *m = &k_style_manner[style];
+    st->feel.accent_shape = m->shape;
+    st->feel.accent_depth = m->depth;
+    st->feel.balance = st->role == SC_SEAT_SECTION ? (uint8_t)(m->balance * 2 / 3) : m->balance; /* a blend */
+}
+
 static uint8_t guest_groove(const sc_band_style *st);
 
 /* The ride of a groove on triplets sits at two thirds, so the band goes there with it. */
@@ -616,6 +668,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         if (song->seats[i].richness != SC_RICHNESS_FOLLOW)
             song->seats[i].richness = k_style_richness[style];
+        style_manner(&song->seats[i], style);
         song->seats[i].echo = style_echo(style, song->seats[i].role);
         song->seats[i].feel.arp_rate = row->arp_hz; /* its part or its instrument may ask for it */
         song->seats[i].patch.ensemble = style_ensemble(style, song->seats[i].role);

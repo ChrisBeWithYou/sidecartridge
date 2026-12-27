@@ -35,6 +35,7 @@ set(SC_TESTS
   test_band_push
   test_band_takes
   test_band_touch
+  test_band_dynamics
   test_band_chairs
   test_seam
   test_shape

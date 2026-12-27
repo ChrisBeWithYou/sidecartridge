@@ -69,6 +69,8 @@ void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, uint32_t take
                    uint32_t sample_rate);
 /* Its velocity and length half: offsets are left alone. */
 void sc_feel_dynamics(const sc_feel *feel, sc_note *notes, int count);
+/* The length alone, where the velocities are final (band/band_dynamics.h). */
+void sc_feel_lengths(const sc_feel *feel, sc_note *notes, int count);
 
 /* ---- The instrument bank (sc_voices.c) */
 uint8_t sc__voice_home(uint8_t engine, uint8_t id);

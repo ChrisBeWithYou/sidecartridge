@@ -367,8 +367,22 @@ sc_find_status sc_chord_find(uint8_t key_root, uint8_t key_mode, const uint8_t *
  * note's tick (no state). */
 typedef enum { SC_STRUM_UP = 0, SC_STRUM_DOWN, SC_STRUM_ALTERNATE } sc_strum_dir;
 
+/* How a pitched player spreads his strength over the bar and the phrase (sc_feel.accent_shape). Stored in
+ * songs: never renumber. */
+typedef enum {
+    SC_ACCENT_FLAT = 0,     /* as written: ghost, plain and accented notes, nothing between */
+    SC_ACCENT_STEADY,       /* on one and three: rock, pop, country */
+    SC_ACCENT_POCKET,       /* on the one, soft 16ths around it: funk, soul, R&B */
+    SC_ACCENT_SWING,        /* chords on the off-beat, bass on two and four: jazz, blues */
+    SC_ACCENT_OFFBEAT,      /* chords off the beat, bass on it: reggae, house */
+    SC_ACCENT_CLAVE,        /* three, three, two: latin */
+    SC_ACCENT_SINGING,      /* the phrase before the beat: classical, folk, film */
+    SC_ACCENT_MACHINE,      /* a fixed pattern, nothing of a hand: electronic styles */
+    SC_ACCENT_COUNT         /* this and higher values are played flat */
+} sc_accent_shape;
+
 /* A feel: how a seat is played. The fields are final so later feels need no format change;
- * accent_shape, balance and anticipate are not read yet. The players of the band tables
+ * anticipate is not read yet. The players of the band tables
  * (pattern >= 1) start the loop exactly on the grid whatever these say. */
 typedef struct sc_feel {
     uint8_t  pattern;        /* pattern index for the seat's role: 0 = built-in
@@ -390,9 +404,13 @@ typedef struct sc_feel {
     uint8_t  strum_ms;       /* total spread across a chord, its first note on the beat. None
                                 on SC_ENGINE_CHIP, at most 40 % of a 16th elsewhere */
     uint8_t  strum_dir;      /* sc_strum_dir: down starts with the low note */
-    uint8_t  accent_shape;
-    uint8_t  accent_depth;   /* 0..100, drums seat: the pulse of closed hats and ride */
-    uint8_t  balance;        /* top-voice emphasis, 0..100 */
+    uint8_t  accent_shape;   /* sc_accent_shape of a seat with a band pattern, not the drums. Set by
+                                sc_song_apply_style(); 0 leaves the part as it is written
+                                (band/band_dynamics.h) */
+    uint8_t  accent_depth;   /* 0..100. Drums seat: the pulse of closed hats and ride. Any other: how much
+                                of accent_shape is played */
+    uint8_t  balance;        /* 0..100, read with an accent_shape: how far the notes of a chord stay under
+                                its top one, at 100 half as strong and the lowest 0.7 */
     uint8_t  length_pct;     /* 10..120 */
     uint8_t  voicing;        /* chords seat, voicing template:
                                 0 default: spread, lifted clear of a playing bass seat

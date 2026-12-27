@@ -152,7 +152,8 @@ static void test_styles(void)
             te_post(&t, SC_CMD_PLAY);
             float *b = te_render(&t, 3 * L, 512);
             CHECK_MSG(!memcmp(b + 2 * L, b + 4 * L, sizeof(float) * 2 * L), "%s does not repeat", sc_style_id(st));
-            CHECK_MSG(buf_peak(b, 6 * L) < 0.7079f, "%s peaks at %f", sc_style_id(st), (double)buf_peak(b, 6 * L));
+            /* -2.8 dBFS: an accent may come 0.7 dB over the written one (band/band_dynamics.h) */
+            CHECK_MSG(buf_peak(b, 6 * L) < 0.7244f, "%s peaks at %f", sc_style_id(st), (double)buf_peak(b, 6 * L));
             free(b);
             te_free(&t);
         }
