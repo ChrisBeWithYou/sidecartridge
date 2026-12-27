@@ -65,8 +65,8 @@ the silence is at least a second.
 
 **File** means a WAV, 44.1 kHz and 24-bit. The name says what is in it, for example
 `soul_104_Cmaj_8bar.wav`. `prints.txt` in the same folder keeps the chords, key and tempo of
-every file, for the day you find a good one and cannot remember what it was. Nothing is ever
-overwritten.
+every file, for the day you find a good one and cannot remember what it was. The app
+never overwrites a print.
 
 Three rules hold for every print:
 
@@ -231,7 +231,8 @@ from others are welcome.
 ### Without the app
 
 `sc_render` is the same engine on the command line. On Linux, drop `Release/` and `.exe` and use
-`build/linux`.
+`build/linux`. Unlike the app it replaces a file of the same name, and the names it makes leave out options
+such as `--tape`: to keep both versions, give each its own `-o` or `--out-dir`.
 
 ```sh
 # Chips, instruments, styles and progressions
