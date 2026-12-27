@@ -69,6 +69,10 @@ With `capture_prints = 1` in the config file, every live print is also kept as a
 the `captures` folder: what was sent to the sound output, the silence before the downbeat
 included.
 
+When you change the volume, the app shows it for a moment, and says MAXIMUM at 100%. The Print page has
+it beside LIVE: below 100% a live print reaches your sampler quieter. `volume_readout = 0` in the config
+file switches the readout off.
+
 Optional settings go in `conf/sidecartridge.cfg`; copy `sidecartridge.cfg.example` there
 and edit it (audio output device, sample rate, buffer size, face-button swap).
 
