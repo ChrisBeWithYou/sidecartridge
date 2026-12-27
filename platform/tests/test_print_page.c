@@ -532,6 +532,22 @@ static void test_note_files(const char *render)
             CHECK(same_file(pa, pb));
             remove(pb);
         }
+
+        /* the third file cannot be written: the first two go again, and nothing is written about them */
+        FILE *f = fopen(DIR_OTHER "/" PRINT_NOTES, "wb");
+        if (f)
+            fclose(f);
+        snprintf(pb, sizeof pb, "%s/%s", DIR_OTHER, first[2]);
+        make_dir(pb);
+        CHECK(system(cmd) != 0);
+        for (int i = 0; i < 4; ++i) {
+            snprintf(pa, sizeof pa, "%s/%s", DIR_OTHER, first[i]);
+            CHECK(i == 2 || size_of(pa) == -1);
+            remove(pa);
+        }
+        CHECK(size_of(DIR_OTHER "/" PRINT_NOTES) == 0);
+        rmdir(pb);
+        remove(DIR_OTHER "/" PRINT_NOTES);
     }
 
     /* one name of the four is taken: the whole set gets the next counter */
