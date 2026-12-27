@@ -298,6 +298,14 @@ void print_live_at(const sc_print_plan *plan, int count_in, uint64_t downbeat, u
     out->seconds_left = ((double)end - heard) / rate;
 }
 
+uint32_t print_live_cut(sc_engine *e, const sc_print_plan *plan, sc_stats *st)
+{
+    sc_engine_stats(e, st);
+    if (st->print_phase != SC_PRINT_LOOP || !plan->loop_frames)
+        return 0;
+    return (uint32_t)((st->frames_rendered - st->print_downbeat) * plan->loop_16ths / plan->loop_frames / 16u * 16u);
+}
+
 /* ---- Files ------------------------------------------------------------------------------------- */
 
 const char *save_text(save_result r)

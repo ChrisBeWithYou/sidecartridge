@@ -271,6 +271,61 @@ static void test_live(void)
     CHECK(l.phase == LIVE_DONE && l.done == 1.0);
 }
 
+/* Stopped just after a bar line, with the stats still those of just before it: the bar counts. */
+static void test_live_cut(void)
+{
+    static sc_song s;
+    static float x[2 * 512];
+    const sc_config cfg = { 48000u, 512u };
+    const size_t need = sc_engine_size(&cfg);
+    void *mem = malloc(need);
+    sc_engine *e = mem ? sc_engine_init(mem, need, &cfg) : NULL;
+    print_page p;
+    print_job j;
+    sc_print_plan plan;
+    sc_stats st;
+    sc_cmd c;
+    CHECK(e != NULL);
+    if (!e)
+        return;
+    band(&s, "soul", SC_ENGINE_CHIP);
+    s.tempo_bpm = 120.0f; /* a bar is 96000 frames */
+    sc_song_compile(&s);
+    print_page_init(&p);
+    print_page_job(&p, &s, 0, NULL, &j);
+    CHECK(sc_print_plan_make(&s, &j.p, 48000u, &plan) && plan.loop_frames == 4u * 96000u);
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_SONG;
+    c.u.song = &s;
+    CHECK(sc_engine_post(e, &c));
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_PRINT;
+    c.u.print = j.p;
+    CHECK(sc_engine_post(e, &c));
+    sc_engine_render(e, x, 512);
+    CHECK(print_live_cut(e, &plan, &st) == 0 && st.print_phase == SC_PRINT_PREROLL);
+    uint64_t at = st.frames_rendered;
+    for (unsigned bar = 1; bar <= 5; ++bar) { /* the fifth is in the second loop */
+        const uint64_t line = st.print_downbeat + bar * 96000u;
+        while (at < line - 1) {
+            const uint32_t n = line - 1 - at < 512u ? (uint32_t)(line - 1 - at) : 512u;
+            sc_engine_render(e, x, n);
+            at += n;
+        }
+        CHECK(print_live_cut(e, &plan, &st) == 16u * (bar - 1));
+        sc_engine_render(e, x, 1);
+        ++at;
+        CHECK(st.frames_rendered == line - 1); /* as the app has it until it draws again */
+        CHECK(print_live_cut(e, &plan, &st) == 16u * bar && st.frames_rendered == line);
+    }
+    memset(&c, 0, sizeof c);
+    c.type = SC_CMD_STOP;
+    CHECK(sc_engine_post(e, &c));
+    sc_engine_render(e, x, 512);
+    CHECK(print_live_cut(e, &plan, &st) == 0);
+    free(mem);
+}
+
 /* ---- Files ------------------------------------------------------------------------------------ */
 
 static long size_of(const char *path)
@@ -1043,6 +1098,7 @@ int main(int argc, char **argv)
     test_rows();
     test_summary();
     test_live();
+    test_live_cut();
     test_hush();
     test_files();
     test_notes();
