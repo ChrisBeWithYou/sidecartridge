@@ -60,7 +60,8 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_FM]   = { 16000.0f, 1.46f, 1.4f, 1.5f, 0.9f, 0.095f, 5.0f, 1.0f, 0.25f, 0.0024f, 1.0f },
     [SC_ENGINE_WAVE] = { 15000.0f, 1.58f, 1.05f, 1.0f, 0.65f, 0.115f, 6.0f, 1.2f, 0.20f, 0.0028f, 1.01f },
     [SC_ENGINE_SID]  = { 15000.0f, 1.45f, 0.8f, 1.4f, 1.0f, 0.112f, 4.5f, 1.0f, 0.30f, 0.0024f, 1.0f },
-    [SC_ENGINE_QUAD] = { 17000.0f, 1.50f, 0.8f, 1.6f, 0.5f, 0.115f, 4.0f, 0.8f, 0.30f, 0.0018f, 1.0f }
+    [SC_ENGINE_QUAD] = { 17000.0f, 1.50f, 0.8f, 1.6f, 0.5f, 0.115f, 4.0f, 0.8f, 0.30f, 0.0018f, 1.0f },
+    [SC_ENGINE_SAMPLER] = { 15000.0f, 1.50f, 1.1f, 1.1f, 0.8f, 0.105f, 5.0f, 1.0f, 0.25f, 0.0024f, 1.0f }
 };
 
 /* The wavers: how often about, and their share of the wow (the first two) or the flutter. */

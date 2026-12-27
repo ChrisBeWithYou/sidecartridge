@@ -1100,7 +1100,7 @@ static void check_told(void)
         band(&s, 0, engine);
         off = s;
         s.hardware = 1;
-        const bool want = engine != SC_ENGINE_WAVE;
+        const bool want = engine != SC_ENGINE_WAVE && engine != SC_ENGINE_SAMPLER;
         test_engine t = te_make(RATE, 512u);
         te_post_song(&t, &s);
         te_post(&t, SC_CMD_PLAY);

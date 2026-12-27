@@ -1,5 +1,5 @@
 /* Effect sounds: what every engine shares. The recipes are tables of their own, one per engine
- * (sc_fx_chip.h, sc_fx_fm.h, sc_fx_sid.h, sc_fx_quad.h, sc_fx_wave.h).
+ * (sc_fx_chip.h, sc_fx_fm.h, sc_fx_sid.h, sc_fx_quad.h, sc_fx_wave.h, sc_fx_sampler.h).
  *
  * An effect is one voice that ends by itself and ignores note off. Six of them every engine has, two
  * more are its own. Two, the riser and the fall, last exactly as long as they are told: they are timed.

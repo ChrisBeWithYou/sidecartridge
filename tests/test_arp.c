@@ -10,7 +10,7 @@
 
 #define VEL 48000u
 
-static const char *const k_engine[SC_ENGINE_COUNT] = { "8-bit", "FM", "wave", "6581", "4-bit" };
+static const char *const k_engine[SC_ENGINE_COUNT] = { "8-bit", "FM", "wave", "6581", "4-bit", "sampler" };
 
 /* ---- From a chord to a note ------------------------------------------------------------------ */
 

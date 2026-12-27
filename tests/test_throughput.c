@@ -100,6 +100,8 @@ static void voice_cost(void)
                 s.seats[0].patch.macros[SC_MACRO_SHAPE] = 0.0f;
                 s.seats[0].patch.macros[SC_MACRO_MOTION] = 1.0f;
                 sc_song_set_engine(&s, engine);
+                if (engine == SC_ENGINE_SAMPLER && role == SC_SEAT_ARP) /* its own is over too soon to be timed */
+                    s.seats[0].patch.voice = SC_VOICE_VIBES;
                 te_post_song(&v, &s);
                 for (int k = 0; with && k < SC_MAX_VOICES; ++k)
                     te_post_note(&v, SC_CMD_NOTE_ON, 0, (uint8_t)(40 + k), 50000);
@@ -122,9 +124,9 @@ static void voice_cost(void)
         printf("  %-8s", role_name[role]);
         for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine)
             printf("  %s %5.1f (%5.1f)", sc_engine_label(engine), ns[engine], cyc[engine]);
-        printf("  to 8-BIT %.1f, %.1f, %.1f, %.1f\n", ns[SC_ENGINE_FM] / ns[SC_ENGINE_CHIP],
+        printf("  to 8-BIT %.1f, %.1f, %.1f, %.1f, %.1f\n", ns[SC_ENGINE_FM] / ns[SC_ENGINE_CHIP],
                ns[SC_ENGINE_WAVE] / ns[SC_ENGINE_CHIP], ns[SC_ENGINE_SID] / ns[SC_ENGINE_CHIP],
-               ns[SC_ENGINE_QUAD] / ns[SC_ENGINE_CHIP]);
+               ns[SC_ENGINE_QUAD] / ns[SC_ENGINE_CHIP], ns[SC_ENGINE_SAMPLER] / ns[SC_ENGINE_CHIP]);
     }
     free(buf);
 }

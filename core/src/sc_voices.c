@@ -25,9 +25,12 @@ static uint8_t resolve(uint8_t engine, uint8_t id)
 }
 
 /* A kit the engine has. The wavetable engine is no chip that played samples in its own rough way: it
- * plays the kit of its own that a sampled one takes its other drums from. */
+ * plays the kit of its own that a sampled one takes its other drums from. All kits of the 16-bit sampler are
+ * samples, so the one that is called that is its own. */
 static uint8_t resolve_kit(uint8_t engine, uint8_t id)
 {
+    if (engine == SC_ENGINE_SAMPLER)
+        return id == SC_VOICE_KIT + SC_KIT_SAMPLED ? (uint8_t)SC_SEAT_DRUMS : id;
     return engine == SC_ENGINE_WAVE ? sc__pcm_base(id) : id;
 }
 
@@ -100,7 +103,8 @@ bool sc_song_apply_style_sounds(sc_song *song, int style)
                          : s->patch.engine == SC_ENGINE_FM ? k_style_sound_fm
                          : s->patch.engine == SC_ENGINE_WAVE ? k_style_sound_wave
                          : s->patch.engine == SC_ENGINE_SID ? k_style_sound_sid
-                         : s->patch.engine == SC_ENGINE_QUAD ? k_style_sound_quad : k_style_sound)[style][s->role];
+                         : s->patch.engine == SC_ENGINE_QUAD ? k_style_sound_quad
+                         : s->patch.engine == SC_ENGINE_SAMPLER ? k_style_sound_sampler : k_style_sound)[style][s->role];
         (void)sc_seat_set_voice(s, sc_band_look_sound(style, song->feel, s->patch.engine, s->role, v)); /* 0 gives the role its own voice back */
         if (sc__pattern_has_shape(s))
             s->patch.macros[SC_MACRO_SHAPE] = shape;

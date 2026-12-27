@@ -235,14 +235,17 @@ static void test_heard(void)
             float *b = te_render(&t, 3 * n, 512);
             CHECK(!memcmp(b + 2 * n, b + 4 * n, 2 * n * sizeof *b));
             const float early = rms(b, bar, bar), late = rms(b, 7 * bar, bar);
-            /* the basses of the FM and the wavetable engine are plucked and die away under a long note */
-            const bool plucked = !k && (engine == SC_ENGINE_FM || engine == SC_ENGINE_WAVE);
+            /* the basses of the FM, the wavetable engine and the sampler are plucked and die away under a long note */
+            const bool plucked = !k && (engine == SC_ENGINE_FM || engine == SC_ENGINE_WAVE || engine == SC_ENGINE_SAMPLER);
             CHECK_MSG(early > 0.01f && (plucked || late > 0.7f * early), "engine %d seat %d: %.4f after a bar, %.4f after seven",
                       engine, seat, (double)early, (double)late);
             const float seam = step(b, n - 480, 4800), start = step(b, 1, 4800), usual = step(b, bar, 4 * bar);
             CHECK_MSG(seam < 1.5f * fmaxf(start, usual), "engine %d seat %d: a step of %.3f at the seam, %.3f before",
                       engine, seat, (double)seam, (double)fmaxf(start, usual));
-            CHECK(buf_peak(b + 2 * n, 9600) < 1.5f * buf_peak(b, 9600)); /* not two notes at once */
+            /* not two notes at once: no louder than the note begins, or than it is later if it is slow to speak */
+            const float once = fmaxf(buf_peak(b, 9600), buf_peak(b + 2 * bar, 9600));
+            CHECK_MSG(buf_peak(b + 2 * n, 9600) < 1.5f * once, "engine %d seat %d: %.3f and %.3f", engine, seat,
+                      (double)buf_peak(b + 2 * n, 9600), (double)once);
             sc_stats st;
             sc_engine_stats(t.e, &st);
             CHECK(st.voices_stolen == 0);

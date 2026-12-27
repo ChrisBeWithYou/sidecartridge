@@ -217,7 +217,7 @@ static void check_tail(uint8_t engine, uint32_t rate)
            "alike %.2f\n", engine, rate, (double)span / rate, 10.0 * log10(e), 10.0 * log10(end / e + 1e-12),
            10.0 * log10(o / e), both / sqrt(e * o));
     const bool repeat = span < rate / 8u; /* no room, the note again: the 8-bit way */
-    CHECK(repeat == (engine != SC_ENGINE_FM && engine != SC_ENGINE_WAVE));
+    CHECK(repeat == (engine != SC_ENGINE_FM && engine != SC_ENGINE_WAVE && engine != SC_ENGINE_SAMPLER));
     CHECK((double)span < 0.85 * rate && o < 1.2 * e && o > 0.2 * e);
     CHECK(rate > 48000u || (e > 0.05 && e < 0.4)); /* above, much of a click is past what a room keeps */
     CHECK(repeat || (end < 0.03 * e && fabs(both) < 0.2 * sqrt(e * o)));

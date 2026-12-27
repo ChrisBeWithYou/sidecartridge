@@ -71,7 +71,9 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_SID]  = { 4, 0.52f, 0.55f, 5000.0f, /* a note played again, a shade darker */
                          { 0.5f, -0.6f, 0.7f, -0.8f } },          /* a little further each time */
     [SC_ENGINE_QUAD] = { 3, 0.45f, 0.45f, 11000.0f, /* the note again, quieter, and nothing else */
-                         { -0.6f, 0.6f, -0.6f } }                 /* one side, then the other */
+                         { -0.6f, 0.6f, -0.6f } },                /* one side, then the other */
+    [SC_ENGINE_SAMPLER] = { 5, 0.55f, 0.66f, 4200.0f, /* its own echo: it feeds back a lot and gets duller each time */
+                         { 0.4f, -0.4f, 0.5f, -0.5f, 0.6f } }
 };
 
 /* The one repeat of hardware mode. Styles send 20 to 45, which puts it 9 to 16 dB under the note, and

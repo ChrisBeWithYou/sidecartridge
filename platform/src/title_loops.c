@@ -37,6 +37,13 @@ static const title_line table[] = {
     { SC_ENGINE_QUAD,   "surf",       0, "surf_flat_two_answer",          152 },
     { SC_ENGINE_QUAD,   "electro",    0, "electro_late_answers",          122 },
 
+    { SC_ENGINE_SAMPLER, "jazz",      0, "jazz_turnaround_home_then_iii", 132 },
+    { SC_ENGINE_SAMPLER, "classical", 0, "classical_minor_fifths_sevenths", 92 },
+    { SC_ENGINE_SAMPLER, "folk",      0, "folk_two_drones_ring",         104 },
+    { SC_ENGINE_SAMPLER, "salsa",     2, "salsa_three_majors",           150 },
+    { SC_ENGINE_SAMPLER, "emo",       0, "emo_shared_tone_loop",         126 },
+    { SC_ENGINE_SAMPLER, "new_orleans", 0, "new_orleans_bass_climb_circle", 104 },
+
     { SC_ENGINE_WAVE,   "house",      0, "house_minor_lift",              124 },
     { SC_ENGINE_WAVE,   "film_score", 0, "film_score_rising_flat_two",     96 },
     { SC_ENGINE_WAVE,   "ambient",    1, "ambient_soft_five_pair",         86 },

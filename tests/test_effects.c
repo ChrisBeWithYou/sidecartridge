@@ -40,12 +40,13 @@ static size_t note(uint8_t engine, uint8_t id, uint8_t pitch, uint32_t rate, uin
     return over;
 }
 
-_Static_assert(SC_VOICE_FX == 128 && SC_FX_FALL == 133 && SC_FX_DROP == 143 && SC_VOICE_FX_END == 144, "never renumbered");
+_Static_assert(SC_VOICE_FX == 128 && SC_FX_FALL == 133 && SC_FX_DROP == 143 && SC_FX_RUMBLE == 145 && SC_VOICE_FX_END == 146, "never renumbered");
 
 static void check_table(void)
 {
     static const char *const own[SC_ENGINE_COUNT] = { [SC_ENGINE_CHIP] = "SPARKLE RATTLE", [SC_ENGINE_FM] = "CLANG DIVE",
-        [SC_ENGINE_SID] = "TEAR RING", [SC_ENGINE_QUAD] = "STUTTER CRUNCH", [SC_ENGINE_WAVE] = "WHOOSH DROP" };
+        [SC_ENGINE_SID] = "TEAR RING", [SC_ENGINE_QUAD] = "STUTTER CRUNCH", [SC_ENGINE_WAVE] = "WHOOSH DROP",
+        [SC_ENGINE_SAMPLER] = "BRAKE RUMBLE" };
     for (uint8_t e = 0; e < SC_ENGINE_COUNT; ++e) {
         char all[120] = "", want[120];
         int n = 0;
@@ -275,7 +276,7 @@ static void check_prints(uint8_t e)
         const float *x = (timed ? b.x : a.x) + 2u * (size_t)k * p.slice_frames;
         CHECK(p.slices == 1 && p.hits == 1 && one.n == p.slice_frames);
         const float peak = buf_peak(one.x, 2u * one.n); /* a riser may peak in the last 10 ms, which fade */
-        CHECK(peak < 0.602f && peak > (id == SC_FX_RISER ? 0.54f : 0.598f));
+        CHECK_MSG(peak < 0.602f && peak > (id == SC_FX_RISER ? 0.54f : 0.598f), "%s on %u peaks at %.3f", sc_fx_name(e, (uint8_t)id), e, (double)peak);
         double both = 0.0, own = 0.0;
         for (size_t i = 0; i < 2u * one.n; ++i) {
             both += (double)one.x[i] * x[i];

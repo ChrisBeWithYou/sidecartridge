@@ -519,10 +519,10 @@ static void test_chips(void)
     CHECK(s.chip == chip_at(0) && s.own == s.chip);
 
     /* a first launch: from the 8-bit chip through the newer ones, and round to the oldest */
-    static const int first_time[6] = { SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_FM, SC_ENGINE_WAVE, SC_ENGINE_SID,
+    static const int first_time[7] = { SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_FM, SC_ENGINE_SAMPLER, SC_ENGINE_WAVE, SC_ENGINE_SID,
                                        SC_ENGINE_CHIP };
     s = with_chips(MOTION_FULL, SC_ENGINE_CHIP, 0);
-    for (int k = 0; k < 6; ++k)
+    for (int k = 0; k < 7; ++k)
         CHECK(title_chip(&s, 1000.0 + TITLE_DONE_MS + (k + 0.5) * TITLE_CYCLE_MS) == first_time[k]);
 }
 
