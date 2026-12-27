@@ -3997,7 +3997,7 @@ const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
     { "house_never_lands", "ii-V that never lands",
       SC_BAND_STYLE_house, 4, 2440, 124, 8, 0, 0, 0, 2, { 0, 2 } },
     { "house_borrowed_four", "I, I7, IV, minor iv",
-      SC_BAND_STYLE_house, 4, 2444, 126, 4, 0, 0, 0, 2, { 2, 0 } },
+      SC_BAND_STYLE_house, 4, 2444, 126, 4, 0, 0, 0, 1, { 2 } },
     { "house_still_bass", "still bass, moving top",
       SC_BAND_STYLE_house, 3, 2448, 126, 4, 9, 1, 0, 3, { 2, 0, 3 } },
     { "house_organ_blues_turn", "i7, bVI7, V7",

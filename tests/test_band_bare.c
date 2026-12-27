@@ -2,6 +2,7 @@
  * less to play than in the sparse tier, and stays exact over loops and prints. */
 #include "band_plan.h"
 #include "band_takes.h"
+#include "pedal_rule.h"
 #include "sc_internal.h"
 #include "test_util.h"
 
@@ -86,7 +87,8 @@ static void test_rule(void)
                     const uint8_t role = b.seats[i].role;
                     sc_band_plan_build(&g_plan, &s);
                     if (role == SC_SEAT_ARP) {
-                        CHECK(g_plan.seat[i].play == SC_BAND_PLAY_PLACEHOLDER);
+                        CHECK(g_plan.seat[i].play == (sc_style_second_part(k, f, SC_TIER_SPARSE)
+                                                          ? SC_BAND_PLAY_COMP : SC_BAND_PLAY_PLACEHOLDER));
                         continue; /* rests in the bare band, see below */
                     }
                     if (g_plan.seat[i].play == SC_BAND_PLAY_PLACEHOLDER)
@@ -104,14 +106,21 @@ static void test_rule(void)
                             CHECK(g_bare.v[n].tick % SC_TICKS_PER_BAR == 0 &&
                                   g_bare.v[n].length_ticks > SC_TICKS_PER_BAR * 9 / 10);
                     } else if (role == SC_SEAT_BASS) {
-                        CHECK_MSG(now < was || (now == was && now == BARS), "%s feel %d: bass %d, sparse %d",
+                        const int figure = s.seats[i].feel.pattern - 1; /* a tied one has nothing to thin out */
+                        CHECK_MSG(now < was || (now == was && (now == BARS || only_tied(figure))), "%s feel %d: bass %d, sparse %d",
                                   sc_style_id(k), f, now, was);
                         equal_bass += now == was;
                         ++lines;
                         for (int n = 0; n < g_bare.n; ++n) {
                             const sc_note *v = &g_bare.v[n];
                             const sc_harmony_frame *h = &b.frames[v->tick / SC_TICKS_PER_BAR];
-                            CHECK_MSG(v->pitch % 12 == (h->bass_iv ? h->bass_pc : h->root_pc),
+                            /* only a tied one stays as it is: any other is rewritten on the roots */
+                            const bool pedal = only_tied(figure) && sc_band_bass_is_pedal(&g_plan, i);
+                            sc_band_bass_note p = { .pitch = v->pitch };
+                            if (pedal)
+                                p.hold = sc_band_bass_steps[sc_band_bass_figures[figure].offset].flags;
+                            CHECK_MSG(pedal ? pedal_rule(&b, h, &p, true)
+                                            : v->pitch % 12 == (h->bass_iv ? h->bass_pc : h->root_pc),
                                       "%s feel %d: bass plays %d", sc_style_id(k), f, v->pitch);
                             const int64_t to = n + 1 < g_bare.n ? g_bare.v[n + 1].tick
                                                                 : sc__song_total_ticks(&b);
@@ -214,7 +223,8 @@ static void test_pad(void)
                 const sc_band_voicing *over = &g_plan.seat[pad].voicing[c];
                 int twice = 0, was = 0;
                 CHECK(!memcmp(held, &sparse.seat[keys].voicing[c], sizeof *held));
-                CHECK_MSG(!memcmp(over, &sparse.seat[pad].voicing[c], sizeof *over),
+                /* an octave the sparse pattern asks for is not in the held chord, so the pad has other room */
+                CHECK_MSG(sparse.seat[keys].shift || !memcmp(over, &sparse.seat[pad].voicing[c], sizeof *over),
                           "%s feel %d chord %d: the pad is not voiced around it", sc_style_id(k), f, c);
                 for (int a = 0; a < held->count; ++a)
                     for (int b = 0; b < over->count; ++b) {

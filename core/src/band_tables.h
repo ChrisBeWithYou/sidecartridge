@@ -308,6 +308,7 @@ typedef enum {
     SC_BAND_COMP_house_piano,
     SC_BAND_COMP_house_piano_full,
     SC_BAND_COMP_house_bump_chop,
+    SC_BAND_COMP_house_deep_full,
     SC_BAND_COMP_hiphop_hold,
     SC_BAND_COMP_hiphop_dust,
     SC_BAND_COMP_hiphop_dust_full,
@@ -316,6 +317,7 @@ typedef enum {
     SC_BAND_COMP_hiphop_chop,
     SC_BAND_COMP_hiphop_chop_full,
     SC_BAND_COMP_hiphop_pocket,
+    SC_BAND_COMP_hiphop_chop_thin,
     SC_BAND_COMP_trap_bells_low,
     SC_BAND_COMP_trap_bells,
     SC_BAND_COMP_trap_bells_up,
@@ -332,6 +334,8 @@ typedef enum {
     SC_BAND_COMP_rnb_dark,
     SC_BAND_COMP_rnb_pluck,
     SC_BAND_COMP_rnb_pocket,
+    SC_BAND_COMP_rnb_far_note,
+    SC_BAND_COMP_rnb_pocket_pairs,
     SC_BAND_COMP_chip_skip_arp,
     SC_BAND_COMP_chip_arp_16,
     SC_BAND_COMP_chip_arp_weave,
@@ -340,6 +344,10 @@ typedef enum {
     SC_BAND_COMP_chip_battle_pump,
     SC_BAND_COMP_chip_town_bounce,
     SC_BAND_COMP_chip_town_roll,
+    SC_BAND_COMP_chip_buzz_answer,
+    SC_BAND_COMP_chip_buzz_push,
+    SC_BAND_COMP_chip_cave_shimmer,
+    SC_BAND_COMP_chip_town_stroll,
     SC_BAND_COMP_film_ostinato,
     SC_BAND_COMP_film_short_strings,
     SC_BAND_COMP_film_swell,
@@ -350,11 +358,11 @@ typedef enum {
     SC_BAND_COMP_film_chase,
     SC_BAND_COMP_amb_bloom,
     SC_BAND_COMP_amb_drops,
-    SC_BAND_COMP_amb_drops_full,
     SC_BAND_COMP_amb_stab,
     SC_BAND_COMP_amb_stab_hold,
     SC_BAND_COMP_amb_low,
     SC_BAND_COMP_amb_low_swell,
+    SC_BAND_COMP_amb_glints,
     SC_BAND_COMP_boogie_bed,
     SC_BAND_COMP_boogie_gloss,
     SC_BAND_COMP_boogie_gloss_full,
@@ -363,6 +371,7 @@ typedef enum {
     SC_BAND_COMP_boogie_bells,
     SC_BAND_COMP_boogie_bells_full,
     SC_BAND_COMP_boogie_brass,
+    SC_BAND_COMP_boogie_bell_line,
     SC_BAND_COMP_jump_answer,
     SC_BAND_COMP_jump_shout,
     SC_BAND_COMP_dub_throw,
@@ -489,6 +498,8 @@ typedef enum {
     SC_BAND_BASS_film_sing_full,
     SC_BAND_BASS_film_chase_low,
     SC_BAND_BASS_film_chase_bass,
+    SC_BAND_BASS_film_pedal_bar,
+    SC_BAND_BASS_film_pedal_held,
     SC_BAND_BASS_amb_drone,
     SC_BAND_BASS_amb_drone_fifth,
     SC_BAND_BASS_amb_heartbeat,
@@ -909,14 +920,14 @@ typedef enum {
 #define SC_BAND_RECIPE_COUNT 419
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
-#define SC_BAND_COMP_POOL 3232
-#define SC_BAND_BASS_POOL 2716
+#define SC_BAND_COMP_POOL 3428
+#define SC_BAND_BASS_POOL 2724
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
 #define SC_BAND_STYLE_PROG_POOL 167
 #define SC_BAND_STYLE_SCALE_POOL 125
-#define SC_BAND_DRUM_POOL 17568
-#define SC_BAND_DRUM_LANE_COUNT 828
+#define SC_BAND_DRUM_POOL 17716
+#define SC_BAND_DRUM_LANE_COUNT 831
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
 #define SC_BAND_STYLE_FEEL_COUNT 157

@@ -8,10 +8,10 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 178
-#define EXPECT_COMP_POOL 3232
-#define EXPECT_BASS 138
-#define EXPECT_BASS_POOL 2716
+#define EXPECT_COMP 187
+#define EXPECT_COMP_POOL 3428
+#define EXPECT_BASS 140
+#define EXPECT_BASS_POOL 2724
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
@@ -23,9 +23,9 @@
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
 #define EXPECT_DRUM 153
-#define EXPECT_DRUM_LANES 828
+#define EXPECT_DRUM_LANES 831
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 17568
+#define EXPECT_DRUM_POOL 17716
 #define EXPECT_STYLE_FEELS 157
 #define EXPECT_FEEL_NEXTS 32
 
@@ -144,7 +144,8 @@ static void test_bass(void)
         bool first_hit = false;
         for (int k = 0; k < f->steps && f->offset + k < SC_BAND_BASS_POOL; ++k) {
             const sc_band_bass_step *s = &sc_band_bass_steps[f->offset + k];
-            CHECK((s->flags & ~15u) == 0);
+            CHECK((s->flags & ~127u) == 0);
+            CHECK((s->flags & SC_BAND_B_PEDAL) != SC_BAND_B_PEDAL);
             if (!(s->flags & SC_BAND_B_ON)) {
                 CHECK(s->flags == 0 && s->iv == 0);
                 continue;
