@@ -1377,9 +1377,11 @@ static void print_service(app *a)
     a->print.saving = w->running;
     a->print.saved = (double)SDL_AtomicGet(&w->permille) / 1000.0;
     a->print.result = w->has_result;
-    a->print.how = (int)w->job.result;
     a->print.name = w->job.name;
-    a->print.files = w->job.files;
+    if (!w->running) { /* until then the worker writes them */
+        a->print.how = (int)w->job.result;
+        a->print.files = w->job.files;
+    }
 }
 
 /* title_sound: the first chord's tones, one after another, when the cartridge sits. */
