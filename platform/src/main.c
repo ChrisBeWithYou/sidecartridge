@@ -161,6 +161,9 @@ typedef struct app {
     print_job     print_req;
     print_status  print;
     printer       printer;
+    uint32_t      prints_seen;             /* live prints that have ended, as far as was looked */
+    uint32_t      print_cut;               /* one was stopped after so many 16ths, whole bars; 0 = none */
+    uint64_t      cut_us;                  /* since when that waits for the engine to stop */
     double        result_row, result_nudge;  /* the page as it was when a file was done */
 
     int           out_index;     /* -1 = system default, else index in SDL's output list */
@@ -572,7 +575,8 @@ static void hear_end(app *a)
 }
 
 /* Lets a chord be heard on the chords seat: at once and while `button` is held when the band is
- * stopped, for a beat on the next beat when it plays. No print has it: the engine sees to that. */
+ * stopped, for a beat on the next beat when it plays. Never during a live print, which would have
+ * it: the buttons that ask for one do nothing then. */
 static void hear_chord(app *a, const sc_chord *c, int button)
 {
     audition *h = &a->hear;
@@ -1172,6 +1176,8 @@ static void print_log_asked(const app *a)
                    (unsigned)s->enabled, (unsigned)s->print, (unsigned)s->muted, (double)s->level,
                    (unsigned)s->feel.pattern);
     }
+    printf("print: the engine prints notes played from the downbeat on; the melody is on seat %u (%s)\n",
+           (unsigned)a->lead, a->lead_hidden ? "nobody sits there" : "the lead's");
     printf("print: engine now: playing %u, phase %s, song pending %d, serial %u\n",
            (unsigned)a->stats.playing, print_phase_name(a->stats.print_phase), a->song_pending,
            (unsigned)a->stats.song_serial);
@@ -1284,10 +1290,19 @@ static void print_go(app *a)
 {
     const print_page *p = &a->ui.print;
     print_summary sum;
-    if (a->printer.running) {
+    /* until print_keep() has them it needs that print's song, its job and the notes in the engine */
+    const int waiting = a->print_cut && clock_us() - a->cut_us < 1000000u;
+    switch (print_page_press(a->printer.running, a->printer.job.live, waiting)) {
+    case PRINT_PRESS_STOP:
         printer_stop(&a->printer);
         return;
+    case PRINT_PRESS_NOTHING:
+        printf("print: not now, %s\n", waiting ? "the stopped one is still to be saved" : "what was played is being saved");
+        return;
+    case PRINT_PRESS_START:
+        break;
     }
+    a->print_cut = 0; /* the sound output has gone: nothing will come of that one */
     print_page_summary(p, song_to_print(a), a->mute_want, sc_style_id(a->band.style),
                        (uint32_t)a->audio.have.freq, &sum);
     if (!sum.ok) return; /* the button says why */
@@ -1305,6 +1320,7 @@ static void print_go(app *a)
     /* Silence first. The song and the print follow once the engine has let go of the last one. */
     print_page_song(&a->edit, a->mute_want, &a->print_song);
     print_page_job(p, &a->print_song, a->mute_want, NULL, &a->print_req);
+    lead_hide(a, &a->print_song); /* as in playback; only what is played on it is printed */
     memset(&a->print, 0, sizeof a->print);
     sc_print_plan_make(&a->print_song, &a->print_req.p, (uint32_t)a->audio.have.freq, &a->print.plan);
     a->print.count_in = a->print_req.p.count_in;
@@ -1322,14 +1338,44 @@ static void print_live_end(app *a)
            a->live_print == LIVE_ASKED ? "waiting to start" :
            a->live_print == LIVE_RUNNING ? "running" : "off",
            print_phase_name(a->stats.print_phase));
+    if (a->live_print == LIVE_RUNNING)
+        a->print_cut = print_live_cut(a->audio.engine, &a->print.plan, &a->stats);
+    a->cut_us = clock_us();
     post_simple(a, SC_CMD_STOP);
     a->live_print = LIVE_OFF;
     a->song_dirty = 1; /* the engine still has the print's song */
 }
 
+/* A live print has reached its end, or was stopped after a bar or more: if somebody played in it, it
+ * is saved as far as it went in whole bars, and the line alone too.
+ * The worker renders both again from the notes, so the audio thread has nothing to do with it. */
+static void print_keep(app *a)
+{
+    const uint8_t phase = a->stats.print_phase;
+    print_job job = a->print_req;
+    if (a->stats.prints_done != a->prints_seen) {
+        a->prints_seen = a->stats.prints_done;
+    } else if (a->print_cut && phase != SC_PRINT_PREROLL && phase != SC_PRINT_LOOP && phase != SC_PRINT_TAIL) {
+        job.cut_16ths = a->print_cut;
+    } else {
+        return;
+    }
+    a->print_cut = 0;
+    if (a->printer.running)
+        return; /* never: a live print does not start before the worker is done */
+    const int n = sc_engine_played(a->audio.engine, a->printer.job.played, SC_PLAYED_MAX);
+    if (n < 0)
+        printf("print: too many notes were played to save them\n");
+    if (printer_start_live(&a->printer, &job, &a->print_song, (uint32_t)a->audio.have.freq, n,
+                           sc_style_id(a->band.style), a->opt.prints_dir))
+        printf("print: %d notes and releases were played, saving the print and the line alone\n", n);
+}
+
 static void print_service(app *a)
 {
     const sc_stats *st = &a->stats;
+    if (a->audio_ok)
+        print_keep(a);
     if (a->live_print == LIVE_ASKED && !a->song_pending && !st->playing &&
         st->print_phase == SC_PRINT_OFF) {
         sc_cmd c;
@@ -1339,8 +1385,8 @@ static void print_service(app *a)
         c.u.song = &a->print_song;
         if (sc_engine_post(a->audio.engine, &c)) {
             ++a->songs_posted;
-            ui_song_posted(&a->ui, &a->print_song, a->songs_posted, a->band.style, a->band.tier,
-                           a->band.engine);
+            ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier,
+                           a->band.engine); /* without the melody's hidden player */
             memset(&c, 0, sizeof c);
             c.type = SC_CMD_PRINT;
             c.u.print = a->print_req.p;
@@ -1375,12 +1421,14 @@ static void print_service(app *a)
     if (w->has_result && (a->result_row < p->t_row || a->result_nudge < p->t_nudge || !p->open))
         w->has_result = 0;
     a->print.saving = w->running;
+    a->print.keeping = w->running && w->job.live;
     a->print.saved = (double)SDL_AtomicGet(&w->permille) / 1000.0;
     a->print.result = w->has_result;
     a->print.name = w->job.name;
     if (!w->running) { /* until then the worker writes them */
         a->print.how = (int)w->job.result;
         a->print.files = w->job.files;
+        a->print.line = w->job.live && w->job.line[0];
     }
 }
 
@@ -1453,7 +1501,12 @@ static void button_act(app *a, const input_event *e)
         ui_say(&a->ui, "EVERYONE IS BACK IN");
         break;
     case ACT_PRINT_GO:   print_go(a); break;
-    case ACT_PRINT_STOP: print_live_end(a); break;
+    case ACT_PRINT_STOP:
+        if (a->guide_held && e->button == BTN_START)
+            a->running = 0; /* exit chord */
+        else
+            print_live_end(a);
+        break;
     case ACT_PLAY:
         if (a->guide_held) {
             a->running = 0; /* exit chord */

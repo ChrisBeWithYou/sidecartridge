@@ -118,6 +118,18 @@ else()
   add_test(NAME test_hardware COMMAND test_hardware all)
 endif()
 
+# Notes played during a live print. Under an emulator a sample of the engines and styles.
+add_executable(test_print_live test_print_live.c)
+target_link_libraries(test_print_live PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_print_live PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_print_live COMMAND test_print_live)
+else()
+  add_test(NAME test_print_live COMMAND test_print_live all)
+endif()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
 # --list marks the feel a style starts with under --drums-next where that is not feel 0.

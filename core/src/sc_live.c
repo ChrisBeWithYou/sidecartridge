@@ -201,13 +201,20 @@ bool sc__live_hold(sc_engine *e, uint8_t seat, uint8_t pitch, const sc_cmd *c)
 {
     sc_live *l = &e->live;
     const uint8_t q = c->u.live.quantize;
-    if (q == SC_QUANT_NOW || q > SC_QUANT_BAR || !running(e))
+    const bool preroll = e->print.phase == SC_PRINT_PREROLL;
+    if (e->print.phase == SC_PRINT_TAIL || e->print.phase == SC_PRINT_DONE)
+        return true; /* the last bar is over: nothing new begins while a sampler may still run */
+    if (!preroll && (q == SC_QUANT_NOW || q > SC_QUANT_BAR || !e->playing || !e->has_song))
         return false;
-    const place p = locate(e, e->cursor);
     sc__live_unhold(e, seat, pitch);
     if (l->notes == SC_LIVE_NOTES)
         return true;
-    l->note[l->notes].at = tick_frame(e, &p, line_after(e, &p, line_ticks(q)));
+    int64_t at = SC_NEVER; /* until sc__live_strike() */
+    if (!preroll) {
+        const place p = locate(e, e->cursor);
+        at = tick_frame(e, &p, line_after(e, &p, line_ticks(q)));
+    }
+    l->note[l->notes].at = at;
     l->note[l->notes].velocity = c->u.live.velocity;
     l->note[l->notes].seat = seat;
     l->note[l->notes].pitch = pitch;
@@ -224,6 +231,15 @@ void sc__live_unhold(sc_engine *e, uint8_t seat, uint8_t pitch)
         if (seat != SC_MAX_SEATS && (l->note[i].seat != seat || l->note[i].pitch != pitch))
             l->note[keep++] = l->note[i];
     l->notes = keep;
+}
+
+void sc__live_strike(sc_engine *e, int64_t pos)
+{
+    for (int i = 0; i < e->live.notes; ++i) {
+        e->live.note[i].at = pos;
+        sc__played_struck(e, e->live.note[i].seat, e->live.note[i].pitch, e->live.note[i].velocity,
+                          e->live.note[i].length_16ths);
+    }
 }
 
 static void play_held(sc_engine *e, int64_t pos)
@@ -411,7 +427,7 @@ bool sc__live_drops(const sc_engine *e, const sc_event *ev)
 {
     const sc_live *l = &e->live;
     if (sc__printing(e) && !e->print.fading)
-        return false;
+        return bit(e->print.joined, ev->seat); /* its player was left out and stays out */
     if (seat_out(e, ev->seat, ev->grid))
         return true;
     if (ev->seat != l->seat)

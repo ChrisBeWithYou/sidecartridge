@@ -163,7 +163,8 @@ static void action(gfx *g, const print_page *p, const print_view *v, int x, int 
     int button = 1;
     small = NULL;
     if (st->saving) {
-        big = "STOP";
+        big = st->keeping ? "YOUR TAKE" : "STOP";
+        button = !st->keeping;
         snprintf(line, sizeof line, "SAVING %d%%", (int)(100.0 * st->saved));
         small = line;
     } else if (!v->sum->ok) {
@@ -186,11 +187,12 @@ static void action(gfx *g, const print_page *p, const print_view *v, int x, int 
     if (st->saving) {
         gfx_text(g, FONT_UI_L, x + 24, y + h / 2 - 19, th->ink, small);
         tx = x + w - tw - kw - 24;
-        gfx_rect(g, tx - 10, y + 3, tw + kw + 31, h - 6, th->focus);
+        if (button)
+            gfx_rect(g, tx - 10, y + 3, tw + kw + 31, h - 6, th->focus);
     }
     if (button)
         keys_draw(g, BIT(BTN_SOUTH), tx, y + h / 2 - 20, 40, ink, SC_ALPHA(DARK, 90));
-    gfx_text(g, FONT_UI_L, tx + kw, y + h / 2 - 19, ink, big);
+    gfx_text(g, FONT_UI_L, tx + kw, y + h / 2 - 19, st->saving && !button ? th->ink : ink, big);
 }
 
 void print_page_draw(gfx *g, const print_page *p, const print_view *v)
@@ -220,7 +222,7 @@ void print_page_draw(gfx *g, const print_page *p, const print_view *v)
         if (good && st->files > 1)
             snprintf(line, sizeof line, "SAVED  prints/%s and %d more", st->name, st->files - 1);
         else if (good)
-            snprintf(line, sizeof line, "SAVED  prints/%s", st->name);
+            snprintf(line, sizeof line, "SAVED  prints/%s%s", st->name, st->line ? "  and your line alone" : "");
         else
             snprintf(line, sizeof line, "%s", save_text((save_result)st->how));
         gfx_text_center(g, FONT_UI_M, EDGE + w / 2, y + 117, th->label_ink, line);
@@ -262,9 +264,10 @@ void print_live_draw(gfx *g, const print_view *v, const live_print *l)
         big_center(g, cx, cy - 124, w, th->focus, wait ? "DO NOT ARM YET" : "SAMPLER");
         if (l->beats_to_go > 0)
             big_number(g, cx, cy - 40, 18, th->ink, l->beats_to_go);
-        gfx_text_center(g, FONT_UI_M, cx, cy + 100, th->ink,
-                        wait ? "four clicks now, then silence: arm it in the silence"
-                             : "beats until it starts. It is silent until then.");
+        if (!v->strip)
+            gfx_text_center(g, FONT_UI_M, cx, cy + 100, th->ink,
+                            wait ? "four clicks now, then silence: arm it in the silence"
+                                 : "beats until it starts. It is silent until then.");
     } else if (l->phase == LIVE_PLAYING) {
         big_center(g, cx, cy - 190, w, edge, "PRINTING");
         snprintf(line, sizeof line, "BAR %d OF %d", l->bar, l->bars);
@@ -281,7 +284,8 @@ void print_live_draw(gfx *g, const print_view *v, const live_print *l)
             gfx_rect(g, x0, cy + 40, (int)((double)box * fill), 36, edge);
         }
         snprintf(line, sizeof line, "%d seconds to go", (int)(l->seconds_left + 0.999));
-        gfx_text_center(g, FONT_UI_M, cx, cy + 100, th->ink, line);
+        if (!v->strip)
+            gfx_text_center(g, FONT_UI_M, cx, cy + 100, th->ink, line);
     } else {
         big_center(g, cx, cy - 150, w, th->ink, "DONE");
         snprintf(line, sizeof line, "%d BARS PRINTED", l->bars * l->loops);
@@ -291,10 +295,10 @@ void print_live_draw(gfx *g, const print_view *v, const live_print *l)
     char bpm[16];
     number((double)v->st->plan.tempo_bpm, bpm, sizeof bpm);
     snprintf(line, sizeof line, "%s BPM", bpm);
-    if (l->phase != LIVE_DONE)
+    if (l->phase != LIVE_DONE && !v->strip)
         gfx_text_center(g, FONT_UI_L, cx, cy + 122, th->ink, line);
-    gfx_text_center(g, FONT_UI_M, cx, cy + 170, th->focus,
-                    l->phase == LIVE_DONE ? "press any button to go back" : "any button stops the print");
+    gfx_text_center(g, FONT_UI_M, cx, cy + PRINT_LIVE_FOOT, th->focus,
+                    l->phase == LIVE_DONE ? "press any button to go back" : "Start stops the print. Hold R1 to play a melody.");
 
     /* the downbeat, hard: the whole screen white, then gone */
     const double since = l->since_downbeat;
