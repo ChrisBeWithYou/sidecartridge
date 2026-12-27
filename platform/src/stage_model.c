@@ -2,6 +2,7 @@
 #include "stage_model.h"
 #include "motion.h"
 
+#include <math.h>
 #include <string.h>
 
 #define LONG_AGO (-1e9)
@@ -217,6 +218,27 @@ void stage_position_at(const sc_song *song, double tick, stage_position *out)
     out->next = slot[(cur + 1) % n];
     out->since = tick - (double)start[cur];
     out->to_next = (cur + 1 < n ? (double)start[cur + 1] : (double)(total + start[0])) - tick;
+}
+
+void stage_form_at(const sc_song *song, double tick, stage_form *out)
+{
+    sc_section s[SC_MAX_SECTIONS];
+    memset(out, 0, sizeof *out);
+    out->next = -1;
+    out->count = song ? sc_song_sections(song, s, NULL) : 0;
+    if (!out->count)
+        return;
+    const double loop = (s[out->count - 1].bar + s[out->count - 1].bars) * (double)SC_TICKS_PER_BAR_44;
+    tick = tick > 0.0 ? fmod(tick, loop) : 0.0;
+    const int bar = (int)(tick / SC_TICKS_PER_BAR_44);
+    for (int i = 0; i < out->count; ++i) {
+        out->letter[i] = (char)('A' + s[i].letter - 1);
+        if (bar >= s[i].bar)
+            out->now = i;
+    }
+    if (bar == s[out->now].bar + s[out->now].bars - 1)
+        out->next = (out->now + 1) % out->count;
+    out->beat = fmod(tick, (double)SC_PPQ) / SC_PPQ;
 }
 
 void stage_split_symbol(const char *sym, char root[SC_SYMBOL_MAX], char rest[SC_SYMBOL_MAX],

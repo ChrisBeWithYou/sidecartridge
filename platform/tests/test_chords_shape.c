@@ -106,6 +106,10 @@ static void test_texts(const chords_places *p)
             snprintf(line, sizeof line, "%s   %d BPM", bars, 240);
             snprintf(s, sizeof s, "F# %s", chord_mode_name(m));
             CHECK(12 + font_measure(FONT_UI_L, s) + 12 + font_measure(FONT_UI_M, line) + 12 <= p->w);
+            if (n % 16) /* a form is whole bars */
+                continue;
+            snprintf(line, sizeof line, "CACACACA   %s   %d BPM", bars, 240);
+            CHECK(12 + font_measure(FONT_UI_L, s) + 12 + font_measure(FONT_UI_M, line) + 12 <= p->w);
         }
 }
 
@@ -135,6 +139,14 @@ static void test_list(void)
             CHECK(font_measure(FONT_UI_M, bars) <= CHORD_BARS_W);
             CHECK(style_prog_note(source) && lines_of(style_prog_note(source), 640 - 60) <= CHORD_NOTE_LINES);
         }
+    /* with a form, "AABA 32", there is no less room; on the CHORDS row it takes that of the line that waits */
+    for (int style = 0; style < sc_style_count(); ++style)
+        for (int i = 0; i < sc_style_prog_count(style); ++i)
+            CHECK(font_measure(FONT_UI_M, chord_source_look((chord_key){ 0, 0 }, sc_style_prog_at(style, i))->length) <= CHORD_BARS_W);
+    static const char *const form[] = { "AABA 32", "ABAB 32", "AAB 24", "AB 32", "ABAC 32", "AABB 32", "ABC 32" };
+    for (size_t i = 0; i < sizeof form / sizeof form[0]; ++i)
+        CHECK(font_measure(FONT_UI_M, form[i]) <= CHORD_BARS_W);
+    CHECK(font_measure(FONT_UI_M, "CACACACA 32 bars") <= font_measure(FONT_UI_M, "FROM THE NEXT BAR"));
     CHECK(!style_prog_note(0) && !style_prog_note(CHORD_SOURCE_EMPTY));
 }
 

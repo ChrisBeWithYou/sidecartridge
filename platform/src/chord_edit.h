@@ -133,6 +133,10 @@ void length_text(int sixteenths, char *out, size_t cap);
 /* And for a corner: "" for a bar, else as a part of one or a multiple: "1/4", "3/8", "x2". */
 void length_mark(int sixteenths, char *out, size_t cap);
 void text_caps(char *s);
+/* The letters of a form, "AABA"; "" when the chords have none. */
+void form_letters(const sc_chord *chords, int count, char out[SC_MAX_SECTIONS + 1]);
+/* How long chords are, after their form if they have one: "AABA 32 bars", or in a narrow column "AABA 32". */
+void form_text(const sc_chord *chords, int count, int narrow, char *out, size_t cap);
 /* Where the chord sounding in the heard song, its number `slot`, is in the progression now: an edit
  * is heard only later. -1 = it is gone, or nothing sounds. */
 int  chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot);

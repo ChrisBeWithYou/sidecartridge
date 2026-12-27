@@ -26,9 +26,9 @@ typedef struct chord_line {
 #define CHORD_NAME_X   20
 #define CHORD_NAME_W   236
 #define CHORD_SIDE_X   (CHORD_NAME_X + CHORD_NAME_W + 8)
-#define CHORD_BARS_W   68  /* "32 bars"; what is longer pushes the chords */
-#define CHORD_GAP      16
-#define CHORD_END      14  /* from the right */
+#define CHORD_BARS_W   76  /* "32 bars", "AABA 32"; what is longer pushes the chords */
+#define CHORD_GAP      10
+#define CHORD_END      10  /* from the right */
 /* Below the list: the chords of the chosen line, and why it suits its style. */
 #define CHORD_ABOUT_LINES 4
 #define CHORD_NOTE_LINES  3
@@ -57,6 +57,7 @@ typedef struct chord_look {
     chord_key key;
     int       sixteenths;
     char      chords[320];
+    char      length[32]; /* "8 bars", "AABA 32" */
 } chord_look;
 const chord_look *chord_source_look(chord_key key, int source);
 /* The key a style's progression was written in and its tempo: "G MINOR", "184 BPM". 0 = it is a general one,

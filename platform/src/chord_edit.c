@@ -342,6 +342,27 @@ void text_caps(char *s)
             *s = (char)(*s - 'a' + 'A');
 }
 
+void form_letters(const sc_chord *chords, int count, char out[SC_MAX_SECTIONS + 1])
+{
+    sc_section s[SC_MAX_SECTIONS];
+    const int n = sc_chord_sections(chords, count, s, NULL);
+    for (int i = 0; i < n; ++i)
+        out[i] = (char)('A' + s[i].letter - 1);
+    out[n] = '\0';
+}
+
+void form_text(const sc_chord *chords, int count, int narrow, char *out, size_t cap)
+{
+    char form[SC_MAX_SECTIONS + 1], bars[32];
+    const int n = chord_loop_16ths(chords, count);
+    form_letters(chords, count, form);
+    bars_text(n, bars, sizeof bars);
+    if (form[0] && narrow) /* a form is whole bars */
+        snprintf(out, cap, "%s %d", form, n / 16);
+    else
+        snprintf(out, cap, "%s%s%s", form, form[0] ? " " : "", bars);
+}
+
 /* Everything but the mark of a section, which changes nothing about the chord that sounds. */
 static int same_chord(const sc_chord *a, const sc_chord *b)
 {

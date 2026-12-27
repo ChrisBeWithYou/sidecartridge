@@ -35,6 +35,7 @@ typedef struct stage_view {
     int    playing;
     double beat_ms;
     stage_position pos;
+    stage_form form;         /* of the loop, also while another chord is held */
     double next_ms;          /* until the next chord */
     const char *chord;       /* symbols; empty when there are none */
     const char *next;

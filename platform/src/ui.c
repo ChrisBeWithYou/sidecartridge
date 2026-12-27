@@ -1328,6 +1328,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
 
     double per_ms = ticks_per_ms(song), tick = pose->stopped || waits ? 0.0 : heard_tick(u, song);
     stage_position_at(song, tick, &v.pos);
+    stage_form_at(song, tick, &v.form);
     v.next_ms = v.pos.to_next / per_ms;
     const int sounding = v.playing ? chord_edit_sounding(u->chords, song, v.pos.chord) : -1;
     int shown = v.pos.chord; /* what the flower opens anew for */

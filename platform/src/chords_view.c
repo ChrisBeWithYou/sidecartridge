@@ -64,7 +64,7 @@ static void head(gfx *g, const chords_view *v, const chords_places *p)
 {
     const theme *th = &theme_dark;
     const int y = p->head_h / 2 - 17;
-    char key[SC_SYMBOL_MAX], line[64], bars[32];
+    char key[SC_SYMBOL_MAX], line[80], bars[32], form[SC_MAX_SECTIONS + 1];
     chord_key_name(chord_edit_key(v->edit), key);
     if (v->edit->detail)
         snprintf(line, sizeof line, "CHORD DETAIL"); /* the key has a line of its own there */
@@ -73,7 +73,8 @@ static void head(gfx *g, const chords_view *v, const chords_places *p)
     gfx_text(g, FONT_UI_L, 12, y, th->ink, line);
     bars_text(chord_edit_bars16(v->edit), bars, sizeof bars);
     text_caps(bars);
-    snprintf(line, sizeof line, "%s   %d BPM", bars, (int)(v->song->tempo_bpm + 0.5f));
+    form_letters(v->edit->now.chord, v->edit->now.count, form);
+    snprintf(line, sizeof line, "%s%s%s   %d BPM", form, form[0] ? "   " : "", bars, (int)(v->song->tempo_bpm + 0.5f));
     gfx_text_right(g, FONT_UI_M, v->w - 12, p->head_h / 2 - 8, th->ink, line);
 }
 
@@ -101,6 +102,29 @@ static void bar(gfx *g, const chords_view *v, int x, int y, int w, int h, uint32
     s.hit = hit;
     s.phase = 1.0;
     m->fill(g, &s);
+}
+
+/* The letter of a section in the corner of its first slot, "A'" when it is not as the first A; lit while the
+ * section sounds. Marks that make no form are faint: they are kept, but the band has no form to play. */
+static void letter(gfx *g, const chords_view *v, int slot, const chords_box *b)
+{
+    const chord_edit *e = v->edit;
+    const int mark = e->now.chord[slot].section;
+    sc_section s[SC_MAX_SECTIONS];
+    char text[4];
+    if (!mark)
+        return;
+    const int n = sc_chord_sections(e->now.chord, e->now.count, s, NULL);
+    int at = 0;
+    while (at < n && s[at].chord != slot)
+        ++at;
+    snprintf(text, sizeof text, "%c%s", mark > SC_SECTION_LETTERS ? '?' : 'A' + mark - 1, at < n && s[at].varied ? "'" : "");
+    const int lit = at < n && v->sounding >= slot && v->sounding < slot + s[at].chords;
+    const int w = font_measure(FONT_UI_S, text), arrow = slot == e->cursor && e->advance;
+    const int x = b->x + b->w - 7 - w - (arrow ? 14 : 0);
+    if (lit)
+        gfx_rect(g, x - 3, b->y + 11, w + 6, 15, slot_colour(v, v->sounding));
+    gfx_text(g, FONT_UI_S, x, b->y + 12, lit ? theme_dark.label_ink : n ? theme_dark.ink : FAINT, text);
 }
 
 static void slots(gfx *g, const chords_view *v, const chords_places *p)
@@ -137,6 +161,7 @@ static void slots(gfx *g, const chords_view *v, const chords_places *p)
             if (bass[0])
                 gfx_text_center(g, FONT_UI_M, cx, ty, th->ink, bass);
             gfx_text(g, FONT_UI_S, x + 5, y + 12, th->ink, mark);
+            letter(g, v, i, &box);
         } else {
             gfx_rect_outline(g, x, y, w, h, 1, i == e->now.count ? th->sec : th->rule);
         }
