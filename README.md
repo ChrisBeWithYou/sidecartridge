@@ -26,11 +26,11 @@ The name is a working title.
 <table>
   <tr>
     <td width="340"><img src="docs/images/band-chip.png" width="320" alt="The band page open on the CHIP row, with the chosen sound chip in the middle and the other rows around it."></td>
-    <td><b>1. Pick a chip.</b><br>Six of them, from 8-bit pulses to sampled strings and wide wavetables. The whole band changes instruments at the next bar, without stopping.</td>
+    <td><b>1. Pick a chip.</b><br>Nine of them, from 8-bit pulses to sampled strings and wide wavetables. The whole band changes instruments at the next bar, without stopping.</td>
   </tr>
   <tr>
     <td><img src="docs/images/band-style.png" width="320" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring."></td>
-    <td><b>2. Pick a style.</b><br>31 styles. Each brings its own patterns, timing, sounds and, until you write something, its own chords, key and tempo.</td>
+    <td><b>2. Pick a style.</b><br>49 styles. Each brings its own patterns, timing, sounds and, until you write something, its own chords, key and tempo.</td>
   </tr>
   <tr>
     <td><img src="docs/images/chords-screen.png" width="320" alt="The Chords screen: a row of slots with the chords of the loop, the name of the current one in large letters, and a cross that shows which chord is on which face button."></td>
