@@ -50,7 +50,7 @@ LOAD appear once there are saved songs.
 | R1 (hold) + L1 / L2 | Melody an octave up / down while held |
 | R2 | Drum fill to the next bar; hold for more |
 | Select + L1 | Everyone back in, no fill |
-| D-pad Up / Down | Tempo, in steps of 5 BPM |
+| D-pad Up / Down | Tempo, 1 BPM a press; hold to run. The number changes at once, the band from the next bar |
 | D-pad Left / Right | How busy the band is: sparse, groove, full |
 | Face buttons | Notes of the first chord, while held |
 | Select + Start | New take of the same chords |

@@ -68,7 +68,7 @@ A style brings its own chords, key and tempo only until you change one of them. 
 chords stay, and each new style plays them its own way. That is the quickest way to hear what a
 progression can do.
 
-On the Stage, D-pad Up and Down change the tempo by 5 BPM. Left and Right change how busy the band is.
+On the Stage, D-pad Up and Down change the tempo by 1 BPM; hold to run. Left and Right change how busy the band is.
 
 ## 3. Mute players and call for a fill
 

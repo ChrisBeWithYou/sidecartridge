@@ -251,7 +251,7 @@ if(SC_BUILD_TESTS)
   # The volume: the sound server's answers, when the readout shows and what it says. No SDL.
   add_executable(test_volume tests/test_volume.c src/volume.c src/font.c src/font_data.c)
   target_include_directories(test_volume PRIVATE src)
-  target_link_libraries(test_volume PRIVATE sc_warnings)
+  target_link_libraries(test_volume PRIVATE sc_core sc_warnings)
   add_test(NAME test_volume COMMAND test_volume)
   # The thread that asks for it, with a made-up sound server that changes, restarts and hangs.
   if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)

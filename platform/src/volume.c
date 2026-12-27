@@ -136,19 +136,19 @@ void volume_meter_place(volume_meter *m, int cell, int origin_x, int origin_y)
 {
     const int q = cell / 4; /* every cell size is a multiple of four */
     m->x = origin_x + 3 * q;
-    m->y = origin_y + 30 * q; /* seven rows and a half */
+    m->y = origin_y + 9 * cell;
     m->w = 3 * cell;
-    m->h = 7 * cell;
-    m->number_cx = m->x + m->w / 2;
-    m->number_cy = m->y + 3 * q;
+    m->h = 22 * q; /* no more room in cells of 16 */
+    m->pitch = 5 * q / 2;
     m->bar_x = m->x + 2 * q;
-    m->bar_y = m->y + 6 * q;
     m->bar_w = cell;
-    m->bar_h = VOLUME_WORD_MOST * 3 * q;
+    m->bar_h = VOLUME_WORD_MOST * m->pitch;
+    m->bar_y = m->y + m->h - m->bar_h - q / 4;
+    m->number_cx = m->x + m->w / 2;
+    m->number_cy = (m->y + m->bar_y) / 2;
     m->word_cx = m->x + 9 * q;
     m->word_y = m->bar_y;
     m->word_h = m->bar_h;
-    m->pitch = 3 * q;
     m->number_face = cell >= 32 ? FONT_UI_L : FONT_UI_M;
     m->sign_face = m->number_face - 1;
     m->word_face = cell >= 24 ? FONT_UI_M : FONT_UI_S;

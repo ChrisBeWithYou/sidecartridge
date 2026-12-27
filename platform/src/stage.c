@@ -248,8 +248,8 @@ static void draw_text(const painter *p, const stage_layout *l)
     snprintf(bpm, sizeof bpm, "%d", (int)(v->tempo + 0.5f));
     gfx_text(g, FONT_UI_M, l->left + (*v->style ? font_measure(FONT_UI_M, v->style) + 10 : 0), 88,
              v->tempo_waits ? th->focus : th->sec, bpm);
-    if (v->tempo_waits)
-        gfx_text(g, FONT_UI_S, l->left, 100, th->focus, "FROM THE NEXT BAR");
+    if (v->tempo_waits) /* under the tempo, or under the form where there is one */
+        gfx_text(g, FONT_UI_S, l->left, v->form.count ? STAGE_FORM_Y + STAGE_FORM_H - 1 : 100, th->focus, "FROM THE NEXT BAR");
     if (v->keys)
         stage_draw_keys(g, l->left + (*v->style ? font_measure(FONT_UI_M, v->style) + 10 : 0) + font_measure(FONT_UI_M, bpm) + 12,
                         90, v->keys);
@@ -290,8 +290,8 @@ static void draw_form(const painter *p, const stage_layout *l)
         const int x = l->left + 16 * i, lit = p->v->playing && i == f->now;
         const double beat = !p->v->playing || i != f->next ? 0.0 : p->v->motion == MOTION_OFF ? 0.5 : 1.0 - f->beat;
         if (lit)
-            gfx_rect(p->g, x, 112, 15, 18, p->th->ink);
-        gfx_text_center(p->g, FONT_UI_M, x + 8, 113, lit ? p->th->label_ink : material_mix(p->th->sec, p->th->focus, beat), s);
+            gfx_rect(p->g, x, STAGE_FORM_Y, 15, STAGE_FORM_H, p->th->ink);
+        gfx_text_center(p->g, FONT_UI_M, x + 8, STAGE_FORM_Y + 1, lit ? p->th->label_ink : material_mix(p->th->sec, p->th->focus, beat), s);
     }
 }
 

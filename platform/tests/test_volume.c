@@ -1,6 +1,7 @@
 /* The volume of the sound output: answers of the sound server as they really look, the readout's time and
  * words, its bar, the Print page's note, and a script's lines. */
 #include "font.h"
+#include "stage_model.h" /* where the form stands */
 #include "volume.h"
 
 #include <stdio.h>
@@ -122,7 +123,7 @@ static void test_meter(void)
         volume_meter_place(&m, c, 0, 0);
         volume_meter_place(&off, c, 11, 5);
         CHECK(off.x == m.x + 11 && off.y == m.y + 5 && off.bar_x == m.bar_x + 11 && off.word_y == m.word_y + 5);
-        CHECK(m.w == 3 * c && m.h == 7 * c);
+        CHECK(m.w == 3 * c && m.h == 11 * c / 2);
         CHECK(m.bar_x > m.x && m.bar_y > m.y && m.bar_y + m.bar_h < m.y + m.h);
         CHECK(m.number_cy + font_faces[m.number_face].cap / 2 < m.bar_y);
         CHECK(m.number_cy - font_faces[m.number_face].cap / 2 > m.y);
@@ -134,11 +135,11 @@ static void test_meter(void)
                 CHECK(m.word_cx - wide / 2 > m.bar_x + m.bar_w && m.word_cx + (wide + 1) / 2 <= m.x + m.w);
             }
     }
-    /* 640x480: under the tempo's two lines (113), over the melody strip (232), left of the cartridge (64), and clear of the
-     * frame round a live print (10) */
+    /* 640x480: under the tempo, the form and the line under that, over the melody strip (232),
+     * left of the cartridge (64), and clear of the frame round a live print (10) */
     volume_meter m;
     volume_meter_place(&m, 16, 0, 0);
-    CHECK(m.x >= 10 && m.x + m.w <= 64 && m.y >= 116 && m.y + m.h <= 232);
+    CHECK(m.x >= 10 && m.x + m.w <= 64 && m.y >= STAGE_FORM_Y + STAGE_FORM_H - 1 + font_faces[FONT_UI_S].baseline && m.y + m.h <= 232);
     const volume_meter was = m;
     volume_meter_to(&m, 40);
     CHECK(m.y == 40 && m.x == was.x && m.bar_y - m.y == was.bar_y - was.y && m.word_y - m.y == was.word_y - was.y &&

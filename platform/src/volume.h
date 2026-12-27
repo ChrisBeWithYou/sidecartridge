@@ -47,12 +47,13 @@ void volume_words(const volume_level *v, char word[16], char value[16]);
 int  volume_bar(const volume_level *v, int n);
 
 /* Where it stands: a narrow meter at the left edge, in the same place on every screen but the Chords screen
- * (chords_volume_y). On the Stage that is under the tempo and FROM THE NEXT BAR and over the melody strip, left of the flower; the start screen's
- * cartridge begins to the right of it, and the frame round a live print runs past its left side. */
+ * (chords_volume_y). On the Stage that is under the tempo, the form and FROM THE NEXT BAR and over the melody
+ * strip, left of the flower; the start screen's cartridge begins to the right of it, and the frame round a live
+ * print runs past its left side. */
 #define VOLUME_WORD_MOST 7 /* letters, one below the other */
 
 typedef struct volume_meter {
-    int x, y, w, h;                     /* the ground, 3 x 7 cells */
+    int x, y, w, h;                     /* the ground, 3 x 5.5 cells */
     int bar_x, bar_y, bar_w, bar_h;     /* fills from the bottom */
     int number_cx, number_cy;           /* the middle of the number */
     int word_cx, word_y, word_h, pitch; /* the column of letters, a letter every pitch */

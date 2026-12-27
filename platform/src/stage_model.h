@@ -106,7 +106,10 @@ typedef struct stage_position {
  * early by it, like the band plays it. */
 void stage_position_at(const sc_song *song, double tick, stage_position *out);
 
-/* The form of a song, for the strip of letters. */
+/* The form of a song, for the strip of letters. It stands under the style and the tempo; FROM THE NEXT BAR
+ * comes under it, and the volume meter (volume.h) begins below both. */
+#define STAGE_FORM_Y 112
+#define STAGE_FORM_H 18
 typedef struct stage_form {
     int    count;        /* sections, 0 = no form */
     char   letter[SC_MAX_SECTIONS];
