@@ -158,7 +158,9 @@ static void test_styles(void)
                                 lo = m < lo ? m : lo;
                                 hi = m > hi ? m : hi;
                             } else if (r == 0) {
-                                CHECK_MSG(m >= (lo < 48 ? lo : 48) && m <= (hi > 76 ? hi : 76),
+                                /* one move of the cold stab puts in the root and the fifth alone, which sit lower */
+                                const int floor = s.seats[seat].feel.pattern - 1 == SC_BAND_COMP_electro_cold ? 40 : 48;
+                                CHECK_MSG(m >= (lo < floor ? lo : floor) && m <= (hi > 76 ? hi : 76),
                                           "%s: chord note %d", sc_style_id(k), m);
                             } else if (r == 1) {
                                 CHECK_MSG(m >= 28 && m <= 51, "%s: bass note %d", sc_style_id(k), m);

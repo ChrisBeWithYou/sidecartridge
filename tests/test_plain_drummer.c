@@ -34,6 +34,19 @@ static int fills_of(const sc_band_seat_plan *sp)
     return n;
 }
 
+/* True if no groove of the style is written with fills: then the plain drummer has none to leave out. */
+static bool without_fills(int style)
+{
+    for (int feel = 0; feel < sc_style_feel_count(style); ++feel) {
+        static sc_song s;
+        sixteen_bars(&s, style, feel, SC_TIER_GROOVE, 0);
+        const sc_band_drum_info *d = &sc_band_drum_infos[s.seats[DRUMS].feel.pattern - 1];
+        if (d->fill_every[0] || d->fill_every[1] || d->fill_every[2])
+            return false;
+    }
+    return true;
+}
+
 /* As written: every bar is the first one, whoever plays the take. */
 static void test_notes(int style)
 {
@@ -77,7 +90,8 @@ static void test_notes(int style)
                 }
             }
         }
-    CHECK_MSG(full_fills > 0, "%s: the full drummer has no fills either", sc_style_id(style));
+    CHECK_MSG(full_fills > 0 || (style == SC_BAND_STYLE_techno && without_fills(style)),
+              "%s: the full drummer has no fills either", sc_style_id(style));
 }
 
 /* As heard: past the tail of the start every bar has the samples of the one before, over the loop's end

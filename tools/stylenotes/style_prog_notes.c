@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define COUNT 475
+#define COUNT 531
 
 /* in the order of the engine's table */
 static const char *const k_note[COUNT] = {
@@ -959,6 +959,118 @@ static const char *const k_note[COUNT] = {
     "The sunny side: two bars at a major home, then a 13th on the flat seven and the four. No V, so it never sounds like a song ending.",
     /* boogie_vamp_and_lift */
     "Four bars of the two-chord vamp, then a change every bar down to a V that hangs, bites and turns it round.",
+    /* uk_garage_minor_two */
+    "One rich minor chord, then the same shape higher. Two bars each, so the whole two-bar chop is heard on both.",
+    /* uk_garage_six_seven_climb */
+    "Two bars at home, then a soft major seventh and a plain major chord climb back up to it by step.",
+    /* uk_garage_flat_two_pass */
+    "Three bars of one minor chord, and a single bar a half step above it. The low note does the rest.",
+    /* uk_garage_one_chord_riff */
+    "Nothing moves but the bass. For the feel where the bass is the tune.",
+    /* uk_garage_soul_turn */
+    "A soul turnaround cut short and swung. The minor ii is borrowed from a brighter scale, and home takes half the loop.",
+    /* uk_garage_down_from_six */
+    "Starts bright on the six and steps down through two minor chords, so home feels like the end of a sentence.",
+    /* uk_garage_three_ninths */
+    "The same minor ninth on three roots, like one chord cut from a record and replayed. The ninth over v is outside the key on purpose.",
+    /* uk_garage_early_six */
+    "Two bars, two chords. The second lands an 8th early and leans over the bar line. The shortest loop here to cut.",
+    /* uk_garage_dark_minor_six */
+    "The six turned minor, far outside the key. Two chords with one shape and no warmth between them.",
+    /* uk_garage_eight_sharp_nine */
+    "Two bars a chord and a bitter dominant at the end. Long enough for the drummer to play a fill.",
+    /* jungle_home_four_five */
+    "Two bars at home, then two plain minor chords a bar each. One stab shape moved whole over a long low note.",
+    /* jungle_two_soft_ninths */
+    "Two warm ninths that share most of their notes. The low note does the moving, so the drums can race and nothing feels hurried.",
+    /* jungle_one_dark_chord */
+    "No change at all. The bass leans up a half step at the end of every second bar, and that is the tune.",
+    /* jungle_ninth_steps_down */
+    "A minor ninth and the major seventh a step below it. Both float, neither asks for the other, so the loop has no seam.",
+    /* jungle_two_bar_step */
+    "The short one to sample: home and the major chord a step below, turning round in under three seconds.",
+    /* jungle_two_three_float */
+    "The bright one. Two soul chords rock a step apart and the home chord is never played, so it always wants to go round again.",
+    /* jungle_flat_two_over_home */
+    "The low note stays home while the stab shifts up a half step and grinds against it for two bars.",
+    /* jungle_tritone_drop */
+    "Three bars of one chord, then the chord furthest from it for one bar. The loop point is the shock and the relief.",
+    /* jungle_minors_fall_home */
+    "One minor stab played on three notes: up a third, then down by half steps until it is home again.",
+    /* jungle_two_sus_chords */
+    "Two open chords without a third, one step apart. Neither glad nor sad: a melody on top decides.",
+    /* jungle_wide_open_six */
+    "Four bars a chord. The second one keeps a note that hangs above it and never settles. Long enough to cut into beds.",
+    /* jungle_eight_bar_soul */
+    "Four soul chords, two bars each. The minor five leads back without pulling. Long enough for a drum fill.",
+    /* jungle_eight_bar_dub */
+    "Half the loop at home, then the four, and two quick bars that walk down to the minor five. Room for a voice in the first half.",
+    /* electro_late_answers */
+    "Cold minor home nearly all the time. Every second bar ends away from it: first a half step up, then a whole step down.",
+    /* electro_one_cold_chord */
+    "No change at all. The low notes and the stab rhythm are the tune, and anything can be laid on top.",
+    /* electro_riff_four_chords */
+    "A bar of the minor riff, then the same block drops to two bright major chords. The loud one, made for the big stab.",
+    /* electro_minor_stab_climbs */
+    "The same minor triad at home, up a minor third and up a fourth. The middle one leaves the key, and that is the sound.",
+    /* electro_minor_stab_falls */
+    "Two bars at home, then the whole minor triad falls by whole steps, a bar on each. Darker than the climb.",
+    /* electro_low_six_seven */
+    "Two bars for the low note alone, then two major chords climb back to it. As much harmony as a bass party can use.",
+    /* electro_half_step_over_home */
+    "The bass never moves. The chord above it goes up a half step for a bar and grinds against it.",
+    /* electro_bare_fifths */
+    "Only roots and fifths, neither major nor minor, so a sample in either mode fits on top of the riff.",
+    /* electro_minor_neighbours */
+    "Two minor chords a half step apart. The second lasts half a bar and pulls straight back down.",
+    /* electro_eight_bar_drop */
+    "Four bars on one chord, two on the bVI, two on the bVII. Long blocks for long takes, with room for a drum fill at the end.",
+    /* techno_one_minor */
+    "Nothing changes but the accents and the filter. The stab runs in threes over the four, and that is the tune.",
+    /* techno_minor_seventh_air */
+    "A soft chord and its echoes, eight bars long so that the filter has time to open and close once.",
+    /* techno_hanging_fourth */
+    "Neither major nor minor, and it never resolves. It leaves the colour to the bass line.",
+    /* techno_fifth_half_step */
+    "Three bars of an empty fifth, then the same fifth a half step up for one bar. It drops back exactly at the loop.",
+    /* techno_late_flat_two */
+    "Six bars of home make the ear forget that chords can move. Then the one a half step above leans on it for two.",
+    /* techno_fixed_root */
+    "The low pulse never leaves the root while the chord over it slips up a half step and falls below. Any bar of bass fits any chop.",
+    /* techno_same_shape_down */
+    "One minor seventh, two bars, then the same chord a whole step lower, as if one sample were replayed.",
+    /* techno_minor_third_jump */
+    "Three bars still, then the same shape a minor third higher, outside the key on purpose. The jump is the event.",
+    /* techno_inner_half_step */
+    "One chord with a half step rubbing inside it. It is stated because the rub is the hook.",
+    /* techno_tritone_switch */
+    "A bar and a half of the empty fifth, then half a bar of the one farthest away. Two bars, made to be cut.",
+    /* techno_sus_slide_down */
+    "A chord without a third for three bars, the same shape a whole step lower for one. Cold, and it never lands.",
+    /* techno_dark_sixth */
+    "Four bars each. The sixth is minor and not major, which takes the hope out of the oldest change there is.",
+    /* trance_long_lift */
+    "Two bars a chord, so the arpeggio can tell each one. The last chord hangs for a bar before it opens, and then the loop turns.",
+    /* trance_slow_shift */
+    "Four bars of one chord let the motif sink in. Then two changes, the second a half step under the first in the bass.",
+    /* trance_half_step_tail */
+    "Three and a half bars on one note, then the chord a half step up for two beats. That is all the harmony this kind needs.",
+    /* trance_from_the_four */
+    "Starts away from home and reaches it only in bar 5. The ninth on the first chord is the longing in it.",
+    /* trance_climb_to_five */
+    "The bass climbs to home in three bars and does not stay. The minor v leans a half step up into the first chord again.",
+    /* trance_falls_to_home */
+    "The bass slips down a half step, then falls to home in bar 3. The last chord is one step over the first, so it slides back in.",
+    /* trance_bright_lift */
+    "The major one. The minor iii keeps it from being cheerful, and the last chord never opens, so it has to go round.",
+    /* trance_major_five */
+    "The one with a leading note. The V hangs for a bar, then its major third rises, and home has to follow.",
+    /* trance_long_road */
+    "Home stays in the bass for eight bars while the chord above it turns. When the bass moves at last, it is an event.",
+    /* trance_one_note */
+    "Nothing changes but the players and the filter. Any bar of it can be cut out and fits any other.",
+    /* trance_dark_steps */
+    "A step under home, then a half step over it: the two chords close in on home from both sides.",
 };
 
 const char *style_prog_note(int prog)
@@ -967,4 +1079,4 @@ const char *style_prog_note(int prog)
          ? k_note[prog - SC_STYLE_PROG_FIRST] : NULL;
 }
 
-uint32_t style_prog_notes_hash(void) { return 0x25F529F1u; }
+uint32_t style_prog_notes_hash(void) { return 0xA04B6D6Du; }

@@ -372,6 +372,34 @@ typedef enum {
     SC_BAND_COMP_boogie_bells_full,
     SC_BAND_COMP_boogie_brass,
     SC_BAND_COMP_boogie_bell_line,
+    SC_BAND_COMP_ukg_two,
+    SC_BAND_COMP_ukg_chop,
+    SC_BAND_COMP_ukg_chop_full,
+    SC_BAND_COMP_ukg_cut,
+    SC_BAND_COMP_ukg_dark,
+    SC_BAND_COMP_jungle_throw,
+    SC_BAND_COMP_jungle_skank,
+    SC_BAND_COMP_jungle_skank_full,
+    SC_BAND_COMP_jungle_keys,
+    SC_BAND_COMP_jungle_keys_full,
+    SC_BAND_COMP_jungle_ripple,
+    SC_BAND_COMP_electro_cold,
+    SC_BAND_COMP_electro_call,
+    SC_BAND_COMP_electro_chant,
+    SC_BAND_COMP_electro_bleep,
+    SC_BAND_COMP_electro_riff,
+    SC_BAND_COMP_electro_rave,
+    SC_BAND_COMP_techno_three_few,
+    SC_BAND_COMP_techno_three,
+    SC_BAND_COMP_techno_three_full,
+    SC_BAND_COMP_techno_dub,
+    SC_BAND_COMP_techno_dub_tail,
+    SC_BAND_COMP_techno_seq,
+    SC_BAND_COMP_trance_gate,
+    SC_BAND_COMP_trance_lift,
+    SC_BAND_COMP_trance_arp,
+    SC_BAND_COMP_trance_motif,
+    SC_BAND_COMP_trance_blips,
     SC_BAND_COMP_jump_answer,
     SC_BAND_COMP_jump_shout,
     SC_BAND_COMP_dub_throw,
@@ -514,6 +542,39 @@ typedef enum {
     SC_BAND_BASS_boogie_thick_full,
     SC_BAND_BASS_boogie_seq,
     SC_BAND_BASS_boogie_seq_full,
+    SC_BAND_BASS_ukg_skip,
+    SC_BAND_BASS_ukg_skip_full,
+    SC_BAND_BASS_ukg_warp,
+    SC_BAND_BASS_ukg_sub,
+    SC_BAND_BASS_ukg_sub_full,
+    SC_BAND_BASS_ukg_riff,
+    SC_BAND_BASS_jungle_dub,
+    SC_BAND_BASS_jungle_dub_full,
+    SC_BAND_BASS_jungle_liquid_sub,
+    SC_BAND_BASS_jungle_held,
+    SC_BAND_BASS_jungle_roller,
+    SC_BAND_BASS_jungle_roller_full,
+    SC_BAND_BASS_electro_robot_low,
+    SC_BAND_BASS_electro_robot,
+    SC_BAND_BASS_electro_robot_full,
+    SC_BAND_BASS_electro_boom,
+    SC_BAND_BASS_electro_boom_full,
+    SC_BAND_BASS_electro_break,
+    SC_BAND_BASS_electro_break_full,
+    SC_BAND_BASS_electro_rave_bass,
+    SC_BAND_BASS_electro_rave_full,
+    SC_BAND_BASS_techno_rumble,
+    SC_BAND_BASS_techno_rumble_full,
+    SC_BAND_BASS_techno_dub_sub,
+    SC_BAND_BASS_techno_acid_low,
+    SC_BAND_BASS_techno_acid_line,
+    SC_BAND_BASS_techno_acid_full,
+    SC_BAND_BASS_techno_drive,
+    SC_BAND_BASS_trance_roll,
+    SC_BAND_BASS_trance_roll_oct,
+    SC_BAND_BASS_trance_prog_line,
+    SC_BAND_BASS_trance_psy,
+    SC_BAND_BASS_trance_psy_full,
     SC_BAND_BASS_jump_climb,
     SC_BAND_BASS_jump_skip,
     SC_BAND_BASS_riddim_dub_low,
@@ -652,6 +713,11 @@ typedef enum {
     SC_BAND_STYLE_film_score,
     SC_BAND_STYLE_ambient,
     SC_BAND_STYLE_boogie,
+    SC_BAND_STYLE_uk_garage,
+    SC_BAND_STYLE_jungle,
+    SC_BAND_STYLE_electro,
+    SC_BAND_STYLE_techno,
+    SC_BAND_STYLE_trance,
     SC_BAND_STYLE_COUNT
 } sc_band_style_id;
 
@@ -803,6 +869,36 @@ typedef enum {
     SC_BAND_DRUM_boogie_slow_kit,
     SC_BAND_DRUM_boogie_machine,
     SC_BAND_DRUM_boogie_plain,
+    SC_BAND_DRUM_ukg_two_step,
+    SC_BAND_DRUM_ukg_four,
+    SC_BAND_DRUM_ukg_half,
+    SC_BAND_DRUM_ukg_plain,
+    SC_BAND_DRUM_ukg_four_plain,
+    SC_BAND_DRUM_ukg_half_plain,
+    SC_BAND_DRUM_ukg_line_plain,
+    SC_BAND_DRUM_jungle_break,
+    SC_BAND_DRUM_jungle_twostep,
+    SC_BAND_DRUM_jungle_roll_kit,
+    SC_BAND_DRUM_jungle_soft_break,
+    SC_BAND_DRUM_jungle_plain,
+    SC_BAND_DRUM_electro_kit,
+    SC_BAND_DRUM_electro_boom_kit,
+    SC_BAND_DRUM_electro_break_kit,
+    SC_BAND_DRUM_electro_rave_kit,
+    SC_BAND_DRUM_electro_plain,
+    SC_BAND_DRUM_electro_break_plain,
+    SC_BAND_DRUM_techno_roll,
+    SC_BAND_DRUM_techno_dub_kit,
+    SC_BAND_DRUM_techno_acid_kit,
+    SC_BAND_DRUM_techno_hard_kit,
+    SC_BAND_DRUM_techno_plain,
+    SC_BAND_DRUM_techno_dub_plain,
+    SC_BAND_DRUM_techno_hard_plain,
+    SC_BAND_DRUM_trance_four,
+    SC_BAND_DRUM_trance_prog_kit,
+    SC_BAND_DRUM_trance_psy_kit,
+    SC_BAND_DRUM_trance_build,
+    SC_BAND_DRUM_trance_plain,
     SC_BAND_DRUM_blues_jump,
     SC_BAND_DRUM_blues_jump_plain,
     SC_BAND_DRUM_dub_steppers,
@@ -900,6 +996,17 @@ typedef enum {
     SC_BAND_FEEL_chill,
     SC_BAND_FEEL_broken,
     SC_BAND_FEEL_machine,
+    SC_BAND_FEEL_four,
+    SC_BAND_FEEL_bassline,
+    SC_BAND_FEEL_liquid,
+    SC_BAND_FEEL_boom,
+    SC_BAND_FEEL_breaks,
+    SC_BAND_FEEL_rave,
+    SC_BAND_FEEL_acid,
+    SC_BAND_FEEL_hard,
+    SC_BAND_FEEL_progressive,
+    SC_BAND_FEEL_psychedelic,
+    SC_BAND_FEEL_breakdown,
     SC_BAND_FEEL_COUNT
 } sc_band_feel_id;
 
@@ -917,20 +1024,20 @@ typedef enum {
     SC_BAND_CELL_COUNT
 } sc_band_cell_id;
 
-#define SC_BAND_RECIPE_COUNT 419
+#define SC_BAND_RECIPE_COUNT 479
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
-#define SC_BAND_COMP_POOL 3428
-#define SC_BAND_BASS_POOL 2724
+#define SC_BAND_COMP_POOL 4244
+#define SC_BAND_BASS_POOL 3652
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
-#define SC_BAND_STYLE_PROG_POOL 167
-#define SC_BAND_STYLE_SCALE_POOL 125
-#define SC_BAND_DRUM_POOL 17716
-#define SC_BAND_DRUM_LANE_COUNT 831
+#define SC_BAND_STYLE_PROG_POOL 190
+#define SC_BAND_STYLE_SCALE_POOL 140
+#define SC_BAND_DRUM_POOL 20996
+#define SC_BAND_DRUM_LANE_COUNT 1001
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
-#define SC_BAND_STYLE_FEEL_COUNT 157
+#define SC_BAND_STYLE_FEEL_COUNT 177
 
 /* ---- Density tiers and feels ---- */
 
