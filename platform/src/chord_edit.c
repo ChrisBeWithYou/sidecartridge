@@ -342,6 +342,14 @@ void text_caps(char *s)
             *s = (char)(*s - 'a' + 'A');
 }
 
+/* Everything but the mark of a section, which changes nothing about the chord that sounds. */
+static int same_chord(const sc_chord *a, const sc_chord *b)
+{
+    sc_chord c = *b;
+    c.section = a->section;
+    return !memcmp(a, &c, sizeof c);
+}
+
 int chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot)
 {
     const sc_chord *a = heard->chords, *b = e->now.chord;
@@ -349,15 +357,15 @@ int chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot)
     int head = 0, tail = 0; /* chords both have at the start, and at the end */
     if (slot < 0 || slot >= n)
         return -1;
-    while (head < least && !memcmp(&a[head], &b[head], sizeof *a))
+    while (head < least && same_chord(&a[head], &b[head]))
         ++head;
-    while (tail < least - head && !memcmp(&a[n - 1 - tail], &b[m - 1 - tail], sizeof *a))
+    while (tail < least - head && same_chord(&a[n - 1 - tail], &b[m - 1 - tail]))
         ++tail;
     if (slot < head)
         return slot;
     if (slot >= n - tail)
         return slot + m - n;
-    if (n == m && (head + tail == n - 1 || !memcmp(&a[slot], &b[slot], sizeof *a)))
+    if (n == m && (head + tail == n - 1 || same_chord(&a[slot], &b[slot])))
         return slot; /* one chord was changed where it is: its slot is the one being played */
     return -1;
 }
@@ -796,6 +804,17 @@ chord_result chord_part(chord_edit *e, int colour)
     return CHORD_DONE;
 }
 
+/* ---- Sections --------------------------------------------------------------------------------------------- */
+
+/* The first chord's mark alone says nothing. */
+static void lone_mark_off(chord_song *s)
+{
+    for (int i = 1; i < s->count; ++i)
+        if (s->chord[i].section)
+            return;
+    s->chord[0].section = 0;
+}
+
 /* ---- Whole slots ------------------------------------------------------------------------------------------ */
 
 chord_result chord_delete(chord_edit *e)
@@ -806,11 +825,16 @@ chord_result chord_delete(chord_edit *e)
     step_begin(e, slot, MERGE_NONE);
     chord_song *s = &e->now;
     const size_t rest = (size_t)(s->count - 1 - slot);
+    const uint8_t mark = s->chord[slot].section;
+    if (mark && rest && !s->chord[slot + 1].section) /* the section starts at the chord after it now */
+        s->chord[slot + 1].section = mark;
     memmove(&s->chord[slot], &s->chord[slot + 1], rest * sizeof s->chord[0]);
     memmove(&s->was[slot], &s->was[slot + 1], rest * sizeof s->was[0]);
     s->count--;
     memset(&s->chord[s->count], 0, sizeof s->chord[0]);
     memset(&s->was[s->count], 0, sizeof s->was[0]);
+    if (mark)
+        lone_mark_off(s);
     e->advance = 0;
     step_end(e);
     cursor_keep(e);
@@ -1183,6 +1207,7 @@ chord_result chord_detail_copy(chord_edit *e)
     memmove(&s->chord[slot + 1], &s->chord[slot], rest * sizeof s->chord[0]);
     memmove(&s->was[slot + 1], &s->was[slot], rest * sizeof s->was[0]);
     s->count++;
+    s->chord[slot + 1].section = 0; /* it goes on */
     e->cursor = slot + 1;
     e->advance = 1;
     step_end(e);

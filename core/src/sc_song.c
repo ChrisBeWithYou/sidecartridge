@@ -90,6 +90,77 @@ int sc__chord_windows(const sc_song *s, int64_t start[SC_MAX_CHORDS],
     return n;
 }
 
+/* Chords, lengths and pushes of two runs of chords. */
+static bool same_part(const sc_chord *a, const sc_section *x, const sc_section *y)
+{
+    if (x->chords != y->chords)
+        return false;
+    for (int i = 0; i < x->chords; ++i) {
+        const sc_chord *p = &a[x->chord + i], *q = &a[y->chord + i];
+        if (memcmp(p->h, q->h, sizeof p->h) != 0 || p->push != q->push || p->length_16ths != q->length_16ths)
+            return false;
+    }
+    return true;
+}
+
+int sc_chord_sections(const sc_chord *chords, int count, sc_section out[SC_MAX_SECTIONS], sc_form_why *why)
+{
+    sc_section s[SC_MAX_SECTIONS];
+    sc_form_why w = SC_FORM_OK;
+    int n = 0, at = 0;
+    count = count < 0 ? 0 : count > SC_MAX_CHORDS ? SC_MAX_CHORDS : count;
+    for (int i = 0; i < count; ++i) {
+        const int letter = chords[i].section;
+        if (letter) {
+            const sc_form_why bad = letter > SC_SECTION_LETTERS ? SC_FORM_LETTER : !n && i ? SC_FORM_FIRST
+                                  : at % 16 ? SC_FORM_OFF_BAR : SC_FORM_OK;
+            if (w == SC_FORM_OK)
+                w = bad;
+            if (n < SC_MAX_SECTIONS) {
+                memset(&s[n], 0, sizeof s[n]);
+                s[n].letter = (uint8_t)letter;
+                s[n].chord = (uint8_t)i;
+                s[n].bar = (uint8_t)(at / 16 > SC_MAX_LOOP_BARS ? SC_MAX_LOOP_BARS : at / 16);
+            }
+            ++n;
+        }
+        at += chords[i].length_16ths;
+    }
+    if (!n)
+        w = SC_FORM_NONE;
+    else if (w == SC_FORM_OK && (n < 2 || n > SC_MAX_SECTIONS))
+        w = SC_FORM_COUNT;
+    else if (w == SC_FORM_OK && (at % 16 || at > SC_MAX_LOOP_BARS * 16))
+        w = SC_FORM_LOOP;
+    for (int k = 0; k < n && w == SC_FORM_OK; ++k) {
+        const int last = k + 1 == n;
+        s[k].chords = (uint8_t)((last ? count : s[k + 1].chord) - s[k].chord);
+        s[k].bars = (uint8_t)((last ? at / 16 : s[k + 1].bar) - s[k].bar);
+        if (s[k].bars < SC_SECTION_MIN_BARS)
+            w = SC_FORM_SHORT;
+        int first = -1;
+        s[k].statement = 1;
+        for (int j = k - 1; j >= 0; --j)
+            if (s[j].letter == s[k].letter) {
+                ++s[k].statement;
+                first = j;
+            }
+        s[k].varied = first >= 0 && !same_part(chords, &s[first], &s[k]);
+    }
+    if (why)
+        *why = w;
+    if (w != SC_FORM_OK)
+        return 0;
+    if (out)
+        memcpy(out, s, (size_t)n * sizeof s[0]);
+    return n;
+}
+
+int sc_song_sections(const sc_song *song, sc_section out[SC_MAX_SECTIONS], sc_form_why *why)
+{
+    return sc_chord_sections(song->chords, song->chord_count, out, why);
+}
+
 int64_t sc__tick_frames(const sc_song *s, uint32_t sr, int64_t tick)
 {
     double frames_per_tick = (60.0 * (double)sr) / (sc__song_bpm(s) * (double)SC_PPQ);

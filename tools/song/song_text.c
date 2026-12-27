@@ -13,6 +13,7 @@
 _Static_assert(sizeof(sc_feel) == 17, "sc_feel changed: see the comment above");
 _Static_assert(sizeof(sc_patch) == 20, "sc_patch changed: see the comment above");
 _Static_assert(sizeof(sc_seat) == 68, "sc_seat changed: see the comment above");
+_Static_assert(sizeof(sc_chord) == 10, "sc_chord changed: see the comment above");
 _Static_assert(offsetof(sc_song, chords) == 32, "sc_song changed: see the comment above");
 
 const char *const song_engine_ids[SC_ENGINE_COUNT] = {
@@ -149,12 +150,15 @@ static const field k_seat[] = {
 };
 
 /* Keys with rules of their own. */
+enum { X_FORM, X_CHORDS_COUNT }; /* beside the `chord` lines, here and in [kept-chords] */
+static const char *const k_chords_extra[X_CHORDS_COUNT] = { "form" }; /* sc_chord.section */
 enum { X_NAME, X_KEY, X_STYLE, X_FEEL, X_SONG_COUNT };
 static const char *const k_song_extra[X_SONG_COUNT] = { "name", "key", "style", "feel" };
 enum { X_DENSITY, X_PROGRESSION, X_MUTED, X_BAND_COUNT };
 static const char *const k_band_extra[X_BAND_COUNT] = { "density", "progression", "muted-seats" };
-enum { X_KEPT_MODE, X_KEPT_PROGRESSION, X_KEPT_STYLE, X_KEPT_SONG, X_KEPT_COUNT };
-static const char *const k_kept_extra[X_KEPT_COUNT] = { "mode", "progression", "other-style", "song" };
+enum { X_KEPT_MODE, X_KEPT_PROGRESSION, X_KEPT_STYLE, X_KEPT_SONG, X_KEPT_FORM, X_KEPT_COUNT };
+static const char *const k_kept_extra[X_KEPT_COUNT] = { "mode", "progression", "other-style", "song",
+                                                       "form" };
 enum { X_ROLE, X_VOICE, X_PATTERN, X_SEATED, X_PICKED, X_SEAT_COUNT };
 static const char *const k_seat_extra[X_SEAT_COUNT] = { "role", "voice", "pattern", "seated", "picked" };
 
@@ -406,6 +410,15 @@ static void put_chord(writer *w, uint8_t root, uint8_t mode, const sc_chord *c)
     put(w, " # %s\n", symbol);
 }
 
+/* "form = A8 A8 B8 A8". Marks that are no form are not kept. */
+static void put_form(writer *w, const sc_chord *chords, int count)
+{
+    sc_section s[SC_MAX_SECTIONS];
+    const int n = sc_chord_sections(chords, count, s, NULL);
+    for (int i = 0; i < n; ++i)
+        put(w, "%s%c%d%s", i ? " " : "form = ", 'A' + s[i].letter - 1, s[i].bars, i + 1 == n ? "\n" : "");
+}
+
 /* "2,8" */
 static void put_seats(writer *w, uint8_t mask)
 {
@@ -493,6 +506,7 @@ static void put_kept(writer *w, const song_doc *d)
         put(w, "mode = %s\n", song_mode_ids[mode]);
     for (int i = 0; i < k->count && i < SC_MAX_CHORDS; ++i)
         put_chord(w, d->song.key_root, mode, &k->chord[i]);
+    put_form(w, k->chord, k->count);
 }
 
 size_t song_write(const song_doc *d, char *out, size_t cap)
@@ -520,6 +534,7 @@ size_t song_write(const song_doc *d, char *out, size_t cap)
     put(&w, "\n[chords]\n");
     for (int i = 0; i < s->chord_count && i < SC_MAX_CHORDS; ++i)
         put_chord(&w, s->key_root, s->key_mode, &s->chords[i]);
+    put_form(&w, s->chords, s->chord_count);
 
     put(&w, "\n[band]\ndensity = %s\nprogression = %s\n", tier ? tier : sc_tier_id(SC_TIER_GROOVE),
         prog ? prog : "none");
@@ -552,7 +567,7 @@ typedef struct reader {
     bool         ended;
     bool         seen_section[SECTIONS];
     bool         seen[SECTIONS][COUNT(k_seat) + X_SEAT_COUNT]; /* the seats have most keys */
-    later        feel, pattern[SC_MAX_SEATS], lost_role[SC_MAX_SEATS];
+    later        feel, form, kept_form, pattern[SC_MAX_SEATS], lost_role[SC_MAX_SEATS];
 } reader;
 
 static bool is(span s, const char *word)
@@ -926,6 +941,38 @@ bool song_chord_read(const char *text, sc_chord *out, song_note *why)
     return ok;
 }
 
+/* The marks of a form line, once all its chords are there. It must fit them exactly, or there is no form. */
+static void take_form(reader *r, const later *form, sc_chord *chords, int count)
+{
+    span v = form->text;
+    char s[28];
+    int sections = 0, bar = 0, next = 0, at = 0;
+    bool fits = true;
+    if (!form->line)
+        return;
+    for (span one = word(&v); one.n && fits; one = word(&v)) {
+        const span number = { one.p + 1, one.n - 1 };
+        long bars = 0;
+        fits = one.p[0] >= 'A' && one.p[0] < 'A' + SC_SECTION_LETTERS && whole(number, 1, SC_MAX_LOOP_BARS, &bars);
+        while (next < count && at < bar * 16)
+            at += chords[next++].length_16ths;
+        while (next > 0 && next < count && chords[next].length_16ths == 0)
+            ++next; /* one that lasts for nothing starts no section */
+        fits = fits && next < count && at == bar * 16;
+        if (fits)
+            chords[next].section = (uint8_t)(one.p[0] - 'A' + 1);
+        bar += (int)bars;
+        ++sections;
+    }
+    while (next < count)
+        at += chords[next++].length_16ths;
+    if (fits && at == bar * 16 && sc_chord_sections(chords, count, NULL, NULL) == sections && sections)
+        return;
+    for (int i = 0; i < count; ++i)
+        chords[i].section = 0;
+    warn(r, form->line, "the form '%s' does not fit the chords and is left out", shown(form->text, s));
+}
+
 static bool read_kept(reader *r, span key, span v)
 {
     song_kept *k = &r->doc.kept;
@@ -945,6 +992,9 @@ static bool read_kept(reader *r, span key, span v)
         if (m < 0)
             warn(r, r->line, "unknown mode '%s', using major", shown(v, s));
         k->key_mode = (uint8_t)(m < 0 ? SC_MODE_MAJOR : m);
+    } else if (which == X_KEPT_FORM) {
+        r->kept_form.text = v;
+        r->kept_form.line = r->line;
     } else if (which == X_KEPT_SONG) {
         if (!clean_name(k->song, v.p, v.n))
             warn(r, r->line, "the name was too long or had characters that cannot be shown");
@@ -1139,6 +1189,15 @@ static bool read_line(reader *r, span s)
     if (r->section == IN_CHORDS) {
         if (is(key, "chord"))
             return read_chord(r, val, r->doc.song.chords, &r->doc.song.chord_count);
+        const int which = find(key, k_chords_extra, X_CHORDS_COUNT);
+        if (which >= 0) {
+            if (r->seen[IN_CHORDS][which])
+                return fail(r, "%s is there twice", k_chords_extra[which]);
+            r->seen[IN_CHORDS][which] = true;
+            r->form.text = val;
+            r->form.line = r->line;
+            return true;
+        }
         warn(r, r->line, "unknown setting '%s' skipped", shown(key, b));
         return true;
     }
@@ -1210,6 +1269,8 @@ static bool finish(reader *r)
     if (!r->seen[IN_SONG][X_KEY] || !r->seen[IN_SONG][X_SONG_COUNT] || !r->seen_section[IN_CHORDS])
         return fail(r, "the %s missing", !r->seen[IN_SONG][X_KEY] ? "key is"
                                          : !r->seen_section[IN_CHORDS] ? "chords are" : "tempo is");
+    take_form(r, &r->form, song->chords, song->chord_count);
+    take_form(r, &r->kept_form, r->doc.kept.chord, r->doc.kept.count);
     if (r->doc.kept.count) { /* the chords are what counts */
         r->doc.kept.progression = -1;
         if (!r->seen[IN_KEPT][X_KEPT_MODE])

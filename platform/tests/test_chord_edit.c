@@ -892,6 +892,63 @@ static const char *replay(int detail, const ev *q, int n)
         SAME(want, replay(detail, q_, (int)(sizeof q_ / sizeof q_[0])));          \
     } while (0)
 
+/* Section marks: who keeps one when chords come and go. */
+static const char *marks(const chord_song *s)
+{
+    static char text[CHORD_SLOTS + 1];
+    for (int i = 0; i < s->count; ++i)
+        text[i] = "-ABC?"[s->chord[i].section > 3 ? 4 : s->chord[i].section];
+    text[s->count] = 0;
+    return text;
+}
+
+static void test_marks(void)
+{
+    sc_chord heard;
+    sc_song song;
+    memset(&song, 0, sizeof song);
+    for (int i = 0; i < 8; ++i) {
+        song.chords[i] = chord_make(&(sc_slot){ .degree = (uint8_t)(i % 7) });
+        song.chords[i].section = (uint8_t)(i % 2 ? 0 : 1 + (i == 4));
+    }
+    song.chord_count = 8;
+    chord_edit_open(&ed, &song, CHORD_SOURCE_DEMO);
+    CHECK(!strcmp(marks(&ed.now), "A-A-B-A-"));
+    ed.cursor = 2;
+    CHECK(chord_place(&ed, BTN_EAST, 0, 0, COLOUR_NONE, &heard) == CHORD_DONE && !strcmp(marks(&ed.now), "A-A-B-A-"));
+    CHECK(chord_part(&ed, COLOUR_SUS) == CHORD_DONE && !strcmp(marks(&ed.now), "A-A-B-A-"));
+    CHECK(chord_delete(&ed) == CHORD_DONE && !strcmp(marks(&ed.now), "A-AB-A-")); /* to the chord after it */
+    CHECK(chord_delete(&ed) == CHORD_DONE && !strcmp(marks(&ed.now), "A-B-A-"));  /* which had one */
+    CHECK(chord_undo(&ed) && chord_undo(&ed) && !strcmp(marks(&ed.now), "A-A-B-A-"));
+    ed.detail = 1;
+    CHECK(chord_detail_copy(&ed) == CHORD_DONE && !strcmp(marks(&ed.now), "A-A--B-A-") && ed.cursor == 3);
+    CHECK(chord_undo(&ed));
+    ed.detail = 0;
+    ed.cursor = 8;
+    ed.advance = 0;
+    CHECK(chord_place(&ed, BTN_EAST, 0, 0, COLOUR_NONE, &heard) == CHORD_DONE && !strcmp(marks(&ed.now), "A-A-B-A--"));
+    CHECK(chord_undo(&ed));
+    ed.detail = ed.on_key = 1; /* twice as long, or half: the sections with it */
+    ed.column = KEY_BARS;
+    CHECK(chord_detail_change(&ed, 1) == CHORD_DONE && sc_chord_sections(ed.now.chord, 8, NULL, NULL) == 4);
+    CHECK(chord_undo(&ed));
+
+    /* the last mark but the first chord's: that one says nothing alone */
+    while (ed.now.count > 3)
+        ed.detail = 0, ed.cursor = ed.now.count - 1, chord_delete(&ed);
+    CHECK(!strcmp(marks(&ed.now), "A-A"));
+    ed.cursor = 2;
+    CHECK(chord_delete(&ed) == CHORD_DONE && !strcmp(marks(&ed.now), "--"));
+    CHECK(chord_undo(&ed) && !strcmp(marks(&ed.now), "A-A"));
+
+    /* a mark is no other chord: what sounds is still found */
+    chord_edit_open(&ed, &song, CHORD_SOURCE_DEMO);
+    for (int i = 0; i < 8; ++i)
+        ed.now.chord[i].section = 0;
+    for (int i = 0; i < 8; ++i)
+        CHECK(chord_edit_sounding(&ed, &song, i) == i);
+}
+
 static void test_presses(void)
 {
     enum { U = BTN_UP, D = BTN_DOWN, L = BTN_LEFT, R = BTN_RIGHT, L2 = BTN_L2, R2 = BTN_R2, SEL = BTN_SELECT };
@@ -960,6 +1017,7 @@ int main(void)
     test_double();
     test_voicing();
     test_sounding();
+    test_marks();
     test_presses();
     printf("test_chord_edit: %d checks, %d failures\n", checks, failures);
     return failures != 0;

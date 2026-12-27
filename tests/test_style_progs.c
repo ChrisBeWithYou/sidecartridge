@@ -42,9 +42,12 @@ static void test_entry(int style, int prog)
         CHECK_MSG(sc_slot_valid(c->h) && !(s.frames[i].flags & SC_HF_INVALID) && s.frames[i].tone_count > 0,
                   "%s: chord %d", p.id, i + 1);
         CHECK_MSG(c->length_16ths > 0 && c->push < SC_PUSH_COUNT && c->top_tone == -1 && c->top_octave == 4 &&
-                      c->reserved == 0,
+                      c->section <= SC_SECTION_LETTERS,
                   "%s: chord %d", p.id, i + 1);
     }
+    sc_form_why why;
+    (void)sc_song_sections(&s, NULL, &why);
+    CHECK_MSG(why == SC_FORM_OK || why == SC_FORM_NONE, "%s: marks that are no form (%d)", p.id, (int)why);
     CHECK_MSG(p.bars >= 1 && p.bars <= SC_MAX_LOOP_BARS && length == p.bars * 16, "%s: %d 16ths, %d bars", p.id,
               length, p.bars);
     CHECK_MSG(sc_song_loop_frames(&s, 48000u) ==

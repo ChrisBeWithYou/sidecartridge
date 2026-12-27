@@ -1,6 +1,6 @@
 # Song files
 
-Status: specification, format version 1.4. The code is `tools/song/` (`song_file.h`), shared by the
+Status: specification, format version 1.5. The code is `tools/song/` (`song_file.h`), shared by the
 application and `sc_render`; `tests/test_song_file.c` tests it. A complete example is
 [song-example.song](song-example.song). That test loads it and checks that saving it again gives the
 same bytes.
@@ -12,7 +12,7 @@ names end in `.song`.
 ## 1. The file
 
 ```
-sidecartridge song 1.4
+sidecartridge song 1.5
 name = Rainy street
 key = C minor
 style = soul
@@ -91,6 +91,7 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 | 1.2 | `plain-drummer`. A file without it has the full drummer |
 | 1.3 | `arp-rate`. A file without it has the chip's own speed, which matters only to a seat whose chords come from one voice. Also `pump`, `pump-release`, `pump-every-beat`, the seats' `pump` and `swell-...`, `drag-least` and `drag-most`, and the band's `set-pump`. A file without them has no pump, no swell and no drag, and nobody has set PUMP by hand |
 | 1.4 | `style-fills`. A file without it has the general fills everywhere, also in a style that has fills of its own by now, so an older song keeps its drummer. A new song in the application has it on |
+| 1.5 | `form`, in `[chords]` and `[kept-chords]`. A file without it has no form. An older build skips the line with a warning and plays the same loop without its sections |
 
 ## 4. Every field
 
@@ -139,10 +140,22 @@ so a file survives another packing. The line starts with the degree in the scale
 | `push` | `push=` | `none`, `16th`, `8th`, `quarter` | `none` |
 | `top_tone` | `top=` | 1 to 6: which of the chord's tones is pinned on top | free |
 | `top_octave` | `top-octave=` | -1 to 9 | 4 |
-| `reserved` | not stored | Always 0 | |
+| `section` | `form`, a line of its own | See below | no section starts here |
 
 We always write triad, seventh and length, and the others when they are not at their default. The
 length of the loop is the sum of the chords' lengths, at most 32 bars, and is not stored by itself.
+
+A loop can have a form, stated in one line after the chords:
+
+```
+form = A8 A8 B8 A8
+```
+
+The sections in order: a letter from `A` to `C` and its length in bars. It is left out when the song has none.
+Each section must start at the start of a chord and on a bar line, the bars must add up to the loop, and there
+are 2 to 8 sections of 2 bars or more. A line that does not fit is ignored with a warning, and the song has no
+form then. It is a line of its own and not a part of `chord`, so that older versions can still read the chords.
+Section marks that are no valid form (an edit was left half done) are not stored.
 
 ### 4.3 A seat (`sc_seat`, with its `sc_patch` and `sc_feel`)
 
@@ -233,6 +246,7 @@ in are kept only as an id, never as chords: `chord` lines here are always the pl
 | Key | Values | Default |
 |---|---|---|
 | `chord` | The player's own chords while others play, a line each as in 4.2 | none |
+| `form` | The form of those chords, as in 4.2 | none |
 | `mode` | Their mode. Their key is the song's | the song's |
 | `progression` | Instead of `chord` lines: the id of the built-in progression of the general list that was picked. With `chord` lines it is not read | none |
 | `other-style` | The id of a progression left over from the style before | none |

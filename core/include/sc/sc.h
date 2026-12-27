@@ -171,9 +171,47 @@ typedef struct sc_chord {
     uint8_t  push;          /* sc_push: the whole bus arrives early */
     int8_t   top_tone;      /* pinned top note: index into the frame tone list, -1 = free */
     int8_t   top_octave;
-    uint8_t  reserved;      /* 0 */
+    uint8_t  section;       /* 0 = goes on; 1, 2, 3 = section A, B, C starts here. See "Sections" below */
     uint16_t length_16ths;  /* usually 16 = one bar of 4/4 */
 } sc_chord;
+
+/* ---- Harmony bus: sections ----------------------------------------------- */
+
+/* A loop can have a form: AABA, verse and chorus. It is made of sections, runs of whole bars with a letter.
+ * They are written out chord by chord like any loop, and sc_chord.section marks where each one starts; a
+ * letter that comes back is another statement of it. The marks are a form only if all of this holds, else
+ * the song plays as one without (they stay where they are, for whoever edits it):
+ *  - the first chord is marked, and there are 2 to SC_MAX_SECTIONS marks, all of them 1 to 3;
+ *  - each marked chord starts on a bar line by the written lengths; its push does not move the section;
+ *  - the loop is a whole number of bars, at most SC_MAX_LOOP_BARS;
+ *  - every section has SC_SECTION_MIN_BARS bars or more.
+ * No player reads this yet: a song sounds the same with its marks and without. */
+#define SC_MAX_SECTIONS      8
+#define SC_SECTION_LETTERS   3
+#define SC_SECTION_MIN_BARS  2
+
+typedef struct sc_section {
+    uint8_t letter;         /* 1..3 = A, B, C */
+    uint8_t statement;      /* 1.. : which playing of that letter */
+    uint8_t chord, chords;  /* its first chord, and how many */
+    uint8_t bar, bars;      /* its first bar, from 0, and how many */
+    uint8_t varied;         /* 1: chords, lengths or pushes are not those of the letter's statement 1 */
+} sc_section;
+
+typedef enum {
+    SC_FORM_OK = 0,
+    SC_FORM_NONE,           /* no marks at all */
+    SC_FORM_FIRST,          /* the first chord has none */
+    SC_FORM_LETTER,         /* a mark that is no letter */
+    SC_FORM_COUNT,          /* one section, or more than SC_MAX_SECTIONS */
+    SC_FORM_OFF_BAR,        /* a section starts inside a bar */
+    SC_FORM_LOOP,           /* the loop is no whole number of bars, or too long */
+    SC_FORM_SHORT           /* a section is under SC_SECTION_MIN_BARS */
+} sc_form_why;
+
+/* The sections of these chords, in order. Returns how many, 0 = no form, and *why says why not (either
+ * pointer may be NULL). Pure and bounded; the one reader of the marks, for players, screen and files. */
+int sc_chord_sections(const sc_chord *chords, int count, sc_section out[SC_MAX_SECTIONS], sc_form_why *why);
 
 /* Packs every field into the four slot bytes (fields are masked to their width,
  * spare bits written 0). Unpack copies the raw field values, reserved ones included. */
@@ -508,6 +546,9 @@ typedef struct sc_song {
     uint32_t frames_sig;
     sc_harmony_frame frames[SC_MAX_CHORDS];
 } sc_song;
+
+/* sc_chord_sections() of a song's chords. */
+int sc_song_sections(const sc_song *song, sc_section out[SC_MAX_SECTIONS], sc_form_why *why);
 
 /* ---- Engine ------------------------------------------------------------ */
 
