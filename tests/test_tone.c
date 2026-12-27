@@ -461,8 +461,40 @@ static void check_changes(void)
     free(b);
 }
 
+/* A song without one of the seats, on another chip, and then one that has it again: where that seat's filter
+ * stands when it comes back does not depend on the block. */
+static void test_seat_leaves(void)
+{
+    sc_song s[3];
+    band(&s[0], 0, SC_ENGINE_CHIP, 60, 4);
+    band(&s[1], 0, SC_ENGINE_FM, 80, 2);
+    s[1].seats[4].enabled = 0;
+    s[2] = s[0];
+    const size_t two_bars = loop_of(&s[0], RATE);
+    static const uint32_t blocks[] = { 256, 64, 37, 1024 };
+    float *a[4];
+    for (int b = 0; b < 4; ++b) {
+        test_engine t = te_make(RATE, 1024u);
+        a[b] = malloc(8 * two_bars * sizeof(float));
+        if (!a[b]) exit(2);
+        te_post_song(&t, &s[0]);
+        te_post(&t, SC_CMD_PLAY);
+        for (int k = 0; k < 4; ++k) {
+            float *part = te_render(&t, two_bars, blocks[b]);
+            memcpy(a[b] + 2 * two_bars * (size_t)k, part, 2 * two_bars * sizeof(float));
+            free(part);
+            if (k < 2)
+                te_post_song(&t, &s[k + 1]);
+        }
+        te_free(&t);
+        CHECK_MSG(same(a[0], a[b], 4 * two_bars), "blocks of %u", blocks[b]);
+    }
+    for (int b = 0; b < 4; ++b) free(a[b]);
+}
+
 int main(void)
 {
+    test_seat_leaves();
     check_amounts();
     check_sweep();
     check_changes();

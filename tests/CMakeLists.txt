@@ -204,6 +204,18 @@ else()
   add_test(NAME test_hold COMMAND test_hold all)
 endif()
 
+# Every feel of every style, one after the other while the band plays. Under an emulator every fourth style.
+add_executable(test_feel_walk test_feel_walk.c)
+target_link_libraries(test_feel_walk PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_feel_walk PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_feel_walk COMMAND test_feel_walk)
+else()
+  add_test(NAME test_feel_walk COMMAND test_feel_walk all)
+endif()
+
 # What a held chord is planned by, against the plan any song gets, on the benchmark's band: with the band's
 # tables, with the test style (parts_tables.h) and with chords in blocks (open_tables.h).
 set(bench_dir ${PROJECT_SOURCE_DIR}/tools/bench)

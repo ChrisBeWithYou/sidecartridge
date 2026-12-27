@@ -38,6 +38,14 @@ static void swell_all(sc_song *s, int from, int to, int beats, int turn, int cur
     }
 }
 
+/* A seat that is heard all the time. */
+static const float *loud(void)
+{
+    static float x[SC_CHUNK];
+    for (int i = 0; i < SC_CHUNK; ++i) x[i] = 0.1f;
+    return x;
+}
+
 /* The gain over `n` frames of a seat, asked for in blocks of `block`. */
 static float *shape_of(const sc_song *s, int seat, int held, size_t n, uint32_t block)
 {
@@ -52,7 +60,7 @@ static float *shape_of(const sc_song *s, int seat, int held, size_t n, uint32_t 
         sc__shape_song(&r, s, 1, 0);
     for (size_t at = 0; at < n; at += block) {
         const uint32_t len = (uint32_t)(n - at < block ? n - at : block);
-        if (!sc__shape_gain(&r, s, seat, &w, true, (int64_t)at, g + at, len))
+        if (!sc__shape_gain(&r, s, seat, &w, loud(), (int64_t)at, g + at, len))
             for (uint32_t i = 0; i < len; ++i) g[at + i] = 1.0f;
     }
     return g;
@@ -343,7 +351,7 @@ static void test_changes(void)
             w.held = at > 5 * RATE / 2;
             sc__shape_song(&r, now, w.serial, 0);
         }
-        if (!sc__shape_gain(&r, now, seat, &w, true, at, g, 64))
+        if (!sc__shape_gain(&r, now, seat, &w, loud(), at, g, 64))
             for (int i = 0; i < 64; ++i) g[i] = 1.0f;
         for (int i = 0; i < 64; ++i) {
             if (at + i) worst = fmaxf(worst, fabsf(g[i] - last));
@@ -352,6 +360,41 @@ static void test_changes(void)
     }
     CHECK_MSG(worst < 0.006f, "a jump of %g", (double)worst);
     CHECK(last == 1.0f);
+}
+
+/* Whether a change is smoothed goes by how long the seat has been silent, to the frame, not by how the frames
+ * were asked for: a note that ends `gap` frames before the change, in blocks of several sizes. */
+static void test_change_after_silence(void)
+{
+    static sc_song s, t;
+    static sc_shape_rack r;
+    band(&s, "pop", SC_ENGINE_FM);
+    pump_all(&s, 80, 1);
+    t = s;
+    pump_all(&t, 20, 1);
+    const int seat = sc_song_find_seat(&s, SC_SEAT_BASS);
+    static const int gaps[] = { 0, 1, 40, 239, 240, 241, 700 };
+    static const uint32_t blocks[] = { 256, 1, 37, 64 };
+    enum { CHANGE = 1024, END = 2560 };
+    static float x[END], g[2][END];
+    for (size_t k = 0; k < sizeof gaps / sizeof gaps[0]; ++k) {
+        for (int i = 0; i < END; ++i) x[i] = i < CHANGE - gaps[k] || i >= CHANGE ? 0.1f : 0.0f;
+        for (size_t b = 0; b < sizeof blocks / sizeof blocks[0]; ++b) {
+            sc__shape_init(&r, RATE);
+            for (int at = 0; at < END;) {
+                const sc_song *now = at < CHANGE ? &s : &t;
+                const int stop = at < CHANGE ? CHANGE : END;
+                const uint32_t len = (uint32_t)(stop - at) < blocks[b] ? (uint32_t)(stop - at) : blocks[b];
+                sc_shape_want w;
+                sc__shape_want(now, seat, true, &w);
+                w.serial = at < CHANGE ? 1u : 2u;
+                sc__shape_song(&r, now, w.serial, 0);
+                CHECK(sc__shape_gain(&r, now, seat, &w, x + at, at, g[b > 0] + at, len));
+                at += (int)len;
+            }
+            CHECK_MSG(!b || !memcmp(g[0], g[1], sizeof g[0]), "gap %d, blocks of %u", gaps[k], blocks[b]);
+        }
+    }
 }
 
 /* A song that comes in where the old one still holds a note, a drone in another key, under a swell: the note
@@ -390,6 +433,7 @@ int main(void)
     test_pump_places();
     test_swell_places();
     test_changes();
+    test_change_after_silence();
     test_drone_ends();
     test_without_drums();
     for (int e = 0; e < SC_ENGINE_COUNT; ++e)

@@ -27,11 +27,14 @@
 #include "sc_shape.h"
 #include "sc_internal.h"
 
+#include <math.h>
 #include <string.h>
 
 #define DOWN_MS     5    /* into a dip */
 #define BACK_MS     30   /* from the end of a swell to its start; at most a quarter of it */
 #define CHANGE_MS   20
+#define STILL_MS    5    /* silent for so long, there is nothing for a change to be smooth for */
+#define STILL       1.0e-6f
 #define STOP_MS     250
 #define RELEASE_PCT 75   /* of a beat, where the song does not say */
 #define RELEASE_MIN_MS 20
@@ -40,6 +43,7 @@ void sc__shape_init(sc_shape_rack *r, uint32_t rate)
 {
     memset(r, 0, sizeof *r);
     r->rate = rate;
+    r->still = (int32_t)(rate * STILL_MS / 1000u);
     sc__shape_clear(r);
 }
 
@@ -48,7 +52,7 @@ void sc__shape_clear(sc_shape_rack *r)
     r->built = 0;
     memset(r->seat, 0, sizeof r->seat);
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
-        r->seat[i].fresh = 1;
+        r->seat[i].quiet = r->still;
         r->seat[i].last = 1.0f;
     }
 }
@@ -249,7 +253,19 @@ static void work_out(const sc_shape_rack *r, const sc_song *song, const sc_shape
     }
 }
 
-bool sc__shape_gain(sc_shape_rack *r, const sc_song *song, int seat, const sc_shape_want *w, bool sounding,
+/* Counted frame by frame and not by whether the seat has a voice: that ends with a span, and where spans end
+ * depends on the block. */
+static int32_t quiet_after(int32_t quiet, int32_t still, const float *in, uint32_t len)
+{
+    uint32_t n = 0;
+    while (n < len && n < (uint32_t)still && fabsf(in[len - 1 - n]) < STILL)
+        ++n;
+    if (n < len)
+        return (int32_t)n;
+    return quiet + (int32_t)n < still ? quiet + (int32_t)n : still;
+}
+
+bool sc__shape_gain(sc_shape_rack *r, const sc_song *song, int seat, const sc_shape_want *w, const float *in,
                     int64_t at, float *gain, uint32_t len)
 {
     sc_shape_state *s = &r->seat[seat];
@@ -260,7 +276,7 @@ bool sc__shape_gain(sc_shape_rack *r, const sc_song *song, int seat, const sc_sh
     }
     if (memcmp(&s->is, w, sizeof *w) != 0) {
         s->miss = 0.0f;
-        if (!s->fresh) { /* against the frame before: the same shape in a new song misses nothing */
+        if (s->quiet < r->still) { /* against the frame before: the same shape in a new song misses nothing */
             float before;
             work_out(r, song, w, pos > 0 ? pos - 1 : r->loop - 1, &before, 1);
             s->miss = s->last - before;
@@ -269,7 +285,7 @@ bool sc__shape_gain(sc_shape_rack *r, const sc_song *song, int seat, const sc_sh
         }
         s->is = *w;
     }
-    s->fresh = !sounding;
+    s->quiet = quiet_after(s->quiet, r->still, in, len);
     if (s->miss != 0.0f && at - s->miss_at >= s->miss_len)
         s->miss = 0.0f;
     if (!w->runs && s->miss == 0.0f) {

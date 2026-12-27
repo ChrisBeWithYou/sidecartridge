@@ -592,7 +592,9 @@ static void colour(sc_engine *e, int64_t at, uint32_t len, const uint8_t mixed[S
     const sc_song *song = &e->songs[e->play_slot];
     int64_t loop = 0; /* worked out once it is needed */
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
-        if (!mixed[p])
+        /* A filter that is on goes on in silence when its seat leaves the mix: the last voice ends with a
+         * span, and where the filter stood when the seat comes back must not depend on that. */
+        if (!mixed[p] && !e->tone.seat[p].on)
             continue;
         if (!loop && (song->seats[p].tone || song->tone > 0))
             loop = loop_frames(e, song);
@@ -628,7 +630,7 @@ static void thicken(sc_engine *e, int64_t at, uint32_t len, const uint8_t sided[
 
 /* Pump and swell: the last thing before a seat's level. A one-shot stands still. */
 static void ride(sc_engine *e, int64_t at, uint32_t len, const uint8_t mixed[SC_MAX_SEATS],
-                 const uint8_t sided[SC_MAX_SEATS], const uint8_t sounding[SC_MAX_SEATS])
+                 const uint8_t sided[SC_MAX_SEATS])
 {
     if (!e->has_song)
         return;
@@ -645,7 +647,7 @@ static void ride(sc_engine *e, int64_t at, uint32_t len, const uint8_t mixed[SC_
             if (song->seats[p].role != SC_SEAT_LEAD)
                 want.held = e->hold.now.id;
         }
-        if (!sc__shape_gain(&e->shape, song, p, &want, sounding[p] != 0, at, gain, len) || !mixed[p])
+        if (!sc__shape_gain(&e->shape, song, p, &want, e->part_buf[p], at, gain, len) || !mixed[p])
             continue;
         for (uint32_t i = 0; i < len; ++i)
             e->part_buf[p][i] *= gain[i];
@@ -868,7 +870,7 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
     }
     colour(e, pos, len, mixed, sided, kit);
     thicken(e, pos, len, sided);
-    ride(e, pos, len, mixed, sided, sounding);
+    ride(e, pos, len, mixed, sided);
 
     const float step = e->gain_step;
 

@@ -24,12 +24,13 @@ typedef struct sc_shape_state {
     float   miss;      /* how far the old shape was from the new one where it took over */
     int64_t miss_at;
     int32_t miss_len;
-    uint8_t fresh;     /* nothing sounded: a new shape starts as it is */
+    int32_t quiet;     /* frames without a sound so far, up to `still`: then a new shape starts as it is */
 } sc_shape_state;
 
 typedef struct sc_shape_rack {
     sc_shape_state seat[SC_MAX_SEATS];
     uint32_t rate;
+    int32_t  still;
     /* The song's places in frames from the loop start, worked out when a song that needs them comes in. */
     uint32_t serial;
     uint8_t  slot, built;
@@ -51,8 +52,8 @@ void sc__shape_song(sc_shape_rack *r, const sc_song *song, uint32_t serial, uint
 
 /* The gain of `len` frames from absolute frame `at` on, at most SC_CHUNK, into `gain`. False: it is
  * 1 for all of them and nothing was written. Call it for every seat and span, heard or not.
- * `sounding`: the seat has a voice. */
-bool sc__shape_gain(sc_shape_rack *r, const sc_song *song, int seat, const sc_shape_want *w, bool sounding,
+ * `in`: the seat's sound in them, before its shape. */
+bool sc__shape_gain(sc_shape_rack *r, const sc_song *song, int seat, const sc_shape_want *w, const float *in,
                     int64_t at, float *gain, uint32_t len);
 
 #endif /* SC_SHAPE_H */
