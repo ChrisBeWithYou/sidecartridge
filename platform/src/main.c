@@ -10,7 +10,8 @@
  *
  * Threads: the main thread owns SDL events and rendering; the SDL audio thread owns
  * sc_engine_render. MIDI keyboards are read and played on a thread of their own (midi_in.h). It and the
- * main thread both post to the engine, one at a time, through the desk (desk.h).
+ * main thread both post to the engine, one at a time, through the desk (desk.h). The firmware's sound server
+ * is asked about outputs and volume by one more thread (route_watch.h): no program is started from this one.
  */
 #if defined(__linux__)
 #define _POSIX_C_SOURCE 200809L /* clock_gettime, for the benchmark */
@@ -36,7 +37,7 @@
 #include "motion.h"
 #include "hear_fx.h"
 #include "printer.h"
-#include "route.h"
+#include "route_watch.h"
 #include "song_view.h"
 #include "song_worker.h"
 #include "stage_stills.h"
@@ -198,13 +199,9 @@ typedef struct app {
 
     int           out_index;     /* -1 = system default, else index in SDL's output list */
     uint64_t      audio_started_us;
-    /* Output routing through the firmware's sound server (see route.h). */
-    int           route_ok;
-    int           route_tries;       /* remaining attempts to move to a USB output */
-    uint64_t      route_next_us;     /* when to try or refresh next */
-    char          route_name[ROUTE_NAME_MAX];
-    char          route_home[ROUTE_NAME_MAX]; /* the default output when the app started */
-    int           route_volume;
+    /* Output routing through the firmware's sound server, and its volume (see route_watch.h). */
+    route_watch   watch;
+    route_state   route;         /* as last heard from it; in a script, what the script says */
 } app;
 
 typedef enum { LIVE_OFF = 0, LIVE_ASKED, LIVE_RUNNING } live_state;
@@ -583,18 +580,8 @@ static int face_index(int b)
 static void output_step(app *a, int dir)
 {
     if (!a->audio_ok) return;
-    if (a->route_ok) {
-        char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX];
-        int cnt = route_list(names), cur = -1;
-        for (int k = 0; k < cnt; ++k)
-            if (!strcmp(names[k], a->route_name)) cur = k;
-        if (cnt > 0) {
-            int nx = ((cur < 0 ? 0 : cur) + (dir > 0 ? 1 : cnt - 1)) % cnt;
-            printf("route: manual step to %s (%s)\n", names[nx],
-                   route_set_default(names[nx]) == 0 ? "ok" : "failed");
-            a->route_tries = 0;
-            a->route_next_us = 0;
-        }
+    if (a->route.available) {
+        route_watch_step(&a->watch, dir);
         return;
     }
     int n = SDL_GetNumAudioDevices(0);
@@ -2158,40 +2145,12 @@ static int video_open(app *a)
     return 0;
 }
 
-/* Moves to a USB output when one shows up, and keeps the readout's output line fresh. */
-static void route_service(app *a, uint64_t now)
+/* What the sound server's thread has found out. */
+static void route_service(app *a)
 {
-    if (!a->route_ok) return;
-    if (ui_title(&a->ui) && a->route_tries == 0) {
-        /* Asking the sound server takes a while: not while the title shows, and not on the frame that
-         * leaves it either, so the next look is a full interval after its last frame. */
-        a->route_next_us = now + 2000000u;
-        return;
-    }
-    if (now < a->route_next_us) return;
-    a->route_next_us = now + (a->route_tries > 0 ? 700000u : 2000000u);
-    if (a->route_tries > 0) {
-        char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
-        int cnt = route_list(names);
-        route_get_default(cur, sizeof cur);
-        --a->route_tries;
-        for (int k = 0; k < cnt; ++k) {
-            if (!route_is_usb(names[k])) continue;
-            if (strcmp(names[k], cur) != 0)
-                printf("route: USB output %s found, making it the default (%s)\n", names[k],
-                       route_set_default(names[k]) == 0 ? "ok" : "failed");
-            else
-                printf("route: USB output %s is already the default\n", names[k]);
-            a->route_tries = 0;
-            break;
-        }
-    }
-    char cur[ROUTE_NAME_MAX];
-    if (route_get_default(cur, sizeof cur) == 0) {
-        if (strcmp(cur, a->route_name) != 0) printf("route: output is now %s\n", cur);
-        strcpy(a->route_name, cur);
-    }
-    a->route_volume = route_default_volume();
+    route_state *r = &a->route;
+    if (route_watch_take(&a->watch, r))
+        ui_volume(&a->ui, &r->volume, r->output);
 }
 
 /* The buttons of this screen, as many as fit in the rows from r down. */
@@ -2244,13 +2203,14 @@ static void draw_hud(app *a)
         double per_ms = au->period_us / 1000.0;
         uint32_t ov = a->snap.overruns, late = a->snap.late;
         hud_text(h, 0, r++, C_LABEL, "audio %s: %s", au->driver, au->device_name);
-        if (a->route_ok) {
-            const char *nm = a->route_name;
+        if (a->route.available) {
+            const volume_level *vol = &a->route.volume;
+            const char *nm = a->route.name;
             if (!strncmp(nm, "alsa_output.", 12)) nm += 12;
             size_t len = strlen(nm);
             if (len > 26) nm += len - 26; /* the end of the name tells outputs apart */
-            hud_text(h, 0, r++, a->route_volume >= 0 && a->route_volume < 100 ? C_WARN : C_VALUE,
-                     "out %s %d%%", nm, a->route_volume);
+            hud_text(h, 0, r++, vol->known && !volume_full(vol) ? C_WARN : C_VALUE,
+                     "out %s %d%%%s", nm, vol->known ? vol->high : -1, vol->muted ? " muted" : "");
         }
         hud_text(h, 0, r++, C_VALUE, "%dHz buf %d = %.2fms (x2 %.2f)", au->have.freq,
                  au->have.samples, per_ms, per_ms * 2.0);
@@ -2424,6 +2384,10 @@ static int script_service(app *a, script_run *s, double ms)
         uint8_t bytes[MIDI_LINE_BYTES];
         if (midi_line(s->what, bytes) >= 0)
             continue; /* midi_in_play() reads the script too */
+        if (volume_script(s->what, &a->route.volume, &a->route.output)) {
+            ui_volume(&a->ui, &a->route.volume, a->route.output);
+            continue;
+        }
         int w, h;
         if (sscanf(s->what, "size %dx%d", &w, &h) == 2)
             SDL_SetWindowSize(a->win, w, h);
@@ -2494,35 +2458,6 @@ static int self_test_report(app *a)
     return ok ? 0 : 1;
 }
 
-/* Puts the default output back to what it was at the start, if that output still exists. */
-static void route_go_home(const char *home)
-{
-    char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
-    int cnt = route_list(names);
-    if (route_get_default(cur, sizeof cur) != 0) cur[0] = '\0';
-    const char *now = *cur ? cur : "unknown";
-    route_home_plan plan = route_plan_home(home, cur, names, cnt);
-    /* The list can be empty or incomplete: it holds a fixed number of names, and listing
-     * can fail. An output missing from it may still exist, so ask for it by name. */
-    if (plan == ROUTE_HOME_GONE && route_exists(home))
-        plan = ROUTE_HOME_SET;
-    switch (plan) {
-    case ROUTE_HOME_SET:
-        printf("route: at exit: default output %s restored to %s\n",
-               route_set_default(home) == 0 ? "was" : "could NOT be", home);
-        break;
-    case ROUTE_HOME_ALREADY:
-        printf("route: at exit: default output is still %s, nothing to restore\n", home);
-        break;
-    case ROUTE_HOME_GONE:
-        printf("route: at exit: %s is not there any more, the sound server keeps %s\n", home, now);
-        break;
-    default:
-        printf("route: at exit: the output at the start was not known, left at %s\n", now);
-        break;
-    }
-}
-
 /* ---- Main ---------------------------------------------------------------------- */
 
 static void print_env(void)
@@ -2555,9 +2490,8 @@ static void pump_events(app *a_)
             printf("audio: output device appeared: %s%s\n", nm ? nm : "(unnamed)",
                    startup ? " (present at start)" : "");
             /* A device plugged in while running takes over the output. */
-            if (a.route_ok && !startup) {
-                a.route_tries = 8; /* the sound server may list it a moment later */
-                a.route_next_us = 0;
+            if (a.route.available && !startup) {
+                route_watch_usb(&a.watch, 8); /* the sound server may list it a moment later */
             } else if (a.audio_ok && !startup && nm) {
                 a.out_index = (int)ev.adevice.which;
                 audio_switch(&a.audio, nm);
@@ -2783,12 +2717,8 @@ int main(int argc, char **argv)
         SDL_PauseAudioDevice(a.audio.dev, 0);
         a.audio_started_us = clock_us();
         a.out_index = -1;
-        a.route_ok = !a.opt.self_test && route_available();
-        a.route_tries = a.route_ok ? 1 : 0; /* prefer a USB output already present */
-        a.route_volume = -1;
-        printf("route: sound-server routing %s\n", a.route_ok ? "available" : "not available");
-        if (a.route_ok && route_get_default(a.route_home, sizeof a.route_home) != 0)
-            a.route_home[0] = '\0';
+        if (a.opt.self_test || !route_watch_start(&a.watch))
+            printf("route: sound-server routing not available\n");
     } else {
         fprintf(stderr, "audio: running without sound\n");
     }
@@ -2830,7 +2760,7 @@ int main(int argc, char **argv)
         midi_service(&a);
 
         stats_update(&a, now);
-        route_service(&a, now);
+        route_service(&a);
         band_requests(&a); /* from a direction held on a page */
         hush_service(&a);
         songs_service(&a);
@@ -2918,8 +2848,7 @@ int main(int argc, char **argv)
     printf("shutting down\n");
     /* The app moves the system's default output (USB audio, the manual step). Put it
      * back, or the firmware stays on that output after the app has gone. */
-    if (a.route_ok)
-        route_go_home(a.route_home);
+    route_watch_stop(&a.watch);
     if (a.audio_ok) {
         desk_lock(&a.desk);
         a.desk.audio = NULL;

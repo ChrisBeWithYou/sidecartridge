@@ -64,7 +64,8 @@ static void usage(FILE *f)
         "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp,\n"
         "                           size WxH (resize the window), reset (rebuild the textures),\n"
         "                           90 3C 64 (bytes in hex from a MIDI keyboard), gone (it is\n"
-        "                           unplugged)\n"
+        "                           unplugged), volume 62 (or: 40 62, muted, unmuted, output 40) as if\n"
+        "                           the system had said so; the first one is how it was before\n"
         "Screens\n"
         "  --screen NAME            start screen: title (default), stage, chords, hud, demo or\n"
         "                           bloom. hud is the test readout, and the default of self-tests\n"
@@ -76,6 +77,8 @@ static void usage(FILE *f)
         "                           Default: other ones every time, except in tests\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
         "  --motion full|calm|off   how much the Stage moves (default full)\n"
+        "  --volume-readout, --no-volume-readout  show the volume for a moment when it changes, where\n"
+        "                           the system's sound server tells it (default on)\n"
         "  --theme light|dark       colours of the demo screen (default light)\n"
         "Other\n"
         "  --prints-dir DIR         where file prints go (default: prints/ beside the program)\n"
@@ -99,7 +102,7 @@ static void usage(FILE *f)
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
         "sample_rate, buffer, size, cell, edge_margin, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
         "midi, midi_audio_devices,\n"
-        "screen, debug, title_sound, title_seed, theme, motion, capture_prints, bench.\n");
+        "screen, debug, title_sound, title_seed, theme, motion, volume_readout, capture_prints, bench.\n");
 }
 
 static void copy_str(char *dst, size_t cap, const char *src)
@@ -174,6 +177,7 @@ static int apply(app_options *o, const char *key, const char *val)
         return parse_int(val, PRESS_TAP_MIN_MS, PRESS_TAP_MAX_MS, &o->tap_ms);
     if (!strcmp(key, "fast_input")) return parse_bool(val, &o->fast_input);
     if (!strcmp(key, "capture_prints")) return parse_bool(val, &o->capture_prints);
+    if (!strcmp(key, "volume_readout")) return parse_bool(val, &o->volume_readout);
     if (!strcmp(key, "bench"))      return parse_bool(val, &o->bench);
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
@@ -274,6 +278,7 @@ int options_parse(app_options *o, int argc, char **argv)
     o->start_screen = START_UNSET;
     o->debug = -1;
     o->title_sound = 1;
+    o->volume_readout = 1;
     o->title_seed = -1;
     o->sample_rate = 48000;
     o->buffer_frames = 256;
@@ -402,6 +407,10 @@ int options_parse(app_options *o, int argc, char **argv)
             o->title_sound = 1;
         } else if (!strcmp(a, "--no-title-sound")) {
             o->title_sound = 0;
+        } else if (!strcmp(a, "--volume-readout")) {
+            o->volume_readout = 1;
+        } else if (!strcmp(a, "--no-volume-readout")) {
+            o->volume_readout = 0;
         } else if (!strcmp(a, "--title-seed") && next) {
             bad = apply(o, "title_seed", argv[++i]);
         } else if (!strcmp(a, "--engine") && next) {

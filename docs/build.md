@@ -88,6 +88,13 @@ but nobody has built it yet.
   heard; for a note the frame it was posted for and the one it sounded at. With
   `SDL_AUDIODRIVER=dummy` the times of a script count the sound that was rendered, not the wall clock,
   and the sound waits for the script: every press is at the same frame on every machine, however slow.
+- `--volume-readout`, `--no-volume-readout`: shows the output's volume for a second and a half when it
+  changes, where the system's sound server tells it (default on). Config key `volume_readout`. The
+  volume buttons belong to the system: the app only notices. The Print page says the volume beside LIVE
+  either way. Self-tests and scripts do not ask the system. A script says it instead: `1500 volume 62`, also
+  `volume 40 62` (two channels), `volume muted`, `volume unmuted` and `volume output 40` (another output).
+  The first line is how loud it was before and shows nothing. `platform/tests/volume_pages.txt` takes
+  pictures of it on every screen.
 - `--capture-prints`: also keeps every live print as a WAV file in `captures/` beside the
   program (`--captures-dir DIR` for another folder): what was sent to the sound output,
   silence included. Config key `capture_prints`.

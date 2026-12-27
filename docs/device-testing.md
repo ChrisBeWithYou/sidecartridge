@@ -91,7 +91,8 @@ system default output, so whatever output Knulli has selected is what you hear.
   `audio:   0:`, `audio:   1:` and so on). To pick one, copy
   `sidecartridge/sidecartridge.cfg.example` to `conf/sidecartridge.cfg` in the port
   folder and set `audio_device =` to the device's number or part of its name.
-- Volume comes from the handheld's own volume buttons.
+- Volume comes from the handheld's own volume buttons. The app shows it for a moment when it
+  changes, and says MAXIMUM at 100%. Set `volume_readout = 0` to switch that off.
 
 ## 6. Hardware checklist
 
@@ -148,6 +149,14 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    listen or record: is there hiss, hum or whine with the signal silent? Press L1 twice
    to get back to `off`.
    Result: clean volume step ____, noise ____________________
+
+   **Volume readout.** Press the volume buttons on the start screen, the Stage, the Chords screen, the
+   band page and the Print page, once and held. Does the number follow without a delay you notice, does it
+   agree with the firmware's own display, and is it gone soon after? Go up to the top: does it say MAXIMUM? Open the
+   Print page and press Down until TO: the volume stands beside LIVE. Plug a USB sound device in: its volume
+   shows once. The log says `route: volume N%, asked in N ms` for every change, and at the end
+   how often the sound server was asked and how long that took.
+   Result: delay ____, at the top it says ____ %, average ____ ms, worst ____ ms
 
 6. **USB sound device as the output.** Plug a USB sound device into the handheld's USB
    host port, select it in Audio Output (section 5) and start the app. Does it play? Is

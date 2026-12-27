@@ -53,6 +53,7 @@ typedef struct app_options {
     char   bench_detail[16];           /* and what is in its worst blocks: a band's name or "all" */
     char   stills[APP_PATH_MAX];       /* folder for --stills */
     int    still_frames, stage_cost;
+    int    volume_readout;             /* 1 = show the output's volume for a moment when it changes */
     int    capture_prints;             /* 1 = also keep every live print as a WAV file */
     char   captures_dir[APP_PATH_MAX]; /* for those; empty = captures/ beside the program */
     char   songs_dir[APP_PATH_MAX];    /* for songs; empty = songs/ beside the program, and none in tests */

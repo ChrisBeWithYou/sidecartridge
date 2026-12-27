@@ -16,6 +16,10 @@
 # screen show what was obtained.
 #buffer = 256
 
+# Shows the volume for a moment when you change it with the handheld's volume buttons, on firmwares whose
+# sound server tells it. 0 switches that off; the Print page still says it beside LIVE.
+#volume_readout = 1
+
 # 1 swaps South/East and West/North, for controller mappings that follow printed
 # labels instead of positions.
 #face_swap = 0
