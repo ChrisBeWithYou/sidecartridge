@@ -371,7 +371,7 @@ static void check_player(uint8_t kind)
     if (kind == SC_SHOTS_LEAD_NOTES) { /* an effect does not: it would get the chords' place and ensemble */
         o.hardware = 1;
         b = print_of(&t, &o, SC_SHOTS_EFFECTS, &q);
-        o.seats[SC_SEAT_CHORDS].echo = o.seats[SC_SEAT_CHORDS].room = 0.0f;
+        o.seats[SC_SEAT_CHORDS].echo = o.seats[SC_SEAT_CHORDS].room = 0;
         o.seats[SC_SEAT_CHORDS].level *= 0.5f;
         other = print_of(&t, &o, SC_SHOTS_EFFECTS, &q);
         CHECK(b.n > 0 && same(&b, &other));
