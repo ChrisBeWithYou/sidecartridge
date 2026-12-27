@@ -71,7 +71,9 @@ static void usage(FILE *f)
         "                           and scripts\n"
         "  --debug, --no-debug      a Select tap switches between the Stage and the test readout;\n"
         "                           the app opens on the readout (default off)\n"
-        "  --title-sound            the start screen plays the first chord (default off)\n"
+        "  --title-sound, --no-title-sound  the cartridges of the start screen play (default on)\n"
+        "  --title-seed N           what they play, 0 up: the same number gives the same loops.\n"
+        "                           Default: other ones every time, except in tests\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
         "  --motion full|calm|off   how much the Stage moves (default full)\n"
         "  --theme light|dark       colours of the demo screen (default light)\n"
@@ -95,7 +97,7 @@ static void usage(FILE *f)
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
         "sample_rate, buffer, size, cell, edge_margin, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
         "midi, midi_audio_devices,\n"
-        "screen, debug, title_sound, theme, motion, capture_prints, bench.\n");
+        "screen, debug, title_sound, title_seed, theme, motion, capture_prints, bench.\n");
 }
 
 static void copy_str(char *dst, size_t cap, const char *src)
@@ -184,6 +186,7 @@ static int apply(app_options *o, const char *key, const char *val)
     }
     if (!strcmp(key, "debug"))       return parse_bool(val, &o->debug);
     if (!strcmp(key, "title_sound")) return parse_bool(val, &o->title_sound);
+    if (!strcmp(key, "title_seed"))  return parse_int(val, 0, 1000000000, &o->title_seed);
     if (!strcmp(key, "engine")) {
         static const char *const names[] = { "chip", "fm", "wave", "sid", "quad" }; /* as in sc_render */
         for (int i = 0; i < 5; ++i)
@@ -268,6 +271,8 @@ int options_parse(app_options *o, int argc, char **argv)
     memset(o, 0, sizeof *o);
     o->start_screen = START_UNSET;
     o->debug = -1;
+    o->title_sound = 1;
+    o->title_seed = -1;
     o->sample_rate = 48000;
     o->buffer_frames = 256;
     o->win_w = 640;
@@ -391,6 +396,10 @@ int options_parse(app_options *o, int argc, char **argv)
             o->debug = 0;
         } else if (!strcmp(a, "--title-sound")) {
             o->title_sound = 1;
+        } else if (!strcmp(a, "--no-title-sound")) {
+            o->title_sound = 0;
+        } else if (!strcmp(a, "--title-seed") && next) {
+            bad = apply(o, "title_seed", argv[++i]);
         } else if (!strcmp(a, "--engine") && next) {
             bad = apply(o, "engine", argv[++i]);
             o->fresh = 1;
@@ -424,6 +433,8 @@ int options_parse(app_options *o, int argc, char **argv)
     settle_screens(o);
     if (o->midi < 0)
         o->midi = !o->self_test;
+    if (o->title_seed < 0 && o->self_test)
+        o->title_seed = 1;
     return 0;
 }
 

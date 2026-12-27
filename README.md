@@ -128,7 +128,7 @@ for you.
 ```sh
 cmake -S . -B build/win -G "Visual Studio 17 2022" -A x64 -DSC_FETCH_SDL2=ON
 cmake --build build/win --config Release
-build/win/platform/Release/sidecartridge.exe --style soul
+build/win/platform/Release/sidecartridge.exe
 ```
 
 Press any button on the start screen and the band plays; Enter stops and starts it. A game controller works, and so does the keyboard:
@@ -194,7 +194,10 @@ nothing to nudge. Two chord-notes files of 8 fill 16 pads; the number and the ch
 
 Face buttons are named by position, because the printed letters differ between devices.
 
-The app opens on a start screen. Any button starts the band and opens the Stage.
+The app opens on a start screen. Every sound chip is a cartridge there and plays a loop in a style it drew
+when the app started; the style's name is on it. After four bars the next cartridge comes, or press L1 and R1.
+START goes on with the band you hear and opens the Stage. `--no-title-sound` keeps the start screen silent,
+`--style soul` puts that style on every cartridge.
 
 | On the Stage | What it does |
 |---|---|

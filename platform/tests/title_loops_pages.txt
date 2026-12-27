@@ -1,0 +1,14 @@
+# The start screen's cartridges play: the first by itself, the next on the downbeat after four bars, one by
+# hand, and START, which goes on with what is heard. title_loops.cmake reads the log of this.
+#   sidecartridge --screen title --title-seed 1 --script title_loops_pages.txt
+2200 shot loops-01-first.bmp
+7060 shot loops-02-turning.bmp
+8600 shot loops-03-second.bmp
+9000 R1
+9060 shot loops-04-by-hand-out.bmp
+9180 shot loops-05-by-hand-in.bmp
+11000 shot loops-06-by-hand.bmp
+12500 South
+12640 shot loops-07-opening.bmp
+14000 shot loops-08-stage.bmp
+15500 shot loops-09-stage.bmp

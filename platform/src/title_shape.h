@@ -14,9 +14,12 @@
  * shows the saved ones, NEW is a blank song, EXIT ends the app. The last song is pointed at when there is one, else
  * START, so any button gets the band playing; only the D-pad does not: it points at another.
  *
- * Every few seconds another cartridge is plugged in, through all the chips in the order of chip_order.h. L1 and R1 do it by hand,
- * and from then on it stays. START and NEW take the chip that is shown; a saved song brings its
- * own: its cartridge takes the place of the one shown before the window opens. */
+ * Every cartridge plays a loop (title_loops.h), and the picture goes by what is heard: after four bars
+ * another one is plugged in, through all the chips in the order of chip_order.h, and it sits on the
+ * downbeat its band begins with. L1 and R1 do it by hand, and from then on it stays; that one sits as
+ * soon as it can, and its band begins then. Without sound a timer changes them. START goes on with the
+ * band that plays, NEW takes the chip that is shown; a saved song brings its own: its cartridge takes
+ * the place of the one shown before the window opens. */
 #ifndef SC_TITLE_SHAPE_H
 #define SC_TITLE_SHAPE_H
 
@@ -79,7 +82,10 @@ int title_letter_light(int i);
 #define TITLE_WAVE1_MS  602.0
 #define TITLE_WAVE2_MS  762.0
 #define TITLE_DONE_MS   1162.0 /* nothing but the flower's breathing moves from here on */
-#define TITLE_CYCLE_MS  5500.0 /* a cartridge stays this long, counted from TITLE_DONE_MS */
+#define TITLE_CYCLE_MS  5500.0 /* without sound a cartridge stays this long, counted from TITLE_DONE_MS */
+#define TITLE_LOOP_BARS 4      /* with it this long, from its downbeat to the next one's */
+#define TITLE_TURN_MS   180.0  /* so long before that downbeat the next one counts as plugged in: its band goes
+                                  to the engine, which looks SC_LOOKAHEAD_MS ahead, and START means it */
 #define TITLE_OUT_MS    90.0   /* a swap: the old one is pulled out at the top, */
 #define TITLE_IN_MS     110.0  /* the new one falls into its place, */
 #define TITLE_SWAP_MS   220.0  /* and sits; then its contacts light, 8 each */
@@ -102,7 +108,9 @@ typedef struct title_state {
     int      chip;      /* plugged in; the timer's steps come on top until it stops */
     int      from;      /* the one before it */
     double   t_swap;    /* when the swap between them began; below 0 = none */
-    int      stopped;   /* the timer: by hand, or as the screen was left */
+    int      music;     /* the cartridges play: title_heard says when, instead of the timer */
+    double   turn_at;   /* music: when the next one is to sit; below 0 = not known */
+    int      stopped;   /* the changing by itself: by hand, or as the screen was left */
     int      stepped;   /* L1 or R1 has been used */
     int      slow;      /* frames take too long: draw it plainly */
     int      over;      /* slow frames in a row so far */
@@ -135,6 +143,16 @@ void title_chips(title_state *s, int first, int own);
  * band plays on. */
 int  title_chip(const title_state *s, double now);
 
+/* The band of this chip's cartridge is heard from its first beat on. */
+void title_heard(title_state *s, int chip, double at, double bar_ms);
+/* It has been stopped: the cartridge stays until title_heard is called again. */
+void title_silent(title_state *s, double now);
+/* The chip whose band is to play. It changes TITLE_TURN_MS before the downbeat of the next one, or with
+ * the button. */
+int  title_wants(const title_state *s, double now);
+/* When the cartridge that is plugged in sits, below 0 before the first frame. */
+double title_seat(const title_state *s);
+
 /* last: there is a song to go on with; saved: there are songs to load. */
 void title_offer(title_state *s, int last, int saved);
 
@@ -150,10 +168,6 @@ void title_leave(title_state *s, double at, int chip);
 /* How long the last frame took. A few over the budget in a row make the picture plainer. */
 #define TITLE_SLOW_FRAMES 6
 void title_cost(title_state *s, double ms, double budget);
-
-/* The notes of the first chord that sound, a bit each from the lowest: for the setting that has
- * the cartridge play its chord when it sits. 0 when a button has been pressed. */
-unsigned title_notes(const title_state *s, double now);
 
 /* ---- The picture ------------------------------------------------------------------ */
 

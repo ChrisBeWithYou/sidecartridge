@@ -169,6 +169,9 @@ typedef struct ui_state {
     double     t_level;
     ui_posted  posted[UI_POSTED];
     ui_posted  heard;                     /* serial 0 until a song has been heard */
+    ui_posted  cart;                      /* what the start screen's cartridge plays, for the time before it
+                                             is heard. serial: UINT32_MAX until it has been posted */
+    int        cart_on;                   /* 0: no cartridge of the start screen's own is shown */
     int        motion;                    /* motion_level */
     int        chairs_from, chairs_to;    /* the row of players glides between counts */
     double     t_chairs;
@@ -228,8 +231,11 @@ int  ui_title(const ui_state *u);
 /* Back to it: every page closes and the cartridge arrives as it does when the app starts. Then
  * title_chips and title_offer. */
 void ui_home(ui_state *u);
-/* The notes of the first chord it plays now, a bit each from the lowest (title_sound). */
-unsigned ui_title_notes(const ui_state *u);
+/* The start screen's next cartridge plays this (NULL: a song of the player's is plugged in, or a blank one). */
+void ui_cartridge(ui_state *u, const sc_song *song, int style, int density, int engine);
+/* The interface's clock, in ms, and the engine's frame that is heard at a time on it; 0 = not known yet. */
+double   ui_now(const ui_state *u);
+uint64_t ui_frame_heard_at(const ui_state *u, double ms);
 /* Runs every frame. Processes heard events, then draws the active screen.
  * Returns 0 when the debug HUD is the active screen (main.c draws it). */
 int  ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *st,

@@ -37,6 +37,7 @@
 #include "song_view.h"
 #include "song_worker.h"
 #include "stage_stills.h"
+#include "title_loops.h"
 #include "ui.h"
 #include "sc/sc.h"
 
@@ -45,6 +46,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifndef SC_APP_VERSION
 #define SC_APP_VERSION "0.0.0"
@@ -73,6 +75,16 @@ typedef struct audition {
     int      by_itself; /* the band plays: it waits for the beat and ends on its own */
     uint64_t until_us;  /* and at least until then */
 } audition;
+
+/* The start screen's cartridges (title_loops.h). Nothing of this is the song the app has: that one lies
+ * under the start screen until START puts the cartridge's band in its place. */
+typedef struct title_play {
+    int        on;                   /* they are heard: there is a sound output, and the setting says so */
+    title_loop loop[SC_ENGINE_COUNT];
+    title_band now;                  /* the band of the one plugged in, or about to be */
+    int        made;                 /* its chip, -1 = none */
+    int        posted;               /* the chip whose band the engine has, -1 = none */
+} title_play;
 
 typedef struct app {
     app_options   opt;
@@ -155,10 +167,9 @@ typedef struct app {
     int           fill_held, fill_asked;     /* the fill button is down; a further bar is ordered */
     int           fill_bars;                 /* ordered since it went down */
     uint64_t      fill_us;
-    unsigned      title_on;                  /* chord notes the start screen holds, a bit each */
+    title_play    carts;
     uint32_t      mutes_left;                /* seats whose mute the engine has not taken yet */
     int           mutes_due;                 /* another song: its mutes go to the engine with it */
-    int           last_open;                 /* the last song was opened at the start */
     int           play_due;                  /* the band starts once that song is posted */
     int           hush;                      /* the engine falls silent: nothing is posted before it has */
     uint64_t      hush_us;
@@ -235,17 +246,22 @@ static void post_played(app *a, uint8_t type, uint8_t seat, uint8_t pitch, uint6
 
 /* Finds the seat that plays the face buttons and the melody: the lead, the first of two as a print of
  * his notes has it, or a free seat for a player nobody sees, or the chords when every chair is taken. */
-static void lead_find(app *a)
+static uint8_t lead_seat(const sc_song *song, int *hidden)
 {
-    const sc_seat *s = a->edit.seats;
-    int i = sc_song_find_seat(&a->edit, SC_SEAT_LEAD);
-    a->lead_hidden = i < 0;
+    const sc_seat *s = song->seats;
+    int i = sc_song_find_seat(song, SC_SEAT_LEAD);
+    *hidden = i < 0;
     for (int k = 0; i < 0 && k < SC_MAX_SEATS; ++k) {
         const int seat = ((int)LIVE_PART + k) % SC_MAX_SEATS;
         if (!s[seat].enabled) i = seat;
     }
-    if (i < 0) i = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
-    a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
+    if (i < 0) i = sc_song_find_seat(song, SC_SEAT_CHORDS);
+    return (uint8_t)(i < 0 ? LIVE_PART : i);
+}
+
+static void lead_find(app *a)
+{
+    a->lead = lead_seat(&a->edit, &a->lead_hidden);
 }
 
 /* The player of the melody when no lead sits on the Stage is only in the engine's copy of the song. */
@@ -322,6 +338,17 @@ static int mute_with_song(void *to, int seat, int on)
     return send_mute(a, seat, on, a->stats.playing ? SC_QUANT_BAR : SC_QUANT_NOW);
 }
 
+/* The engine has taken a slot that was filled for it. */
+static void song_posted(app *a, const sc_song *shown, const band_state *b, float tempo)
+{
+    a->song_pending = 1;
+    a->tempo_next = tempo;
+    a->serial_at_post = a->stats.song_serial;
+    ++a->songs_posted;
+    /* one song is posted at a time and each one is adopted, so the count is its serial */
+    ui_song_posted(&a->ui, shown, a->songs_posted, b->style, b->tier, b->engine);
+}
+
 /* Posts the edit copy when the previous post has taken effect. */
 static void song_service(app *a)
 {
@@ -339,6 +366,7 @@ static void song_service(app *a)
                    (unsigned)a->stats.bar + 1u, (unsigned)a->stats.beat + 1u);
         a->next_slot ^= 1; /* the slot before the one now playing is free */
     }
+    if (a->carts.on && ui_title(&a->ui)) return; /* the cartridges have the engine */
     if (!a->song_dirty || a->song_pending || a->live_print || a->hush || !post_now(a)) return;
     sc_song *slot = &a->slots[a->next_slot];
     *slot = a->edit;
@@ -354,13 +382,8 @@ static void song_service(app *a)
             printf("song: %u posted at bar %u beat %u, %s\n", (unsigned)a->songs_posted + 1u, (unsigned)a->stats.bar + 1u,
                    (unsigned)a->stats.beat + 1u, c.from_top ? "from the top" : "the loop keeps its place");
         from_top_posted(&a->top, &a->chords);
-        a->song_pending = 1;
-        a->tempo_next = slot->tempo_bpm;
-        a->serial_at_post = a->stats.song_serial;
         a->song_dirty = 0;
-        ++a->songs_posted;
-        /* one song is posted at a time and each one is adopted, so the count is its serial */
-        ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier, a->band.engine);
+        song_posted(a, &a->edit, &a->band, slot->tempo_bpm);
         if (a->mutes_due) /* off as well as on */
             a->mutes_left = (1u << SC_MAX_SEATS) - 1u;
         a->mutes_due = 0;
@@ -1118,8 +1141,7 @@ static void songs_job_fill(app *a, const song_order *o)
 static void songs_begin(app *a, last_song last, int fresh, int title)
 {
     const song_job *j = &a->worker.job;
-    a->last_open = last == LAST_FOUND && !fresh;
-    if (a->last_open) {
+    if (last == LAST_FOUND && !fresh) {
         session_adopt(&a->songs, j->info.file, j->info.name, j->report.warnings > 0);
         song_take_over(a, &j->doc);
     } else {
@@ -1134,6 +1156,8 @@ static void songs_begin(app *a, last_song last, int fresh, int title)
 static void title_begin(app *a, last_song last, int saved, int chip)
 {
     title_chips(&a->ui.title, chip, a->band.engine);
+    a->ui.title.music = a->carts.on;
+    a->carts.made = a->carts.posted = -1;
     title_offer(&a->ui.title, a->songs.file[0] != 0, saved);
     if (last == LAST_BROKEN)
         ui_say(&a->ui, "YOUR LAST SONG CANNOT BE READ");
@@ -1188,6 +1212,7 @@ static void songs_done(app *a)
         song_take_over(a, &j->doc);
         ui_show(&a->ui, SCREEN_STAGE);
         if (ui_title(&a->ui)) { /* picked over the start screen: go */
+            ui_cartridge(&a->ui, NULL, -1, 0, 0);
             title_leave(&a->ui.title, (double)(clock_us() - a->ui.t0_us) / 1000.0,
                         a->band.engine); /* its own cartridge comes in */
             play_begin(a);
@@ -1624,15 +1649,156 @@ static void print_service(app *a)
     a->print.line = w->job.live && w->job.line[0];
 }
 
-/* title_sound: the first chord's tones, one after another, when the cartridge sits. */
-static void title_sound(app *a)
+/* ---- The start screen's cartridges ------------------------------------------------ */
+
+#define CART_AHEAD_MS 60.0 /* a band is posted this long before its cartridge sits, for the frame it sits on.
+                              Less than SC_CMD_AHEAD_MS, more than a frame and a buffer */
+
+/* Once, when the app starts. A style or a progression that was asked for is on every chip. */
+static void carts_draw(app *a)
 {
-    const unsigned want = a->opt.title_sound ? ui_title_notes(&a->ui) : 0u;
-    const int seat = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
-    for (int i = 0; i < 4 && want != a->title_on && seat >= 0; ++i)
-        if (((want ^ a->title_on) >> i) & 1u)
-            post_live(a, (want >> i) & 1u ? SC_CMD_NOTE_ON : SC_CMD_NOTE_OFF, (uint8_t)seat, a->chord_notes[i]);
-    a->title_on = want;
+    title_play *c = &a->carts;
+    const app_options *o = &a->opt;
+    const uint32_t seed = o->title_seed >= 0 ? (uint32_t)o->title_seed
+                                             : (uint32_t)time(NULL) ^ (uint32_t)SDL_GetPerformanceCounter();
+    int lines;
+    const title_line *line = title_lines(&lines);
+    const uint64_t t = clock_us();
+    title_loops_draw(line, lines, seed, c->loop);
+    printf("title: drawn with seed %u in %.2f ms\n", (unsigned)seed, (double)(clock_us() - t) / 1000.0);
+    const int style = o->style[0] ? style_find(o->style) : -1, prog = o->progression[0] ? chord_source_find(o->progression) : -1;
+    sc_style_prog own = { 0 };
+    const int styled = prog >= 0 && sc_style_prog_info(prog, &own);
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
+        title_loop *l = &c->loop[e];
+        if (style >= 0 || prog >= 0) {
+            l->style = style >= 0 ? style : styled ? own.style : style_find(READY_STYLE);
+            l->feel = styled && own.style == l->style ? own.feels[0] : 0;
+            l->prog = prog >= 0 ? prog : sc_style_prog_opening(l->style, 0);
+            l->tempo = prog >= 0 && !styled ? 0.0f : styled && own.style != l->style ? (float)own.tempo_bpm
+                                                   : (float)sc_style_prog_tempo(l->prog, l->feel, false);
+        }
+        printf("title: %s has %s, feel %s, %s, %.0f bpm\n", sc_engine_label((uint8_t)e), sc_style_id(l->style),
+               sc_style_feel_id(l->style, l->feel), chord_source_name(l->prog), (double)l->tempo);
+    }
+    c->made = c->posted = -1;
+}
+
+static void cart_make(app *a, int chip)
+{
+    title_play *c = &a->carts;
+    const uint64_t t = clock_us();
+    title_band_make(&c->loop[chip], chip, a->opt.lineup, &c->now);
+    if (a->opt.progression[0])
+        follow_mine(&c->now.follow); /* somebody picked it */
+    c->made = chip;
+    ui_cartridge(&a->ui, &c->now.song, c->now.band.style, c->now.band.tier, chip);
+    printf("title: the band of %s is made, %.2f ms\n", sc_engine_label((uint8_t)chip), (double)(clock_us() - t) / 1000.0);
+}
+
+/* The band goes to the engine: from the next bar line on, or from `frame` on, whatever plays there. */
+static void cart_post(app *a, int at_bar, uint64_t frame)
+{
+    title_play *c = &a->carts;
+    sc_song *slot = &a->slots[a->next_slot];
+    sc_seat *s;
+    sc_cmd cmd;
+    int hidden;
+    *slot = c->now.song;
+    s = &slot->seats[lead_seat(slot, &hidden)];
+    if (hidden && !s->enabled) /* as lead_hide(): the engine's song is START's to the last byte */
+        band_lead_make(&c->now.band, slot, s);
+    sc_song_compile(slot);
+    memset(&cmd, 0, sizeof cmd);
+    cmd.type = SC_CMD_SONG;
+    cmd.from_top = 1;
+    cmd.frame = frame;
+    cmd.u.song = slot;
+    if (!post(a, &cmd))
+        return; /* again next frame */
+    if (!at_bar) {
+        memset(&cmd, 0, sizeof cmd);
+        cmd.type = SC_CMD_PLAY;
+        cmd.frame = frame;
+        post(a, &cmd);
+    }
+    song_posted(a, &c->now.song, &c->now.band, slot->tempo_bpm);
+    a->ui.cart.serial = a->songs_posted;
+    c->posted = c->made;
+    printf("title: %u posted, %s on %s, %s\n", (unsigned)a->songs_posted, sc_style_id(c->now.band.style),
+           sc_engine_label((uint8_t)c->made), at_bar ? "for the bar line" : "for when it sits");
+}
+
+/* The cartridges fall silent: the notes end, and an echo rings out. */
+static void carts_stop(app *a)
+{
+    if (a->carts.posted < 0)
+        return;
+    post_simple(a, SC_CMD_STOP);
+    a->carts.posted = -1;
+    title_silent(&a->ui.title, ui_now(&a->ui));
+}
+
+/* Keeps the band of the cartridge that is plugged in playing. */
+static void carts_service(app *a)
+{
+    title_play *c = &a->carts;
+    const title_state *t = &a->ui.title;
+    const double now = ui_now(&a->ui), seat = title_seat(t);
+    if (!ui_title(&a->ui))
+        return;
+    const int chip = title_wants(t, now);
+    if (c->made != chip)
+        cart_make(a, chip);
+    if (!c->on || a->hush || a->song_pending || a->ui.sheet.kind || c->posted == chip)
+        return;
+    if (c->posted >= 0 && !t->stopped) {
+        cart_post(a, 1, 0);
+    } else if (seat >= 0.0 && now >= seat - CART_AHEAD_MS) {
+        const uint64_t frame = ui_frame_heard_at(&a->ui, seat);
+        cart_post(a, 0, seat > now && frame > a->stats.frames_rendered ? frame : 0);
+    }
+}
+
+/* START: what the cartridge plays is the song now, and it is still the app's. If it is heard already, it
+ * simply goes on. */
+static void cart_take(app *a)
+{
+    title_play *c = &a->carts;
+    const int chip = a->ui.title.chip, plays = c->on && c->posted == chip;
+    if (c->made != chip)
+        cart_make(a, chip);
+    hear_end(a);
+    a->band = c->now.band;
+    a->chords = c->now.chords;
+    a->follow = c->now.follow;
+    a->edit = c->now.song;
+    flip_new(&a->flip);
+    flip_look(&a->flip, &a->chords, a->band.style);
+    feel_tempo_settled(&a->feel_tempo);
+    a->mute_want = a->mutes_left = 0;
+    a->mutes_due = !plays;
+    session_adopt(&a->songs, "", "", 0);
+    session_loose(&a->songs); /* to play with; SAVE makes a song of it */
+    lead_find(a);
+    chord_notes_from_demo(a);
+    printf("title: START takes %s on %s, feel %s, %s, %.0f bpm, %s at bar %u beat %u\n", sc_style_id(a->band.style),
+           sc_engine_label((uint8_t)a->band.engine), sc_style_feel_id(a->band.style, a->band.feel),
+           chord_source_name(a->chords.now.source), (double)a->edit.tempo_bpm, plays ? "which plays on" : "which begins",
+           (unsigned)a->stats.bar + 1u, (unsigned)a->stats.beat + 1u);
+    if (plays) {
+        from_top_posted(&a->top, &a->chords);
+        a->song_dirty = a->play_due = 0;
+        a->transport_playing = 1;
+        a->ui.title.heard = 1;
+        c->posted = -1;
+        return;
+    }
+    carts_stop(a);
+    a->ui.cart.serial = a->songs_posted + 1u;
+    from_top_new(&a->top);
+    a->song_dirty = 1;
+    play_begin(a);
 }
 
 /* Where the chords are written, said once after the first START: a hint bar is easily overlooked. */
@@ -1727,10 +1893,15 @@ static void button_act(app *a, const input_event *e)
         post_simple(a, a->transport_playing ? SC_CMD_PLAY : SC_CMD_STOP);
         break;
     case ACT_BEGIN: /* any button of the start screen */
-        title_sound(a); /* its notes end first */
         if (a->guide_held && e->button == BTN_START) {
             a->running = 0;
             break;
+        }
+        if (a->ui.title.choice != TITLE_START && a->ui.title.choice != TITLE_EXIT) {
+            carts_stop(a);
+            a->song_dirty = 1; /* the engine has a cartridge's song */
+            if (a->ui.title.choice != TITLE_LOAD)
+                ui_cartridge(&a->ui, NULL, -1, 0, 0);
         }
         switch (a->ui.title.choice) {
         case TITLE_LOAD:
@@ -1743,10 +1914,7 @@ static void button_act(app *a, const input_event *e)
             song_begin_blank(a, a->ui.title.chip);
             break;
         case TITLE_START:
-            /* the last song lies under the start screen; it stays as it is */
-            if (a->last_open || a->ui.title.chip != a->band.engine)
-                song_begin(a, BEGIN_READY, a->ui.title.chip);
-            play_begin(a);
+            cart_take(a); /* the last song lay under the start screen; its file stays as it is */
             write_tip(a);
             break;
         default:
@@ -2551,10 +2719,12 @@ int main(int argc, char **argv)
     a.ui.flip = &a.flip;
     a.ui.following = &a.follow.on;
     a.ui.songs_dir = a.opt.songs_dir;
-    title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */
-
     desk_init(&a.desk, &a.melody);
     a.audio_ok = audio_open(&a.audio, &a.opt) == 0;
+    a.carts.on = a.audio_ok && a.opt.title_sound && ui_title(&a.ui);
+    if (ui_title(&a.ui))
+        carts_draw(&a);
+    title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */
     if (a.audio_ok) {
         a.desk.audio = &a.audio;
         a.audio.hear = &a.effects;
@@ -2624,10 +2794,10 @@ int main(int argc, char **argv)
         hush_service(&a);
         songs_service(&a);
         song_service(&a);
+        carts_service(&a);
         play_service(&a);
         fill_service(&a);
         hear_service(&a);
-        title_sound(&a);
         print_service(&a);
         ui_band band;
         memset(&band, 0, sizeof band);

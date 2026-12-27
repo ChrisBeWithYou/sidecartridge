@@ -1,7 +1,7 @@
 # The progressions of the styles: START plays the soul band's own, another style brings its own along until
 # anything of the song is touched, and the list of all chords has those of the style above the general ones. With an
 # empty folder of its own:
-#   sidecartridge --screen title --songs-dir songs-styles --script style_prog_pages.txt
+#   sidecartridge --screen title --style soul --songs-dir songs-styles --script style_prog_pages.txt
 1800 shot sprog-01-start-screen.bmp
 2000 South
 5000 shot sprog-02-soul-stage.bmp

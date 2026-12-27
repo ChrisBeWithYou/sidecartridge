@@ -50,8 +50,8 @@ The installed files end up in `roms/ports/sidecartridge/`, next to a script call
 
 ## 3. Run it
 
-Select **sidecartridge** in Ports. The app opens on the start screen. Press any button: the
-band starts and the window opens up to the Stage. Start stops and starts the band from there.
+Select **sidecartridge** in Ports. The app opens on the start screen, and the
+cartridge plays. Press any button: the band goes on and the window opens up to the Stage. Start stops and starts the band from there.
 
 Several checks below read the test readout: audio driver, buffer size and timing, output levels
 and button timing. It is hidden in normal use. To see it, put `debug = 1` in
@@ -105,12 +105,14 @@ Exit shortcut that worked (Menu + Start, Select + Start, other): _______________
 Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
 
 0. **Start screen.** Without `debug`, start the app. Does the cartridge drop in smoothly, and
-   can you read the choices along the bottom? Press a button once it stands still, and in another run while it still falls: does the band start
-   at once, and does the window open without a stutter? The log line starting `title:` says how
-   long the first note took, the one starting `gfx: run total TITLE` what the frames cost.
-   Leave it alone for half a minute: do all five cartridges come round smoothly, at a good pace?
-   Then tap R1 in a rhythm: does each tap change the cartridge at once, and does it stay when you
-   stop? With the D-pad go to START and press Start: does the band play on that chip? (CONTINUE would bring
+   can you read the choices along the bottom? Press a button once it stands still, and in another run while it still falls: does the window open without a
+   stutter, and does the band go on without a gap or a new start? The log lines starting `title:` say what
+   each cartridge drew and when it was heard, the one starting `gfx: run total TITLE` what the frames cost.
+   Leave it alone for a minute: does every cartridge play four bars, and does the next one land on the beat
+   its band begins with? Any click, or a note that hangs?
+   Then tap R1 in a rhythm: does each tap change the cartridge at once, does its band begin as it sits, and
+   does it stay when you stop? Go back to one you heard: is it the same loop? With the D-pad go to START and
+   press Start: is it the same style and chip, still playing? (CONTINUE would bring
    your last song's own chip.) Quit, start again, go to another chip and
    choose CONTINUE: does the song's own cartridge going in look intended?
    Choose START again and flip through a few styles on the band page (L1): each brings its own chords,

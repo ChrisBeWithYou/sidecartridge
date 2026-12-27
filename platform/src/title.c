@@ -299,7 +299,8 @@ static void name(gfx *g, const title_layout *l, const title_pose *q, int plate, 
 
 /* ---- All of it ----------------------------------------------------------------------- */
 
-void title_draw(gfx *g, const title_layout *l, const title_pose *p, int look, const char *chip, int plain)
+void title_draw(gfx *g, const title_layout *l, const title_pose *p, int look, const char *chip, const char *style,
+                int plain)
 {
     const material *mat = material_of(look);
     const int plate = mat->plate < sizeof shell / sizeof shell[0] ? mat->plate : PLATE_STAIRS;
@@ -310,6 +311,11 @@ void title_draw(gfx *g, const title_layout *l, const title_pose *p, int look, co
         gfx_text(g, FONT_UI_M, p->chip_x, p->chip_y, theme_dark.ink, chip);
     else
         material_name(g, mat, 2, p->chip_x, p->chip_y, theme_dark.ink, chip);
+    /* what it plays, clear of the cut corner */
+    if (style[0]) {
+        const int right = p->plate.x + p->plate.w - TITLE_NOTCH - 12, w = gfx_text_right(g, FONT_UI_M, right, p->chip_y, accent, style);
+        gfx_text_right(g, FONT_UI_S, right - w - 6, p->chip_y + 2, theme_dark.sec, "plays");
+    }
     contacts(g, l, p, plate, accent);
     name(g, l, p, plate, plain);
 }
