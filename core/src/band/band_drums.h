@@ -26,7 +26,10 @@
 enum {
     /* A fill in the last bar of the loop puts its crash on the loop's first beat. The
      * crash is then there in every cycle, the first included. Off: that crash is dropped. */
-    SC_BAND_DRUMS_CRASH_WRAP = 1 << 0
+    SC_BAND_DRUMS_CRASH_WRAP = 1 << 0,
+    /* Fills written for the groove (sc_band_groove_fills), where it has some, in place of the general
+     * ones: by himself, at the end of a phrase and on demand. How often is then said per density. */
+    SC_BAND_DRUMS_OWN_FILLS = 1 << 1
 };
 
 /* Zero is a valid default for every field except loop_ticks. */
@@ -87,7 +90,9 @@ typedef struct sc_band_drum_edit {
 } sc_band_drum_edit;
 typedef struct sc_band_drum_edits {
     sc_band_drum_edit bar[SC_MAX_LOOP_BARS][SC_BAND_DRUM_EDITS];
-    uint8_t turn[SC_MAX_LOOP_BARS]; /* k >= 1: fill k - 1 of one beat takes the bar's last beat */
+    uint8_t turn[SC_MAX_LOOP_BARS]; /* k >= 1: fill k - 1 of one beat takes the bar's last beat. For a
+                                       drummer with fills of his own (sc_band_drums_own): fill k - 1 of his
+                                       groove's list ends this bar, a turn or an automatic one */
     uint8_t like[SC_MAX_LOOP_BARS]; /* phrased: this bar takes the overlay of that one */
     uint8_t phrased;                /* the loop has a form. A crash is then the end of a fill:
                                        one written into the groove is left out */
@@ -126,9 +131,19 @@ void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, u
  * his kind that are one beat, half a bar or a bar long, the shortest that reaches back to
  * `first`, and plays the end of it: the pick is a hash of the seed, the bar and `first`.
  * `energy` 0..2: without ghost notes and softer, as written, louder with kicks on the beats.
- * Works for any groove, also one that takes no fills. */
+ * Works for any groove, also one that takes no fills.
+ * One with fills of its own for this plays those, by the same rule; softer and louder as they say
+ * (nothing is left out), and kicks are added only to one that has some. Its rolls come as one note
+ * each, those that began up to two 16ths before `from` too: whoever writes them out leaves out
+ * the hits that are gone by. */
 int sc_band_drums_live_fill(const sc_band_drummer *d, int64_t from, int64_t first, int64_t end,
                             int energy, sc_note *out, int max);
+/* What that fill leaves alone: a bit per voice of the groove that plays on until it lands. */
+typedef struct sc_band_press {
+    bool     own;   /* it is one of the groove's own */
+    uint16_t keeps;
+} sc_band_press;
+sc_band_press sc_band_drums_press(const sc_band_drummer *d, int64_t first, int64_t end, int energy);
 /* The hits a fill lands on at `tick`: kick for energy 0 and inside a bar, crash for 1, both for
  * 2. Not to be moved by any feel. At most 2. */
 int sc_band_drums_landing(const sc_band_drummer *d, int64_t tick, bool bar_line, int energy,
@@ -138,11 +153,20 @@ int sc_band_drums_landing(const sc_band_drummer *d, int64_t tick, bool bar_line,
  * triplet grid, fills included. */
 bool sc_band_drums_swings(int groove);
 
-/* True if this loop bar is a fill. Only a whole bar inside the loop can be one. */
+/* True if the drummer has fills written for his groove and is to play them. */
+bool sc_band_drums_own(const sc_band_drummer *d);
+/* The own fill that ends this bar, as sc_band_drum_edits.turn holds it, 0 if there is none: the automatic
+ * one, or the one of a beat at the end of a phrase. The home take has the first of its groove's list, and
+ * the next one each time in the loop; another take starts elsewhere in the list, and keeps to one turn. */
+uint8_t sc_band_drums_own_pick(const sc_band_drummer *d, int bar, bool turn);
+
+/* True if this loop bar ends on an automatic fill, or is all of it. Only a whole bar inside the loop
+ * can. */
 bool sc_band_drums_is_fill(const sc_band_drummer *d, int bar);
-/* True if this loop tick lies in a fill, one of a beat included. */
+/* True if this loop tick lies in one of the general fills, one of a beat included. The hits of a fill
+ * written for the groove are known by SC_NOTE_FILL: a limb may play on beside them. */
 bool sc_band_drums_in_fill(const sc_band_drummer *d, const sc_band_drum_edits *edits, int64_t tick);
-/* True if the groove may end a phrase on a fill of one beat (sc_band_drum_edits.turn). A two-bar
+/* True if the groove may end a phrase on a general fill of one beat (sc_band_drum_edits.turn). A two-bar
  * groove and one that takes no fills never do. */
 bool sc_band_drums_turns(int groove);
 

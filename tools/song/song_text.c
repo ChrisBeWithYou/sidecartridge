@@ -70,6 +70,7 @@ static const field k_song[] = {
     SONG("swing-grid", K_GRID, swing_grid, 0, 0),
     SONG("swing-ease", K_YESNO, swing_ease, 0, 1),
     SONG("newer-parts", K_YESNO, drums_next, 0, 1),
+    SONG("style-fills", K_YESNO, own_fills, 0, 1),
     SONG("tone", K_I8, tone, -100, 100),
     SONG("space", K_I8, space, -100, 100),
     SONG("pump", K_I8, pump, -100, 100),

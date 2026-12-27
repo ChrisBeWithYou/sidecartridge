@@ -122,14 +122,16 @@ def tier_mask(s) -> int:
     return m
 
 
-def split_lane(gid: str, ln: dict, bars: int, src: int, rep: Report) -> list[Lane]:
-    """A written lane as one-voice lanes over the whole groove."""
+def split_lane(gid: str, ln: dict, bars: int, src: int, rep: Report, beats: int = 0) -> list[Lane]:
+    """A written lane as one-voice lanes over the whole groove, or over the beats of a fill."""
     where = f"{gid} lane {src} ({ln['lane']})"
     kind, div, pat = ln["lane"], int(ln["div"]), clean(ln["pat"])
     one, steps = div * 4, div * 4 * bars
+    if beats:
+        one = steps = div * beats
     n = len(pat)
     if n not in (one, steps):
-        rep.error(where, f"pat has {n} steps, a bar is {one} and the groove {steps}")
+        rep.error(where, f"pat has {n} steps, " + (f"the fill {steps}" if beats else f"a bar is {one} and the groove {steps}"))
         return []
     frm, lock = ln.get("from"), ln.get("lock")
     frm = clean(frm) if frm is not None else None
@@ -213,6 +215,8 @@ class Groove:
         self.overlays_from = int(g.get("overlaysFrom", 0))
         self.family = g.get("fillFamily")
         self.plain = bool(g.get("plain"))
+        self.fills = list(g.get("fills", []))  # ids of written_fills.py
+        self.general_every = g.get("generalEvery")
 
     def slots(self, tier: int, lanes=None):
         """slot -> [(limb, voice, hit, lane)] over the groove."""
@@ -235,7 +239,8 @@ def expand(gid: str, g: dict, cells: dict, rep: Report) -> Groove:
             ln = {**cells[ln["cell"]], **{k: v for k, v in ln.items() if k != "cell"}}
         lanes += split_lane(gid, ln, bars, n, rep)
     unknown = set(g) - {"div", "bars", "preSwung", "compound", "flow", "timeline", "brush",
-                        "doublePedal", "fillBank", "fillEvery", "turnBeats", "moves", "lanes", "plain", "bpm"}
+                        "doublePedal", "fillBank", "fillEvery", "turnBeats", "moves", "lanes", "plain", "bpm",
+                        "fills", "generalEvery"}
     if unknown:
         rep.error(gid, f"unknown fields {sorted(unknown)}")
     out = Groove(gid, g, lanes, True)
@@ -245,6 +250,11 @@ def expand(gid: str, g: dict, cells: dict, rep: Report) -> Groove:
         rep.error(gid, "a plain groove is one bar, without fills, turns or moves")
     # Fills as the engine has them today: only a one-bar groove that names a spacing.
     every = out.fill_every[1] or out.fill_every[2]
+    if out.general_every is not None:
+        every = out.general_every
+        if not out.fills or bars != 1 or type(every) is not int or not 0 <= every <= 32:
+            rep.error(gid, f"generalEvery {every!r}: 0 to 32, for a groove of one bar with fills of its own")
+    out.general_every = every
     if bars == 1 and not out.flow and every:
         out.family = "jazz_tom" if out.div == 3 else FAMILY.get(out.bank)
     return out
@@ -261,7 +271,7 @@ def mark(gid: str, g: dict, m: dict, rep: Report) -> Groove:
         lanes.append(L)
     out = Groove(gid, {**g, **m}, lanes, False)
     out.family = g.get("fillFamily")
-    if not m:
+    if not m or ("fills" in m and not set(m) - {"fills", "fillEvery", "turnBeats"}):
         out.marked = False
         return out
     out.marked = True
@@ -769,6 +779,12 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
     with (folder / "fills.json").open(encoding="utf-8") as f:
         fills = json.load(f)
     rep, s = Report(), Stage2()
+    s.fill_pool = dict(d.get("fills", {}))
+    for new in (more.fills, more.samples.get("fills", {})) if more else ():
+        if taken := set(s.fill_pool) & set(new):
+            fail(f"fills: {sorted(taken)} exist already")
+        s.fill_pool.update(new)
+    s.users = {}  # groove -> [(style, the row of its feel, None for the plain drummer of the style)]
     skip = lambda x: {k: v for k, v in x.items() if k not in ("note", "why")}
     s.comp = {k: short_comp(k, v) for k, v in skip(d["newComp"]).items()}
     s.bass = {k: short_bass(k, v) for k, v in skip(d["newBass"]).items()}
@@ -880,6 +896,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
                     rep.error(w, f"unknown groove {gid}")
                     continue
                 used.add(gid)
+                s.users.setdefault(gid, []).append((st, {**f, "swing": max(f["swing"], f.get("swingNext", 50))}))
                 g = s.grooves[gid]
                 high[gid] = max(high.get(gid, 0), hi)
                 if g.pre_swung and (f["swing"], f["grid"]) != (67, 8):
@@ -937,6 +954,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
         if gid in used or not s.grooves[gid].plain:
             rep.error(st, f"{gid} is not a groove for the plain drummer alone")
         used.add(gid)
+        s.users.setdefault(gid, []).extend((st, f) for f in s.feels[st])
         high[gid] = max(f["bpm"][2] for f in s.feels[st])
         if s.grooves[gid].pre_swung:
             rep.error(st, f"{gid} is on triplets; the plain drummer plays under every feel")
@@ -951,6 +969,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             rep.error(f"{st}:{fid}", f"{gid} is not a groove for the plain drummer alone")
             continue
         used.add(gid)
+        s.users.setdefault(gid, []).append((st, f))
         high[gid] = f["bpm"][2]
         if s.grooves[gid].pre_swung and (f["swing"], f["grid"]) != (67, 8):
             rep.error(f"{st}:{fid}", f"{gid} is on triplets, the feel is not")

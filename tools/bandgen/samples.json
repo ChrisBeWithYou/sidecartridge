@@ -1,5 +1,22 @@
 {
  "note": "The worked examples of what a groove can say beyond the drummer. No style plays them: the tests and the benchmark do. Read by new_styles.py, always last in the tables.",
+ "fills": {
+  "sample_fill_bar": { "beats": 4, "land": "crash",
+   "lanes": [
+    { "lane": "kick", "div": 4, "pat": "n... n... n... n..." },
+    { "lane": "hand", "div": 4, "pat": "n..n nnnn nnnn anna", "roll": ".... .... 2222 3333", "ramp": ".... .... .... uuuu" },
+    { "lane": "time", "div": 4, "pat": "..n. nnn. nnn. nnn." } ] },
+  "sample_fill_beat": { "beats": 1,
+   "lanes": [
+    { "lane": "kick", "div": 4, "pat": "n..." },
+    { "lane": "hand", "div": 4, "pat": "anna", "roll": "3333", "ramp": "uuuu" },
+    { "lane": "time", "div": 4, "pat": "nnn." } ] },
+  "sample_fill_threes": { "beats": 2, "use": "p", "keeps": ["kick"],
+   "lanes": [
+    { "lane": "hand", "div": 3, "pat": "nnn nna", "roll": "... ..4", "ramp": "... ..d" },
+    { "lane": "time", "div": 3, "pat": "o.. n.n" } ] },
+  "sample_fill_hand": { "beats": 4, "energy": "low", "use": "p", "keeps": ["hand"] }
+ },
  "grooves": {
   "sample_clap_shaker": { "div": 4, "bars": 1, "bpm": 126, "moves": "four", "fillBank": "dance", "fillEvery": [0, 4, 4], "turnBeats": [0, 1, 1],
    "lanes": [
@@ -25,6 +42,7 @@
     { "lane": "tambourine", "div": 4, "pat": "nnan nnan nnan nnan", "from": "1111 1111 1111 1111" },
     { "lane": "congas", "div": 4, "pat": "ggsg ghhg slsg lhhS", "from": "2222 2222 2222 2222" } ] },
   "sample_crowd_roll": { "div": 4, "bars": 1, "bpm": 100, "moves": "four", "fillBank": "dance", "fillEvery": [0, 4, 4], "turnBeats": [0, 1, 1],
+   "fills": ["sample_fill_bar", "sample_fill_beat", "sample_fill_threes", "sample_fill_hand"],
    "lanes": [
     { "lane": "kick", "div": 4, "pat": "n..n n... n..n n.n.", "from": "0..2 0... 0..2 0.1.", "lock": "A..m f... f..m f.m." },
     { "lane": "clap", "div": 4, "pat": ".... a... .... a..." },

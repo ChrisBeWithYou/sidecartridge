@@ -1,4 +1,4 @@
-sidecartridge song 1.3
+sidecartridge song 1.4
 name = Rainy street
 key = C minor
 style = soul
@@ -8,6 +8,7 @@ swing = 50
 swing-grid = 8
 swing-ease = no
 newer-parts = no
+style-fills = no
 tone = 0
 space = 0
 pump = 0

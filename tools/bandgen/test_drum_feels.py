@@ -4,6 +4,7 @@ Standard library only."""
 import unittest
 
 import drum_feels as df
+import written_fills as wf
 from new_styles import NewStyles, StyleError
 
 SNARE, HAT = ("hand", "snare", 1), ("time", "hh_closed", 2)
@@ -180,6 +181,90 @@ class Rolls(unittest.TestCase):
         self.assertTrue(self.groove(ramp="u...............")[1])
         self.assertTrue(self.groove(pat="nnn.n.n.n.n.n.n.", roll="t...............")[1])
         self.assertTrue(self.groove(pat="n.n.n.n.n.n.n.nn", roll="...............s")[1])
+
+
+class WrittenFills(unittest.TestCase):
+    """The checks on fills a style writes, in a small groove played by one style."""
+    BAR = {"beats": 4, "use": "p", "lanes": [{"lane": "hand", "div": 4, "pat": "n... a... nn.. anna"}]}
+    TURN = {"beats": 1, "lanes": [{"lane": "hand", "div": 4, "pat": "nnna"}]}
+    HALF = {"beats": 2, "lanes": [{"lane": "hand", "div": 4, "pat": "n.n. nnna"}]}
+
+    @staticmethod
+    def made(pool, users=("one",), names=None, swing=50, lanes=(), **more):
+        rep = df.Report()
+        kick = {"lane": "kick", "div": 4, "pat": "n... .... n..n ...."}
+        hat = {"lane": "time", "div": 4, "pat": "n.n. n.n. n.n. n.n."}
+        snare = {"lane": "hand", "div": 4, "pat": ".... a... .... a..."}
+        g = df.expand("g", {"div": 4, "bars": 1, "fillEvery": [0, 8, 8], "turnBeats": [0, 1, 1],
+                            "lanes": [*(lanes or (kick, snare, hat))], "fills": list(pool) if names is None else names,
+                            **more}, {}, rep)
+        s = df.Stage2()
+        s.grooves, s.users = {"g": g}, {"g": [(u, {"swing": swing}) for u in users]}
+        return wf.build(s, pool, rep), rep
+
+    def errors(self, pool=None, **more):
+        good = {"bar": self.BAR, "turn": self.TURN, "half": self.HALF}
+        return self.made({**good, **(pool or {})}, **more)[1].errors
+
+    def test_a_good_set(self):
+        out, rep = self.made({"bar": self.BAR, "turn": self.TURN, "half": self.HALF})
+        self.assertEqual(rep.errors, [])
+        self.assertEqual(out.by_groove, {"g": [0, 1, 2]})
+        lines, counts, _ = wf.tables(out, ["g"], ["kick", "snare"], lambda x: x)
+        self.assertEqual(counts["SC_BAND_FILL_LANE_COUNT"], 3)
+        self.assertEqual(self.errors({"hole": {"beats": 2, "energy": "low", "use": "ap"}}), [])
+        self.assertEqual(self.errors({"kick out": {"beats": 4, "energy": "low", "keeps": ["hand", "time"]}}), [])
+
+    def refused(self, fill, **more):
+        said = self.errors({"x": fill}, **more)
+        self.assertTrue(said, fill)
+        return said
+
+    def test_what_cannot_be_written(self):
+        lane = lambda **x: [{"lane": "hand", "div": 4, "pat": "nnna", **x}]
+        for bad in ({"beats": 3}, {"beats": 1, "energy": "mid"}, {"beats": 1, "use": "x"}, {"beats": 2, "use": "t"},
+                    {"beats": 1, "land": "kick"}, {"beats": 1, "use": "p", "land": "crash"}, {"beats": 1, "keeps": ["foot"]},
+                    {"beats": 1, "colour": 1}, {"beats": 1, "lanes": lane(pat="nnn")}, {"beats": 1, "lanes": lane(pat="nnnz")},
+                    {"beats": 1, "lanes": lane(**{"from": "0000"})}, {"beats": 1, "lanes": lane(lane="shaker")},
+                    {"beats": 1, "lanes": lane(), "keeps": ["hand"]},
+                    {"beats": 1, "lanes": lane(lane="clap"), "keeps": ["hand"]},
+                    {"beats": 1, "lanes": lane(pat="...n", roll="...t")},
+                    {"beats": 1, "lanes": lane(pat="n.n.", roll="tt..")},
+                    {"beats": 1, "lanes": lane(pat="nn..", roll="t...")},
+                    {"beats": 1, "lanes": lane(lane="time", pat="o...", roll="2...")},
+                    {"beats": 1, "lanes": lane(roll="6666")}, {"beats": 1, "lanes": lane(lane="kick", pat="nnn.")}):
+            self.refused(bad)
+
+    def test_beside_the_groove(self):
+        self.refused({"beats": 1, "lanes": [{"lane": "time", "div": 4, "pat": "nnnn", "base": "ride"}]})
+        self.refused({"beats": 1, "keeps": ["kick", "hand", "time"]})  # the button would do nothing
+        self.assertTrue(any("row" in x for x in self.refused(  # the groove's kick on 12 runs into it
+            {"beats": 1, "lanes": [{"lane": "kick", "div": 4, "pat": "nn.."}]})))
+        three = {"beats": 1, "lanes": [{"lane": "hand", "div": 3, "pat": "nna"}]}
+        self.assertEqual(self.errors({"x": three}), [])
+        self.refused(three, swing=58)
+
+    def test_the_set(self):
+        self.assertTrue(self.errors(users=("one", "other")))
+        self.assertTrue(self.errors(names=["bar", "turn"]))  # half is nobody's
+        self.assertTrue(self.made({"turn": self.TURN, "half": self.HALF})[1].errors)  # none for an early press
+        self.assertTrue(self.made({"bar": self.BAR, "turn": self.TURN})[1].errors)  # none for fillEvery
+        self.assertTrue(self.made({"bar": self.BAR, "half": self.HALF})[1].errors)  # none for turnBeats
+        self.assertTrue(self.errors(turnBeats=[0, 2, 2]))
+        self.assertTrue(self.errors(bars=2, fillEvery=[0, 7, 8]))
+        self.assertEqual(self.errors(bars=2), [])
+        self.assertTrue(self.errors({f"t{k}": self.TURN for k in range(4)}))  # seven
+        self.assertTrue(self.errors({"bar 2": {**self.BAR, "use": "q"}}))
+
+    def test_general_fills_of_older_songs(self):
+        rep = df.Report()
+        kick = [{"lane": "kick", "div": 4, "pat": "n... .... n... ...."}]
+        g = {"div": 4, "bars": 1, "fillBank": "rock", "fillEvery": [0, 8, 8], "lanes": kick, "fills": ["x"]}
+        self.assertEqual(df.expand("g", g, {}, rep).general_every, 8)
+        self.assertIsNone(df.expand("g", {**g, "generalEvery": 0}, {}, rep).family)
+        self.assertEqual(rep.errors, [])
+        df.expand("g", {**{k: v for k, v in g.items() if k != "fills"}, "generalEvery": 4}, {}, rep)
+        self.assertTrue(rep.errors)
 
 
 class Shapes(unittest.TestCase):

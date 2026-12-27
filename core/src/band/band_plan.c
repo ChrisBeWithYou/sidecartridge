@@ -855,14 +855,17 @@ static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan 
         fold_walk(line);
 }
 
-static void build_drummer(sc_band_drummer *d, const sc_seat *st, int seat, int32_t loop_ticks)
+static void build_drummer(sc_band_drummer *d, const sc_song *song, int seat, int32_t loop_ticks)
 {
+    const sc_seat *st = &song->seats[seat];
     d->loop_ticks = loop_ticks;
     d->seed = st->take_seed;
     d->groove = (uint8_t)(st->feel.pattern - 1);
     d->seat = (uint8_t)seat;
     d->human_pct = (uint8_t)(st->feel.loose_ms >= 8 ? 100 : st->feel.loose_ms * 100 / 8);
     d->flags = SC_BAND_DRUMS_CRASH_WRAP; /* the loop is circular */
+    if (song->own_fills)
+        d->flags |= SC_BAND_DRUMS_OWN_FILLS;
     d->density = (uint8_t)(1 + sc_band_tier_of_busy(st->feel.busy));
 }
 
@@ -907,7 +910,7 @@ static uint8_t bass_line(sc_band_plan *plan, const sc_song *song, uint8_t figure
         memset(&d, 0, sizeof d);
         d.groove = SC_BAND_NONE;
         if (seat >= 0 && song->seats[seat].enabled && song->seats[seat].feel.pattern > 0)
-            build_drummer(&d, &song->seats[seat], seat, plan->tl.total_ticks);
+            build_drummer(&d, song, seat, plan->tl.total_ticks);
         sc_band_bare_drums_build(&kit, &d);
         sc_band_bare_bass(&plan->bass[i], &plan->tl, song->frames, &kit);
     }
@@ -1036,7 +1039,7 @@ static void plan_build(sc_band_plan *plan, const sc_song *song, bool same)
             sp->index = bass_line(plan, song, (uint8_t)entry, st->take_seed, bare);
         } else if (st->role == SC_SEAT_DRUMS && entry < SC_BAND_DRUM_COUNT) {
             sp->play = SC_BAND_PLAY_DRUMS;
-            build_drummer(&sp->drummer, st, p, plan->tl.total_ticks);
+            build_drummer(&sp->drummer, song, p, plan->tl.total_ticks);
             if (bare) {
                 sp->play = SC_BAND_PLAY_BARE_DRUMS;
                 sc_band_bare_drums_build(&sp->take.bare, &sp->drummer);
@@ -1508,13 +1511,39 @@ int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first
     memset(&d, 0, sizeof d);
     if (max < 2)
         return 0;
-    build_drummer(&d, &song->seats[seat], seat, (int32_t)sc__song_total_ticks(song));
+    const int64_t total = sc__song_total_ticks(song);
+    build_drummer(&d, song, seat, (int32_t)total);
     int n = sc_band_drums_live_fill(&d, from, first, end, energy, out, max - 2);
     sc_band_touch_build(&touch, song, seat);
     sc_band_touch_drums(&touch, &d, NULL, true, out, n, sample_rate);
-    for (int i = 0; i < n; ++i)
+    bool rolls = false;
+    for (int i = 0; i < n; ++i) {
+        const int64_t stop = out[i].tick + out[i].length_ticks;
         out[i].tick = sc_band_live_tick(song, seat, out[i].tick);
+        if (!out[i].roll)
+            continue;
+        rolls = true; /* its hits share the time from where it starts to where it ends as played */
+        out[i].length_ticks = (int32_t)((stop < total ? sc_band_live_tick(song, seat, stop) : total) - out[i].tick);
+    }
+    if (rolls) { /* only an own fill has some, and it has room for all its hits */
+        sc_note written[SC_BAND_FILL_HITS_MAX + 4]; /* a kick on every beat may be added */
+        const int count = n < (int)(sizeof written / sizeof written[0]) ? n : (int)(sizeof written / sizeof written[0]);
+        memcpy(written, out, (size_t)count * sizeof written[0]);
+        n = 0;
+        for (int i = 0; i < count && n < max - 2; ++i) {
+            out[n] = written[i];
+            n += sc_band_drums_unroll(out + n, 1, max - 2 - n);
+        }
+    }
     n += sc_band_drums_landing(&d, end, bar_line, energy, out + n);
     scale_velocity(out, n, tier_vel_pct(&song->seats[seat]));
     return n;
+}
+
+sc_band_press sc_band_live_press(const sc_song *song, int seat, int64_t first, int64_t end, int energy)
+{
+    sc_band_drummer d;
+    memset(&d, 0, sizeof d);
+    build_drummer(&d, song, seat, (int32_t)sc__song_total_ticks(song));
+    return sc_band_drums_press(&d, first, end, energy);
 }

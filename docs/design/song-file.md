@@ -1,6 +1,6 @@
 # Song files
 
-Status: specification, format version 1.3. The code is `tools/song/` (`song_file.h`), shared by the
+Status: specification, format version 1.4. The code is `tools/song/` (`song_file.h`), shared by the
 application and `sc_render`; `tests/test_song_file.c` tests it. A complete example is
 [song-example.song](song-example.song). That test loads it and checks that saving it again gives the
 same bytes.
@@ -12,7 +12,7 @@ names end in `.song`.
 ## 1. The file
 
 ```
-sidecartridge song 1.3
+sidecartridge song 1.4
 name = Rainy street
 key = C minor
 style = soul
@@ -76,7 +76,7 @@ The warning is there so that the application can say so before somebody saves ov
 
 The minor version goes up when keys are added. A new key must have a default that leaves older songs
 sounding as they did: that is how an older file is brought up to date, and nothing else is needed for
-it. `newer-parts` and `swing-ease` are examples: a file without them plays the older parts.
+it. `newer-parts`, `style-fills` and `swing-ease` are examples: a file without them plays the older parts.
 
 The major version goes up when the meaning of something that is there changes, or when a chord can
 hold something it could not. The reader then has to translate files of the older major version. There
@@ -90,6 +90,7 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 | 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept. `melody-frozen`. A file without it has the melody buttons follow the chord |
 | 1.2 | `plain-drummer`. A file without it has the full drummer |
 | 1.3 | `arp-rate`. A file without it has the chip's own speed, which matters only to a seat whose chords come from one voice. Also `pump`, `pump-release`, `pump-every-beat`, the seats' `pump` and `swell-...`, `drag-least` and `drag-most`, and the band's `set-pump`. A file without them has no pump, no swell and no drag, and nobody has set PUMP by hand |
+| 1.4 | `style-fills`. A file without it has the general fills everywhere, also in a style that has fills of its own by now, so an older song keeps its drummer. A new song in the application has it on |
 
 ## 4. Every field
 
@@ -107,6 +108,7 @@ makes of them is stored (it takes a pan of 120 for 100).
 | `swing_grid` | `swing-grid` | 8 or 16 | 16 |
 | `swing_ease` | `swing-ease` | yes, no | no |
 | `drums_next` | `newer-parts` | yes, no | no |
+| `own_fills` | `style-fills` | yes, no. The drummer plays the fills written for his groove, where it has some | no |
 | `tone`, `space` | `tone`, `space` | -100 to 100 | 0 |
 | `pump` | `pump` | -100 to 100, like `tone` and `space` | 0 |
 | `pump_release` | `pump-release` | 0 to 255 percent of a beat; 0 counts as 75 | 0 |
@@ -295,7 +297,7 @@ with the reason, and names ending in `.song.txt`, which it does not load.
 - `--song FILE` renders a saved song. Options given with it change it, wherever they stand on the
   line: `--engine`, `--bpm`, `--prog`, `--comp`, `--richness`, `--echo`, `--ensemble`, `--width`,
   `--tone`, `--sweep`, `--room`, `--song-tone`, `--space`, `--pump`, `--hardware`, `--voice`, `--drums` and `--take`.
-- `--style`, `--tier`, `--feel`, `--drums-next`, `--sounds` and `--kit` are refused with it. They set
+- `--style`, `--tier`, `--feel`, `--drums-next`, `--style-fills`, `--sounds` and `--kit` are refused with it. They set
   up another band, and it would be a guess which of the song's own settings should survive that.
 - `--take N` is take N of the song, whichever take was saved. Without it the saved take is rendered.
 - The drummer is in the file as he was when the song was saved, and as always he is rendered only if

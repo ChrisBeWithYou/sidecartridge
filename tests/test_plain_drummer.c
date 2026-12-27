@@ -90,7 +90,10 @@ static void test_notes(int style)
                 }
             }
         }
-    CHECK_MSG(full_fills > 0 || (style == SC_BAND_STYLE_techno && without_fills(style)),
+    /* techno has none on purpose, the others until they have fills of their own: the general ones do not suit them */
+    const bool none = style == SC_BAND_STYLE_techno || style == SC_BAND_STYLE_amapiano ||
+                      style == SC_BAND_STYLE_reggaeton || style == SC_BAND_STYLE_cumbia || style == SC_BAND_STYLE_salsa;
+    CHECK_MSG(full_fills > 0 || (none && without_fills(style)),
               "%s: the full drummer has no fills either", sc_style_id(style));
 }
 

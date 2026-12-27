@@ -1034,39 +1034,44 @@ void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d)
     const drum_tier in = { g, tier };
     const drum_tier *other = tier != SC_BAND_TIER_GROOVE &&
                              (sc_band_drum_infos[d->groove].flags & SC_BAND_INFO_TIERED) ? &in : NULL;
+    const bool own = sc_band_drums_own(d);
+    const bool turns = own ? sc_band_drums_own_pick(d, 0, true) != 0 : sc_band_drums_turns(d->groove);
     out->phrased = 1;
     for (int bar = 0; bar < bars; ++bar) {
         const sc_band_form_part part = sc_band_form(bar, bars);
         const move *m[2] = { NULL, NULL };
         edit_list list = { out->bar[bar], 0 };
         out->like[bar] = (uint8_t)sc_band_form_like(bar, bars);
-        /* A short loop comes round without a crash: an open hat on the one says it. */
-        if (bar == 0 && bars > 2 && bars < SC_BAND_DRUM_FILL_EVERY && full &&
-            sc_band_drums_turns(d->groove) && on_the_one(g, tier, HH)) {
+        /* A short loop comes round without a crash: an open hat on the one says it. An own turn says
+         * itself what it lands on. */
+        if (bar == 0 && bars > 2 && bars < SC_BAND_DRUM_FILL_EVERY && full && turns && !own &&
+            on_the_one(g, tier, HH)) {
             add(&list, 0, 0, HH);
             add(&list, 0, HN, OH);
         }
         if (sc_band_drums_is_fill(d, bar)) {
-            if (!home)
+            if (own) /* and no moves in its bar: the style wrote the end of it */
+                out->turn[bar] = sc_band_drums_own_pick(d, bar, false);
+            else if (!home)
                 m[0] = pick(k_drums, count, g->fill, FILL, 48, d->seed, d->seat, bar, STREAM_MOVE,
                             NULL, NULL);
         } else if (part == SC_BAND_FORM_TURN) {
-            if (bars > 2 && (full || bar < bars - 1) && sc_band_drums_turns(d->groove))
-                out->turn[bar] = (uint8_t)(1u + (sc_note_hash(d->seed, d->seat, 0, 0,
-                                                              STREAM_DRUM_TURN) >> 16) %
-                                                    SC_BAND_DRUM_TURNS);
+            if (bars > 2 && (full || bar < bars - 1) && turns)
+                out->turn[bar] = own ? sc_band_drums_own_pick(d, bar, true)
+                                     : (uint8_t)(1u + (sc_note_hash(d->seed, d->seat, 0, 0, STREAM_DRUM_TURN) >> 16) %
+                                                          SC_BAND_DRUM_TURNS);
             else
                 m[0] = pick(k_drums, count, d->groove, END, 48, d->seed, d->seat, part,
                             STREAM_MOVE, NULL, other);
         } else {
-            const move *own = home ? NULL : pick(k_drums, count, d->groove, ANY, 48, d->seed,
-                                                 d->seat, SC_BAND_FORM_A, STREAM_MOVE, NULL,
-                                                 other);
+            const move *often = home ? NULL : pick(k_drums, count, d->groove, ANY, 48, d->seed,
+                                                   d->seat, SC_BAND_FORM_A, STREAM_MOVE, NULL,
+                                                   other);
             if (part == SC_BAND_FORM_ANSWER)
                 m[0] = pick(k_drums, count, d->groove, ANY, 48, d->seed, d->seat, part,
-                            STREAM_MOVE, own, other);
+                            STREAM_MOVE, often, other);
             if (part == SC_BAND_FORM_A || busy)
-                m[1] = own;
+                m[1] = often;
         }
         for (int j = 0; j < 2; ++j)
             for (int k = 0; m[j] && k < m[j]->n; ++k)

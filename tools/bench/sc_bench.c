@@ -178,6 +178,7 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
      * puts a converter in every voice and a board behind every seat. So far that is the cheaper way on every
      * chip; it has variants of its own so that this is seen and not assumed. */
     song->hardware = v >= SC_BENCH_CHIP_HW;
+    song->own_fills = 1; /* the groove's have as many hits as a fill may */
     song->tempo_bpm = BENCH_TEMPO;
     /* The longest loop with as many chords as a song holds: the same ones over and over, a bar each. */
     for (int i = song->chord_count; i < SC_MAX_CHORDS; ++i)

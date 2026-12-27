@@ -2,7 +2,7 @@
  * file, and makes every kind of print.
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
- *             [--feel N] [--drums-next] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N]
+ *             [--feel N] [--drums-next] [--style-fills] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N]
  *             [--drums | --plain-drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N] [--pump N]
  *             [--tape N] [--vinyl N] [--hardware 0|1] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
@@ -38,7 +38,7 @@ static void usage(void)
             "                 [--engine chip|fm|wave|sid|quad] [--bpm N] [--comp N] [--richness N] [--drums | --plain-drums] [--echo N]\n"
             "                 [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N]\n"
             "                 [--space N] [--tape N] [--vinyl N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
-            "                 [--feel N] [--drums-next] [--hardware 0|1]\n"
+            "                 [--feel N] [--drums-next] [--style-fills] [--hardware 0|1]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --song FILE [options]\n"
             "       sc_render --save-song FILE [--replace] [the options above]\n"
@@ -64,6 +64,8 @@ static void usage(void)
             "              says another\n"
             "  --drums-next  give a feel its newer grooves and parts where it has some (marked + in --list,\n"
             "              with the newer tempo range where it differs)\n"
+            "  --style-fills  the drummer plays the fills written for his groove, where it has some, as in a\n"
+            "              new song of the application; without it the general ones\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
             "  --engine E  sound engine for every seat: chip (default), fm, wave, sid or quad\n"
             "  --bpm N     tempo, 20 to 400\n"
@@ -120,7 +122,7 @@ static void usage(void)
             "              their order: --engine --bpm --prog --style-prog --comp --arp-rate --richness --echo --ensemble --width\n"
             "              --tone --sweep --room --song-tone --space --pump --hardware --voice --drums --take. Those that would\n"
             "              put another band in its place do not go with it: --style --tier --feel\n"
-            "              --drums-next --plain-drums --sounds --kit\n"
+            "              --drums-next --style-fills --plain-drums --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
             "              prints, but for one-shots, which are made all the same; without --print,\n"
             "              --live \"unmute:SEAT@1.1.1\" lets one in (the drummer needs --drums as well,\n"
@@ -995,7 +997,7 @@ int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, arp_rate = -1, session = 0, take = 0, feel = -1, sweep = -1;
     long tape = -1, vinyl = -1, hardware = -1; /* -1: as the song has it */
-    int kit_only = 0, drums = 0, plain = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
+    int kit_only = 0, drums = 0, plain = 0, next = 0, own_fills = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0, pump = -1.0;
     unsigned rate = 0;
@@ -1121,6 +1123,8 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--drums-next")) {
             next = 1;
+        } else if (!strcmp(argv[i], "--style-fills")) {
+            own_fills = 1;
         } else if (!strcmp(argv[i], "--feel") && i + 1 < argc) {
             char *end;
             feel = strtol(argv[++i], &end, 10);
@@ -1201,9 +1205,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: give only one of --bars, --loops and --kit\n");
         return 2;
     }
-    if (song_path && (style >= 0 || tier >= 0 || feel >= 0 || next || sounds || kit_only)) {
+    if (song_path && (style >= 0 || tier >= 0 || feel >= 0 || next || own_fills || sounds || kit_only)) {
         fprintf(stderr, "sc_render: --song brings its own band: no --style, --tier, --feel, --drums-next, "
-                        "--sounds or --kit with it\n");
+                        "--style-fills, --sounds or --kit with it\n");
         return 2;
     }
     if (save_path && (kit_only || take > 999999999)) {
@@ -1229,8 +1233,8 @@ int main(int argc, char **argv)
         if (feel < 0 && !start && style == own.style)
             feel = own.feels[0];
     }
-    if (style < 0 && !song_path && (tier >= 0 || feel >= 0 || drums || sounds || next)) {
-        fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next and --sounds need --style\n");
+    if (style < 0 && !song_path && (tier >= 0 || feel >= 0 || drums || sounds || next || own_fills)) {
+        fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next, --style-fills and --sounds need --style\n");
         return 2;
     }
     if (plain && (song_path || !sc_style_has_plain_drummer(style, feel < 0 ? sc_style_default_feel(style, next) : feel))) {
@@ -1334,6 +1338,7 @@ int main(int argc, char **argv)
     if (style >= 0) {
         int tempo[3];
         demo.drums_next = (uint8_t)next;
+        demo.own_fills = (uint8_t)own_fills;
         sc_song_apply_style(&demo, style, (int)feel, tier < 0 ? 1 : tier, false);
         if (sc_style_feel_tempo(style, demo.feel, next != 0, tempo)) {
             /* a style's progression keeps its tempo where the feel allows it, whoever's band this is */

@@ -8,25 +8,29 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 215
-#define EXPECT_COMP_POOL 4244
-#define EXPECT_BASS 173
-#define EXPECT_BASS_POOL 3652
+#define EXPECT_COMP 245
+#define EXPECT_COMP_POOL 4956
+#define EXPECT_BASS 207
+#define EXPECT_BASS_POOL 4644
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
-#define EXPECT_STYLE 44
-#define EXPECT_RECIPE 479
-#define EXPECT_FEEL 96
+#define EXPECT_STYLE 49
+#define EXPECT_RECIPE 539
+#define EXPECT_FEEL 109
 #define EXPECT_CELL 9
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
-#define EXPECT_DRUM 183
-#define EXPECT_DRUM_LANES 1001
+#define EXPECT_DRUM 217
+#define EXPECT_DRUM_LANES 1188
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 20996
-#define EXPECT_STYLE_FEELS 177
+#define EXPECT_DRUM_POOL 24676
+#define EXPECT_STYLE_FEELS 197
+#define EXPECT_FILL 12
+#define EXPECT_FILL_LANES 24
+#define EXPECT_FILL_POOL 230
+#define EXPECT_FILL_IDS 28
 #define EXPECT_FEEL_NEXTS 32
 
 static size_t g_string_bytes = 0;
@@ -513,9 +517,64 @@ static void report_size(void)
                   sizeof sc_band_drum_grooves + sizeof sc_band_drum_hit_pct +
                   sizeof sc_band_drum_lane_tiers + sizeof sc_band_drum_infos +
                   sizeof sc_band_style_feels + sizeof sc_band_feel_nexts +
-                  sizeof sc_band_style_default + sizeof sc_band_bass_lens;
+                  sizeof sc_band_style_default + sizeof sc_band_bass_lens +
+                  sizeof sc_band_fill_defs + sizeof sc_band_fill_lanes + sizeof sc_band_fill_steps +
+                  sizeof sc_band_fill_ids + sizeof sc_band_groove_fills;
     printf("band tables const size: %zu bytes of tables + %zu bytes of strings = %zu bytes\n",
            data, g_string_bytes, data + g_string_bytes);
+}
+
+_Static_assert(SC_BAND_FILL_DEF_COUNT == EXPECT_FILL && SC_BAND_FILL_LANE_COUNT == EXPECT_FILL_LANES &&
+               SC_BAND_FILL_POOL == EXPECT_FILL_POOL && SC_BAND_FILL_ID_COUNT == EXPECT_FILL_IDS,
+               "the fills differ from the generator summary");
+
+/* The fills written for grooves: laid out in order, hits and rolls known, the limits kept. */
+static void test_own_fills(void)
+{
+    int lane = 0, step = 0, id = 0;
+    for (int i = 0; i < SC_BAND_FILL_DEF_COUNT; ++i) {
+        const sc_band_fill_def *f = &sc_band_fill_defs[i];
+        int hits = 0;
+        CHECK(f->beats == 1 || f->beats == 2 || f->beats == 4);
+        CHECK(f->use >= 1 && f->use <= 7 && f->low <= 1 && f->crash <= 1 && !(f->keeps >> SC_BAND_DV_SHAKER));
+        CHECK(!(f->use & SC_BAND_FILL_TURN) || f->beats == 1);
+        CHECK(f->lane_offset == lane && lane + f->lane_count <= SC_BAND_FILL_LANE_COUNT);
+        for (; lane < f->lane_offset + f->lane_count; ++lane) {
+            const sc_band_drum_lane *l = &sc_band_fill_lanes[lane];
+            CHECK(l->offset == step && l->steps == l->div * f->beats && (l->div == 3 || l->div == 4));
+            CHECK(l->voice <= SC_BAND_DV_CLAP && l->vel_pct >= 1 && l->vel_pct <= 100);
+            CHECK(!(f->keeps >> l->voice & 1u));
+            for (int k = 0; k < l->steps; ++k, ++step) {
+                const uint8_t s = sc_band_fill_steps[step], r = (uint8_t)(s >> 3);
+                CHECK((s & 7u) < SC_BAND_HIT_COUNT && (r & 7u) < SC_BAND_ROLL_COUNT && ((s & 7u) || !r));
+                CHECK(k + sc_band_roll_steps(r) <= l->steps);
+                hits += (s & 7u) ? sc_band_roll_hits(r) : 0;
+            }
+        }
+        CHECK(hits <= SC_BAND_FILL_HITS_MAX);
+    }
+    CHECK(lane == SC_BAND_FILL_LANE_COUNT && step == SC_BAND_FILL_POOL);
+    for (int g = 0; g < SC_BAND_DRUM_COUNT; ++g) {
+        const sc_band_groove_fill_list *l = &sc_band_groove_fills[g];
+        const uint8_t *turn = sc_band_drum_infos[g].turn_beats, *every = sc_band_drum_infos[g].fill_every;
+        unsigned use = 0, bar_long = 0;
+        CHECK(l->count <= SC_BAND_GROOVE_FILLS_MAX && (l->count == 0 || l->offset == id));
+        for (int k = 0; k < l->count; ++k, ++id) {
+            CHECK(sc_band_fill_ids[id] < SC_BAND_FILL_DEF_COUNT);
+            const sc_band_fill_def *f = &sc_band_fill_defs[sc_band_fill_ids[id]];
+            use |= f->use;
+            bar_long |= f->use & SC_BAND_FILL_PRESS && f->beats == 4;
+        }
+        for (int t = 0; t < 3 && l->count; ++t) {
+            CHECK(turn[t] == 0 || (turn[t] == 1 && use & SC_BAND_FILL_TURN));
+            CHECK(every[t] == 0 || (every[t] % sc_band_drum_grooves[g].bars == 0 && use & SC_BAND_FILL_AUTO));
+        }
+        CHECK(!(use & SC_BAND_FILL_PRESS) || bar_long); /* an early press needs one */
+    }
+    CHECK(id == SC_BAND_FILL_ID_COUNT);
+    printf("own fills: %d, %d bytes\n", SC_BAND_FILL_DEF_COUNT,
+           (int)(sizeof sc_band_fill_defs + sizeof sc_band_fill_lanes + sizeof sc_band_fill_steps +
+                 sizeof sc_band_fill_ids + sizeof sc_band_groove_fills));
 }
 
 int main(void)
@@ -526,6 +585,7 @@ int main(void)
     test_progression_spots();
     test_styles_and_recipes();
     test_drums();
+    test_own_fills();
     test_style_feels();
     test_small_tables();
     report_size();

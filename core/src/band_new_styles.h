@@ -13,7 +13,9 @@
     104, 213, 126, 216, 85, 94, 129, 95, 112, 191, 242, 156, 177, 128, 202, 187, 80, 86, 211, \
     267, 134, 181, 194, 88, 150, 167, 236, 123, 264, 169, 172, 156, 196, 188, 208, 115, 147, \
     122, 180, 187, 172, 133, 127, 167, 202, 239, 167, 142, 154, 185, 205, 115, 235, 233, 128, \
-    174, 187, 145, 155, 102, 246, 253, 110, 139, 82, 172, 203, 72, 86
+    174, 187, 145, 155, 102, 246, 253, 110, 139, 82, 198, 209, 139, 204, 125, 242, 216, 218, \
+    182, 193, 201, 311, 110, 238, 111, 187, 257, 193, 161, 224, 236, 229, 101, 147, 252, 243, \
+    264, 235, 191, 265, 172, 203, 72, 86
 
 /* the same for the bass figures */
 #define SC_NEW_STYLES_BASS_LOUD \
@@ -22,7 +24,9 @@
     168, 174, 182, 167, 197, 188, 128, 141, 180, 179, 149, 161, 164, 201, 200, 200, 170, 161, \
     157, 174, 119, 146, 148, 153, 169, 167, 137, 141, 130, 144, 148, 181, 183, 174, 169, 189, \
     184, 198, 188, 174, 83, 115, 122, 196, 185, 150, 152, 164, 153, 127, 145, 97, 136, 157, \
-    169, 147, 151, 152, 136, 135, 137, 180, 182, 137, 171, 170, 170, 170
+    169, 147, 151, 152, 136, 135, 137, 167, 171, 178, 170, 163, 124, 150, 151, 156, 163, 139, \
+    146, 127, 145, 168, 154, 170, 163, 176, 184, 189, 164, 196, 195, 187, 195, 204, 195, 186, \
+    145, 192, 187, 190, 175, 180, 182, 137, 171, 170, 170, 170
 
 /* 0 to 2 */
 #define SC_NEW_STYLES_RICHNESS \
@@ -30,7 +34,8 @@
     [SC_BAND_STYLE_rnb] = 2, [SC_BAND_STYLE_chiptune] = 0, [SC_BAND_STYLE_film_score] = 0, \
     [SC_BAND_STYLE_ambient] = 1, [SC_BAND_STYLE_boogie] = 1, [SC_BAND_STYLE_uk_garage] = 0, \
     [SC_BAND_STYLE_jungle] = 0, [SC_BAND_STYLE_electro] = 0, [SC_BAND_STYLE_techno] = 0, \
-    [SC_BAND_STYLE_trance] = 0,
+    [SC_BAND_STYLE_trance] = 0, [SC_BAND_STYLE_afropop] = 1, [SC_BAND_STYLE_amapiano] = 0, \
+    [SC_BAND_STYLE_reggaeton] = 0, [SC_BAND_STYLE_cumbia] = 0, [SC_BAND_STYLE_salsa] = 0,
 
 /* chords, section, arp, lead */
 #define SC_NEW_STYLES_ECHO \
@@ -40,7 +45,9 @@
     }, [SC_BAND_STYLE_ambient] = { 35, 12, 35, 45 }, [SC_BAND_STYLE_boogie] = { 18, 0, 22, 28 \
     }, [SC_BAND_STYLE_uk_garage] = { 18, 0, 25, 30 }, [SC_BAND_STYLE_jungle] = { 38, 0, 30, 38 \
     }, [SC_BAND_STYLE_electro] = { 18, 0, 30, 30 }, [SC_BAND_STYLE_techno] = { 28, 0, 30, 30 }, \
-    [SC_BAND_STYLE_trance] = { 12, 0, 35, 40 },
+    [SC_BAND_STYLE_trance] = { 12, 0, 35, 40 }, [SC_BAND_STYLE_afropop] = { 10, 0, 24, 28 }, \
+    [SC_BAND_STYLE_amapiano] = { 12, 0, 25, 35 }, [SC_BAND_STYLE_reggaeton] = { 10, 0, 28, 30 \
+    }, [SC_BAND_STYLE_cumbia] = { 8, 0, 12, 18 }, [SC_BAND_STYLE_salsa] = { 0, 0, 12, 15 },
 
 /* section, chords */
 #define SC_NEW_STYLES_ENSEMBLE \
@@ -50,7 +57,9 @@
     [SC_BAND_STYLE_ambient] = { 60, 30 }, [SC_BAND_STYLE_boogie] = { 40, 30 }, \
     [SC_BAND_STYLE_uk_garage] = { 40, 0 }, [SC_BAND_STYLE_jungle] = { 50, 20 }, \
     [SC_BAND_STYLE_electro] = { 30, 0 }, [SC_BAND_STYLE_techno] = { 35, 0 }, \
-    [SC_BAND_STYLE_trance] = { 60, 45 },
+    [SC_BAND_STYLE_trance] = { 60, 45 }, [SC_BAND_STYLE_afropop] = { 30, 15 }, \
+    [SC_BAND_STYLE_amapiano] = { 40, 25 }, [SC_BAND_STYLE_reggaeton] = { 40, 20 }, \
+    [SC_BAND_STYLE_cumbia] = { 0, 0 }, [SC_BAND_STYLE_salsa] = { 20, 0 },
 
 /* chords, section, arp, bars of a sweep */
 #define SC_NEW_STYLES_TONE \
@@ -60,7 +69,9 @@
     [SC_BAND_STYLE_ambient] = { 20, 35, 20, 8 }, [SC_BAND_STYLE_boogie] = { 5, 20, 10, 0 }, \
     [SC_BAND_STYLE_uk_garage] = { 12, 42, 20, 0 }, [SC_BAND_STYLE_jungle] = { 15, 40, 20, 0 }, \
     [SC_BAND_STYLE_electro] = { 0, 20, 0, 0 }, [SC_BAND_STYLE_techno] = { 40, 45, 30, 8 }, \
-    [SC_BAND_STYLE_trance] = { 5, 30, 15, 8 },
+    [SC_BAND_STYLE_trance] = { 5, 30, 15, 8 }, [SC_BAND_STYLE_afropop] = { 12, 40, 10, 0 }, \
+    [SC_BAND_STYLE_amapiano] = { 18, 40, 15, 0 }, [SC_BAND_STYLE_reggaeton] = { 15, 35, 5, 0 }, \
+    [SC_BAND_STYLE_cumbia] = { 5, 20, 5, 0 }, [SC_BAND_STYLE_salsa] = { 5, 20, 10, 0 },
 
 /* chords, section, arp, lead, drums */
 #define SC_NEW_STYLES_ROOM \
@@ -71,7 +82,10 @@
     = { 15, 25, 20, 25, 15 }, [SC_BAND_STYLE_uk_garage] = { 20, 35, 20, 25, 12 }, \
     [SC_BAND_STYLE_jungle] = { 25, 40, 30, 30, 20 }, [SC_BAND_STYLE_electro] = { 10, 25, 20, \
     20, 8 }, [SC_BAND_STYLE_techno] = { 25, 35, 25, 25, 12 }, [SC_BAND_STYLE_trance] = { 30, \
-    45, 25, 35, 10 },
+    45, 25, 35, 10 }, [SC_BAND_STYLE_afropop] = { 18, 30, 22, 28, 12 }, \
+    [SC_BAND_STYLE_amapiano] = { 28, 45, 30, 35, 20 }, [SC_BAND_STYLE_reggaeton] = { 25, 35, \
+    25, 25, 10 }, [SC_BAND_STYLE_cumbia] = { 20, 30, 25, 25, 20 }, [SC_BAND_STYLE_salsa] = { \
+    18, 30, 25, 25, 22 },
 
 /* 0 to 100 */
 #define SC_NEW_STYLES_WIDTH \
@@ -79,7 +93,8 @@
     [SC_BAND_STYLE_rnb] = 90, [SC_BAND_STYLE_chiptune] = 55, [SC_BAND_STYLE_film_score] = 95, \
     [SC_BAND_STYLE_ambient] = 100, [SC_BAND_STYLE_boogie] = 75, [SC_BAND_STYLE_uk_garage] = 75, \
     [SC_BAND_STYLE_jungle] = 85, [SC_BAND_STYLE_electro] = 65, [SC_BAND_STYLE_techno] = 70, \
-    [SC_BAND_STYLE_trance] = 90,
+    [SC_BAND_STYLE_trance] = 90, [SC_BAND_STYLE_afropop] = 75, [SC_BAND_STYLE_amapiano] = 80, \
+    [SC_BAND_STYLE_reggaeton] = 75, [SC_BAND_STYLE_cumbia] = 50, [SC_BAND_STYLE_salsa] = 65,
 
 /* what another take may change, comp: rows of band_takes.c */
 #define SC_NEW_STYLES_COMP_MOVES \
@@ -799,6 +814,219 @@
     { SC_BAND_COMP_trance_blips, ANY, 1, { { 15, 0x00, 0 } } }, \
     { SC_BAND_COMP_trance_blips, END, 3, { { 13, 0x85, 0 }, { 14, 0x0B, 0 }, { 15, 0x0A, 0 } } }, \
     { SC_BAND_COMP_trance_blips, END, 2, { { 13, 0x00, 0 }, { 15, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys, ANY, 2, { { 6, 0x00, 0 }, { 7, 0x51, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys, ANY, 1, { { 11, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys, ANY, 2, { { 11, 0x00, 0 }, { 12, 0x51, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys, ANY, 1, { { 14, 0x0D, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys, ANY, 1, { { 3, 0x0D, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys, ANY, 1, { { 6, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys, END, 1, { { 12, 0xE1, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys, END, 1, { { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys_full, ANY, 1, { { 3, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys_full, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys_full, ANY, 1, { { 9, 0x0D, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys_full, ANY, 2, { { 11, 0x00, 0 }, { 12, 0x51, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys_full, ANY, 1, { { 6, 0x61, 0 } } }, \
+    { SC_BAND_COMP_afropop_keys_full, END, 2, { { 12, 0x51, 0 }, { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_afropop_thread, ANY, 1, { { 15, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_thread, ANY, 1, { { 7, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_thread, ANY, 1, { { 2, 0xD5, 0 } } }, \
+    { SC_BAND_COMP_afropop_thread, ANY, 2, { { 5, 0x5A, 0 }, { 7, 0x5B, 0 } } }, \
+    { SC_BAND_COMP_afropop_thread, ANY, 1, { { 10, 0xDD, 0 } } }, \
+    { SC_BAND_COMP_afropop_thread, ANY, 1, { { 13, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_afropop_thread, END, 2, { { 13, 0x55, 0 }, { 15, 0x55, 0 } } }, \
+    { SC_BAND_COMP_afropop_thread, END, 2, { { 13, 0xDD, 0 }, { 15, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_keys, ANY, 1, { { 13, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_keys, ANY, 2, { { 6, 0x00, 0 }, { 7, 0x51, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_keys, ANY, 1, { { 15, 0x01, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_keys, ANY, 1, { { 5, 0x01, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_keys, ANY, 2, { { 10, 0x00, 0 }, { 11, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_keys, END, 2, { { 13, 0x00, 0 }, { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_line, ANY, 1, { { 11, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_line, ANY, 1, { { 8, 0x65, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_line, ANY, 2, { { 4, 0x00, 0 }, { 3, 0xE5, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_line, ANY, 1, { { 14, 0x5B, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_line, ANY, 1, { { 11, 0x6B, 0 } } }, \
+    { SC_BAND_COMP_afropop_coast_line, END, 2, { { 12, 0x55, 0 }, { 14, 0x5B, 0 } } }, \
+    { SC_BAND_COMP_afropop_run_line, ANY, 1, { { 3, 0xDD, 0 } } }, \
+    { SC_BAND_COMP_afropop_run_line, ANY, 1, { { 10, 0xDD, 0 } } }, \
+    { SC_BAND_COMP_afropop_run_line, ANY, 1, { { 1, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_run_line, ANY, 1, { { 7, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_run_line, ANY, 1, { { 13, 0x55, 0 } } }, \
+    { SC_BAND_COMP_afropop_run_line, ANY, 1, { { 15, 0x00, 0 } } }, \
+    { SC_BAND_COMP_afropop_run_line, END, 2, { { 14, 0xDD, 0 }, { 15, 0xDD, 0 } } }, \
+    { SC_BAND_COMP_ama_keys, ANY, 2, { { 7, 0x00, 0 }, { 6, 0x61, 0 } } }, \
+    { SC_BAND_COMP_ama_keys, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_keys, ANY, 1, { { 11, 0x55, 0 } } }, \
+    { SC_BAND_COMP_ama_keys, ANY, 1, { { 7, 0x51, 0 } } }, \
+    { SC_BAND_COMP_ama_keys, ANY, 2, { { 14, 0x00, 0 }, { 13, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_ama_keys, END, 1, { { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_ama_keys, END, 3, { { 10, 0x00, 0 }, { 11, 0x61, 0 }, { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_keys_full, ANY, 1, { { 5, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_keys_full, ANY, 1, { { 11, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_keys_full, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_keys_full, ANY, 2, { { 6, 0x00, 0 }, { 4, 0x55, 0 } } }, \
+    { SC_BAND_COMP_ama_keys_full, ANY, 2, { { 14, 0x00, 0 }, { 13, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_ama_keys_full, END, 1, { { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_ama_keys_full, END, 1, { { 12, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_ama_log_keys, ANY, 1, { { 5, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_log_keys, ANY, 2, { { 5, 0x00, 0 }, { 8, 0x51, 0 } } }, \
+    { SC_BAND_COMP_ama_log_keys, ANY, 1, { { 13, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_log_keys, ANY, 2, { { 13, 0x00, 0 }, { 12, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_ama_log_keys, ANY, 1, { { 8, 0x55, 0 } } }, \
+    { SC_BAND_COMP_ama_log_keys, END, 1, { { 13, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_ama_log_keys, END, 2, { { 13, 0x00, 0 }, { 14, 0x51, 0 } } }, \
+    { SC_BAND_COMP_ama_organ, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_organ, ANY, 2, { { 6, 0x00, 0 }, { 7, 0x51, 0 } } }, \
+    { SC_BAND_COMP_ama_organ, ANY, 1, { { 9, 0x05, 0 } } }, \
+    { SC_BAND_COMP_ama_organ, ANY, 2, { { 11, 0x00, 0 }, { 10, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_ama_organ, ANY, 1, { { 1, 0x05, 0 } } }, \
+    { SC_BAND_COMP_ama_organ, END, 1, { { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_ama_organ, END, 3, { { 13, 0x01, 0 }, { 14, 0x00, 0 }, { 15, 0x51, 0 } } }, \
+    { SC_BAND_COMP_ama_organ_full, ANY, 1, { { 1, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_organ_full, ANY, 1, { { 9, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_organ_full, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_organ_full, ANY, 2, { { 9, 0x00, 0 }, { 8, 0x05, 0 } } }, \
+    { SC_BAND_COMP_ama_organ_full, ANY, 2, { { 6, 0x00, 0 }, { 7, 0x51, 0 } } }, \
+    { SC_BAND_COMP_ama_organ_full, END, 1, { { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_ama_organ_full, END, 3, { { 13, 0x05, 0 }, { 14, 0x00, 0 }, { 15, 0x51, 0 } } }, \
+    { SC_BAND_COMP_ama_hymn, ANY, 1, { { 14, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_ama_hymn, ANY, 2, { { 7, 0x00, 0 }, { 6, 0x21, 0 } } }, \
+    { SC_BAND_COMP_ama_hymn, ANY, 2, { { 10, 0x00, 0 }, { 11, 0x21, 0 } } }, \
+    { SC_BAND_COMP_ama_hymn, ANY, 1, { { 13, 0x55, 0 } } }, \
+    { SC_BAND_COMP_ama_hymn, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_hymn, END, 2, { { 12, 0x21, 0 }, { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_ama_hymn, END, 1, { { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_rgt_hook, ANY, 1, { { 3, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_hook, ANY, 1, { { 10, 0x65, 0 } } }, \
+    { SC_BAND_COMP_rgt_hook, ANY, 1, { { 6, 0xDB, 0 } } }, \
+    { SC_BAND_COMP_rgt_hook, ANY, 2, { { 10, 0x00, 0 }, { 11, 0x6B, 0 } } }, \
+    { SC_BAND_COMP_rgt_hook, ANY, 1, { { 3, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_rgt_hook, ANY, 1, { { 14, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_rgt_hook, END, 1, { { 8, 0x6A, 0 } } }, \
+    { SC_BAND_COMP_rgt_hook, END, 3, { { 8, 0x5B, 0 }, { 11, 0x5A, 0 }, { 14, 0xD5, 0 } } }, \
+    { SC_BAND_COMP_rgt_332, ANY, 1, { { 3, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_332, ANY, 1, { { 11, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_332, ANY, 1, { { 14, 0x55, 0 } } }, \
+    { SC_BAND_COMP_rgt_332, ANY, 1, { { 6, 0x55, 0 } } }, \
+    { SC_BAND_COMP_rgt_332, ANY, 1, { { 11, 0x55, 0 } } }, \
+    { SC_BAND_COMP_rgt_332, END, 1, { { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_rgt_332, END, 2, { { 11, 0x00, 0 }, { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff, ANY, 1, { { 3, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff, ANY, 1, { { 14, 0x0B, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff, ANY, 1, { { 11, 0x0A, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff, ANY, 1, { { 6, 0xDB, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff, ANY, 1, { { 8, 0x0A, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff, END, 2, { { 11, 0x55, 0 }, { 14, 0xD5, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff, END, 2, { { 11, 0x00, 0 }, { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff_full, ANY, 1, { { 2, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff_full, ANY, 1, { { 8, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff_full, ANY, 1, { { 11, 0x0B, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff_full, ANY, 1, { { 14, 0x05, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff_full, ANY, 1, { { 3, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff_full, END, 2, { { 11, 0x01, 0 }, { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_rgt_riff_full, END, 2, { { 11, 0x00, 0 }, { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_half_keys, ANY, 1, { { 11, 0x3A, 0 } } }, \
+    { SC_BAND_COMP_rgt_half_keys, ANY, 1, { { 6, 0x3B, 0 } } }, \
+    { SC_BAND_COMP_rgt_half_keys, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_half_keys, ANY, 1, { { 3, 0x35, 0 } } }, \
+    { SC_BAND_COMP_rgt_half_keys, ANY, 1, { { 11, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_half_keys, END, 1, { { 14, 0xB5, 0 } } }, \
+    { SC_BAND_COMP_rgt_half_keys, END, 2, { { 11, 0x00, 0 }, { 14, 0x3A, 0 } } }, \
+    { SC_BAND_COMP_rgt_island, ANY, 1, { { 3, 0x00, 0 } } }, \
+    { SC_BAND_COMP_rgt_island, ANY, 2, { { 10, 0x00, 0 }, { 11, 0x55, 0 } } }, \
+    { SC_BAND_COMP_rgt_island, ANY, 1, { { 14, 0x55, 0 } } }, \
+    { SC_BAND_COMP_rgt_island, ANY, 1, { { 3, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_rgt_island, ANY, 1, { { 8, 0x55, 0 } } }, \
+    { SC_BAND_COMP_rgt_island, END, 2, { { 11, 0x51, 0 }, { 14, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_rgt_island, END, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift, ANY, 1, { { 7, 0x01, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift, ANY, 1, { { 15, 0x01, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift, ANY, 1, { { 3, 0x05, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift, ANY, 1, { { 11, 0x05, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift, ANY, 1, { { 14, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift, ANY, 1, { { 6, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift, END, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift, END, 2, { { 14, 0xD1, 0 }, { 15, 0x01, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift_full, ANY, 1, { { 7, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift_full, ANY, 1, { { 15, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift_full, ANY, 1, { { 11, 0x05, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift_full, ANY, 1, { { 3, 0x05, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift_full, ANY, 1, { { 14, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift_full, END, 2, { { 14, 0x00, 0 }, { 15, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_lift_full, END, 2, { { 11, 0x01, 0 }, { 15, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_scratch, ANY, 1, { { 3, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_scratch, ANY, 1, { { 11, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_scratch, ANY, 1, { { 7, 0x01, 0 } } }, \
+    { SC_BAND_COMP_cumbia_scratch, ANY, 1, { { 15, 0x05, 0 } } }, \
+    { SC_BAND_COMP_cumbia_scratch, ANY, 1, { { 1, 0x41, 0 } } }, \
+    { SC_BAND_COMP_cumbia_scratch, ANY, 1, { { 9, 0x41, 0 } } }, \
+    { SC_BAND_COMP_cumbia_scratch, END, 2, { { 14, 0x00, 0 }, { 15, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_scratch, END, 2, { { 12, 0x41, 0 }, { 13, 0x41, 0 } } }, \
+    { SC_BAND_COMP_cumbia_heavy, ANY, 1, { { 15, 0x55, 0 } } }, \
+    { SC_BAND_COMP_cumbia_heavy, ANY, 1, { { 14, 0xE1, 0 } } }, \
+    { SC_BAND_COMP_cumbia_heavy, ANY, 1, { { 6, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_cumbia_heavy, ANY, 1, { { 10, 0x51, 0 } } }, \
+    { SC_BAND_COMP_cumbia_heavy, ANY, 1, { { 7, 0x55, 0 } } }, \
+    { SC_BAND_COMP_cumbia_heavy, END, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_heavy, END, 2, { { 14, 0x51, 0 }, { 15, 0x51, 0 } } }, \
+    { SC_BAND_COMP_cumbia_answer, ANY, 1, { { 8, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_answer, ANY, 1, { { 11, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_answer, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_answer, ANY, 2, { { 8, 0x00, 0 }, { 11, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_answer, END, 1, { { 14, 0xE5, 0 } } }, \
+    { SC_BAND_COMP_cumbia_answer, END, 2, { { 10, 0x00, 0 }, { 12, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_cumbia_swirl, ANY, 1, { { 8, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_swirl, ANY, 1, { { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_swirl, ANY, 1, { { 7, 0x00, 0 } } }, \
+    { SC_BAND_COMP_cumbia_swirl, ANY, 1, { { 12, 0x55, 0 } } }, \
+    { SC_BAND_COMP_cumbia_swirl, END, 1, { { 14, 0xED, 0 } } }, \
+    { SC_BAND_COMP_cumbia_swirl, END, 2, { { 12, 0x00, 0 }, { 14, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_verse, ANY, 1, { { 3, 0x21, 0 } } }, \
+    { SC_BAND_COMP_salsa_verse, ANY, 1, { { 5, 0x55, 0 } } }, \
+    { SC_BAND_COMP_salsa_verse, ANY, 1, { { 7, 0x55, 0 } } }, \
+    { SC_BAND_COMP_salsa_verse, ANY, 1, { { 5, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_salsa_verse, ANY, 1, { { 3, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_salsa_verse, END, 1, { { 6, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_salsa_verse, END, 2, { { 5, 0x55, 0 }, { 6, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno, ANY, 1, { { 5, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno, ANY, 1, { { 6, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno, ANY, 1, { { 4, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno, ANY, 1, { { 3, 0xDD, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno, ANY, 1, { { 7, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno, ANY, 2, { { 4, 0x5A, 0 }, { 6, 0x5B, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno, END, 2, { { 6, 0xD1, 0 }, { 7, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno, END, 2, { { 6, 0x5B, 0 }, { 7, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno_full, ANY, 1, { { 4, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno_full, ANY, 1, { { 6, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno_full, ANY, 2, { { 4, 0x00, 0 }, { 6, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno_full, ANY, 2, { { 4, 0x5B, 0 }, { 6, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno_full, ANY, 1, { { 5, 0x5D, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno_full, ANY, 1, { { 3, 0xDD, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno_full, END, 2, { { 6, 0xD1, 0 }, { 7, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_montuno_full, END, 3, { { 4, 0x00, 0 }, { 6, 0x51, 0 }, { 7, 0xD1, 0 } } }, \
+    { SC_BAND_COMP_salsa_mambo, ANY, 1, { { 5, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_mambo, ANY, 1, { { 5, 0x55, 0 } } }, \
+    { SC_BAND_COMP_salsa_mambo, ANY, 1, { { 7, 0x51, 0 } } }, \
+    { SC_BAND_COMP_salsa_mambo, ANY, 1, { { 3, 0xED, 0 } } }, \
+    { SC_BAND_COMP_salsa_mambo, ANY, 1, { { 6, 0xD5, 0 } } }, \
+    { SC_BAND_COMP_salsa_mambo, END, 3, { { 3, 0xD1, 0 }, { 5, 0x51, 0 }, { 6, 0xE1, 0 } } }, \
+    { SC_BAND_COMP_salsa_mambo, END, 2, { { 3, 0xD1, 0 }, { 6, 0xE1, 0 } } }, \
+    { SC_BAND_COMP_salsa_tres, ANY, 1, { { 4, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_salsa_tres, ANY, 1, { { 5, 0x6A, 0 } } }, \
+    { SC_BAND_COMP_salsa_tres, ANY, 1, { { 7, 0xED, 0 } } }, \
+    { SC_BAND_COMP_salsa_tres, ANY, 1, { { 3, 0xED, 0 } } }, \
+    { SC_BAND_COMP_salsa_tres, ANY, 1, { { 6, 0x5B, 0 } } }, \
+    { SC_BAND_COMP_salsa_tres, END, 2, { { 6, 0xED, 0 }, { 7, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_tres, END, 2, { { 5, 0x6D, 0 }, { 6, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_salsa_cha, ANY, 1, { { 1, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_cha, ANY, 1, { { 5, 0x00, 0 } } }, \
+    { SC_BAND_COMP_salsa_cha, ANY, 1, { { 3, 0xDD, 0 } } }, \
+    { SC_BAND_COMP_salsa_cha, ANY, 1, { { 6, 0x5A, 0 } } }, \
+    { SC_BAND_COMP_salsa_cha, ANY, 1, { { 2, 0x5B, 0 } } }, \
+    { SC_BAND_COMP_salsa_cha, ANY, 1, { { 7, 0xDD, 0 } } }, \
+    { SC_BAND_COMP_salsa_cha, END, 2, { { 6, 0xD1, 0 }, { 7, 0x51, 0 } } }, \
+    { SC_BAND_COMP_salsa_cha, END, 2, { { 5, 0x00, 0 }, { 6, 0xD1, 0 } } }, \
     { SC_BAND_COMP_jump_answer, ANY, 2, { { 3, 0x00, 0 }, { 2, 0x01, 0 } } }, \
     { SC_BAND_COMP_jump_answer, ANY, 1, { { 1, 0x01, 0 } } }, \
     { SC_BAND_COMP_jump_answer, ANY, 1, { { 5, 0x01, 0 } } }, \
@@ -1484,6 +1712,240 @@
     { SC_BAND_BASS_trance_psy_full, ANY, 1, { { 15, 10, 1 } } }, \
     { SC_BAND_BASS_trance_psy_full, END, 1, { { 15, APPR, 2 } } }, \
     { SC_BAND_BASS_trance_psy_full, END, 2, { { 14, 12, 2 }, { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing, ANY, 1, { { 3, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing, ANY, 1, { { 6, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing, ANY, 1, { { 14, GONE, 0 } } }, \
+    { SC_BAND_BASS_afropop_sing, ANY, 1, { { 14, 0, 0 } } }, \
+    { SC_BAND_BASS_afropop_sing, ANY, 1, { { 10, 7, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing, ANY, 1, { { 12, 7, 0 } } }, \
+    { SC_BAND_BASS_afropop_sing, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing, END, 2, { { 12, 7, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing_full, ANY, 1, { { 5, GONE, 0 } } }, \
+    { SC_BAND_BASS_afropop_sing_full, ANY, 1, { { 15, GONE, 0 } } }, \
+    { SC_BAND_BASS_afropop_sing_full, ANY, 1, { { 12, 7, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing_full, ANY, 1, { { 3, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing_full, ANY, 1, { { 6, 7, 1 } } }, \
+    { SC_BAND_BASS_afropop_sing_full, END, 2, { { 14, APPR, 1 }, { 15, GONE, 0 } } }, \
+    { SC_BAND_BASS_afropop_sway_sub, ANY, 1, { { 7, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_sway_sub, ANY, 1, { { 7, 12, 1 } } }, \
+    { SC_BAND_BASS_afropop_sway_sub, ANY, 1, { { 7, GONE, 0 } } }, \
+    { SC_BAND_BASS_afropop_sway_sub, ANY, 1, { { 10, 7, 1 } } }, \
+    { SC_BAND_BASS_afropop_sway_sub, ANY, 1, { { 14, 7, 0 } } }, \
+    { SC_BAND_BASS_afropop_sway_sub, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_afropop_coast_bass, ANY, 1, { { 3, GONE, 0 } } }, \
+    { SC_BAND_BASS_afropop_coast_bass, ANY, 1, { { 6, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_coast_bass, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_afropop_coast_bass, ANY, 1, { { 11, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_coast_bass, ANY, 1, { { 14, 0, 0 } } }, \
+    { SC_BAND_BASS_afropop_coast_bass, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_afropop_coast_bass, END, 2, { { 12, 7, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_afropop_run_bass, ANY, 1, { { 3, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_run_bass, ANY, 1, { { 13, GONE, 0 } } }, \
+    { SC_BAND_BASS_afropop_run_bass, ANY, 1, { { 11, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_run_bass, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_afropop_run_bass, ANY, 1, { { 6, 7, 1 } } }, \
+    { SC_BAND_BASS_afropop_run_bass, END, 1, { { 14, APPR, 2 } } }, \
+    { SC_BAND_BASS_afropop_run_bass, END, 2, { { 13, GONE, 0 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_wait, ANY, 1, { { 13, 0, 1 } } }, \
+    { SC_BAND_BASS_ama_wait, ANY, 1, { { 10, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_wait, ANY, 1, { { 13, 7, 1 } } }, \
+    { SC_BAND_BASS_ama_wait, ANY, 1, { { 14, 0, 0 } } }, \
+    { SC_BAND_BASS_ama_wait, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_wait, END, 2, { { 13, 10, 1 }, { 15, APPR, 0 } } }, \
+    { SC_BAND_BASS_ama_log, ANY, 1, { { 13, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_log, ANY, 1, { { 13, GONE, 0 } } }, \
+    { SC_BAND_BASS_ama_log, ANY, 1, { { 6, 0, 1 } } }, \
+    { SC_BAND_BASS_ama_log, ANY, 2, { { 13, 10, 1 }, { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_ama_log, ANY, 1, { { 5, 0, 0 } } }, \
+    { SC_BAND_BASS_ama_log, ANY, 1, { { 15, 0, 0 } } }, \
+    { SC_BAND_BASS_ama_log, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_log, END, 3, { { 13, 12, 1 }, { 14, 10, 1 }, { 15, 7, 1 } } }, \
+    { SC_BAND_BASS_ama_log_full, ANY, 1, { { 5, GONE, 0 } } }, \
+    { SC_BAND_BASS_ama_log_full, ANY, 1, { { 14, GONE, 0 } } }, \
+    { SC_BAND_BASS_ama_log_full, ANY, 1, { { 13, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_log_full, ANY, 1, { { 6, 0, 1 } } }, \
+    { SC_BAND_BASS_ama_log_full, ANY, 1, { { 14, 0, 0 } } }, \
+    { SC_BAND_BASS_ama_log_full, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_log_full, END, 3, { { 13, 7, 1 }, { 14, 0, 1 }, { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_hard, ANY, 1, { { 13, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_hard, ANY, 1, { { 9, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_hard, ANY, 1, { { 15, 0, 0 } } }, \
+    { SC_BAND_BASS_ama_hard, ANY, 1, { { 6, 0, 2 } } }, \
+    { SC_BAND_BASS_ama_hard, ANY, 1, { { 13, 7, 1 } } }, \
+    { SC_BAND_BASS_ama_hard, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_hard, END, 3, { { 13, 12, 2 }, { 14, 0, 1 }, { 15, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_hard_full, ANY, 1, { { 15, GONE, 0 } } }, \
+    { SC_BAND_BASS_ama_hard_full, ANY, 1, { { 13, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_hard_full, ANY, 1, { { 9, GONE, 0 } } }, \
+    { SC_BAND_BASS_ama_hard_full, ANY, 1, { { 7, 0, 1 } } }, \
+    { SC_BAND_BASS_ama_hard_full, ANY, 1, { { 13, 0, 1 } } }, \
+    { SC_BAND_BASS_ama_hard_full, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_hard_full, END, 2, { { 13, 12, 1 }, { 14, 0, 2 } } }, \
+    { SC_BAND_BASS_ama_deep, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_deep, ANY, 1, { { 13, 0, 0 } } }, \
+    { SC_BAND_BASS_ama_deep, ANY, 2, { { 6, GONE, 0 }, { 7, 0, 1 } } }, \
+    { SC_BAND_BASS_ama_deep, ANY, 1, { { 10, 7, 1 } } }, \
+    { SC_BAND_BASS_ama_deep, ANY, 1, { { 14, 10, 0 } } }, \
+    { SC_BAND_BASS_ama_deep, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_deep, END, 1, { { 13, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_deep_full, ANY, 1, { { 3, GONE, 0 } } }, \
+    { SC_BAND_BASS_ama_deep_full, ANY, 1, { { 9, GONE, 0 } } }, \
+    { SC_BAND_BASS_ama_deep_full, ANY, 1, { { 9, 7, 1 } } }, \
+    { SC_BAND_BASS_ama_deep_full, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_deep_full, ANY, 1, { { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_deep_full, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_deep_full, END, 2, { { 13, 12, 1 }, { 15, APPR, 0 } } }, \
+    { SC_BAND_BASS_ama_hymn_bass, ANY, 1, { { 13, 7, 1 } } }, \
+    { SC_BAND_BASS_ama_hymn_bass, ANY, 1, { { 13, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_hymn_bass, ANY, 1, { { 14, 0, 0 } } }, \
+    { SC_BAND_BASS_ama_hymn_bass, ANY, 1, { { 6, 7, 1 } } }, \
+    { SC_BAND_BASS_ama_hymn_bass, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_hymn_bass, END, 2, { { 13, 10, 1 }, { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_hymn_full, ANY, 1, { { 6, 0, 0 } } }, \
+    { SC_BAND_BASS_ama_hymn_full, ANY, 1, { { 13, 12, 1 } } }, \
+    { SC_BAND_BASS_ama_hymn_full, ANY, 2, { { 5, GONE, 0 }, { 15, GONE, 0 } } }, \
+    { SC_BAND_BASS_ama_hymn_full, ANY, 1, { { 13, 10, 1 } } }, \
+    { SC_BAND_BASS_ama_hymn_full, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_ama_hymn_full, END, 3, { { 13, 12, 1 }, { 14, 10, 1 }, { 15, 7, 1 } } }, \
+    { SC_BAND_BASS_rgt_low, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_low, ANY, 1, { { 6, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_low, ANY, 1, { { 15, 0, 0 } } }, \
+    { SC_BAND_BASS_rgt_low, ANY, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_rgt_low, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_low, END, 1, { { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick, ANY, 1, { { 15, 0, 0 } } }, \
+    { SC_BAND_BASS_rgt_kick, ANY, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick, ANY, 1, { { 6, GONE, 0 } } }, \
+    { SC_BAND_BASS_rgt_kick, ANY, 1, { { 3, 0, 0 } } }, \
+    { SC_BAND_BASS_rgt_kick, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick, END, 2, { { 14, GONE, 0 }, { 15, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick_full, ANY, 1, { { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick_full, ANY, 1, { { 11, GONE, 0 } } }, \
+    { SC_BAND_BASS_rgt_kick_full, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick_full, ANY, 2, { { 14, GONE, 0 }, { 15, 0, 0 } } }, \
+    { SC_BAND_BASS_rgt_kick_full, ANY, 1, { { 3, GONE, 0 } } }, \
+    { SC_BAND_BASS_rgt_kick_full, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_kick_full, END, 2, { { 11, 12, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo, ANY, 1, { { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo, ANY, 1, { { 11, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo, ANY, 1, { { 6, 12, 2 } } }, \
+    { SC_BAND_BASS_rgt_perreo, ANY, 1, { { 15, 0, 0 } } }, \
+    { SC_BAND_BASS_rgt_perreo, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo, END, 2, { { 11, 0, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo_full, ANY, 1, { { 11, GONE, 0 } } }, \
+    { SC_BAND_BASS_rgt_perreo_full, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo_full, ANY, 1, { { 11, 7, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo_full, ANY, 1, { { 14, GONE, 0 } } }, \
+    { SC_BAND_BASS_rgt_perreo_full, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_perreo_full, END, 2, { { 11, 0, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub, ANY, 1, { { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub, ANY, 1, { { 14, 10, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub, ANY, 1, { { 3, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub, END, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub_full, ANY, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub_full, ANY, 1, { { 11, 7, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub_full, ANY, 1, { { 14, GONE, 0 } } }, \
+    { SC_BAND_BASS_rgt_sub_full, ANY, 1, { { 3, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub_full, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_sub_full, END, 1, { { 14, 10, 1 } } }, \
+    { SC_BAND_BASS_rgt_island_bass, ANY, 1, { { 11, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_island_bass, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_rgt_island_bass, ANY, 1, { { 3, 7, 1 } } }, \
+    { SC_BAND_BASS_rgt_island_bass, ANY, 1, { { 11, 12, 1 } } }, \
+    { SC_BAND_BASS_rgt_island_bass, ANY, 1, { { 14, GONE, 0 } } }, \
+    { SC_BAND_BASS_rgt_island_bass, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_rgt_island_bass, END, 2, { { 11, 7, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_cumbia_low, ANY, 1, { { 6, 0, 1 } } }, \
+    { SC_BAND_BASS_cumbia_low, ANY, 1, { { 4, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_low, ANY, 1, { { 12, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_low, ANY, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_low, ANY, 2, { { 12, 4, 1 }, { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_low, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_cumbia_low, END, 2, { { 12, 7, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk, ANY, 2, { { 4, 7, 1 }, { 6, 4, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk, ANY, 1, { { 4, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk, ANY, 2, { { 12, 4, 1 }, { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk, ANY, 1, { { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk, ANY, 1, { { 4, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_walk, ANY, 2, { { 12, 7, 1 }, { 14, 4, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk, END, 2, { { 12, 12, 1 }, { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk_full, ANY, 2, { { 4, 7, 1 }, { 6, 4, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk_full, ANY, 1, { { 11, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_walk_full, ANY, 2, { { 12, 4, 1 }, { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_walk_full, ANY, 1, { { 7, 7, 0 } } }, \
+    { SC_BAND_BASS_cumbia_walk_full, ANY, 1, { { 4, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_walk_full, END, 2, { { 14, APPR, 1 }, { 15, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_walk_full, END, 3, { { 12, 7, 1 }, { 14, 4, 1 }, { 15, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_five_note, ANY, 2, { { 4, 7, 1 }, { 6, 10, 1 } } }, \
+    { SC_BAND_BASS_cumbia_five_note, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_cumbia_five_note, ANY, 2, { { 12, 7, 1 }, { 14, 10, 1 } } }, \
+    { SC_BAND_BASS_cumbia_five_note, ANY, 1, { { 4, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_five_note, ANY, 1, { { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_cumbia_five_note, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_cumbia_five_note, END, 2, { { 12, 12, 1 }, { 14, 10, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow, ANY, 1, { { 6, 0, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow, ANY, 1, { { 12, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow, ANY, 1, { { 14, 0, 0 } } }, \
+    { SC_BAND_BASS_cumbia_slow, ANY, 1, { { 6, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_slow, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow, END, 2, { { 12, 10, 1 }, { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow_full, ANY, 1, { { 4, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_slow_full, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow_full, ANY, 1, { { 12, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow_full, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow_full, ANY, 1, { { 6, 4, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow_full, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_cumbia_slow_full, END, 2, { { 12, 12, 1 }, { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_cumbia_sub, ANY, 1, { { 4, 0, 0 } } }, \
+    { SC_BAND_BASS_cumbia_sub, ANY, 1, { { 6, 12, 1 } } }, \
+    { SC_BAND_BASS_cumbia_sub, ANY, 1, { { 12, GONE, 0 } } }, \
+    { SC_BAND_BASS_cumbia_sub, ANY, 1, { { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_cumbia_sub, ANY, 1, { { 6, 0, 1 } } }, \
+    { SC_BAND_BASS_cumbia_sub, ANY, 1, { { 11, 0, 0 } } }, \
+    { SC_BAND_BASS_cumbia_sub, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_cumbia_sub, END, 2, { { 12, 12, 1 }, { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_low, ANY, 1, { { 6, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_low, ANY, 1, { { 10, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_low, ANY, 1, { { 12, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_low, ANY, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_low, ANY, 1, { { 12, 12, 1 } } }, \
+    { SC_BAND_BASS_salsa_low, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_low, END, 2, { { 12, 7, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao, ANY, 1, { { 12, 12, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao, ANY, 1, { { 12, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao, ANY, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao, ANY, 1, { { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao, ANY, 2, { { 12, GONE, 0 }, { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao, END, 2, { { 12, 7, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao_full, ANY, 1, { { 10, GONE, 0 } } }, \
+    { SC_BAND_BASS_salsa_tumbao_full, ANY, 1, { { 12, 12, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao_full, ANY, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao_full, ANY, 2, { { 10, GONE, 0 }, { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao_full, ANY, 2, { { 12, GONE, 0 }, { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao_full, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_tumbao_full, END, 2, { { 10, GONE, 0 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_son, ANY, 1, { { 12, 12, 1 } } }, \
+    { SC_BAND_BASS_salsa_son, ANY, 1, { { 12, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_son, ANY, 1, { { 14, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_son, ANY, 1, { { 14, 4, 1 } } }, \
+    { SC_BAND_BASS_salsa_son, ANY, 2, { { 12, GONE, 0 }, { 14, 0, 1 } } }, \
+    { SC_BAND_BASS_salsa_son, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_son, END, 2, { { 12, 7, 1 }, { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_cha_bass, ANY, 1, { { 6, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_cha_bass, ANY, 1, { { 14, GONE, 0 } } }, \
+    { SC_BAND_BASS_salsa_cha_bass, ANY, 1, { { 12, 7, 1 } } }, \
+    { SC_BAND_BASS_salsa_cha_bass, ANY, 1, { { 14, 12, 1 } } }, \
+    { SC_BAND_BASS_salsa_cha_bass, ANY, 1, { { 8, 0, 1 } } }, \
+    { SC_BAND_BASS_salsa_cha_bass, END, 1, { { 14, APPR, 1 } } }, \
+    { SC_BAND_BASS_salsa_cha_bass, END, 2, { { 12, 7, 1 }, { 14, APPR, 1 } } }, \
     { SC_BAND_BASS_jump_climb, ANY, 1, { { 12, 10, 1 } } }, \
     { SC_BAND_BASS_jump_climb, ANY, 3, { { 4, 7, 1 }, { 8, 9, 1 }, { 12, 10, 1 } } }, \
     { SC_BAND_BASS_jump_climb, ANY, 2, { { 8, 10, 1 }, { 12, 9, 1 } } }, \
@@ -1959,6 +2421,170 @@
     { SC_BAND_DRUM_trance_build, END, 2, { { 42, SC_BAND_HIT_NORMAL | 14 << 3, SC_BAND_DV_SNARE }, { 45, 0, SC_BAND_DV_SNARE } } }, \
     { SC_BAND_DRUM_trance_build, END, 2, { { 36, SC_BAND_HIT_NORMAL | 9 << 3, SC_BAND_DV_SNARE }, { 39, SC_BAND_HIT_NORMAL | 9 << 3, SC_BAND_DV_SNARE } } }, \
     { SC_BAND_DRUM_trance_build, END, 1, { { 45, SC_BAND_HIT_ACCENT | 11 << 3, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_afropop_bounce, ANY, 1, { { 18, 0, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_afropop_bounce, ANY, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_afropop_bounce, ANY, 2, { { 36, 0, SC_BAND_DV_XSTICK }, { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_afropop_bounce, ANY, 2, { { 9, 0, SC_BAND_DV_SHAKER }, { 33, 0, SC_BAND_DV_SHAKER } } }, \
+    { SC_BAND_DRUM_afropop_bounce, ANY, 1, { { 15, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_afropop_bounce, ANY, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_afropop_bounce, ANY, 2, { { 18, 0, SC_BAND_DV_HH_CLOSED }, { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_afropop_bounce, END, 3, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_afropop_bounce, END, 3, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 42, 0, SC_BAND_DV_HH_CLOSED }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_afropop_sway, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_afropop_sway, ANY, 1, { { 9, SC_BAND_HIT_GHOST, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_afropop_sway, ANY, 2, { { 36, 0, SC_BAND_DV_XSTICK }, { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_afropop_sway, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_afropop_sway, ANY, 1, { { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_afropop_sway, ANY, 1, { { 27, 0, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_afropop_sway, ANY, 1, { { 21, 0, SC_BAND_DV_SHAKER } } }, \
+    { SC_BAND_DRUM_afropop_sway, END, 2, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_afropop_sway, END, 2, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_afropop_coast, ANY, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_afropop_coast, ANY, 2, { { 42, 0, SC_BAND_DV_XSTICK }, { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_afropop_coast, ANY, 2, { { 18, 0, SC_BAND_DV_HH_CLOSED }, { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_afropop_coast, ANY, 2, { { 42, 0, SC_BAND_DV_HH_CLOSED }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_afropop_coast, ANY, 1, { { 6, 0, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_afropop_coast, ANY, 2, { { 9, 0, SC_BAND_DV_SHAKER }, { 33, 0, SC_BAND_DV_SHAKER } } }, \
+    { SC_BAND_DRUM_afropop_coast, END, 3, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK }, { 42, 0, SC_BAND_DV_HH_CLOSED }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_afropop_run, ANY, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_afropop_run, ANY, 1, { { 27, SC_BAND_HIT_GHOST, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_afropop_run, ANY, 1, { { 21, SC_BAND_HIT_GHOST, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_afropop_run, ANY, 2, { { 18, 0, SC_BAND_DV_HH_CLOSED }, { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_afropop_run, ANY, 1, { { 6, 0, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_afropop_run, ANY, 1, { { 21, 0, SC_BAND_DV_SHAKER } } }, \
+    { SC_BAND_DRUM_afropop_run, END, 3, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE }, { 45, SC_BAND_HIT_ACCENT, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_afropop_run, END, 2, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_ama_shaker, ANY, 2, { { 39, 0, SC_BAND_DV_XSTICK }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_ama_shaker, ANY, 2, { { 18, 0, SC_BAND_DV_XSTICK }, { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_ama_shaker, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_ama_shaker, ANY, 1, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_ama_shaker, ANY, 1, { { 6, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_SLAP } } }, \
+    { SC_BAND_DRUM_ama_shaker, ANY, 2, { { 3, 0, SC_BAND_DV_SHAKER }, { 27, 0, SC_BAND_DV_SHAKER } } }, \
+    { SC_BAND_DRUM_ama_shaker, END, 2, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_ama_shaker, END, 3, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_ama_log_kit, ANY, 1, { { 27, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_ama_log_kit, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_ama_log_kit, ANY, 2, { { 39, 0, SC_BAND_DV_XSTICK }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_ama_log_kit, ANY, 1, { { 24, 0, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_ama_log_kit, ANY, 2, { { 18, 0, SC_BAND_DV_XSTICK }, { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_ama_log_kit, END, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_CLAP } } }, \
+    { SC_BAND_DRUM_ama_log_kit, END, 3, { { 36, 0, SC_BAND_DV_KICK }, { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_ama_afro, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_ama_afro, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_ama_afro, ANY, 1, { { 27, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_ama_afro, ANY, 2, { { 30, 0, SC_BAND_DV_XSTICK }, { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_ama_afro, ANY, 2, { { 42, 0, SC_BAND_DV_HH_OPEN }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_ama_afro, ANY, 1, { { 21, 0, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_ama_afro, END, 2, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_MID } } }, \
+    { SC_BAND_DRUM_ama_afro, END, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_CLAP } } }, \
+    { SC_BAND_DRUM_ama_hymn_kit, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_ama_hymn_kit, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_ama_hymn_kit, ANY, 1, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_ama_hymn_kit, ANY, 1, { { 24, 0, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_ama_hymn_kit, ANY, 2, { { 0, 0, SC_BAND_DV_SHAKER }, { 24, 0, SC_BAND_DV_SHAKER } } }, \
+    { SC_BAND_DRUM_ama_hymn_kit, END, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_ama_hymn_kit, END, 2, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_rgt_dembow, ANY, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_dembow, ANY, 1, { { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_dembow, ANY, 2, { { 30, 0, SC_BAND_DV_HH_CLOSED }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_rgt_dembow, ANY, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_rgt_dembow, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_rgt_dembow, ANY, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_MID } } }, \
+    { SC_BAND_DRUM_rgt_dembow, END, 2, { { 24, 0, SC_BAND_DV_KICK }, { 36, 0, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_dembow, END, 3, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE }, { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_rgt_dembow, END, 2, { { 36, 0, SC_BAND_DV_KICK }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_MID } } }, \
+    { SC_BAND_DRUM_rgt_hard, ANY, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_hard, ANY, 1, { { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_hard, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_hard, ANY, 2, { { 30, 0, SC_BAND_DV_HH_CLOSED }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_rgt_hard, ANY, 2, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_MID } } }, \
+    { SC_BAND_DRUM_rgt_hard, ANY, 2, { { 6, 0, SC_BAND_DV_HH_CLOSED }, { 30, 0, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_rgt_hard, END, 2, { { 24, 0, SC_BAND_DV_KICK }, { 36, 0, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_hard, END, 3, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE }, { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_rgt_hard, END, 2, { { 36, 0, SC_BAND_DV_KICK }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_rgt_half, ANY, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_half, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_half, ANY, 1, { { 21, SC_BAND_HIT_NORMAL | 9 << 3, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_rgt_half, ANY, 2, { { 30, 0, SC_BAND_DV_HH_CLOSED }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_rgt_half, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_rgt_half, ANY, 1, { { 45, SC_BAND_HIT_GHOST, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_rgt_half, END, 2, { { 36, 0, SC_BAND_DV_HH_CLOSED }, { 42, 0, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_rgt_half, END, 3, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE }, { 39, SC_BAND_HIT_GHOST, SC_BAND_DV_SNARE }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_SNARE } } }, \
+    { SC_BAND_DRUM_rgt_light, ANY, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_light, ANY, 2, { { 30, 0, SC_BAND_DV_HH_CLOSED }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_rgt_light, ANY, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_rgt_light, ANY, 1, { { 9, SC_BAND_HIT_GHOST, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_rgt_light, ANY, 1, { { 33, SC_BAND_HIT_GHOST, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_rgt_light, ANY, 1, { { 6, 0, SC_BAND_DV_HH_CLOSED } } }, \
+    { SC_BAND_DRUM_rgt_light, END, 2, { { 24, 0, SC_BAND_DV_KICK }, { 33, 0, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_rgt_light, END, 3, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_MID } } }, \
+    { SC_BAND_DRUM_cumbia_coast, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_cumbia_coast, ANY, 2, { { 33, 0, SC_BAND_DV_CONGA_SLAP }, { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_cumbia_coast, ANY, 1, { { 27, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_SLAP } } }, \
+    { SC_BAND_DRUM_cumbia_coast, ANY, 2, { { 42, 0, SC_BAND_DV_CONGA_HI }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_cumbia_coast, ANY, 1, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_SLAP } } }, \
+    { SC_BAND_DRUM_cumbia_coast, ANY, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_cumbia_coast, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_cumbia_coast, END, 1, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_cumbia_coast, END, 2, { { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_cumbia_coast, END, 1, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_cumbia_electric, ANY, 1, { { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_COWBELL } } }, \
+    { SC_BAND_DRUM_cumbia_electric, ANY, 1, { { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_COWBELL } } }, \
+    { SC_BAND_DRUM_cumbia_electric, ANY, 1, { { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_cumbia_electric, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_cumbia_electric, ANY, 1, { { 42, 0, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_cumbia_electric, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_cumbia_electric, END, 1, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_cumbia_electric, END, 2, { { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_cumbia_electric, END, 2, { { 36, 0, SC_BAND_DV_COWBELL }, { 42, SC_BAND_HIT_ACCENT, SC_BAND_DV_COWBELL } } }, \
+    { SC_BAND_DRUM_cumbia_slow_kit, ANY, 1, { { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_cumbia_slow_kit, ANY, 1, { { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_cumbia_slow_kit, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_cumbia_slow_kit, ANY, 2, { { 18, 0, SC_BAND_DV_CONGA_HI }, { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_cumbia_slow_kit, ANY, 1, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_SLAP } } }, \
+    { SC_BAND_DRUM_cumbia_slow_kit, END, 2, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_MID } } }, \
+    { SC_BAND_DRUM_cumbia_slow_kit, END, 2, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_SLAP }, { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, ANY, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, ANY, 1, { { 15, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, ANY, 2, { { 30, 0, SC_BAND_DV_HH_CLOSED }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_HH_OPEN } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, ANY, 1, { { 21, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, END, 2, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, END, 2, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_CLAP }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_CLAP } } }, \
+    { SC_BAND_DRUM_cumbia_digital_kit, END, 2, { { 39, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_MID } } }, \
+    { SC_BAND_DRUM_salsa_bell, ANY, 2, { { 30, 0, SC_BAND_DV_CONGA_SLAP }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_bell, ANY, 2, { { 12, 0, SC_BAND_DV_CONGA_SLAP }, { 12, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_salsa_bell, ANY, 2, { { 36, 0, SC_BAND_DV_CONGA_HI }, { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_bell, ANY, 1, { { 42, 0, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_salsa_bell, ANY, 1, { { 18, 0, SC_BAND_DV_COWBELL } } }, \
+    { SC_BAND_DRUM_salsa_bell, ANY, 1, { { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_COWBELL } } }, \
+    { SC_BAND_DRUM_salsa_bell, END, 2, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 42, SC_BAND_HIT_ACCENT, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_salsa_bell, END, 2, { { 30, 0, SC_BAND_DV_CONGA_SLAP }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_salsa_bell, END, 1, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_salsa_cascara, ANY, 1, { { 6, SC_BAND_HIT_NORMAL, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_salsa_cascara, ANY, 1, { { 30, 0, SC_BAND_DV_XSTICK } } }, \
+    { SC_BAND_DRUM_salsa_cascara, ANY, 1, { { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_salsa_cascara, ANY, 2, { { 12, 0, SC_BAND_DV_CONGA_SLAP }, { 12, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_salsa_cascara, ANY, 2, { { 36, 0, SC_BAND_DV_CONGA_HI }, { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_cascara, ANY, 2, { { 30, 0, SC_BAND_DV_CONGA_SLAP }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_cascara, END, 2, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_TOM_HI }, { 42, SC_BAND_HIT_ACCENT, SC_BAND_DV_TOM_HI } } }, \
+    { SC_BAND_DRUM_salsa_cascara, END, 1, { { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_salsa_son_kit, ANY, 2, { { 42, 0, SC_BAND_DV_CONGA_SLAP }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_salsa_son_kit, ANY, 2, { { 18, 0, SC_BAND_DV_CONGA_SLAP }, { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_son_kit, ANY, 2, { { 36, 0, SC_BAND_DV_CONGA_LOW }, { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_salsa_son_kit, ANY, 2, { { 12, 0, SC_BAND_DV_CONGA_HI }, { 12, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_SLAP } } }, \
+    { SC_BAND_DRUM_salsa_son_kit, ANY, 2, { { 30, 0, SC_BAND_DV_CONGA_SLAP }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
+    { SC_BAND_DRUM_salsa_son_kit, END, 2, { { 42, 0, SC_BAND_DV_CONGA_SLAP }, { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_son_kit, END, 3, { { 36, 0, SC_BAND_DV_CONGA_LOW }, { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI }, { 45, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_cha_kit, ANY, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_COWBELL } } }, \
+    { SC_BAND_DRUM_salsa_cha_kit, ANY, 1, { { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_COWBELL } } }, \
+    { SC_BAND_DRUM_salsa_cha_kit, ANY, 2, { { 30, 0, SC_BAND_DV_CONGA_SLAP }, { 30, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_cha_kit, ANY, 2, { { 36, 0, SC_BAND_DV_CONGA_HI }, { 36, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_LOW } } }, \
+    { SC_BAND_DRUM_salsa_cha_kit, ANY, 1, { { 6, SC_BAND_HIT_NORMAL, SC_BAND_DV_SHAKER } } }, \
+    { SC_BAND_DRUM_salsa_cha_kit, ANY, 1, { { 18, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_salsa_cha_kit, END, 1, { { 42, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
+    { SC_BAND_DRUM_salsa_cha_kit, END, 1, { { 33, SC_BAND_HIT_NORMAL, SC_BAND_DV_CONGA_HI } } }, \
     { SC_BAND_DRUM_blues_jump, ANY, 1, { { 44, SC_BAND_HIT_GHOST, SC_BAND_DV_SNARE } } }, \
     { SC_BAND_DRUM_blues_jump, ANY, 1, { { 20, SC_BAND_HIT_GHOST, SC_BAND_DV_SNARE } } }, \
     { SC_BAND_DRUM_blues_jump, ANY, 1, { { 44, SC_BAND_HIT_NORMAL, SC_BAND_DV_KICK } } }, \
@@ -1979,6 +2605,42 @@
 
 /* what single feels change: rows of band_looks.c */
 #define SC_NEW_STYLES_FEEL_LOOKS \
+    { SC_BAND_STYLE_afropop, 1, { 16, 255, 30, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 28, 255, 32, 255, 20 }, 255, 255, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_NYLON, [SC_SEAT_ARP] = SC_VOICE_BELLS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_NYLON, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_ARP] = SC_VOICE_VIBES, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_NYLON, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_ARP] = SC_VOICE_GLASS_PLUCK, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_NYLON, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_ARP] = SC_VOICE_BELLS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_NYLON, [SC_SEAT_ARP] = SC_VOICE_BELLS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND } } }, \
+    { SC_BAND_STYLE_afropop, 2, { 20, 255, 20, 255 }, { 255, 255 }, { 20, 255, 15, 255 }, { 255, 255, 255, 255, 255 }, 255, SC_BAND_DRUM_afropop_coast_plain, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_ARP] = SC_VOICE_STRINGS }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_HOLLOW_ORGAN, [SC_SEAT_ARP] = SC_VOICE_THIN_STRINGS }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_ARP] = SC_VOICE_STRINGS }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_ARP] = SC_VOICE_STRINGS }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_ARP] = SC_VOICE_FLUTE } } }, \
+    { SC_BAND_STYLE_afropop, 3, { 0, 255, 8, 255 }, { 255, 255 }, { 0, 255, 0, 255 }, { 12, 255, 14, 255, 255 }, 255, SC_BAND_DRUM_afropop_run_plain, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_MUTED, [SC_SEAT_BASS] = SC_VOICE_SYNTH_BASS, [SC_SEAT_ARP] = SC_VOICE_HARD_PLUCK, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_MUTED, [SC_SEAT_BASS] = SC_VOICE_FINGER, [SC_SEAT_ARP] = SC_VOICE_TWANG_PLUCK, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_MUTED, [SC_SEAT_BASS] = SC_VOICE_PICK, [SC_SEAT_ARP] = SC_VOICE_GLASS_PLUCK, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_MUTED, [SC_SEAT_BASS] = SC_VOICE_PICK, [SC_SEAT_ARP] = SC_VOICE_KOTO, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_MUTED, [SC_SEAT_BASS] = SC_VOICE_SYNTH_BASS, [SC_SEAT_ARP] = SC_VOICE_KOTO, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT } } }, \
+    { SC_BAND_STYLE_amapiano, 1, { 8, 255, 255, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 18, 255, 255, 255, 14 }, 255, 255, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_BASS] = SC_VOICE_ZIP_BASS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE } } }, \
+    { SC_BAND_STYLE_amapiano, 2, { 25, 255, 255, 255 }, { 255, 255 }, { 28, 255, 255, 255 }, { 255, 255, 255, 255, 255 }, 255, SC_BAND_DRUM_ama_afro_plain, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_BASS] = SC_BAND_ROLE_VOICE }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_PERC_ORGAN, [SC_SEAT_BASS] = SC_VOICE_SUB }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_BASS] = SC_VOICE_SUB }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_BASS] = SC_VOICE_SUB }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN } } }, \
+    { SC_BAND_STYLE_amapiano, 3, { 255, 255, 255, 255 }, { 255, 40 }, { 255, 255, 255, 255 }, { 40, 55, 255, 255, 255 }, 255, 255, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN } } }, \
     { SC_BAND_STYLE_ambient, 0, { 45, 20, 45, 50 }, { 70, 40 }, { 25, 30, 20, 16 }, { 60, 80, 55, 55, 45 }, 100, 255, { \
         [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_STRINGS }, \
         [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_THIN_STRINGS, [SC_SEAT_BASS] = SC_VOICE_PAD }, \
@@ -2014,6 +2676,24 @@
     { SC_BAND_STYLE_chiptune, 1, { 70, 255, 30, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 25, 25, 25, 25, 255 }, 255, 255, { { 0 } } }, \
     { SC_BAND_STYLE_chiptune, 2, { 20, 255, 255, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 255, 255, 255, 255, 255 }, 255, 255, { { 0 } } }, \
     { SC_BAND_STYLE_chiptune, 3, { 255, 255, 0, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 255, 255, 255, 255, 255 }, 255, 255, { { 0 } } }, \
+    { SC_BAND_STYLE_cumbia, 1, { 25, 255, 25, 40 }, { 255, 25 }, { 12, 255, 10, 255 }, { 30, 255, 30, 35, 255 }, 75, 255, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_HARD_PLUCK, [SC_SEAT_ARP] = SC_VOICE_ORGAN, [SC_SEAT_LEAD] = SC_VOICE_ECHO_LEAD }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_TWANG_PLUCK, [SC_SEAT_BASS] = SC_VOICE_PICK, [SC_SEAT_ARP] = SC_VOICE_PERC_ORGAN, [SC_SEAT_LEAD] = SC_VOICE_TWANG }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_GLASS_PLUCK, [SC_SEAT_BASS] = SC_VOICE_PICK, [SC_SEAT_ARP] = SC_VOICE_ORGAN, [SC_SEAT_LEAD] = SC_VOICE_TALK_LEAD }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_KOTO, [SC_SEAT_BASS] = SC_VOICE_PICK, [SC_SEAT_ARP] = SC_VOICE_ORGAN, [SC_SEAT_LEAD] = SC_VOICE_SWEEP_LEAD }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_KOTO, [SC_SEAT_ARP] = SC_VOICE_ORGAN, [SC_SEAT_LEAD] = SC_VOICE_VOX_LEAD } } }, \
+    { SC_BAND_STYLE_cumbia, 2, { 12, 255, 255, 25 }, { 255, 255 }, { 45, 50, 255, 255 }, { 35, 45, 255, 40, 35 }, 60, 255, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_BASS] = SC_BAND_ROLE_VOICE, [SC_SEAT_LEAD] = SC_VOICE_SQUEEZE }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_HOLLOW_ORGAN, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_LEAD] = SC_VOICE_SQUEEZE }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_LEAD] = SC_VOICE_SQUEEZE }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_LEAD] = SC_VOICE_SQUEEZE }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_ORGAN, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_LEAD] = SC_VOICE_SQUARE } } }, \
+    { SC_BAND_STYLE_cumbia, 3, { 30, 255, 45, 35 }, { 255, 255 }, { 20, 30, 25, 255 }, { 15, 255, 20, 25, 10 }, 80, SC_BAND_DRUM_cumbia_digital_plain, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_STAB, [SC_SEAT_BASS] = SC_BAND_ROLE_VOICE, [SC_SEAT_ARP] = SC_VOICE_SQUEEZE, [SC_SEAT_LEAD] = SC_VOICE_PWM_LEAD, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_STAB, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_ARP] = SC_VOICE_SQUEEZE, [SC_SEAT_LEAD] = SC_VOICE_TWIN_SQUARE, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_POLY_SYNTH, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_ARP] = SC_VOICE_SQUEEZE, [SC_SEAT_LEAD] = SC_VOICE_GLIDE, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_POLY_SYNTH, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_ARP] = SC_VOICE_SQUEEZE, [SC_SEAT_LEAD] = SC_VOICE_GLIDE, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_STAB, [SC_SEAT_BASS] = SC_VOICE_SUB, [SC_SEAT_ARP] = SC_VOICE_ORGAN, [SC_SEAT_LEAD] = SC_VOICE_SQUARE, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE } } }, \
     { SC_BAND_STYLE_electro, 1, { 12, 255, 255, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 255, 255, 255, 255, 255 }, 255, 255, { \
         [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_DIVE_STAB, [SC_SEAT_BASS] = SC_VOICE_KICK_BASS }, \
         [SC_ENGINE_FM] = { [SC_SEAT_BASS] = SC_VOICE_SUB }, \
@@ -2084,6 +2764,23 @@
         [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_BAND_ROLE_VOICE, [SC_SEAT_SECTION] = SC_VOICE_CHOIR, [SC_SEAT_ARP] = SC_VOICE_RING_BELL, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_REAL }, \
         [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_VIBES, [SC_SEAT_SECTION] = SC_VOICE_CHOIR, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_REAL } } }, \
     { SC_BAND_STYLE_reggae, 4, { 75, 40, 60, 60 }, { 255, 255 }, { 35, 20, 0, 8 }, { 25, 45, 20, 25, 45 }, 255, 255, { { 0 } } }, \
+    { SC_BAND_STYLE_reggaeton, 1, { 6, 255, 255, 255 }, { 255, 255 }, { 0, 255, 255, 255 }, { 6, 255, 255, 255, 6 }, 55, 255, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_TIN_BUZZ, [SC_SEAT_BASS] = SC_VOICE_KICK_BASS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_METAL_BELL, [SC_SEAT_BASS] = SC_VOICE_BOUNCE_BASS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_SEQ_PLUCK, [SC_SEAT_BASS] = SC_VOICE_SYNTH_BASS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_RING_BELL, [SC_SEAT_BASS] = SC_VOICE_THUMP_BASS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_METAL_PLUCK, [SC_SEAT_BASS] = SC_VOICE_SYNTH_BASS, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_MACHINE } } }, \
+    { SC_BAND_STYLE_reggaeton, 2, { 22, 255, 255, 255 }, { 255, 255 }, { 30, 255, 255, 255 }, { 40, 255, 255, 255, 255 }, 85, SC_BAND_DRUM_rgt_half_plain, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_PIANO }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_REED_EP }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_TINE }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_VIBES } } }, \
+    { SC_BAND_STYLE_reggaeton, 3, { 20, 255, 255, 255 }, { 255, 255 }, { 0, 255, 255, 255 }, { 255, 255, 255, 255, 255 }, 255, SC_BAND_DRUM_rgt_light_plain, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_MARIMBA }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_LOG_MALLET }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_GLASS_PLUCK }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_MARIMBA }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_FLIP_PLUCK } } }, \
     { SC_BAND_STYLE_rnb, 1, { 0, 255, 255, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 10, 255, 255, 255, 255 }, 255, 255, { \
         [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_STAB }, \
         [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_STAB }, \
@@ -2102,6 +2799,19 @@
         [SC_ENGINE_WAVE] = { [SC_SEAT_ARP] = SC_VOICE_NYLON, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT }, \
         [SC_ENGINE_SID] = { [SC_SEAT_ARP] = SC_VOICE_NYLON, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT }, \
         [SC_ENGINE_QUAD] = { [SC_SEAT_ARP] = SC_VOICE_NYLON, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_TIGHT } } }, \
+    { SC_BAND_STYLE_salsa, 1, { 255, 255, 255, 255 }, { 255, 255 }, { 15, 255, 255, 255 }, { 25, 255, 255, 30, 255 }, 255, SC_BAND_DRUM_salsa_verse_plain, { { 0 } } }, \
+    { SC_BAND_STYLE_salsa, 2, { 255, 255, 255, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 28, 255, 255, 255, 30 }, 50, SC_BAND_DRUM_salsa_son_plain, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_VOICE_NYLON, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_STEEL, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_CHORDS] = SC_VOICE_NYLON, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_CHORDS] = SC_VOICE_KOTO, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_CHORDS] = SC_VOICE_KOTO, [SC_SEAT_DRUMS] = SC_VOICE_KIT + SC_KIT_HAND } } }, \
+    { SC_BAND_STYLE_salsa, 3, { 255, 255, 255, 255 }, { 255, 255 }, { 255, 255, 255, 255 }, { 22, 255, 255, 30, 255 }, 255, SC_BAND_DRUM_salsa_cha_plain, { \
+        [SC_ENGINE_CHIP] = { [SC_SEAT_LEAD] = SC_VOICE_FLUTE }, \
+        [SC_ENGINE_FM] = { [SC_SEAT_LEAD] = SC_VOICE_FLUTE }, \
+        [SC_ENGINE_WAVE] = { [SC_SEAT_LEAD] = SC_VOICE_FLUTE }, \
+        [SC_ENGINE_SID] = { [SC_SEAT_LEAD] = SC_VOICE_FLUTE }, \
+        [SC_ENGINE_QUAD] = { [SC_SEAT_LEAD] = SC_VOICE_FLUTE } } }, \
     { SC_BAND_STYLE_techno, 1, { 50, 0, 45, 45 }, { 45, 30 }, { 50, 50, 40, 16 }, { 50, 50, 40, 40, 25 }, 90, SC_BAND_DRUM_techno_dub_plain, { \
         [SC_ENGINE_CHIP] = { [SC_SEAT_CHORDS] = SC_BAND_ROLE_VOICE }, \
         [SC_ENGINE_FM] = { [SC_SEAT_CHORDS] = SC_VOICE_TWANG_PLUCK }, \
@@ -2182,6 +2892,12 @@
     { SC_BAND_STYLE_trance, 1, { 50, 75, 20, 25, 0 }, 90, 1, { { 0 }, { 0 } } }, \
     { SC_BAND_STYLE_trance, 2, { 15, 85, 15, 0, 0 }, 60, 1, { { 0 }, { 0 } } }, \
     { SC_BAND_STYLE_trance, 3, { 0, 0, 0, 0, 0 }, 75, 0, { { 55, 0, 255, 0, 1 }, { 65, 0, 255, 0, 1 } } }, \
-    { SC_BAND_STYLE_trance, SC_BAND_NONE, { 45, 80, 30, 30, 0 }, 75, 1, { { 0 }, { 0 } } },
+    { SC_BAND_STYLE_trance, SC_BAND_NONE, { 45, 80, 30, 30, 0 }, 75, 1, { { 0 }, { 0 } } }, \
+    { SC_BAND_STYLE_amapiano, 2, { 15, 50, 0, 0, 0 }, 70, 1, { { 0 }, { 60, 0, 255, 75, 0 } } }, \
+    { SC_BAND_STYLE_amapiano, SC_BAND_NONE, { 0, 0, 0, 0, 0 }, 75, 0, { { 0 }, { 60, 0, 255, 75, 0 } } }, \
+    { SC_BAND_STYLE_reggaeton, 1, { 0, 0, 0, 0, 0 }, 75, 0, { { 0 }, { 0 } } }, \
+    { SC_BAND_STYLE_reggaeton, 2, { 35, 0, 0, 0, 0 }, 90, 0, { { 0 }, { 0 } } }, \
+    { SC_BAND_STYLE_reggaeton, 3, { 0, 0, 0, 0, 0 }, 75, 0, { { 0 }, { 0 } } }, \
+    { SC_BAND_STYLE_reggaeton, SC_BAND_NONE, { 30, 0, 0, 0, 0 }, 60, 0, { { 0 }, { 0 } } },
 
 #endif
