@@ -181,13 +181,21 @@ static bool plays_at(const sc_band_bass_plan *line, int32_t tick)
     return false;
 }
 
+/* The first slot after `t` where the line plays. `at` goes along the line. */
+static int32_t next_played(const sc_band_bass_plan *line, int *at, int32_t t)
+{
+    while (*at < line->count && (line->note[*at].tick <= t || line->note[*at].tick % SLOT))
+        ++*at;
+    return *at < line->count ? line->note[*at].tick : INT32_MAX;
+}
+
 /* Strikes at every chord, and inside it on the slots of `anchor` where the line plays too. Returns
  * the count; writes the notes to `out` unless it is NULL. */
 static int strikes(const sc_band_bass_plan *line, const sc_band_timeline *tl,
                    const sc_harmony_frame *frames, const uint64_t anchor[2], int bars,
                    sc_band_bass_note *out)
 {
-    int n = 0;
+    int n = 0, at = 0;
     for (int i = 0; i < tl->count; ++i) {
         const sc_band_window *w = &tl->win[i];
         const sc_harmony_frame *f = &frames[w->slot];
@@ -195,10 +203,12 @@ static int strikes(const sc_band_bass_plan *line, const sc_band_timeline *tl,
         const uint8_t pitch = (uint8_t)sc_band_bass_root(f->bass_iv ? f->bass_pc : f->root_pc, 0);
         const int first = n;
         /* a pushed chord is held over its beat, so its anchors start after the slot does */
-        for (int32_t t = (w->start + SLOT - 1) / SLOT * SLOT; t < w->end; t += SLOT) {
+        for (int32_t t = (w->start + SLOT - 1) / SLOT * SLOT; t < w->end;
+             t = tl->same ? next_played(line, &at, t) : t + SLOT) {
             const bool chord = t == w->start && !(w->flags & SC_BAND_WIN_CONTINUES);
             const bool on = !wrapped && t > w->slot_start && t > w->start &&
-                            (anchor[t / BAR % bars] >> (t % BAR / SLOT) & 1) && plays_at(line, t);
+                            (anchor[t / BAR % bars] >> (t % BAR / SLOT) & 1) &&
+                            (tl->same || plays_at(line, t));
             if ((!chord && !on) || n >= SC_BAND_BASS_MAX_NOTES)
                 continue;
             if (out)

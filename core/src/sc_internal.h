@@ -49,6 +49,8 @@ int64_t sc__tick_at(const sc_song *s, uint32_t sr, int64_t rel);
 /* Signature of everything the harmony frames depend on; sc_song_compile() stores
  * it in frames_sig. */
 uint32_t sc__song_frames_sig(const sc_song *s);
+/* sc_song_compile() for a song that has its first chord in every slot. */
+void     sc__song_compile_same(sc_song *s);
 
 /* ---- Feel (sc_feel.c) ---------------------------------------------------- */
 
@@ -244,6 +246,7 @@ typedef struct sc_hold {
     sc_held_chord held;      /* the player's, while `down` */
     uint8_t       down;
     uint8_t       ids;       /* the last one given */
+    uint8_t       plain;     /* test hook: chords are planned as any song is, with nothing copied */
     sc_song       song[2];
     sc_band_plan  plan[2];
 } sc_hold;
@@ -391,6 +394,8 @@ void sc__hold_start(sc_engine *e, int64_t pos); /* the loop starts here, on the 
 void sc__hold_stop(sc_engine *e);               /* it stops; a chord still held waits for the next start */
 void sc__hold_clear(sc_engine *e);              /* nobody holds anything */
 void sc__hold_stats(const sc_engine *e, sc_stats *s);
+/* Makes the song of a chord held over `base`, and its plan, in buffer `buf`. */
+void sc__hold_plan(sc_hold *h, int buf, const sc_song *base, const sc_held_chord *c);
 
 /* The song heard from frame `pos` on. One whose bar line is this very frame counts already. */
 sc_spot sc__spot_at(const sc_engine *e, int64_t pos);

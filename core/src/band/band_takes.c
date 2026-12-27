@@ -648,6 +648,13 @@ void sc_band_take_comp(sc_band_comp_edits *out, uint8_t pattern, uint32_t seed, 
         const sc_band_form_part part = sc_band_form(bar, bars);
         if (!bar_has_move(seed, seat, part, hits >= 6 * p->bars))
             continue;
+        int like = 0;
+        while (tl->same && like < bar && (sc_band_form(like, bars) != part || room[like] != room[bar]))
+            ++like;
+        if (tl->same && like < bar) {
+            memcpy(out->bar[bar], out->bar[like], sizeof out->bar[bar]);
+            continue;
+        }
         const int count = (int)(sizeof k_comp / sizeof k_comp[0]);
         const move *own = part == SC_BAND_FORM_ANSWER /* the answer is not what A does */
                               ? pick(k_comp, count, pattern, ANY, room[bar], seed, seat,
@@ -835,62 +842,116 @@ void sc_band_take_walk(sc_band_bass_plan *plan, const sc_band_bass_plan *again,
     }
 }
 
+/* A figure as its moves see it. */
+typedef struct bass_part {
+    uint8_t  figure, pedal; /* a move in a pedal counts from its note */
+    bool     holds, busy;
+    uint32_t seed;
+    int      bars;          /* of the loop */
+} bass_part;
+
+static bass_part part_of(uint8_t figure, uint32_t seed, int32_t total_ticks)
+{
+    const sc_band_bass_figure *fig = &sc_band_bass_figures[figure];
+    bass_part p = { figure, 0, false, false, seed, loop_bars(total_ticks) };
+    int hits = 0;
+    for (int i = 0; i < fig->steps; ++i) {
+        uint8_t fl = sc_band_bass_steps[fig->offset + i].flags;
+        if (fl && !hits)
+            p.pedal = fl & SC_BAND_B_PEDAL;
+        hits += fl != 0;
+        p.holds = p.holds || (i == 0 && (fl & SC_BAND_B_HOLD));
+    }
+    p.busy = hits >= 6 * fig->bars;
+    return p;
+}
+
+/* The move of segment i of the line. */
+static void move_bass(sc_band_bass_plan *plan, const sc_band_timeline *tl, const sc_harmony_frame *frames,
+                      const bass_part *p, const sc_band_bass_seg *seg, int segs, int i)
+{
+    const sc_band_bass_seg *s = &seg[i];
+    const uint32_t seed = p->seed;
+    const int bar = s->grid / BAR;
+    const sc_band_form_part part = sc_band_form(bar, p->bars);
+    /* the end of a phrase is the last chord of its bar, any other move is in the first */
+    const bool here = part == SC_BAND_FORM_TURN
+                          ? i == segs - 1 || seg[i + 1].grid / BAR != bar
+                          : i == 0 || seg[i - 1].grid / BAR != bar;
+    if (!here || !bar_has_move(seed, BASS_SEAT, part, p->busy))
+        return;
+    const int count = (int)(sizeof k_bass / sizeof k_bass[0]);
+    const int room = (s->end - s->grid + SC_TICKS_PER_16 - 1) / SC_TICKS_PER_16;
+    const move *own = part == SC_BAND_FORM_ANSWER
+                          ? pick(k_bass, count, p->figure, ANY, room, seed, BASS_SEAT,
+                                 SC_BAND_FORM_A, STREAM_MOVE, NULL, NULL) : NULL;
+    const move *m = pick(k_bass, count, p->figure, part == SC_BAND_FORM_TURN ? END : ANY, room,
+                         seed, BASS_SEAT, part, STREAM_MOVE, own, NULL);
+    const sc_harmony_frame *f = &frames[tl->win[sc_band_window_at(tl, s->grid)].slot];
+    const sc_harmony_frame *nx =
+        &frames[tl->win[sc_band_window_at(tl, seg[(i + 1) % segs].grid)].slot];
+    for (int k = 0; m && k < m->n; ++k) {
+        const edit *e = &m->e[k];
+        int32_t tick = s->grid + e->at * SC_TICKS_PER_16;
+        int pitch = sc_band_bass_root(f->root_pc, 0) + e->what;
+        if (e->what == APPR) {
+            while (tick >= s->end)
+                tick -= SC_PPQ / 2;
+            pitch = approach(f, nx, sc_note_hash(seed, BASS_SEAT, part, 0, STREAM_SIDE));
+        }
+        if (tick <= s->grid)
+            continue; /* the first note of a chord stays */
+        set_note(plan, tick, s->end, tl->total_ticks, e->what == GONE ? -1 : pitch, e->arg,
+                 e->what == APPR ? 0 : p->pedal);
+        /* a held figure keeps holding */
+        for (int j = 0; p->holds && j < plan->count; ++j)
+            if (plan->note[j].tick == tick)
+                plan->note[j].length = s->end - tick;
+    }
+}
+
 void sc_band_take_bass(sc_band_bass_plan *plan, const sc_band_timeline *tl,
                        const sc_harmony_frame *frames, uint8_t figure, uint32_t seed)
 {
     if (figure >= SC_BAND_BASS_COUNT ||
         sc_band_bass_figures[figure].generator != SC_BAND_GEN_PATTERN)
         return;
-    const sc_band_bass_figure *fig = &sc_band_bass_figures[figure];
     sc_band_bass_seg seg[SC_BAND_BASS_MAX_SEGS];
-    const int segs = sc_band_bass_segments(tl, frames, seg), bars = loop_bars(tl->total_ticks);
-    bool holds = false;
-    uint8_t pedal = 0; /* a move in a pedal counts from its note */
-    int hits = 0;
-    for (int i = 0; i < fig->steps; ++i) {
-        uint8_t fl = sc_band_bass_steps[fig->offset + i].flags;
-        if (fl && !hits)
-            pedal = fl & SC_BAND_B_PEDAL;
-        hits += fl != 0;
-        holds = holds || (i == 0 && (fl & SC_BAND_B_HOLD));
-    }
-    for (int i = 0; i < segs; ++i) {
-        const sc_band_bass_seg *s = &seg[i];
-        const int bar = s->grid / BAR;
-        const sc_band_form_part part = sc_band_form(bar, bars);
-        /* the end of a phrase is the last chord of its bar, any other move is in the first */
-        const bool here = part == SC_BAND_FORM_TURN
-                              ? i == segs - 1 || seg[i + 1].grid / BAR != bar
-                              : i == 0 || seg[i - 1].grid / BAR != bar;
-        if (!here || !bar_has_move(seed, BASS_SEAT, part, hits >= 6 * fig->bars))
+    const int segs = sc_band_bass_segments(tl, frames, seg);
+    const bass_part p = part_of(figure, seed, tl->total_ticks);
+    for (int i = 0; i < segs; ++i)
+        move_bass(plan, tl, frames, &p, seg, segs, i);
+}
+
+void sc_band_take_bass_same(sc_band_bass_plan *plan, const sc_band_timeline *tl,
+                            const sc_harmony_frame *frames, uint8_t figure, uint32_t seed,
+                            uint8_t like[SC_MAX_LOOP_BARS])
+{
+    const sc_band_bass_figure *fig = &sc_band_bass_figures[figure];
+    sc_band_bass_seg seg[SC_BAND_BASS_MAX_SEGS]; /* a bar each */
+    int start[SC_MAX_LOOP_BARS + 1];
+    const int segs = sc_band_bass_segments(tl, frames, seg);
+    const bass_part p = part_of(figure, seed, tl->total_ticks);
+    memset(plan, 0, sizeof *plan);
+    for (int i = 0; i < segs && i < SC_MAX_LOOP_BARS; ++i) {
+        const int32_t ticks = seg[i].end - seg[i].grid;
+        int j = 0;
+        while (j < i && ((i - j) % fig->bars || seg[j].end - seg[j].grid != ticks ||
+                         sc_band_form(j, p.bars) != sc_band_form(i, p.bars)))
+            ++j;
+        like[i] = (uint8_t)j;
+        start[i] = plan->count;
+        if (j == i) { /* moves stay inside their bar, so it makes no odds that the next one is not there yet */
+            plan->count += sc_band_bass_pattern(figure, &seg[i],
+                                                sc__pattern_bar(seg[i].grid, fig->bars) * (fig->div * 4),
+                                                plan->note + plan->count, SC_BAND_BASS_MAX_NOTES - plan->count);
+            move_bass(plan, tl, frames, &p, seg, segs, i);
             continue;
-        const int count = (int)(sizeof k_bass / sizeof k_bass[0]);
-        const int room = (s->end - s->grid + SC_TICKS_PER_16 - 1) / SC_TICKS_PER_16;
-        const move *own = part == SC_BAND_FORM_ANSWER
-                              ? pick(k_bass, count, figure, ANY, room, seed, BASS_SEAT,
-                                     SC_BAND_FORM_A, STREAM_MOVE, NULL, NULL) : NULL;
-        const move *m = pick(k_bass, count, figure, part == SC_BAND_FORM_TURN ? END : ANY, room,
-                             seed, BASS_SEAT, part, STREAM_MOVE, own, NULL);
-        const sc_harmony_frame *f = &frames[tl->win[sc_band_window_at(tl, s->grid)].slot];
-        const sc_harmony_frame *nx =
-            &frames[tl->win[sc_band_window_at(tl, seg[(i + 1) % segs].grid)].slot];
-        for (int k = 0; m && k < m->n; ++k) {
-            const edit *e = &m->e[k];
-            int32_t tick = s->grid + e->at * SC_TICKS_PER_16;
-            int pitch = sc_band_bass_root(f->root_pc, 0) + e->what;
-            if (e->what == APPR) {
-                while (tick >= s->end)
-                    tick -= SC_PPQ / 2;
-                pitch = approach(f, nx, sc_note_hash(seed, BASS_SEAT, part, 0, STREAM_SIDE));
-            }
-            if (tick <= s->grid)
-                continue; /* the first note of a chord stays */
-            set_note(plan, tick, s->end, tl->total_ticks, e->what == GONE ? -1 : pitch, e->arg,
-                     e->what == APPR ? 0 : pedal);
-            /* a held figure keeps holding */
-            for (int j = 0; holds && j < plan->count; ++j)
-                if (plan->note[j].tick == tick)
-                    plan->note[j].length = s->end - tick;
+        }
+        for (int k = start[j]; k < start[j + 1] && plan->count < SC_BAND_BASS_MAX_NOTES; ++k) {
+            sc_band_bass_note *b = &plan->note[plan->count++];
+            *b = plan->note[k];
+            b->tick += (i - j) * BAR;
         }
     }
 }

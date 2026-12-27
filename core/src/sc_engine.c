@@ -1094,7 +1094,8 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
             if (v->active && v->off_frame < next)
                 next = v->off_frame;
         }
-        render_span(e, out + 2 * (pos - start), (uint32_t)(next - pos), pos, peak);
+        if (next > pos) /* a song that has just come in may end held notes right here: once more, from the top */
+            render_span(e, out + 2 * (pos - start), (uint32_t)(next - pos), pos, peak);
         pos = next;
     }
     e->cursor = end;

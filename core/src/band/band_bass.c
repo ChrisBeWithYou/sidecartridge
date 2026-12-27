@@ -250,9 +250,16 @@ static void walk_repair(const walk_pool *pool, int *note, int count)
     }
 }
 
-int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
-                      sc_band_bass_note *out, int max)
+/* The middle of a bar of the same chord is settled by its first note and its approach. */
+#define WALKED 12
+typedef struct walked { int first, appr, note[SC_BAND_BASS_MAX_BEATS]; } walked;
+
+/* `same`: as in sc_band_timeline. */
+static int walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng, sc_band_bass_note *out, int max,
+                bool same)
 {
+    walked known[WALKED];
+    int knows = 0;
     uint8_t land_iv[SC_BAND_BASS_MAX_SEGS] = { 0 };
     bool changed[SC_BAND_BASS_MAX_SEGS] = { false };
     if (count > SC_BAND_BASS_MAX_SEGS)
@@ -291,10 +298,24 @@ int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
             walk_pool pool = { (uint16_t)(s->iv_mask | 1u << 2), s->root_pc };
             if ((has(s->iv_mask, 4) || has(s->iv_mask, 10)) && !has(s->iv_mask, 6))
                 pool.mask = (uint16_t)(pool.mask | 1u << 9);
-            for (int b = 1; b <= beats - 2; ++b)
-                note[b] = walk_middle(&pool, note[0], appr, note[b - 1], b, beats);
-            note[beats - 1] = appr;
-            walk_repair(&pool, note, beats);
+            const bool whole = same && beats == SC_BAND_BASS_MAX_BEATS;
+            int k = 0;
+            while (k < knows && (known[k].first != note[0] || known[k].appr != appr))
+                ++k;
+            if (whole && k < knows) {
+                memcpy(note, known[k].note, sizeof note);
+            } else {
+                const int first = note[0];
+                for (int b = 1; b <= beats - 2; ++b)
+                    note[b] = walk_middle(&pool, note[0], appr, note[b - 1], b, beats);
+                note[beats - 1] = appr;
+                walk_repair(&pool, note, beats);
+                if (whole && knows < WALKED) {
+                    known[knows].first = first;
+                    known[knows].appr = appr;
+                    memcpy(known[knows++].note, note, sizeof note);
+                }
+            }
         }
         for (int b = 0; b < beats; ++b)
             n = put(s, b * BEAT, b * BEAT + BEAT * 9 / 10, note[b],
@@ -302,6 +323,12 @@ int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
         prev = note[beats - 1];
     }
     return n;
+}
+
+int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
+                      sc_band_bass_note *out, int max)
+{
+    return walk(seg, count, rng, out, max, false);
 }
 
 /* ---- Counter-line ------------------------------------------------------------ */
@@ -372,7 +399,7 @@ void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl
     const sc_band_bass_figure *fig = &sc_band_bass_figures[figure];
     switch (fig->generator) {
     case SC_BAND_GEN_WALKING:
-        n = sc_band_bass_walk(seg, segs, &rng, plan->note, max);
+        n = walk(seg, segs, &rng, plan->note, max, tl->same);
         break;
     case SC_BAND_GEN_COUNTERLINE:
         n = sc_band_bass_counterline(seg, segs, &rng, plan->note, max);
