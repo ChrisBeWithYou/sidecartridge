@@ -656,21 +656,26 @@ typedef struct render_files {
     const char       *stem;
     uint64_t          each; /* frames of a file; UINT64_MAX: there is only one */
     uint32_t          file;
-    char              path[1024];
+    const char       *path;       /* of the one being written: r->path, or made */
+    char              made[1024];
     wav_file          w;
 } render_files;
 
 static int file_open(render_files *f)
 {
     const render_job *r = f->r;
-    if (r->path) {
-        snprintf(f->path, sizeof f->path, "%s", r->path);
-    } else {
+    f->path = r->path;
+    if (!r->path) {
         char base[SC_PRINT_NAME_MAX];
         print_job job = *f->job;
         job.file = f->file;
         print_job_name(base, &job, f->song, r->rate, f->stem);
-        snprintf(f->path, sizeof f->path, "%s/%s%s.wav", r->dir, base, job.kind == PRINT_LIVE ? "-live" : "");
+        const int n = snprintf(f->made, sizeof f->made, "%s/%s%s.wav", r->dir, base, job.kind == PRINT_LIVE ? "-live" : "");
+        f->path = f->made;
+        if (n < 0 || (size_t)n >= sizeof f->made) {
+            fprintf(stderr, "sc_render: this folder's path is too long: %s\n", r->dir);
+            return -1;
+        }
     }
     return open_wav(&f->w, f->path, r->rate, r->bits);
 }

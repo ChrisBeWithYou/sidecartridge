@@ -571,6 +571,24 @@ static void test_note_files(const char *render)
     remove(NOTES);
 }
 
+/* The path sc_render is given is the one it writes to, however long. Windows opens none that is longer
+ * than 260 characters, so there is nothing to see there. */
+static void test_long_path(const char *render)
+{
+#ifdef _WIN32
+    (void)render;
+#else
+    static char path[1400], cmd[2400];
+    size_t n = (size_t)snprintf(path, sizeof path, "%s", DIR_OUT);
+    while (n < 1200u)
+        n += (size_t)snprintf(path + n, sizeof path - n, "/.");
+    snprintf(path + n, sizeof path - n, "/long.wav");
+    snprintf(cmd, sizeof cmd, "\"%s\" --style soul --print drum-shots -o %s", render, path);
+    CHECK(system(cmd) == 0 && there("long.wav"));
+    gone("long.wav");
+#endif
+}
+
 /* What the page saves and what sc_render prints, byte for byte, under the same name and with the same
  * line in the notes. */
 static void test_same_as_render(const char *render)
@@ -942,6 +960,7 @@ int main(int argc, char **argv)
     test_stray_printed();
     test_written_chords(argc > 1 ? argv[1] : NULL);
     if (argc > 1) {
+        test_long_path(argv[1]);
         test_same_as_render(argv[1]);
         test_shots_of_take(argv[1]);
         test_sounds_printed(argv[1]);
