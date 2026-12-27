@@ -276,7 +276,8 @@ static int sparkle_notes(const sc_song *s, uint8_t pitch[13])
 }
 
 /* A seat to play the kit or the single notes on: the song's drums seat or the melody's, or a default one
- * with the band's engine. An effect is nobody's part: with no lead in the band it does not take the chords' seat,
+ * with the band's engine on the last free chair. The last of all gives way only when every one is taken,
+ * which happens to the kit and the effects: the single notes then have a seat of the song. An effect is nobody's part: with no lead in the band it does not take the chords' seat,
  * whose place and ensemble it would get. */
 static int own_seat(sc_song *s, uint8_t kind)
 {
@@ -289,7 +290,10 @@ static int own_seat(sc_song *s, uint8_t kind)
             seat = i;
     if (seat < 0) {
         const uint8_t engine = s->seats[0].patch.engine;
-        seat = SC_MAX_SEATS - 1;
+        for (seat = SC_MAX_SEATS - 1; seat > 0 && s->seats[seat].enabled; --seat)
+            ;
+        if (s->seats[seat].enabled)
+            seat = SC_MAX_SEATS - 1;
         sc_seat_default(&s->seats[seat], role);
         s->seats[seat].patch.engine = engine;
     }
