@@ -437,6 +437,84 @@ static void check_echo(void)
     }
 }
 
+/* Another width while repeats ring. The mode is always full width, so whatever the two widths are, once
+ * the change has glided over the output is that of a song that had the new one all along: every repeat
+ * comes from its own speaker, also one that was sent before. */
+static float *change_width(const sc_song *from, const sc_song *to, bool band_plays, size_t at, size_t n, uint32_t block)
+{
+    test_engine t = te_make(RATE, 1024u);
+    te_post_song(&t, from);
+    if (band_plays)
+        te_post(&t, SC_CMD_PLAY);
+    else
+        te_post_note(&t, SC_CMD_NOTE_ON, SC_SEAT_CHORDS, 60, 60000);
+    float *a = te_render(&t, 1600, block);
+    te_post_note(&t, SC_CMD_NOTE_OFF, SC_SEAT_CHORDS, 60, 0);
+    float *b = te_render(&t, at - 1600, block);
+    te_post_song(&t, to);
+    float *c = te_render(&t, n - at, block), *out = malloc(sizeof(float) * 2u * n);
+    if (!out) exit(2);
+    memcpy(out, a, sizeof(float) * 3200u);
+    memcpy(out + 3200, b, sizeof(float) * 2u * (at - 1600));
+    memcpy(out + 2 * at, c, sizeof(float) * 2u * (n - at));
+    free(a);
+    free(b);
+    free(c);
+    te_free(&t);
+    return out;
+}
+
+static void check_width_change(void)
+{
+    static const uint8_t width[][2] = { { 100, 45 }, { 45, 100 }, { 75, 60 }, { 0, 60 }, { 60, 0 } };
+    float worst[2] = { 0.0f, 0.0f }, stray = 0.0f;
+    for (int c = 0; c < OLD_CHIPS; ++c)
+        for (int w = 0; w < (int)(sizeof width / sizeof width[0]); ++w)
+            for (int k = 0; k < 3; ++k) { /* a chord let go; the band; the band, and another tempo with it */
+                if (!g_all && k && w != (c + k) % 4)
+                    continue;
+                sc_song from, to, all;
+                band(&from, 9, k_old[c]);
+                from.hardware = 1;
+                from.chord_count = 2;
+                sc_song_compile(&from);
+                for (int i = 0; !k && i < SC_MAX_SEATS; ++i)
+                    from.seats[i].enabled = i == SC_SEAT_CHORDS;
+                from.width = width[w][0];
+                to = from;
+                to.width = width[w][1];
+                if (k == 2)
+                    to.tempo_bpm = 101.0f;
+                all = from;
+                all.width = to.width;
+                sc_echo_cfg e;
+                CHECK(sc__echo_config(&from, 0xFFu, RATE, &e) && e.hard);
+                const size_t D = (size_t)e.delay, bar = (size_t)sc__tick_frames(&from, RATE, SC_TICKS_PER_BAR);
+                const size_t at = k ? bar - 4000 : D / 2, heard = k ? bar : at, n = heard + 2 * D + RATE / 2;
+                float *a = change_width(&from, &to, k != 0, at, n, 256), *b = change_width(&all, &to, k != 0, at, n, 256);
+                float off[2] = { 0.0f, 0.0f }, peak = 0.0f;
+                for (size_t i = heard + RATE / 20; i < n; ++i)
+                    for (size_t ch = 0; ch < 2; ++ch) {
+                        off[ch] = fmaxf(off[ch], fabsf(a[2 * i + ch] - b[2 * i + ch]));
+                        peak = fmaxf(peak, fabsf(b[2 * i + ch]));
+                    }
+                for (size_t i = D; !k && to.width && i < n; ++i) /* the repeat of the chord: right only */
+                    stray = fmaxf(stray, fabsf(a[2 * i]) - fabsf(b[2 * i]));
+                CHECK_MSG(peak > 0.005f && off[0] < 2.0e-6f && off[1] < 2.0e-6f,
+                          "engine %u, width %u to %u, case %d: left off by %g, right by %g, of a peak of %g", k_old[c],
+                          width[w][0], width[w][1], k, (double)off[0], (double)off[1], (double)peak);
+                worst[0] = fmaxf(worst[0], off[0]);
+                worst[1] = fmaxf(worst[1], off[1]);
+                float *x = change_width(&from, &to, k != 0, at, n, w & 1 ? 77u : 1000u);
+                CHECK_MSG(SAME(a, x, n), "engine %u, case %d: block size, at %zu", k_old[c], k, first_diff(a, x, n));
+                free(x);
+                free(a);
+                free(b);
+            }
+    printf("width changed under a repeat: left off by %.2g, right by %.2g, %.2g of a repeat in the wrong speaker\n",
+           (double)worst[0], (double)worst[1], (double)stray);
+}
+
 /* ---- Loops, changes, prints --------------------------------------------------------------------- */
 
 static void check_loops(int step)
@@ -785,6 +863,7 @@ int main(int argc, char **argv)
     check_one_side();
     check_mono(step);
     check_echo();
+    check_width_change();
     check_loops(step);
     check_sampled();
     check_switch();
