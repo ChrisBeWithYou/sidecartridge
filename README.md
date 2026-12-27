@@ -148,7 +148,7 @@ The loop repeats exactly until you press something.
 - **Melody.** Hold R1 and the D-pad and face buttons become eight notes that fit the chord you
   hear, over three octaves. Chord notes are on the face buttons.
 - **Density.** D-pad Left and Right: sparse, groove, full.
-- **Another take.** Select + Start.
+- **Another take.** Select + Start, where the firmware does not keep that for leaving a program.
 
 <p align="center">
   <img src="docs/images/melody.png" width="480" alt="The Stage while R1 is held: a strip of eight notes, four on the D-pad and four on the face buttons, with the chord they belong to.">
@@ -268,7 +268,7 @@ Face buttons are named by position, because the printed letters differ between d
 | D-pad Left / Right | How busy the band is | Arrows |
 | Select + R1 | Chords screen | Tab + P |
 | Select + L1 | Everyone back in | Tab + Q |
-| Select + Start | New take | Tab + Enter |
+| Select + Start | New take (some firmwares close the app on it) | Tab + Enter |
 | Select + Left / Right | Plainer or richer chords | Tab + arrows |
 | Select, held | Help for the screen you are on | Tab |
 | Menu + Start | Quit | Escape |
