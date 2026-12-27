@@ -23,7 +23,7 @@
 #define LOG_EVERY_US 5000000u
 #define NOTE_MS 1600.0
 #define TIP_MS  9000.0 /* about four bars */
-#define BUDGET_MS 14.0   /* a frame over this for 30 frames in a row degrades effects */
+#define BUDGET_MS 14.0   /* see frame_guard.h for what happens over it */
 
 typedef char screens_are_contexts[SCREEN_STAGE + 0 == CTX_STAGE + 0 ? 1 : -1];
 typedef char print_is_a_context[CTX_PRINT == CTX_EFFECTS + 1 ? 1 : -1];
@@ -1005,7 +1005,7 @@ static void draw_bloom(ui_state *u, const layout *l, const sc_song *song)
     v.w = l->out_w;
     v.h = l->out_h;
     v.band = cart_defs[u->family].band;
-    v.degrade = u->degrade;
+    v.degrade = u->guard.reduced;
     v.beat_ms = 500.0;
     v.playing = u->heard_playing;
     if (song) {
@@ -1340,7 +1340,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.density = heard ? heard->density : 1;
     v.selected = pose->selected;
     v.motion = pose->motion;
-    v.degrade = u->degrade;
+    v.degrade = u->guard.reduced;
     v.mute_hint = !u->sheet.kind && press_layer_open(&u->press, BTN_L1, u->now_us);
     const int melody = !u->print_over && !u->sheet.kind && (u->printing || !u->print.open) && press_layer_open(&u->press, BTN_R1, u->now_us);
     v.lead_seat = melody && !band->lead_hidden ? band->lead : -1;
@@ -1456,7 +1456,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         stage_draw(model, &u->g, &v, tnow);
     if (title)
         title_draw(&u->g, &tl, &tq, look, sc_engine_label((uint8_t)(tq.chip >= 0 ? tq.chip : u->title.home)),
-                   u->cart_on ? v.style : "", u->title.slow || u->degrade);
+                   u->cart_on ? v.style : "", u->title.slow || u->guard.reduced);
     if (!chords && overlay_visible(pk, &o)) {
         overlay_window win;
         overlay_draw_back(&u->g, pk, &o);
@@ -1845,14 +1845,9 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
         timing_add(&u->tot[u->screen], draw, gap, &u->g.last);
     }
 
-    if (draw > BUDGET_MS) {
-        if (++u->over_budget_run >= 30 && !u->degrade) {
-            u->degrade = 1;
-            printf("gfx: over the %.0f ms budget for 30 frames, effects reduced\n", BUDGET_MS);
-        }
-    } else {
-        u->over_budget_run = 0;
-    }
+    if (frame_guard_step(&u->guard, draw, BUDGET_MS))
+        printf(u->guard.reduced ? "gfx: over the %.0f ms budget for a while, effects reduced\n"
+                                : "gfx: well within the %.0f ms budget again, effects back\n", BUDGET_MS);
     if (t_end - u->log_us >= LOG_EVERY_US) {
         for (int s = 1; s < SCREEN_COUNT; ++s) {
             timing_print("last 5 s", screen_names[s], &u->tm[s]);
