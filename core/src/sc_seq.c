@@ -215,7 +215,8 @@ void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, 
                   const sc_note *notes, int n, uint8_t layer, bool added)
 {
     const int64_t step = origin + sc__tick_frames(s, e->sample_rate, tick);
-    int64_t off = 0;
+    int64_t off = 0, main_off = 0;
+    int32_t written = 0;
     sc_note one[SC_MAX_CHORD_NOTES * 4];
     if (sc_seat_voice(&s->seats[p]) == SC_VOICE_ARP_CHORD && n <= (int)(sizeof one / sizeof one[0])) {
         memcpy(one, notes, (size_t)n * sizeof *notes); /* the instrument that plays any chord on one voice */
@@ -225,10 +226,18 @@ void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, 
     for (int i = 0; i < n; ++i) {
         const sc_note *nt = &notes[i];
         const bool rolls_on = nt->roll != 0; /* where the first hit of it went */
-        if (!rolls_on)
+        const bool region = e->print.anchor_ticks > 0 && nt->tick % e->print.anchor_ticks == 0;
+        if (!rolls_on) {
             off = (int64_t)nt->offset_frames + e->debug_offset[p];
-        if (!rolls_on && off < 0 && e->print.anchor_ticks > 0 && nt->tick % e->print.anchor_ticks == 0)
-            off = 0; /* on a region line of a chop-ready print */
+            if (off < 0 && region)
+                off = 0; /* on a region line of a chop-ready print */
+            main_off = off;
+            written = nt->offset_frames;
+        } else if (sc_band_is_flam(nt->roll)) {
+            if (region)
+                continue; /* it would sound at the end of the region before */
+            off = main_off + nt->offset_frames - written;
+        }
         if (off < -e->lookahead) off = -e->lookahead;
         if (off > e->lookahead)  off = e->lookahead;
 

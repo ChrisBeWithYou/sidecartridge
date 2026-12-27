@@ -118,7 +118,17 @@ int sc_band_drums_notes_edited(const sc_band_drummer *d, const sc_band_drum_edit
  * with the note's offset. Those that start past the span asked for are there too. Returns the new
  * count; without room for all, hits inside rolls are left out, never a stroke of its own. At most
  * SC_BAND_DRUM_MAX_PER_STEP * 3 notes come in. */
-int sc_band_drums_unroll(sc_note *notes, int count, int max);
+int sc_band_drums_unroll(sc_note *notes, int count, uint32_t sample_rate, int max);
+
+/* A flam is unrolled into the hit, where it was, and behind it in the list its soft stroke: on the same
+ * tick, SC_BAND_FLAM_MS earlier by its offset, with the flam left in sc_note.roll. On loop tick 0 it is
+ * the hit alone. */
+#define SC_BAND_FLAM_MS 25
+static inline int32_t sc_band_flam_frames(uint32_t sample_rate)
+{
+    return (int32_t)(sample_rate * SC_BAND_FLAM_MS / 1000u);
+}
+static inline bool sc_band_is_flam(uint8_t roll) { return (roll & 7u) == SC_BAND_ROLL_FLAM; }
 
 /* One hit as this drummer plays it: the level of the hit and of its lane, and his variation. */
 void sc_band_drums_note(const sc_band_drummer *d, int64_t tick, uint8_t voice, uint8_t hit,

@@ -145,10 +145,10 @@ static void test_edits(void)
     int c = sc_band_drums_notes_edited(&d, &e, SC_TICKS_PER_BAR + SC_PPQ, SC_TICKS_PER_BAR + SC_PPQ + 240, n, 24);
     const int plain = sc_band_drums_notes(&d, SC_TICKS_PER_BAR + SC_PPQ, SC_TICKS_PER_BAR + SC_PPQ + 240, g_a, 24);
     CHECK(c == plain);
-    CHECK(sc_band_drums_unroll(n, c, 24) == plain + 3);
+    CHECK(sc_band_drums_unroll(n, c, RATE, 24) == plain + 3);
     for (int k = 2; k < 8; ++k) { /* little room: strokes stay, hits inside a roll go */
         c = sc_band_drums_notes_edited(&d, &e, SC_TICKS_PER_BAR + SC_PPQ, SC_TICKS_PER_BAR + SC_PPQ + 240, n, 24);
-        const int got = sc_band_drums_unroll(n, c, k);
+        const int got = sc_band_drums_unroll(n, c, RATE, k);
         CHECK(got == (k < c ? c : k < c + 3 ? k : c + 3) || k < c);
         int hats = 0, others = 0;
         for (int i = 0; i < got; ++i) {
@@ -160,9 +160,9 @@ static void test_edits(void)
     open_roll(hat + div, SC_BAND_ROLL_6);
     e.bar[1][0].hit = SC_BAND_HIT_NORMAL;
     c = sc_band_drums_notes_edited(&d, &e, SC_TICKS_PER_BAR + SC_PPQ, SC_TICKS_PER_BAR + SC_PPQ + 240, n, 24);
-    CHECK(sc_band_drums_unroll(n, c, 24) == plain);
+    CHECK(sc_band_drums_unroll(n, c, RATE, 24) == plain);
     c = sc_band_drums_notes_edited(&d, &e, SC_PPQ, SC_PPQ + 240, n, 24);
-    CHECK(sc_band_drums_unroll(n, c, 24) == plain + 5);
+    CHECK(sc_band_drums_unroll(n, c, RATE, 24) == plain + 5);
 }
 
 static float *play(const sc_song *s, uint32_t block, size_t frames, uint32_t *stolen)

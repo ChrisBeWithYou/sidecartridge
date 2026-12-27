@@ -987,13 +987,14 @@ extern const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT]; /* bit pe
 typedef enum {
     SC_BAND_ROLL_NONE = 0, SC_BAND_ROLL_2, SC_BAND_ROLL_3, SC_BAND_ROLL_4, SC_BAND_ROLL_6,
     SC_BAND_ROLL_3_OVER_2, SC_BAND_ROLL_6_OVER_2, /* over two steps */
+    SC_BAND_ROLL_FLAM, /* a soft stroke just before the hit, by the clock and not on the grid; no ramp */
     SC_BAND_ROLL_COUNT
 } sc_band_roll;
 enum { SC_BAND_RAMP_FLAT = 0, SC_BAND_RAMP_UP, SC_BAND_RAMP_DOWN };
 extern const uint8_t sc_band_drum_rolls[SC_BAND_DRUM_POOL];
 static inline int sc_band_roll_hits(uint8_t r)
 {
-    static const uint8_t hits[8] = { 1, 2, 3, 4, 6, 3, 6, 1 };
+    static const uint8_t hits[8] = { 1, 2, 3, 4, 6, 3, 6, 2 };
     return hits[r & 7u];
 }
 static inline int sc_band_roll_steps(uint8_t r) { return (r & 7u) == 5u || (r & 7u) == 6u ? 2 : 1; }

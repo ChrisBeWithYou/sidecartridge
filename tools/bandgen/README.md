@@ -90,6 +90,9 @@ drummer (`sc_song_plain_drummer()`).
 A style may write fills for its grooves, a pool `"fills"` that a groove names some of. `written_fills.py`
 states what is in one and refuses what cannot be played beside the groove. They are played in songs with
 `sc_song.own_fills` (`sc_render --style-fills`); elsewhere, and in a groove without any, the general ones are.
+A groove that another style plays too may name none: the style gets a copy of it, and a feel with a recipe
+says `"insteadOf": "OLD"` beside its new `"drums"`. The copy needs the old one's moves in `band_takes.c`, or
+the takes change. In a `roll`, `f` is a flam: a soft stroke 25 ms before the hit, which stays on its step.
 
 `same_sound.py` proves that the styles there were before still sound the same: `record` hashes some
 4800 renders and prints with the `sc_render` of the old commit, `check` compares a new one with them.

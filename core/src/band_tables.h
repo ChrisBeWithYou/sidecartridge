@@ -899,6 +899,9 @@ typedef enum {
     SC_BAND_DRUM_nola_roll,
     SC_BAND_DRUM_surf_moody,
     SC_BAND_DRUM_punk_post,
+    SC_BAND_DRUM_soul_ballad_12_8,
+    SC_BAND_DRUM_funk_on_top,
+    SC_BAND_DRUM_rnb_pocket_kit,
     SC_BAND_DRUM_house_four,
     SC_BAND_DRUM_house_deep,
     SC_BAND_DRUM_house_ride,
@@ -1149,15 +1152,15 @@ typedef enum {
 #define SC_BAND_CELL_POOL 43
 #define SC_BAND_STYLE_PROG_POOL 214
 #define SC_BAND_STYLE_SCALE_POOL 155
-#define SC_BAND_DRUM_POOL 24676
-#define SC_BAND_DRUM_LANE_COUNT 1188
+#define SC_BAND_DRUM_POOL 25004
+#define SC_BAND_DRUM_LANE_COUNT 1204
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
 #define SC_BAND_STYLE_FEEL_COUNT 197
-#define SC_BAND_FILL_DEF_COUNT 12
-#define SC_BAND_FILL_LANE_COUNT 24
-#define SC_BAND_FILL_POOL 230
-#define SC_BAND_FILL_ID_COUNT 28
+#define SC_BAND_FILL_DEF_COUNT 60
+#define SC_BAND_FILL_LANE_COUNT 135
+#define SC_BAND_FILL_POOL 1176
+#define SC_BAND_FILL_ID_COUNT 170
 
 /* ---- Density tiers and feels ---- */
 
@@ -1300,13 +1303,14 @@ extern const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT]; /* bit pe
 typedef enum {
     SC_BAND_ROLL_NONE = 0, SC_BAND_ROLL_2, SC_BAND_ROLL_3, SC_BAND_ROLL_4, SC_BAND_ROLL_6,
     SC_BAND_ROLL_3_OVER_2, SC_BAND_ROLL_6_OVER_2, /* over two steps */
+    SC_BAND_ROLL_FLAM, /* a soft stroke just before the hit, by the clock and not on the grid; no ramp */
     SC_BAND_ROLL_COUNT
 } sc_band_roll;
 enum { SC_BAND_RAMP_FLAT = 0, SC_BAND_RAMP_UP, SC_BAND_RAMP_DOWN };
 extern const uint8_t sc_band_drum_rolls[SC_BAND_DRUM_POOL];
 static inline int sc_band_roll_hits(uint8_t r)
 {
-    static const uint8_t hits[8] = { 1, 2, 3, 4, 6, 3, 6, 1 };
+    static const uint8_t hits[8] = { 1, 2, 3, 4, 6, 3, 6, 2 };
     return hits[r & 7u];
 }
 static inline int sc_band_roll_steps(uint8_t r) { return (r & 7u) == 5u || (r & 7u) == 6u ? 2 : 1; }

@@ -42,7 +42,7 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
                          drums  [voice, step, "n"|"a"|"g" | "-"], or ["open", step] for an open hat
                                 instead of the closed one; steps are 16ths, or 8th triplets.
                                 [voice, step, "n"|"a"|"g", ROLL]: the hit as a roll, one of 2 3 4 6 t s
-                                and u or d for its ramp: "4u"; without a ROLL the hit is a single one
+                                and u or d for its ramp: "4u", or f for a flam; without a ROLL the hit is a single one
                                 A drum of the kit, clap ... conga_slap too; never a clave that is
                                 the timeline
 

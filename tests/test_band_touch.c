@@ -511,7 +511,7 @@ static void test_feels(void)
     CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_soul, 1, 1, false));
     CHECK(!strcmp(sc_style_feel_id(SC_BAND_STYLE_soul, 1), "ballad"));
     const int drums = sc_song_find_seat(&s, SC_SEAT_DRUMS);
-    CHECK(drums >= 0 && s.seats[drums].feel.pattern == SC_BAND_DRUM_soul_12_8 + 1);
+    CHECK(drums >= 0 && s.seats[drums].feel.pattern == SC_BAND_DRUM_soul_ballad_12_8 + 1);
     CHECK(s.swing_pct == 67);
 }
 

@@ -235,6 +235,16 @@ class WrittenFills(unittest.TestCase):
                     {"beats": 1, "lanes": lane(roll="6666")}, {"beats": 1, "lanes": lane(lane="kick", pat="nnn.")}):
             self.refused(bad)
 
+    def test_a_flam(self):
+        flam = lambda **x: {"beats": 1, "lanes": [{"lane": "hand", "div": 4, "pat": "a..a", "roll": "...f", **x}]}
+        self.assertEqual(self.errors({"x": flam()}), [])
+        out, _ = self.made({"bar": self.BAR, "half": self.HALF, "turn": flam()})
+        self.assertEqual(out.defs[2].lanes[0].roll, [0, 0, 0, 7])
+        self.assertEqual(sum(e[3] for es in out.defs[2].events().values() for e in es), 3)  # it counts as two hits
+        with self.assertRaises(df.FeelError):
+            self.errors({"x": flam(ramp="...u")})
+        self.refused({"beats": 1, "lanes": [{"lane": "time", "div": 4, "pat": "o...", "roll": "f..."}]})
+
     def test_beside_the_groove(self):
         self.refused({"beats": 1, "lanes": [{"lane": "time", "div": 4, "pat": "nnnn", "base": "ride"}]})
         self.refused({"beats": 1, "keeps": ["kick", "hand", "time"]})  # the button would do nothing
