@@ -131,7 +131,7 @@ int picker_change(picker *p, int dir, double now, picker_request *out)
         return 0;
     }
     if (p->row == ROW_EFFECTS) {
-        p->fx = (p->fx + FX_COUNT + dir) % FX_COUNT;
+        p->fx = (p->fx + FX_STOPS + dir) % FX_STOPS;
         label_slide_reset(&p->amount, 0);
         p->t_amount = p->t_end = -1e9;
         return 0;
@@ -529,6 +529,74 @@ int fx_change(uint8_t pick[FX_COUNT], int which, int dir, int home)
         return 0;
     pick[which] = (uint8_t)next;
     return 1;
+}
+
+int hard_who(const sc_song *song, int melody)
+{
+    int all = melody != FX_NO_MELODY, old = all && sc_engine_has_hardware((uint8_t)melody);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (song->seats[i].enabled) {
+            ++all;
+            old += sc_engine_has_hardware(song->seats[i].patch.engine);
+        }
+    return !old ? HARD_NONE : old < all ? HARD_SOME : HARD_ALL;
+}
+
+int hard_all(const sc_song *song, int melody)
+{
+    return song->hardware && hard_who(song, melody) == HARD_ALL;
+}
+
+int hard_change(int *hardware, int who, int dir)
+{
+    const int next = dir > 0;
+    if (dir == 0 || who == HARD_NONE || (*hardware != 0) == next)
+        return 0;
+    *hardware = next;
+    return 1;
+}
+
+int fx_heard(const sc_song *song, int melody, int which)
+{
+    if (which == FX_HARD)
+        return hard_who(song, melody) != HARD_NONE;
+    return which != FX_TONE || !hard_all(song, melody);
+}
+
+const char *fx_name(int which)
+{
+    static const char *const name[FX_STOPS] = { "SPACE", "TONE", FX_HARD_NAME };
+    return which >= 0 && which < FX_STOPS ? name[which] : "";
+}
+
+const char *fx_about(const sc_song *song, int melody, int which)
+{
+    const int who = hard_who(song, melody), mode = song->hardware ? who : HARD_NONE;
+    if (which == FX_SPACE)
+        return mode == HARD_ALL ? "one echo, no room" : mode == HARD_SOME ? "echo, and a room for some" : "echo and a room";
+    if (which == FX_TONE)
+        return mode == HARD_ALL ? "not heard with " FX_HARD_NAME " on"
+                                : mode == HARD_SOME ? "filter and drive for some" : "filter and drive";
+    if (who == HARD_NONE)
+        return song->hardware ? "ON again with an old chip" : "OFF with an old chip too";
+    return who == HARD_SOME ? "for those on an old chip" : "as the old chips sounded";
+}
+
+const char *fx_state(const sc_song *song, int melody, int which, int set, int style)
+{
+    if (which == FX_HARD)
+        return hard_who(song, melody) == HARD_NONE ? "nobody here plays an old chip"
+                                           : song->hardware ? "no room or filter, wide left and right" : "room and filter, the style's places";
+    if (!fx_heard(song, melody, which))
+        return "waits until " FX_HARD_NAME " is off";
+    return set ? "stays as you set it" : style < 0 ? "nobody has set it" : "goes along with the style";
+}
+
+int fx_waits(const sc_song *want, int melody, const sc_song *heard, int melody_heard, int which)
+{
+    if (which == FX_HARD ? !want->hardware != !heard->hardware : fx_now(want, which) != fx_now(heard, which))
+        return which != FX_HARD || fx_heard(want, melody, which) || fx_heard(heard, melody_heard, which);
+    return strcmp(fx_about(want, melody, which), fx_about(heard, melody_heard, which)) != 0;
 }
 
 void fx_apply(const uint8_t pick[FX_COUNT], sc_song *song)

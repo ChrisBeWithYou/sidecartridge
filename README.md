@@ -114,12 +114,12 @@ leave a program; there it closes the app instead.
 nobody. Each player has a shelf of sounds sorted into families, and can sit on a different chip
 from the rest of the band.
 
-**Effects.** Two amounts for the whole band. SPACE is echo and a room. TONE closes a filter and
+**Effects.** Two amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
 adds dirt. Each style sets its own; you turn them up or down.
 
-| Who plays, and with what | SPACE and TONE |
+| Who plays, and with what | SPACE, TONE and HARDWARE |
 |---|---|
-| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each](docs/images/band-effects.png) |
+| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each, and the HARDWARE switch](docs/images/band-effects.png) |
 
 ## The chips
 
@@ -145,7 +145,8 @@ kits. Each has its own instruments and drums, and most have their own look.
 New songs on the four older chips start in **hardware mode**, which places the band the way such
 chips did: chords hard left, pads and arps hard right, bass and drums in the middle. The echo is
 one bright repeat. The room and the TONE filter are off in this mode, so TONE does nothing there
-and SPACE is only the echo. The wavetable chip has all of it.
+and SPACE is only the echo. The HARDWARE switch on the EFFECTS row turns the mode off and on. The
+wavetable chip has no such mode: it has all of it.
 
 ## Playing it
 

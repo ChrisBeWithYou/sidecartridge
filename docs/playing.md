@@ -154,8 +154,9 @@ Only the chords and their mode change. Your key note, tempo and band stay.
 5. Select + West (`Tab` + `J`) goes back to the sound the style gives.
 
 The EFFECTS row below has SPACE and TONE: South for more, North for less, West for what the style
-has. On the four older chips a new song starts in hardware mode, where TONE does nothing and SPACE is
-only the echo. Try them on the wavetable chip.
+has. On the four older chips a new song starts in hardware mode, where players on those chips have no
+TONE and SPACE is only the echo for them. HARDWARE, the third stop on the row, switches that mode off
+(North) and on (South), from the next bar line. Try SPACE and TONE on the wavetable chip, or with HARDWARE off.
 
 ## 9. Save the song
 
