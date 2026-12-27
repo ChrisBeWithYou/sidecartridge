@@ -114,12 +114,12 @@ leave a program; there it closes the app instead.
 nobody. Each player has a shelf of sounds sorted into families, and can sit on a different chip
 from the rest of the band.
 
-**Effects.** Two amounts for the whole band. SPACE is echo and a room. TONE closes a filter and
+**Effects.** Two amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
 adds dirt. Each style sets its own; you turn them up or down.
 
-| Who plays, and with what | SPACE and TONE |
+| Who plays, and with what | SPACE, TONE and HARDWARE |
 |---|---|
-| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each](docs/images/band-effects.png) |
+| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each, and the HARDWARE switch](docs/images/band-effects.png) |
 
 ## The chips
 
