@@ -1124,11 +1124,11 @@ static void test_hardware_switch(void)
                 if (mixed)
                     s.seats[bass].patch.engine = old ? SC_ENGINE_WAVE : SC_ENGINE_CHIP;
                 s.hardware = (uint8_t)on;
-                const int who = hard_who(&s);
+                const int who = hard_who(&s, FX_NO_MELODY);
                 seen[who] = 1;
                 CHECK(who == (mixed ? HARD_SOME : old ? HARD_ALL : HARD_NONE));
-                CHECK(hard_all(&s) == (on && old && !mixed));
-                CHECK(fx_heard(&s, FX_SPACE) && fx_heard(&s, FX_TONE) == !hard_all(&s) && fx_heard(&s, FX_HARD) == (who != HARD_NONE));
+                CHECK(hard_all(&s, FX_NO_MELODY) == (on && old && !mixed));
+                CHECK(fx_heard(&s, FX_NO_MELODY, FX_SPACE) && fx_heard(&s, FX_NO_MELODY, FX_TONE) == !hard_all(&s, FX_NO_MELODY) && fx_heard(&s, FX_NO_MELODY, FX_HARD) == (who != HARD_NONE));
 
                 /* it turns one way at a time, and not at all where nobody has a use for it */
                 for (int dir = -1; dir <= 1; ++dir) {
@@ -1137,33 +1137,61 @@ static void test_hardware_switch(void)
                     CHECK(hard_change(&h, who, dir) == turns && h == (turns ? !on : on));
                 }
                 /* the row does not promise a room or a filter nobody gets */
-                CHECK(!strcmp(fx_about(&s, FX_SPACE), "echo and a room") == (!on || who == HARD_NONE));
-                CHECK(!strcmp(fx_about(&s, FX_TONE), "filter and drive") == (!on || who == HARD_NONE));
+                CHECK(!strcmp(fx_about(&s, FX_NO_MELODY, FX_SPACE), "echo and a room") == (!on || who == HARD_NONE));
+                CHECK(!strcmp(fx_about(&s, FX_NO_MELODY, FX_TONE), "filter and drive") == (!on || who == HARD_NONE));
                 for (int e = 0; e < FX_STOPS; ++e) {
                     CHECK(fx_name(e)[0] && font_measure(FONT_UI_M, fx_name(e)) <= 136);
-                    CHECK(font_measure(FONT_UI_M, fx_about(&s, e)) <= 400);
+                    CHECK(font_measure(FONT_UI_M, fx_about(&s, FX_NO_MELODY, e)) <= 400);
                     for (int set = 0; set < 2; ++set) /* clear of the buttons beside it */
-                        CHECK(font_measure(FONT_UI_M, fx_state(&s, e, set, set - 1)) <= 380);
+                        CHECK(font_measure(FONT_UI_M, fx_state(&s, FX_NO_MELODY, e, set, set - 1)) <= 380);
                 }
                 /* a change of it waits for the bar line on whatever sounds different */
                 sc_song other = s;
                 other.hardware = (uint8_t)!on;
-                CHECK(!fx_waits(&s, &s, FX_HARD) && !fx_waits(&s, &s, FX_SPACE) && !fx_waits(&s, &s, FX_TONE));
-                CHECK(fx_waits(&other, &s, FX_HARD) == 1 || who == HARD_NONE);
-                CHECK(fx_waits(&other, &s, FX_SPACE) == (who != HARD_NONE) && fx_waits(&other, &s, FX_TONE) == (who != HARD_NONE));
+                CHECK(!fx_waits(&s, FX_NO_MELODY, &s, FX_NO_MELODY, FX_HARD) && !fx_waits(&s, FX_NO_MELODY, &s, FX_NO_MELODY, FX_SPACE) && !fx_waits(&s, FX_NO_MELODY, &s, FX_NO_MELODY, FX_TONE));
+                CHECK(fx_waits(&other, FX_NO_MELODY, &s, FX_NO_MELODY, FX_HARD) == 1 || who == HARD_NONE);
+                CHECK(fx_waits(&other, FX_NO_MELODY, &s, FX_NO_MELODY, FX_SPACE) == (who != HARD_NONE) && fx_waits(&other, FX_NO_MELODY, &s, FX_NO_MELODY, FX_TONE) == (who != HARD_NONE));
             }
     CHECK(seen[HARD_NONE] && seen[HARD_SOME] && seen[HARD_ALL]);
 
     /* an empty band has no use for it either; an amount set by hand is kept under it */
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         s.seats[i].enabled = 0;
-    CHECK(hard_who(&s) == HARD_NONE);
+    CHECK(hard_who(&s, FX_NO_MELODY) == HARD_NONE);
+    CHECK(hard_who(&s, SC_ENGINE_CHIP) == HARD_ALL && hard_who(&s, SC_ENGINE_WAVE) == HARD_NONE); /* the melody is heard */
     CHECK(binding_find(CTX_SWITCH, BTN_SOUTH, -1)->action == ACT_FX_MORE && binding_find(CTX_SWITCH, BTN_NORTH, -1)->action == ACT_FX_LESS);
     CHECK(!binding_find(CTX_SWITCH, BTN_WEST, -1)); /* no style has a say in it */
     for (int k = 0; k < BTN_COUNT; ++k)
         for (int with = -1; with < BTN_COUNT; ++with)
             if (k != BTN_SOUTH && k != BTN_NORTH && k != BTN_WEST)
                 CHECK(binding_find(CTX_SWITCH, k, with) == binding_find(CTX_EFFECTS, k, with));
+}
+
+/* No lead sits and the melody's player kept a chip of its own: it is heard, so it counts. */
+static void test_hidden_melody(void)
+{
+    static sc_song s, off;
+    const uint8_t pick[FX_COUNT] = { FX_FOLLOW, FX_STEPS };
+    fx_song(&s, pick, 0);
+    for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+        for (int melody = 0; melody < SC_ENGINE_COUNT; ++melody) {
+            for (int i = 0; i < SC_MAX_SEATS; ++i)
+                s.seats[i].patch.engine = (uint8_t)engine;
+            const int old = sc_engine_has_hardware((uint8_t)engine), sings = sc_engine_has_hardware((uint8_t)melody);
+            const int who = hard_who(&s, melody);
+            CHECK(who == (old && sings ? HARD_ALL : old || sings ? HARD_SOME : HARD_NONE));
+            s.hardware = 1;
+            CHECK(fx_heard(&s, melody, FX_TONE) == !(old && sings)); /* a new chip has its filter */
+            CHECK(fx_heard(&s, melody, FX_HARD) == (old || sings));  /* an old one has its switch */
+            CHECK(hard_all(&s, melody) == (old && sings));
+            if (who == HARD_SOME)
+                CHECK(!strcmp(fx_about(&s, melody, FX_TONE), "filter and drive for some"));
+            off = s;
+            off.hardware = 0;
+            CHECK(!fx_waits(&s, melody, &s, melody, FX_TONE) && fx_waits(&off, melody, &s, melody, FX_HARD) == (who != HARD_NONE));
+            /* the melody going to another kind of chip waits for the bar line too */
+            CHECK(fx_waits(&s, melody, &s, engine, FX_TONE) == (old != sings));
+        }
 }
 
 static void test_effects(void)
@@ -1272,6 +1300,7 @@ int main(void)
     test_round_trip();
     test_effects();
     test_hardware_switch();
+    test_hidden_melody();
     test_slide_rooms();
     test_fill_hold();
     printf("test_picker: %d checks, %d failures\n", checks, failures);

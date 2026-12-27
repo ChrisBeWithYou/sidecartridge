@@ -56,6 +56,7 @@ typedef struct ui_posted {
     int      style_i;    /* its number, -1 without one */
     int      density;    /* 0 sparse, 1 groove, 2 full */
     int      engine;     /* of the band; single players may have another */
+    int      melody;     /* chip of the melody's player where no lead sits (picker.h) */
 } ui_posted;
 
 /* The band as it is being edited; what is heard follows at a bar line. */
@@ -67,6 +68,7 @@ typedef struct ui_band {
     int            lead;       /* seat that plays the melody */
     const char    *lead_sound; /* what it sounds like */
     int            lead_hidden; /* nobody sits there: only the sound is there */
+    int            melody_chip; /* of that player; FX_NO_MELODY when the melody is on a seat */
     unsigned       fx_set;     /* effects set by hand, a bit per fx_id */
     unsigned       melody;     /* slots of melody.h being held */
     const print_status *print;
@@ -175,7 +177,7 @@ void ui_attach(ui_state *u, sc_engine *e, int sample_rate, int buffer_frames);
 /* Tells the interface about a song just posted to the engine. serial: the value
  * sc_stats.song_serial takes when it becomes audible. The song is copied. */
 void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density,
-                    int engine);
+                    int engine, int melody_chip);
 /* The chord being heard, compiled; of `fallback` before any song has been heard. */
 const sc_harmony_frame *ui_heard_frame(const ui_state *u, const sc_song *fallback);
 /* The octave L1 and L2 ask for while R1 is held: -1, 0 or 1. */

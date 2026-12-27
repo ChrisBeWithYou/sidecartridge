@@ -104,13 +104,14 @@ melody and fills work here as on the Stage.
 | PLAYERS | Select + West | Back to the style's sound, on the band's chip |
 | EFFECTS | Left / Right | SPACE, TONE or HARDWARE |
 | EFFECTS | South / North | More / less; HARDWARE on / off |
-| EFFECTS | West | As the style has it |
+| EFFECTS | West | SPACE and TONE as the style has them |
 
 A sound you picked stays when the chip changes: the new chip plays the same instrument, or the
 nearest one it has.
 
-In hardware mode, which new songs on the four older chips start in, TONE does nothing and SPACE is
-only the echo. The HARDWARE switch turns the mode off and on; the wavetable chip has no such mode.
+New songs on the four older chips start in hardware mode. In it, players on those chips have no TONE,
+and SPACE is only the echo for them. The HARDWARE switch turns the mode off and on. A player on the
+wavetable chip has no such mode and keeps both.
 
 ## Chords screen
 
