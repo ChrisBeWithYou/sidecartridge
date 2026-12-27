@@ -479,6 +479,19 @@ static void gone(const char *name)
     remove(path);
 }
 
+/* Something under this name that cannot be opened: a folder, or a file without permissions. */
+static void block(const char *path)
+{
+#ifdef _WIN32
+    make_dir(path);
+#else
+    FILE *f = fopen(path, "wb");
+    if (f)
+        fclose(f);
+    CHECK(f && chmod(path, 0) == 0);
+#endif
+}
+
 /* A file per chord: all of them or none, one counter for the set, a line for each; and the same as
  * sc_render makes. */
 static void test_note_files(const char *render)
@@ -532,6 +545,18 @@ static void test_note_files(const char *render)
         gone(second[i]);
     }
     gone(first[2]);
+
+    /* taken by something that cannot be read: taken all the same */
+    snprintf(pa, sizeof pa, "%s/%s", DIR_OUT, first[2]);
+    block(pa);
+    save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+    CHECK(save_job_run(&a) == SAVE_OK && !strcmp(a.name, second[0]));
+    for (int i = 0; i < 4; ++i) {
+        CHECK(there(second[i]));
+        gone(second[i]);
+    }
+    remove(pa);
+    rmdir(pa);
 
     /* stopped in the third file: none is left, and nothing is written about them */
     const size_t had = strlen(text_of(NOTES));

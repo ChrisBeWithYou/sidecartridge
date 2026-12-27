@@ -8,10 +8,14 @@
 
 #ifdef _WIN32
 #include <direct.h>
+#include <io.h>
 #define make_dir(p) _mkdir(p)
+#define path_exists(p) (_access(p, 0) == 0)
 #else
 #include <sys/stat.h>
+#include <unistd.h>
 #define make_dir(p) mkdir(p, 0777)
+#define path_exists(p) (access(p, F_OK) == 0)
 #endif
 
 static const uint8_t loop_list[] = { 1, 2, 4, 8 };
@@ -373,17 +377,14 @@ static bool save_put(void *user, const float *x, uint32_t frames)
     return !k->stopped;
 }
 
-/* Whether a file after the first has this counter already. */
+/* Whether a file after the first has this counter already, one that cannot be read included. */
 static int save_taken(const save_job *s, int counter)
 {
     char name[SC_PRINT_NAME_MAX + 16], path[PRINT_PATH_MAX];
     for (int i = 1; i < s->files; ++i) {
         save_path(s, i, counter, name, path, sizeof path);
-        FILE *f = fopen(path, "rb");
-        if (f) {
-            fclose(f);
+        if (path_exists(path))
             return 1;
-        }
     }
     return 0;
 }
