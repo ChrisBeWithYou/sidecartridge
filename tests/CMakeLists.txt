@@ -117,6 +117,23 @@ if(TARGET sc_render)
                        PASS_REGULAR_EXPRESSION "Bluegrass [^\n]*120-160 [(][+] 104-160[)]")
 endif()
 
+# What the program behind the drum samples is asked for has to be there: nothing is cut down to a byte first.
+if(TARGET sc_hit)
+  add_test(NAME test_hit_plain COMMAND sc_hit 1 0 0 60000 4)
+  set(wrong_engine 256 0 0 60000 4)
+  set(wrong_text kick 0 0 60000 4)
+  set(wrong_kit 1 63 0 60000 4)
+  set(wrong_drum 1 0 256 60000 4)
+  set(wrong_velocity 1 0 0 65536 4)
+  set(wrong_tail 1 0 0 60000x 4)
+  set(wrong_sign 1 0 0 -1 4)
+  set(wrong_frames 1 0 0 60000 0)
+  foreach(w engine text kit drum velocity tail sign frames)
+    add_test(NAME test_hit_wrong_${w} COMMAND sc_hit ${wrong_${w}})
+    set_tests_properties(test_hit_wrong_${w} PROPERTIES PASS_REGULAR_EXPRESSION "sc_hit: [A-Z]+ is ")
+  endforeach()
+endif()
+
 # The bundled samples: data, tables, manifest, licence texts and credits, checked by a
 # script that needs the Python standard library alone (3.11 or later), reads only the
 # checkout and uses neither the cache of originals nor the network. Left out when no
