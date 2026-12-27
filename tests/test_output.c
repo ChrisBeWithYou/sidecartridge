@@ -125,6 +125,19 @@ static void check_loud(uint8_t engine, bool hardware)
     free(mix.x);
 }
 
+/* A band held at mono by a drum is wide again soon: to a third of what was held back in 30 ms. */
+static void check_width_back(void)
+{
+    sc_song s;
+    band(&s, SC_BAND_STYLE_funk, SC_ENGINE_CHIP, false, 0.05f);
+    test_engine t = playing(&s);
+    free(te_render(&t, 4800, 480));
+    t.e->lim_narrow = 1.0f;
+    free(te_render(&t, RATE * 3 / 100, 160));
+    CHECK_MSG(fabsf(t.e->lim_narrow - 0.368f) < 0.01f, "%.3f is still held back", (double)t.e->lim_narrow);
+    te_free(&t);
+}
+
 /* A slice's last chunk is a whole one, so its last frame is that of the mix as well. */
 typedef struct shot_look { sc_engine *e; size_t same, other; } shot_look;
 
@@ -162,5 +175,6 @@ int main(void)
         }
         check_shots(engine);
     }
+    check_width_back();
     return test_finish("test_output");
 }

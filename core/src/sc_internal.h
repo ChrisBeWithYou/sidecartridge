@@ -345,6 +345,7 @@ struct sc_engine {
 
     float    lim_env;
     float    lim_release;
+    float    side_release;
     float    lim_narrow;    /* how much of the side the limiter holds back, 0..1 */
     float    gain_step;
     float    peak_acc[SC_CHANNELS];
