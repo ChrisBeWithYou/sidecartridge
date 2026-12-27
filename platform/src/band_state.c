@@ -11,6 +11,7 @@ void band_init(band_state *b, int engine)
     b->engine = engine;
     b->tier = SC_TIER_GROOVE;
     b->drums = DRUMMER_FULL;
+    b->own_fills = 1;
     b->rich = -1; /* the style's own fullness until changed */
     b->tone = -1.0f;
     memset(b->fx_pick, FX_FOLLOW, sizeof b->fx_pick);
@@ -132,6 +133,7 @@ void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_so
     if (b->tone >= 0.0f)
         song->seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE] = b->tone;
     song->drums_next = (uint8_t)(b->drums_next != 0); /* read by what follows, like the feel */
+    song->own_fills = (uint8_t)(b->own_fills != 0);
     chord_edit_apply(chords, song);
     sc_song_compile(song);
     if (b->style >= 0) {
@@ -239,6 +241,7 @@ void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song
     b->take = (int)o->take;
     b->feel = d->song.feel;
     b->drums_next = d->song.drums_next;
+    b->own_fills = d->song.own_fills;
     b->tape = d->song.tape;
     b->vinyl = d->song.vinyl;
     b->hardware = d->song.hardware;

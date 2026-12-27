@@ -959,6 +959,7 @@ static void test_band(void)
         for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
             const int rich = engine - 1, take = style > 3 ? style : 0;
             as_before(style, engine, engine % 3, rich, engine != 2, take, &was);
+            was.own_fills = 1; /* the one thing a new song has on top of that */
             chord_edit_init(&e);
             band_init(&b, engine);
             band_restyle(&b, style);
@@ -1069,6 +1070,18 @@ static void test_band(void)
     CHECK(back.hardware == 1 && b2.hardware == 1);
     band_restyle(&b2, 0);
     CHECK(b2.hardware == 1 && b2.feel == 0 && b2.chair_role[4] == CHAIR_AS_STYLE && b2.take == 7);
+
+    /* a new song has the style's own fills; one from before there were any keeps the general ones, whatever is
+     * pressed in it */
+    CHECK(now.own_fills == 1 && b2.own_fills == 1 && back.own_fills == 1);
+    d.song.own_fills = 0;
+    band_from_doc(&d, &b2, &e2, &back, &muted);
+    CHECK(back.own_fills == 0);
+    band_restyle(&b2, 0);
+    band_build(&b2, &e2, 0, &back);
+    CHECK(back.own_fills == 0);
+    band_to_doc(&b2, &e2, &back, 0, "Older", &d);
+    CHECK(d.song.own_fills == 0);
 
     CHECK(!strcmp(sc_progression_id(chord_source_find("I-V-vi-IV")), "I-V-vi-IV"));
     CHECK(chord_source_find("nothing") == CHORD_SOURCE_DEMO);
@@ -1461,6 +1474,7 @@ static void test_files(const char *render)
     CHECK(!s.foreign && !session_dirty(&s)); /* the file stays as it was typed until something is changed */
     desk ready = { .song.tempo_bpm = 84.0f };
     band_init(&ready.band, SC_ENGINE_CHIP);
+    ready.band.own_fills = 0; /* a file that does not speak of them */
     chord_edit_open(&ready.chords, &k.song, -1);
     band_build(&ready.band, &ready.chords, 0, &ready.song);
     text_of(&k.band, &k.chords, &k.song, 0, text_a);

@@ -24,6 +24,8 @@ typedef struct band_state {
     int        tier, rich, drums, take;  /* rich -1: as the style has it; drums: a drummer_state */
     int        feel;                     /* which of the style's feels */
     int        drums_next;               /* the newer parts, where a feel has some */
+    int        own_fills;                /* the fills of the style's own (sc_song.own_fills). On from band_init();
+                                            a file from before there were any means off */
     int        tape, vinyl;              /* 0..100; no button sets them yet, a file may */
     int        hardware;                 /* the old chips as they were heard (sc_song.hardware). Off from
                                             band_init(): who begins a new song switches it on, and a
