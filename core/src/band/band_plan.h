@@ -72,6 +72,12 @@ typedef struct sc_band_plan {
 /* The song's frames must be compiled. */
 void sc_band_plan_build(sc_band_plan *plan, const sc_song *song);
 
+/* The same plan, to the note, for a song with one chord all through, a bar each and no pushes: a chord
+ * held over the loop (sc_hold.c). It is made while the band plays, so it costs little and nearly the same
+ * for any length of loop: only bars that differ are worked out, by their place in the form, and the
+ * others are copies. Drums and lead seats are left out. */
+void sc_band_plan_build_same(sc_band_plan *plan, const sc_song *song);
+
 /* Fits a bass figure's interval (0..12 semitones above the root) to a chord, read as a role:
  * third, fifth, sixth and seventh become the chord's own, 1, 2, 5 and 6 go to the chord
  * scale, and an avoid note on a strong position goes to the nearest chord tone. A stated

@@ -759,6 +759,17 @@ void sc_song_compile(sc_song *s)
     s->frames_sig = sc__song_frames_sig(s);
 }
 
+void sc__song_compile_same(sc_song *s)
+{
+    const int n = sc__song_chord_count(s);
+    memset(s->frames, 0, sizeof s->frames);
+    if (n > 0)
+        sc_harmony_compile_one(s->key_root, s->key_mode, &s->chords[0], NULL, &s->frames[0]);
+    for (int i = 1; i < n; ++i)
+        memcpy(&s->frames[i], &s->frames[0], sizeof s->frames[0]);
+    s->frames_sig = sc__song_frames_sig(s);
+}
+
 /* ---- Borrow action (5.2) ---------------------------------------------------- */
 
 bool sc_slot_borrow(uint8_t h[4], uint8_t key_mode)

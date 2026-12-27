@@ -52,6 +52,13 @@ void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d);
 void sc_band_take_bass(sc_band_bass_plan *plan, const sc_band_timeline *tl,
                        const sc_harmony_frame *frames, uint8_t figure, uint32_t seed);
 
+/* sc_band_bass_plan_build() and sc_band_take_bass() of a pattern figure in one, for a timeline with one
+ * chord all through (sc_band_timeline.same): bars that have the same moves are laid out once. like[bar]
+ * is the first bar with the same notes, itself if there is none before it. */
+void sc_band_take_bass_same(sc_band_bass_plan *plan, const sc_band_timeline *tl,
+                            const sc_harmony_frame *frames, uint8_t figure, uint32_t seed,
+                            uint8_t like[SC_MAX_LOOP_BARS]);
+
 /* A walking take: `plan` is the home take's line, up to a third of its chords are walked as in
  * `again`, the line of this seed. Both are fitted to the chords already. */
 void sc_band_take_walk(sc_band_bass_plan *plan, const sc_band_bass_plan *again,

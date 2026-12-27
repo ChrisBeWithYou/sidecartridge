@@ -4,8 +4,10 @@
  * lines where the loop has them. It is compiled and planned like any song, so every player finds his
  * notes exactly as for a written chord: frame, voicing, bass figure, feel and take are the same code
  * (sc_song_compile, sc_band_plan_build). That is done here, on the audio thread, when a chord is pressed
- * and once more if a new song comes in while it is held: bounded, integer, no allocation, the same work
- * the generator does at a bar line. There is room for two, the chord heard and the one that waits.
+ * and once more if a new song comes in while it is held: bounded, integer, no allocation. With one chord
+ * all through most bars are the same, so only those that differ are worked out and the rest are copied
+ * (the _same functions); the plan is complete at once, and nothing is left over for later blocks. There
+ * is room for two, the chord heard and the one that waits.
  *
  * The loop never stops running underneath. The generator makes its notes as always and those of the held
  * song in the same steps, all into one queue. Which are heard is decided when they fall due, as for mutes,
@@ -47,7 +49,7 @@ static bool running(const sc_engine *e)
 
 /* ---- The song a chord makes ------------------------------------------------------------------- */
 
-static void build(sc_hold *h, int buf, const sc_song *base, const sc_held_chord *c)
+void sc__hold_plan(sc_hold *h, int buf, const sc_song *base, const sc_held_chord *c)
 {
     sc_song *s = &h->song[buf];
     *s = *base;
@@ -64,8 +66,13 @@ static void build(sc_hold *h, int buf, const sc_song *base, const sc_held_chord 
         k->length_16ths = (uint16_t)((left < SC_TICKS_PER_BAR ? left : SC_TICKS_PER_BAR) / SC_TICKS_PER_16);
     }
     s->chord_count = (uint8_t)n;
-    sc_song_compile(s);
-    sc_band_plan_build(&h->plan[buf], s);
+    if (h->plain) {
+        sc_song_compile(s);
+        sc_band_plan_build(&h->plan[buf], s);
+    } else {
+        sc__song_compile_same(s);
+        sc_band_plan_build_same(&h->plan[buf], s);
+    }
 }
 
 static uint8_t new_id(sc_hold *h)
@@ -178,7 +185,7 @@ static void change_at(sc_engine *e, const sc_held_chord *chord, int64_t at)
         h->next.buf = (uint8_t)(h->now.id ? h->now.buf ^ 1u : 0u);
         h->next.id = new_id(h);
         h->next.chord = *chord;
-        build(h, h->next.buf, &e->songs[at >= song_line(e) ? e->gen.slot : e->play_slot], chord);
+        sc__hold_plan(h, h->next.buf, &e->songs[at >= song_line(e) ? e->gen.slot : e->play_slot], chord);
     }
     h->at = at;
     catch_up(e, &h->next, at, SC_NEVER, true);

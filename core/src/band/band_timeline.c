@@ -49,6 +49,8 @@ void sc_band_timeline_build(sc_band_timeline *tl, const sc_song *song)
 
 int sc_band_window_at(const sc_band_timeline *tl, int64_t tick)
 {
+    if (tl->same)
+        return tick >= 0 && tick < tl->total_ticks ? (int)(tick / SC_TICKS_PER_BAR) : -1;
     for (int i = 0; i < tl->count; ++i)
         if (tick >= tl->win[i].start && tick < tl->win[i].end)
             return i;

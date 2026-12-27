@@ -204,6 +204,30 @@ else()
   add_test(NAME test_hold COMMAND test_hold all)
 endif()
 
+# What a held chord is planned by, against the plan any song gets, on the benchmark's band: with the band's
+# tables, with the test style (parts_tables.h) and with chords in blocks (open_tables.h).
+set(bench_dir ${PROJECT_SOURCE_DIR}/tools/bench)
+add_executable(test_hold_plan test_hold_plan.c ${bench_dir}/sc_bench.c)
+target_link_libraries(test_hold_plan PRIVATE sc_core sc_core_internal sc_warnings)
+add_executable(test_hold_parts test_hold_plan.c ${bench_dir}/sc_bench.c)
+target_compile_definitions(test_hold_parts PRIVATE HOLD_PARTS)
+target_link_libraries(test_hold_parts PRIVATE sc_core_parts sc_warnings)
+add_executable(test_hold_blocks test_hold_plan.c ${bench_dir}/sc_bench.c open_tables.c
+  ${PROJECT_SOURCE_DIR}/core/src/band_tables.c)
+target_compile_definitions(test_hold_blocks PRIVATE HOLD_BLOCKS)
+target_link_libraries(test_hold_blocks PRIVATE sc_core sc_core_internal sc_warnings)
+foreach(t test_hold_plan test_hold_parts test_hold_blocks)
+  target_include_directories(${t} PRIVATE ${bench_dir})
+  if(NOT MSVC)
+    target_link_libraries(${t} PRIVATE m)
+  endif()
+  if(CMAKE_CROSSCOMPILING)
+    add_test(NAME ${t} COMMAND ${t})
+  else()
+    add_test(NAME ${t} COMMAND ${t} all)
+  endif()
+endforeach()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
 # --list marks the feel a style starts with under --drums-next where that is not feel 0.
