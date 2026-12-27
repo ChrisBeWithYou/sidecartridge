@@ -19,6 +19,10 @@ typedef struct sc_place {
                            is on */
 } sc_place;
 
+/* What a hard place is multiplied by so that it is all the way out once the mix multiplies it by the
+ * song's width. 1 in mono, where nothing is heard of it. */
+float sc__hardware_full(const sc_song *song);
+
 void sc__seat_place(const sc_song *song, int seat, sc_place *out);
 
 #endif /* SC_HARDWARE_H */

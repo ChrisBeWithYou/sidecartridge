@@ -73,6 +73,23 @@ void label_slide_go(label_slide *s, int to, int dir, double now_ms);
 int  label_slide_at(const label_slide *s, double now_ms, double span, double *old_dx,
                     double *new_dx);
 
+/* A value that slides beside things that stand still shows only in a room of its own, however far off it is:
+ * from the left end to a little before what stands at the right, `next`. It comes out from behind their edge.
+ * Standing still it is as wide as the room at most, so that nothing is cut then. */
+#define SLIDE_SPAN 40
+#define SLIDE_GAP  8
+typedef struct slide_room { int from, to; } slide_room;
+slide_room slide_room_make(int from, int next);
+/* What shows of something at x, `wide` wide, that is dx off its place: x0 to before x1. Returns 0 for nothing. */
+int        slide_shown(slide_room r, int x, int wide, int dx, int *x0, int *x1);
+/* The PLAYERS row's two lines, w wide: the value, with the buttons before it, and what stands after it: who
+ * comes next, or a dot for each of the family's sounds. */
+#define PLAYER_KEYS_X  86
+#define PLAYER_VALUE_X 126
+#define PLAYER_NEXT_W  208
+slide_room player_who_room(int w);
+slide_room player_sound_room(int w, int sounds);
+
 /* "13 OF 31" for the 12th from 0; nothing for one that has no place there: a song without a style. */
 void place_text(int at, int count, char *out, size_t cap);
 /* The style after or before this one, round. Without a style (-1): the first one, or the last. */
