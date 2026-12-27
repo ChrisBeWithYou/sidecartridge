@@ -5,8 +5,8 @@
 
 #define READY_STYLE "soul"
 
-/* Four to six lines a chip; the last of each is for a style that may not be in the build yet. To change
- * what a chip may play, change only this table: test_title_loops says what is wrong with a line. */
+/* Four to six lines a chip. To change what a chip may play, change only this table: test_title_loops says
+ * what is wrong with a line. */
 static const title_line table[] = {
     /* chip           style      feel  progression                      tempo */
     { SC_ENGINE_CHIP,   "chiptune",   0, "chiptune_flat_six_lift",        144 },

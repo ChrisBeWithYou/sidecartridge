@@ -93,7 +93,16 @@ static void test_rule(void)
  * a place that the feel does. */
 static void test_every_feel(void)
 {
-    int moved = 0, stayed = 0, one_range = 0;
+    int moved = 0, stayed = 0, one_range = 0, feels = 0;
+    for (int style = 0; style < sc_style_count(); ++style)
+        for (int feel = 0; feel < sc_style_feel_count(style); ++feel, ++feels)
+            for (int next = 0; next < 2; ++next) {
+                int bpm[3] = { 0, 0, 0 };
+                CHECK_MSG(sc_style_feel_tempo(style, feel, next != 0, bpm) && 40 <= bpm[0] && bpm[0] < bpm[2] &&
+                              bpm[2] <= 240 && bpm[0] <= bpm[1] && bpm[1] <= bpm[2],
+                          "%s, feel %d: %d, %d to %d", sc_style_id(style), feel, bpm[1], bpm[0], bpm[2]);
+            }
+    printf("%d styles, %d feels with a tempo of their own\n", sc_style_count(), feels);
     for (int style = 0; style < sc_style_count(); ++style)
         for (int next = 0; next < 2; ++next)
             for (int at = 40; at <= 240; ++at) {

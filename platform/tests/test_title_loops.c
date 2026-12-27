@@ -23,27 +23,10 @@ static int checks, failures;
         }                                                                         \
     } while (0)
 
-/* Styles that are written but may not be in this build: their lines are passed over until they are. */
-static int to_come(const char *style)
-{
-    static const char *const id[] = { "jungle", "uk_garage", "techno", "electro", "trance" };
-    for (size_t i = 0; i < sizeof id / sizeof id[0]; ++i)
-        if (!strcmp(style, id[i]))
-            return 1;
-    return 0;
-}
-
-static int in_build(const char *style)
-{
-    for (int i = 0; i < sc_style_count(); ++i)
-        if (!strcmp(style, sc_style_id(i)))
-            return 1;
-    return 0;
-}
-
+/* Every line there is can be played in this build: a style, its feel and its chords, at a tempo of that feel. */
 static void test_table(void)
 {
-    int n, soul = 0, per[SC_ENGINE_COUNT] = { 0 }, skipped = 0;
+    int n, soul = 0, per[SC_ENGINE_COUNT] = { 0 };
     const title_line *t = title_lines(&n);
     for (int i = 0; i < n; ++i) {
         title_loop l;
@@ -51,12 +34,6 @@ static void test_table(void)
         int bpm[3], suits = 0;
         CHECK(t[i].engine < SC_ENGINE_COUNT);
         soul += !strcmp(t[i].style, "soul");
-        if (to_come(t[i].style) && !in_build(t[i].style)) {
-            printf("not in this build yet, passed over: %s\n", t[i].style);
-            CHECK(!title_line_find(&t[i], &l));
-            ++skipped;
-            continue;
-        }
         const int ok = title_line_find(&t[i], &l);
         CHECK(ok);
         if (!ok) {
@@ -75,7 +52,7 @@ static void test_table(void)
     CHECK(soul == 1);
     for (int e = 0; e < SC_ENGINE_COUNT; ++e)
         CHECK(per[e] >= 4 && per[e] <= 6);
-    printf("table: %d lines, %d passed over\n", n, skipped);
+    printf("table: %d lines, all of them played\n", n);
 }
 
 static int own_line(int engine, const title_loop *l)
@@ -113,8 +90,7 @@ static void test_draw(void)
         }
     }
     for (int i = 0; i < n; ++i) { /* every line has its turn */
-        title_loop l;
-        CHECK(seen[i] == title_line_find(&t[i], &l));
+        CHECK(seen[i]);
     }
 
     /* what a build does not have is passed over; a chip with nothing gets the ready band */
