@@ -146,7 +146,7 @@ int picker_sit(picker *p, int dir, double now, picker_request *out)
 
 int picker_sound(picker *p, int type, double now, picker_request *out)
 {
-    const int dir = type == REQ_STYLE_SOUND ? -1 : 1;
+    const int dir = type == REQ_STYLE_SOUND || type == REQ_FAMILY_PREV ? -1 : 1;
     if (p->row != ROW_PLAYERS)
         return 0;
     ask(out, type, dir, stage_chair_seat(p->chair));
@@ -368,9 +368,9 @@ int shelf_next(const shelf *s, int at)
     return at + 1 < s->start[f + 1] ? at + 1 : s->start[f];
 }
 
-int shelf_next_family(const shelf *s, int at)
+int shelf_step_family(const shelf *s, int at, int dir)
 {
-    return s->start[(shelf_family(s, at) + 1) % s->families];
+    return s->start[(shelf_family(s, at) + (dir < 0 ? s->families - 1 : 1)) % s->families];
 }
 
 const char *shelf_family_name(int family)
@@ -426,9 +426,9 @@ int sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style,
     }
     shelf_make(&s, seat->patch.engine, seat->role, style, feel);
     const int now = shelf_find(&s, sc_seat_voice(seat));
-    const int at = type == REQ_SOUND ? shelf_next(&s, now) : shelf_next_family(&s, now);
+    const int at = type == REQ_SOUND ? shelf_next(&s, now) : shelf_step_family(&s, now, type == REQ_FAMILY_PREV ? -1 : 1);
     const int voice = s.voice[at];
-    if (type == REQ_FAMILY && s.families < 2)
+    if (type != REQ_SOUND && s.families < 2)
         return 0;
     if (at == 0 && !stray) { /* the style's own: from here on it follows the style again */
         p->role = PICK_NONE;

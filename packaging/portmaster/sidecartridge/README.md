@@ -113,17 +113,19 @@ opens on the row used last.
 | R1 (hold) + D-pad or a face button | Play a melody: chord notes on the face buttons, the notes between on the D-pad |
 | R1 (hold) + L1 / L2 | The melody an octave up / down while held |
 | R1 (hold) + Select | Freeze the melody: the scale of the key in a row, D-pad then face buttons, the same over every chord. Again: back to the notes of each chord |
-| R2 | Drum fill to the next bar; keep holding for more |
+| R2 | On the Stage: drum fill to the next bar; keep holding for more |
 | Select + L1 | Everyone back in, no fill |
 | Band page: Up / Down | Go to another row |
 | SONG: Left / Right, then South | Choose what to do with the song, then do it (below) |
 | CHIP: Left / Right | Swap the chip for the whole band. From old to new: 6581 style, 8-bit, 4-bit wave, 16-bit FM, wavetable |
 | STYLE: Left / Right | Flip through the styles; hold to keep flipping |
-| STYLE: L2 / R2 | To the family of styles before / after; the drum fill is on L1 (hold) + R2 here |
+| STYLE: L2 / R2 | To the family of styles before / after |
 | BUSY: Left / Right | How much the band plays: sparse, groove, full |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | Another sound for that player; hold to go through them |
+| PLAYERS: L2 (tap) / R2 | To the family of sounds before / after |
+| PLAYERS: L2 (hold) | Another chip, for that player alone |
 | EFFECTS: Left / Right | Pick an effect: SPACE or TONE |
 | EFFECTS: South / North | More / less of it |
 | EFFECTS: West | As much as the style has |

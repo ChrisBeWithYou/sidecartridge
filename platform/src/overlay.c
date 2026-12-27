@@ -669,7 +669,7 @@ static int player_line(gfx *g, const overlay_view *v, const SDL_Rect *r, const c
 }
 
 /* The sound: its name and the family as dots, the style's own with a frame; below, which family
- * this is with the button for the next one, and how to get back to the style's sound. A player on
+ * this is with the buttons for the one before and the next, and how to get back to the style's sound. A player on
  * another chip than the band has the chip's name before the family. */
 static void player_sound(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *r,
                          const sc_seat *s, int waiting)
@@ -686,9 +686,9 @@ static void player_sound(gfx *g, const picker *p, const overlay_view *v, const S
                       landed(th->ink, !waiting, v->playing));
 
     int x = r->x + VALUE_AT;
-    if (sh.families > 1)
-        x += keys_draw(g, 1u << BTN_L2, x, low, KEYS_S, th->focus, th->sec) + 5;
     const int stray = s->patch.engine != v->engine;
+    if (sh.families > 1 && !stray) /* beside a chip's name there is no room: the hint bar has them */
+        x += keys_draw(g, (1u << BTN_L2) | (1u << BTN_R2), x, low, KEYS_S, th->focus, th->sec) + 5;
     if (stray) { /* the dots alone say which one it is: there is no room for both */
         x += gfx_text(g, FONT_UI_M, x, low, th->focus, sc_engine_label(s->patch.engine)) + 5;
         snprintf(buf, sizeof buf, "%s", shelf_family_name(sh.family[f]));

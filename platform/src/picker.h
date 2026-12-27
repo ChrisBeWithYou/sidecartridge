@@ -9,8 +9,8 @@
  *   CHORDS   the player's own chords and the style's progressions: Left and Right flip, South opens the
  *            list of all, North the Chords screen, West goes back to before the flipping (chord_flip.h)
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
- *            change who is in it, West the player's sound, L2 the family of sounds; L2 held gives
- *            this one player another chip
+ *            change who is in it, West the player's sound, L2 and R2 the family of sounds before and
+ *            after; L2 held gives this one player another chip
  *   EFFECTS  what the whole band goes through: Left and Right pick an effect, South and North
  *            turn it up and down, West leaves it to the style
  *
@@ -46,6 +46,7 @@ typedef enum {
     REQ_PLAYER,  /* seat, dir: somebody else sits there */
     REQ_SOUND,   /* seat: the next sound of the family for whoever sits there */
     REQ_FAMILY,  /* seat: the next family of sounds */
+    REQ_FAMILY_PREV, /* seat: the family before */
     REQ_CHIP,    /* seat: the next chip for this player alone */
     REQ_STYLE_SOUND, /* seat: back to the sound the style gives, on the band's chip */
     REQ_STYLE,   /* dir: next or previous sleeve */
@@ -159,7 +160,8 @@ void shelf_make(shelf *s, int engine, int role, int style, int feel); /* style -
 int  shelf_find(const shelf *s, int voice);                 /* its place, 0 when it is not there */
 int  shelf_family(const shelf *s, int at);                  /* which of the families holds a place */
 int  shelf_next(const shelf *s, int at);                    /* the next one in the family, round */
-int  shelf_next_family(const shelf *s, int at);             /* the first one of the next, round */
+int  shelf_step_family(const shelf *s, int at, int dir);    /* the first one of the next, or of the one before
+                                                               (dir < 0), round */
 const char *shelf_family_name(int family);
 
 /* A sound picked by hand, over the one the style gives. It belongs to a chair, to the kind of

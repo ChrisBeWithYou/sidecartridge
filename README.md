@@ -223,7 +223,7 @@ the app instead.
 | Up / Down | Go to another row |
 | CHIP: Left / Right | Swap the chip for the whole band |
 | STYLE: Left / Right | Flip through the styles and their sounds; hold to keep flipping. Related styles are neighbours |
-| STYLE: L2 / R2 | To the family of styles before / after, such as SOUL, ROCK or JAZZ. The drum fill is on L1 (hold) + R2 here |
+| STYLE: L2 / R2 | To the family of styles before / after, such as SOUL, ROCK or JAZZ |
 | STYLE: South / North | Busier / calmer: full, groove or sparse |
 | CHORDS: Left / Right | Flip through the style's own progressions, with your own chords as the first stop |
 | CHORDS: South | The list of all chords: your songs, the style's and the general ones |
@@ -232,7 +232,7 @@ the app instead.
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | The next sound of the family for that player; hold to go through them |
-| PLAYERS: L2 (tap) | The next family of sounds |
+| PLAYERS: L2 (tap) / R2 | The family of sounds before / after |
 | PLAYERS: L2 (hold) | The next chip, for that player alone |
 | PLAYERS: Select + West | Back to the sound the style gives that player, on the band's chip |
 | EFFECTS: Left / Right | Pick SPACE, TONE or RAW CHIP |
@@ -241,7 +241,7 @@ the app instead.
 | East, or L1 (tap) | Close the page |
 
 The music keeps playing while the band page is open. Changes are heard from the next bar.
-Mutes, the melody and fills work there too. A picked sound stays when you swap the chip: the
+Mutes and the melody work there too; drum fills are for the Stage. A picked sound stays when you swap the chip: the
 new chip plays the same instrument, or the nearest one it has. Another style plays with its own
 sounds; go back to the first one and your pick is there again. A player on a chip of its own
 joins the others when you swap the band's chip. An effect you set stays when you change the

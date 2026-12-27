@@ -352,7 +352,7 @@ static void test_rows(void)
         for (int type = REQ_SOUND; type <= REQ_STYLE_SOUND; ++type) {
             CHECK(picker_sound(&p, type, 70.5, &r) == 1);
             CHECK(r.type == type && r.seat == stage_chair_seat(i) && p.chair == i);
-            CHECK(r.dir == (type == REQ_STYLE_SOUND ? -1 : 1) && p.sound.dir == r.dir);
+            CHECK(r.dir == (type == REQ_STYLE_SOUND || type == REQ_FAMILY_PREV ? -1 : 1) && p.sound.dir == r.dir);
         }
         CHECK(picker_effect(&p, 1, 70.8, &r) == 0);
         picker_change(&p, 1, 71.0, &r);
@@ -665,7 +665,7 @@ static void test_bindings(void)
             for (int k = 0; (s = binding_shown(c, k)) != NULL; ++k)
                 told |= (s->hold == b->hold || /* these two work whatever is held */
                          ((b->action == ACT_PLAY || b->action == ACT_FILL) && s->action == b->action)) &&
-                        ((s->show >> KEY_BUTTON(b->key)) & 1u) && (s->key & 0xC0) == (b->key & 0xC0);
+                        ((s->show >> KEY_BUTTON(b->key)) & 1u) && (s->key & KEY_LONG) == (b->key & KEY_LONG);
             CHECK(told);
         }
         /* and every lit button does something */
@@ -683,7 +683,8 @@ static void test_bindings(void)
             }
             for (int k = 0; k < BTN_COUNT; ++k)
                 if ((s->show >> k) & 1u)
-                    CHECK(s->hold == BTN_MENU || binding_find(c, (s->key & 0xC0) | k, s->hold));
+                    CHECK(s->hold == BTN_MENU || binding_find(c, (s->key & 0xC0) | k, s->hold) ||
+                          (!(s->key & KEY_LONG) && binding_find(c, k, s->hold))); /* a tap looks like a press */
         }
         CHECK(n >= 5 && n <= 24); /* two columns of twelve rows of two lines, set tight from eleven up */
         CHECK(binding_place(c)[0]);
@@ -714,6 +715,7 @@ static void test_bindings(void)
         CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_HELP) && hinted_at(CTX_STYLE, 640, playing, ACT_BUSIER));
         CHECK(hinted_at(CTX_STYLE, 640, playing, ACT_PREV) && hinted_at(CTX_STYLE, 640, playing, ACT_STYLES_PREV));
         CHECK(hinted_at(CTX_STYLE, 640, playing, ACT_HELP));
+        CHECK(hinted_at(CTX_PLAYERS, 640, playing, ACT_FAMILY_PREV) && hinted_at(CTX_PLAYERS, 640, playing, ACT_HELP));
         CHECK(hinted_at(CTX_SONG, 640, playing, ACT_MUTE)); /* the Stage's has no room for it */
     }
     CHECK(binding_shown(CTX_STAGE, 0)->action == ACT_WRITE); /* first on the help page */
@@ -741,16 +743,20 @@ static void test_bindings(void)
         CHECK(binding_find(c, BTN_L1, BTN_R1)->action == ACT_OCTAVE);
         CHECK(binding_find(c, BTN_L2, BTN_R1)->action == ACT_OCTAVE);
         CHECK(!binding_find(c, BTN_R1, BTN_L1)); /* mutes first: R1 adds nothing */
-        /* the fill is there whatever else is held, home only with Select; on the STYLE row, where the bare
-         * button goes to the next family, it stays under the shoulders */
-        CHECK(binding_find(c, BTN_R2, -1)->action == (c == CTX_STYLE ? ACT_STYLES_NEXT : ACT_FILL));
-        CHECK(binding_find(c, BTN_R2, BTN_L1)->action == ACT_FILL);
-        CHECK(binding_find(c, BTN_R2, BTN_R1)->action == ACT_FILL);
+        /* the Stage's fill is there whatever else is held; on the band page R2 is the next family where L2
+         * is the one before, nothing on the other rows, and nothing with a shoulder. Home only with Select */
+        const ui_binding *bare = binding_find(c, BTN_R2, -1);
+        const int next = c == CTX_STAGE ? ACT_FILL : c == CTX_STYLE ? ACT_STYLES_NEXT : c == CTX_PLAYERS ? ACT_FAMILY_NEXT : ACT_NONE;
+        CHECK(next == ACT_NONE ? !bare : bare && bare->action == next);
+        for (int with = 0; with < BTN_COUNT; ++with) {
+            const ui_binding *fill = binding_find(c, BTN_R2, with);
+            CHECK(c == CTX_STAGE && (with == BTN_L1 || with == BTN_R1) ? fill && fill->action == ACT_FILL : !fill);
+        }
         CHECK(binding_find(c, BTN_L1, BTN_SELECT)->action == ACT_HOME);
         /* L2 is about families wherever it does something: of styles, and with a hold beside it of sounds.
          * Select with West belongs to the sounds, on the players row alone */
         const ui_binding *family = binding_find(c, KEY_TAP | BTN_L2, -1), *back = binding_find(c, BTN_WEST, BTN_SELECT);
-        CHECK(c == CTX_PLAYERS ? family && family->action == ACT_FAMILY : !family);
+        CHECK(c == CTX_PLAYERS ? family && family->action == ACT_FAMILY_PREV : !family);
         const ui_binding *chip = binding_find(c, KEY_LONG | BTN_L2, -1);
         const ui_binding *down = binding_find(c, BTN_L2, -1); /* where a hold is possible, nothing on the press */
         CHECK(c == CTX_STYLE ? down && down->action == ACT_STYLES_PREV : !down);
@@ -962,15 +968,16 @@ static void test_shelf(void)
                     bad += strlen(shelf_family_name(sh.family[f])) > 7;
                 }
                 CHECK(bad == 0);
+                const int families = sh.families > 1 ? keys_measure((1u << BTN_L2) | (1u << BTN_R2), KEYS_S) + 5 : 0;
                 for (int i = 0; i < sh.count; ++i) { /* and it fits: 372 pixels from name to edge */
                     const int f = shelf_family(&sh, i), n = sh.start[f + 1] - sh.start[f];
                     char at[24];
                     snprintf(at, sizeof at, "%s %d/%d", shelf_family_name(sh.family[f]), n, n);
                     bad += font_measure(FONT_UI_L, sc_voice_name((uint8_t)e, sh.voice[i])) + 8 + n * 8 > 372;
-                    bad += font_measure(FONT_UI_M, "L2") + 13 + font_measure(FONT_UI_M, at) + 14 +
+                    bad += families + font_measure(FONT_UI_M, at) + 14 +
                            font_measure(FONT_UI_M, "Select") + 8 + 3 + 16 + 5 + font_measure(FONT_UI_M, "back") > 372;
-                    /* on another chip than the band, its name stands there and the count does not */
-                    bad += font_measure(FONT_UI_M, "L2") + 13 + font_measure(FONT_UI_M, sc_engine_label((uint8_t)e)) + 5 +
+                    /* on another chip than the band, its name stands there and neither the count nor the buttons */
+                    bad += font_measure(FONT_UI_M, sc_engine_label((uint8_t)e)) + 5 +
                            font_measure(FONT_UI_M, shelf_family_name(sh.family[f])) + 8 +
                            font_measure(FONT_UI_M, "Select") + 8 + 3 + 16 + 5 + font_measure(FONT_UI_M, "back") > 372;
                 }
@@ -981,7 +988,7 @@ static void test_shelf(void)
             }
 }
 
-/* West and L2, pressed on a seat as main.c does it, from every style's own sound. */
+/* West, L2 and R2, pressed on a seat as main.c does it, from every style's own sound. */
 static void test_shelf_steps(void)
 {
     for (int e = 0; e < SC_ENGINE_COUNT; ++e)
@@ -1007,6 +1014,16 @@ static void test_shelf_steps(void)
                 }
                 CHECK(bad == 0);
                 CHECK(p.role == PICK_NONE && sc_seat_voice(&s) == sh.voice[0]); /* all the way round */
+
+                /* and round the other way: each family from its first, wherever in the one after it was */
+                for (int f = sh.families - 1; f >= 0; --f) {
+                    bad += sound_pick_change(&p, &s, e, style, 0, REQ_FAMILY_PREV) != (sh.families > 1);
+                    s = dressed(&p, role, e, style);
+                    bad += sc_seat_voice(&s) != sh.voice[sh.start[f]] || (p.role == PICK_NONE) != (f == 0);
+                    if (f > 0 && sound_pick_change(&p, &s, e, style, 0, REQ_SOUND))
+                        s = dressed(&p, role, e, style);
+                }
+                CHECK(bad == 0);
 
                 /* from the middle of another family straight back */
                 (void)sound_pick_change(&p, &s, e, style, 0, REQ_FAMILY);

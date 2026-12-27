@@ -32,7 +32,7 @@ typedef enum {
     ACT_SCREEN, ACT_STAGE, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
     ACT_PICKER, ACT_PRINT,           /* opens this page over the Stage, or closes it */
     ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT,
-    ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
+    ACT_SOUND, ACT_FAMILY_PREV, ACT_FAMILY_NEXT, ACT_CHIP, ACT_STYLE_SOUND,
     ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
     ACT_BUSIER, ACT_CALMER,          /* how much the band plays, on the STYLE row */
     ACT_STYLES_PREV, ACT_STYLES_NEXT, /* there too: another family of styles */

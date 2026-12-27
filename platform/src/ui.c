@@ -448,11 +448,12 @@ static int do_action(ui_state *u, int action)
             request(u, &r);
         break;
     case ACT_SOUND:
-    case ACT_FAMILY:
+    case ACT_FAMILY_PREV:
+    case ACT_FAMILY_NEXT:
     case ACT_CHIP:
     case ACT_STYLE_SOUND:
-        what = action == ACT_SOUND ? REQ_SOUND : action == ACT_FAMILY ? REQ_FAMILY
-             : action == ACT_CHIP ? REQ_CHIP : REQ_STYLE_SOUND;
+        what = action == ACT_SOUND ? REQ_SOUND : action == ACT_FAMILY_NEXT ? REQ_FAMILY
+             : action == ACT_FAMILY_PREV ? REQ_FAMILY_PREV : action == ACT_CHIP ? REQ_CHIP : REQ_STYLE_SOUND;
         if (picker_sound(&u->pick, what, t, &r))
             request(u, &r);
         break;

@@ -475,6 +475,7 @@ static void band_requests(app *a)
             continue;
         case REQ_SOUND:
         case REQ_FAMILY:
+        case REQ_FAMILY_PREV:
         case REQ_CHIP:
         case REQ_STYLE_SOUND: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
