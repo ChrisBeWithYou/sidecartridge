@@ -1,0 +1,13 @@
+# The band page, one picture for each row but SONG.
+# args: --screen stage --engine fm
+100 Start
+2000 L1
+3500 shot band-chip.bmp
+3600 Down
+4700 shot band-style.bmp
+4800 Down
+6000 shot band-chords.bmp
+6100 Down
+7300 shot band-players.bmp
+7400 Down
+8600 shot band-effects.bmp

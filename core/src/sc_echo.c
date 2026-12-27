@@ -37,6 +37,9 @@
  * Changes. A song that arrives with another tempo, engine or mode takes the second bank of lines,
  * empty, while the first plays out its repeats as they were. If that one is still busy with an
  * earlier change it is faded first and the change waits those few milliseconds.
+ * Another width keeps the lines. The places of hardware mode are written for the width of the song
+ * (sc__hardware_full), so those that still wait are rewritten once for the new one: a pass over one delay
+ * per bank, two seconds at the very most. What is read goes from the old fit to the new as the seats do.
  */
 #include "sc_echo.h"
 #include "sc_internal.h"
@@ -94,9 +97,11 @@ size_t sc__echo_floats(uint32_t rate)
     return (size_t)2 * line_memory(rate);
 }
 
-void sc__echo_init(sc_echo *ec, float *mem, uint32_t rate)
+void sc__echo_init(sc_echo *ec, float *mem, uint32_t rate, float step)
 {
     memset(ec, 0, sizeof *ec);
+    ec->full = ec->bank[0].fit = ec->bank[1].fit = 1.0f;
+    ec->step = step;
     ec->bank[0].mem = mem;
     ec->bank[1].mem = mem + line_memory(rate);
 }
@@ -175,6 +180,7 @@ static void bank_clear(sc_echo_bank *b)
 {
     b->pos = b->age = b->carry = b->ring = 0;
     b->fade_len = b->fade_left = 0;
+    b->fit = 1.0f;
 }
 
 static void bank_setup(sc_echo_bank *b, const sc_echo_cfg *want, uint32_t rate)
@@ -198,6 +204,28 @@ void sc__echo_clear(sc_echo *ec)
 {
     bank_clear(&ec->bank[0]);
     bank_clear(&ec->bank[1]);
+}
+
+float sc__echo_refit(sc_echo *ec, const sc_song *song)
+{
+    const float full = sc__hardware_full(song), by = full / ec->full;
+    if (full == ec->full)
+        return 1.0f;
+    for (int k = 0; k < 2; ++k) {
+        sc_echo_bank *b = &ec->bank[k];
+        if (!b->cfg.hard || b->carry == 0)
+            continue;
+        float *const line = b->mem + (size_t)b->len;
+        const int32_t n = b->age < b->cfg.delay ? b->age : b->cfg.delay; /* older ones have been read */
+        const int32_t from = b->pos - n;
+        for (int32_t i = from < 0 ? 0 : from; i < b->pos; ++i)
+            line[i] *= by;
+        for (int32_t i = from + b->len; i < b->len; ++i)
+            line[i] *= by;
+        b->fit /= by;
+    }
+    ec->full = full;
+    return by;
 }
 
 void sc__echo_sync(sc_echo *ec, const sc_song *song, uint32_t rate, bool stem)
@@ -259,8 +287,15 @@ static void line_put(const sc_echo_bank *b, float *line, const float *x, int32_t
         memcpy(line, x + run, (size_t)(n - run) * sizeof(float));
 }
 
+static float fit_next(float fit, float step)
+{
+    if (fit < 1.0f)
+        return fit + step < 1.0f ? fit + step : 1.0f;
+    return fit - step > 1.0f ? fit - step : 1.0f;
+}
+
 /* The same for the repeat of hardware mode; its place goes to `hard` unless that is NULL. */
-static void hard_read(const sc_echo_bank *b, float *window, float *wet, float *hard, int32_t n)
+static void hard_read(const sc_echo_bank *b, float *window, float *wet, float *hard, int32_t n, float step)
 {
     const float gain = b->cfg.level;
     line_get(b, b->mem, b->cfg.delay, window, n);
@@ -269,6 +304,11 @@ static void hard_read(const sc_echo_bank *b, float *window, float *wet, float *h
     if (!hard)
         return;
     line_get(b, b->mem + (size_t)b->len, b->cfg.delay, window, n);
+    float fit = b->fit;
+    for (int32_t i = 0; i < n && fit != 1.0f; ++i) {
+        fit = fit_next(fit, step);
+        window[i] *= fit;
+    }
     for (int32_t i = 0; i < n; ++i)
         hard[i] += gain * window[i];
 }
@@ -326,7 +366,7 @@ bool sc__echo_read(sc_echo *ec, uint32_t len, bool stem, bool wide)
         float *wet = ec->wet[stem ? 1 : 0], *side = wide ? ec->side[stem ? 1 : 0] : NULL;
         float *hard = ec->hard_out ? ec->hard[stem ? 1 : 0] : NULL;
         if (other->cfg.hard)
-            hard_read(other, ec->window, wet, hard, n);
+            hard_read(other, ec->window, wet, hard, n, ec->step / ec->full);
         else
             bank_read(other, ec->window, wet, side, n);
         if (other->fade_len) {
@@ -340,7 +380,7 @@ bool sc__echo_read(sc_echo *ec, uint32_t len, bool stem, bool wide)
         }
     }
     if (b->carry > 0 && b->cfg.hard)
-        hard_read(b, ec->window, ec->wet[0], ec->hard_out ? ec->hard[0] : NULL, n);
+        hard_read(b, ec->window, ec->wet[0], ec->hard_out ? ec->hard[0] : NULL, n, ec->step / ec->full);
     else if (b->carry > 0)
         bank_read(b, ec->window, ec->wet[0], wide ? ec->side[0] : NULL, n);
     return true;
@@ -382,6 +422,9 @@ void sc__echo_write(sc_echo *ec, uint32_t len, bool fed, bool stem)
         bank_write(b, fed ? ec->in[0] : NULL, ec->in_side[0], (int32_t)len);
     if (other->len > 0)
         bank_write(other, fed && stem ? ec->in[1] : NULL, ec->in_side[1], (int32_t)len);
+    for (int k = 0; k < 2; ++k) /* heard or not, so that it never depends on where a span ends */
+        for (uint32_t i = 0; i < len && ec->bank[k].fit != 1.0f; ++i)
+            ec->bank[k].fit = fit_next(ec->bank[k].fit, ec->step / ec->full);
     if (other->fade_len) {
         other->fade_left -= (int32_t)len;
         if (other->fade_left <= 0)

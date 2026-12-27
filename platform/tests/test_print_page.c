@@ -209,6 +209,17 @@ static void test_summary(void)
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
     CHECK(m.ok && m.files == 4 && m.loops == 8 && m.seconds > 31.99 * bar && m.seconds < 32.01 * bar);
     CHECK(m.seat[SC_SEAT_LEAD] == IN_PRINT && !strcmp(m.name, "soul_93_Cmaj_8sl_01-Am"));
+    sc_song two = s; /* a second lead on an earlier chair: the melody and its notes stay with the lead's own */
+    two.seats[SC_SEAT_BASS].role = SC_SEAT_LEAD;
+    print_page_summary(&p, &two, 0, "soul", 48000, &m);
+    CHECK(m.seat[SC_SEAT_LEAD] == IN_PRINT && m.seat[SC_SEAT_BASS] == OUT_NOT_USED);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) { /* no lead and no chair for one: the chords' player has it */
+        two.seats[i].enabled = 1;
+        if (two.seats[i].role == SC_SEAT_LEAD)
+            two.seats[i].role = SC_SEAT_SECTION;
+    }
+    print_page_summary(&p, &two, 0, "soul", 48000, &m);
+    CHECK(m.seat[SC_SEAT_CHORDS] == IN_PRINT && m.seat[SC_SEAT_LEAD] == OUT_NOT_USED);
     s.chord_count = 0; /* then there is a key, but nothing to fit */
     sc_song_compile(&s);
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
@@ -540,6 +551,19 @@ static void gone(const char *name)
     remove(path);
 }
 
+/* Something under this name that cannot be opened: a folder, or a file without permissions. */
+static void block(const char *path)
+{
+#ifdef _WIN32
+    make_dir(path);
+#else
+    FILE *f = fopen(path, "wb");
+    if (f)
+        fclose(f);
+    CHECK(f && chmod(path, 0) == 0);
+#endif
+}
+
 /* A file per chord: all of them or none, one counter for the set, a line for each; and the same as
  * sc_render makes. */
 static void test_note_files(const char *render)
@@ -580,6 +604,22 @@ static void test_note_files(const char *render)
             CHECK(same_file(pa, pb));
             remove(pb);
         }
+
+        /* the third file cannot be written: the first two go again, and nothing is written about them */
+        FILE *f = fopen(DIR_OTHER "/" PRINT_NOTES, "wb");
+        if (f)
+            fclose(f);
+        snprintf(pb, sizeof pb, "%s/%s", DIR_OTHER, first[2]);
+        make_dir(pb);
+        CHECK(system(cmd) != 0);
+        for (int i = 0; i < 4; ++i) {
+            snprintf(pa, sizeof pa, "%s/%s", DIR_OTHER, first[i]);
+            CHECK(i == 2 || size_of(pa) == -1);
+            remove(pa);
+        }
+        CHECK(size_of(DIR_OTHER "/" PRINT_NOTES) == 0);
+        rmdir(pb);
+        remove(DIR_OTHER "/" PRINT_NOTES);
     }
 
     /* one name of the four is taken: the whole set gets the next counter */
@@ -594,6 +634,18 @@ static void test_note_files(const char *render)
     }
     gone(first[2]);
 
+    /* taken by something that cannot be read: taken all the same */
+    snprintf(pa, sizeof pa, "%s/%s", DIR_OUT, first[2]);
+    block(pa);
+    save_job_set(&a, &p, &s, 0, "soul", DIR_OUT);
+    CHECK(save_job_run(&a) == SAVE_OK && !strcmp(a.name, second[0]));
+    for (int i = 0; i < 4; ++i) {
+        CHECK(there(second[i]));
+        gone(second[i]);
+    }
+    remove(pa);
+    rmdir(pa);
+
     /* stopped in the third file: none is left, and nothing is written about them */
     const size_t had = strlen(text_of(NOTES));
     double seen = 0.0;
@@ -605,6 +657,27 @@ static void test_note_files(const char *render)
         CHECK(!there(first[i]) && !there(second[i]));
     CHECK(strlen(text_of(NOTES)) == had);
     remove(NOTES);
+}
+
+/* The path sc_render is given is the one it writes to, however long. Windows opens none that is longer
+ * than 260 characters, and other systems have limits too, so there may be nothing to see. */
+static void test_long_path(const char *render)
+{
+#ifdef _WIN32
+    (void)render;
+#else
+    static char path[1400], cmd[2400];
+    size_t n = (size_t)snprintf(path, sizeof path, "%s", DIR_OUT);
+    while (n < 1200u)
+        n += (size_t)snprintf(path + n, sizeof path - n, "/.");
+    n += (size_t)snprintf(path + n, sizeof path - n, "/long.wav");
+    const long most = pathconf(DIR_OUT, _PC_PATH_MAX); /* with the 0 at the end; -1 = no limit */
+    if (most >= 0 && n >= (size_t)most)
+        return;
+    snprintf(cmd, sizeof cmd, "\"%s\" --style soul --print drum-shots -o %s", render, path);
+    CHECK(system(cmd) == 0 && there("long.wav"));
+    gone("long.wav");
+#endif
 }
 
 /* What the page saves and what sc_render prints, byte for byte, under the same name and with the same
@@ -979,6 +1052,7 @@ int main(int argc, char **argv)
     test_stray_printed();
     test_written_chords(argc > 1 ? argv[1] : NULL);
     if (argc > 1) {
+        test_long_path(argv[1]);
         test_same_as_render(argv[1]);
         test_shots_of_take(argv[1]);
         test_sounds_printed(argv[1]);

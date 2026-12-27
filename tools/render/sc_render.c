@@ -115,8 +115,10 @@ static void usage(void)
             "              --drums-next --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
             "              prints, but for one-shots, which are made all the same; without --print,\n"
-            "              --live \"unmute:SEAT@1.1.1\" lets one in (the drummer needs --drums as well,\n"
-            "              if the song was saved with him left out of prints)\n"
+            "              --live \"unmute:SEAT@1.1.1\" lets one in. A player the song was saved with as\n"
+            "              left out of prints is not in a render at all, and unmute does not bring that one in;\n"
+            "              --drums brings the drummer back, and --voice SEAT=SOUND any seat, which\n"
+            "              then plays that sound\n"
             "  --save-song FILE  write the song all other options describe. Nothing is rendered unless -o,\n"
             "              --print or --session is there too\n"
             "  --replace   let --save-song write over a file that is there\n");
@@ -653,52 +655,69 @@ typedef struct render_files {
     const sc_song    *song;
     const char       *stem;
     uint64_t          each; /* frames of a file; UINT64_MAX: there is only one */
-    uint32_t          file;
-    char              path[1024];
+    uint32_t          begun; /* files */
+    const char       *path;       /* of the one being written: r->path, or made */
+    char              made[1024];
     wav_file          w;
 } render_files;
 
-static int file_open(render_files *f)
+static int file_path(render_files *f, uint32_t file)
 {
     const render_job *r = f->r;
-    if (r->path) {
-        snprintf(f->path, sizeof f->path, "%s", r->path);
-    } else {
+    f->path = r->path;
+    if (!r->path) {
         char base[SC_PRINT_NAME_MAX];
         print_job job = *f->job;
-        job.file = f->file;
+        job.file = file;
         print_job_name(base, &job, f->song, r->rate, f->stem);
-        snprintf(f->path, sizeof f->path, "%s/%s%s.wav", r->dir, base, job.kind == PRINT_LIVE ? "-live" : "");
-    }
-    return open_wav(&f->w, f->path, r->rate, r->bits);
-}
-
-static int file_close(render_files *f)
-{
-    const render_job *r = f->r;
-    if (close_wav(&f->w, f->path) != 0)
-        return -1;
-    if (!r->path && f->job->kind != PRINT_LIVE) { /* where the application keeps notes, so do we */
-        char line[PRINT_NOTE_MAX];
-        print_job job = *f->job;
-        job.file = f->file;
-        print_job_note(line, sizeof line, &job, f->song, r->rate, f->stem, strrchr(f->path, '/') + 1);
-        if (!print_note_add(r->dir, line, false))
-            fprintf(stderr, "sc_render: no line written to %s/%s\n", r->dir, PRINT_NOTES);
+        const int n = snprintf(f->made, sizeof f->made, "%s/%s%s.wav", r->dir, base, job.kind == PRINT_LIVE ? "-live" : "");
+        f->path = f->made;
+        if (n < 0 || (size_t)n >= sizeof f->made) {
+            fprintf(stderr, "sc_render: this folder's path is too long: %s\n", r->dir);
+            return -1;
+        }
     }
     return 0;
+}
+
+static int file_open(render_files *f)
+{
+    if (file_path(f, f->begun) != 0 || open_wav(&f->w, f->path, f->r->rate, f->r->bits) != 0)
+        return -1;
+    ++f->begun;
+    return 0;
+}
+
+/* Closes the last file. Then each gets its line in the notes; or, when a print of several files was
+ * not finished, all of them are removed: half a set is of no use, and the application keeps none either. */
+static int files_end(render_files *f)
+{
+    const render_job *r = f->r;
+    const int bad = close_wav(&f->w, f->path) != 0;
+    if (r->path || f->job->kind == PRINT_LIVE || (bad && f->each == UINT64_MAX))
+        return bad ? -1 : 0;
+    for (uint32_t i = 0; i < f->begun && file_path(f, i) == 0; ++i) {
+        char line[PRINT_NOTE_MAX];
+        print_job job = *f->job;
+        if (bad) {
+            (void)remove(f->path);
+            continue;
+        }
+        job.file = i;
+        print_job_note(line, sizeof line, &job, f->song, r->rate, f->stem, strrchr(f->path, '/') + 1);
+        if (!print_note_add(r->dir, line, false)) /* where the application keeps notes, so do we */
+            fprintf(stderr, "sc_render: no line written to %s/%s\n", r->dir, PRINT_NOTES);
+    }
+    if (bad)
+        fprintf(stderr, "sc_render: the set is not complete, so its files were removed\n");
+    return bad ? -1 : 0;
 }
 
 static bool files_put(void *files, const float *x, uint32_t frames)
 {
     render_files *f = files;
-    if (frames && f->w.frames == f->each) {
-        if (file_close(f) != 0)
-            return false;
-        ++f->file;
-        if (file_open(f) != 0)
-            return false;
-    }
+    if (frames && f->w.frames == f->each && (close_wav(&f->w, f->path) != 0 || file_open(f) != 0))
+        return false;
     return wav_put(&f->w, x, frames);
 }
 
@@ -800,7 +819,7 @@ static int run_print(const render_job *r, const sc_song *song)
         } else {
             print_job_render(&job, e, song, files_put, &f);
         }
-        if (file_close(&f) != 0)
+        if (files_end(&f) != 0)
             status = 1;
     }
     free(mem);

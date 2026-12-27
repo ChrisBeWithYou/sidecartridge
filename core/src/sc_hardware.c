@@ -93,13 +93,18 @@ static int side_of(const sc_song *song, int seat)
     return 0;
 }
 
+float sc__hardware_full(const sc_song *song)
+{
+    return song->width > 0 && song->width < 100 ? 100.0f / (float)song->width : 1.0f;
+}
+
 void sc__seat_place(const sc_song *song, int seat, sc_place *out)
 {
     sc__seat_stage(&song->seats[seat], &out->pan, &out->spread);
     out->hard = out->answer = 0.0f;
     if (!song->hardware)
         return;
-    const float full = song->width > 0 && song->width < 100 ? 100.0f / (float)song->width : 1.0f;
+    const float full = sc__hardware_full(song);
     int side = out->pan >= SNAP ? 1 : out->pan <= -SNAP ? -1 : 0;
     if (sc__hardware(song, seat)) {
         side = side_of(song, seat);
