@@ -516,6 +516,7 @@ static void print_cost(void)
 
 int main(int argc, char **argv)
 {
+    CHECK_MSG(sc_band_moves_in_order(), "the rows of a moves table are not sorted by pattern");
     (void)argv;
     test_styles();
     test_bass();

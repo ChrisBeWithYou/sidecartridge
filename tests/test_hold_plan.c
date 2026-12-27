@@ -104,10 +104,28 @@ static bool same_line(const sc_band_bass_plan *a, const sc_band_bass_plan *b)
     return same;
 }
 
+/* Somebody plays the placeholder, or the pads keep clear of it: else the short way leaves it out. */
+static bool reads_placeholder(const sc_song *s, const sc_band_plan *a)
+{
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        const uint8_t role = s->seats[p].role;
+        if (a->seat[p].play == SC_BAND_PLAY_PLACEHOLDER &&
+            (p == sc_song_find_seat(s, SC_SEAT_CHORDS) ||
+             (s->seats[p].enabled && (role == SC_SEAT_CHORDS || role == SC_SEAT_BASS || role == SC_SEAT_ARP))))
+            return true;
+    }
+    return false;
+}
+
+static long g_placeholders;
+
 /* NULL, or what differs. */
 static const char *plan_diff(const sc_song *s, const sc_band_plan *a, const sc_band_plan *b)
 {
-    if (memcmp(&a->placeholder, &b->placeholder, sizeof a->placeholder)) return "placeholder";
+    if (reads_placeholder(s, a)) {
+        ++g_placeholders;
+        if (memcmp(&a->placeholder, &b->placeholder, sizeof a->placeholder)) return "placeholder";
+    }
     if (a->tl.count != b->tl.count || a->tl.total_ticks != b->tl.total_ticks) return "timeline";
     for (int i = 0; i < a->tl.count; ++i) {
         const sc_band_window *x = &a->tl.win[i], *y = &b->tl.win[i];
@@ -220,7 +238,8 @@ static void check_plans(void)
         any_chords(&s, n);
         compare(&s, "length", n);
     }
-    printf("%ld plans compared\n", g_plans);
+    CHECK(g_placeholders > 0 && g_placeholders < g_plans);
+    printf("%ld plans compared, %ld with the placeholder\n", g_plans, g_placeholders);
 }
 
 /* ---- Sound ------------------------------------------------------------------------------------------ */

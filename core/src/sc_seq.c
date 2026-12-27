@@ -80,6 +80,7 @@ static void gen_load(sc_engine *e)
     if (s->frames_sig != sc__song_frames_sig(s))
         sc_song_compile(&e->songs[g->slot]);
     sc_band_plan_build(&g->plan, s);
+    sc__book(e->probe, SC_PART_PLAN);
     /* Randomness is stateless (sc_rng.h): there is no generator to seed here. */
 }
 

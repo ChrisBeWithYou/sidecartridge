@@ -59,7 +59,7 @@ typedef struct sc_band_plan {
     sc_harmony_plan   placeholder;
     sc_band_timeline  tl;
     sc_band_seat_plan seat[SC_MAX_SEATS];
-    sc_band_bass_plan bass[SC_BAND_MAX_BASS_PLANS];
+    sc_band_bass_plan bass[SC_BAND_MAX_BASS_PLANS]; /* not set from bass_count on: they are most of it */
     uint32_t bass_seed[SC_BAND_MAX_BASS_PLANS];
     uint8_t  bass_figure[SC_BAND_MAX_BASS_PLANS];
     uint8_t  bass_bare[SC_BAND_MAX_BASS_PLANS];
@@ -75,7 +75,7 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song);
 /* The same plan, to the note, for a song with one chord all through, a bar each and no pushes: a chord
  * held over the loop (sc_hold.c). It is made while the band plays, so it costs little and nearly the same
  * for any length of loop: only bars that differ are worked out, by their place in the form, and the
- * others are copies. Drums and lead seats are left out. */
+ * others are copies. Drums and lead seats are left out, and so is `placeholder` where nobody reads it. */
 void sc_band_plan_build_same(sc_band_plan *plan, const sc_song *song);
 
 /* Fits a bass figure's interval (0..12 semitones above the root) to a chord, read as a role:

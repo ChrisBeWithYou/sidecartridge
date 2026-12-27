@@ -10,6 +10,8 @@
 
 #include "sc/sc.h"
 
+#include <stdio.h>
+
 /* One engine for every seat, or a different one per seat; the old chips once more in hardware mode, which
  * has an output stage per voice but no room, ensemble or filter (neither is the dearer one by definition,
  * so both are measured); then the first six with a chord held on them, a new one every beat
@@ -65,5 +67,35 @@ typedef struct sc_bench_case {
 uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, double seconds,
                        void *mem, size_t mem_size, float *scratch, double *times, uint8_t *pressed,
                        size_t times_cap, double (*now_us)(void), sc_bench_result *out);
+
+/* What one block holds and where its time goes. */
+#define SC_BENCH_PARTS 16
+typedef struct sc_bench_block {
+    float    own_us;             /* what the thread had of the processor; the rest others took. 0 = not known */
+    float    us[SC_BENCH_PARTS]; /* sc_bench_part_name(); this and the numbers below only with `split` */
+    uint32_t bar, beat, tick;    /* where the loop stands at the end of it */
+    uint16_t starts, stolen;     /* voices started; those of them that took the voice of another note */
+    uint16_t ends;               /* notes let go */
+    uint16_t spans, voice_spans; /* pieces it was cut into, and voices rendered, once per piece */
+    uint8_t  pressed, struck;    /* a chord was pressed; a live note let go and struck again */
+    uint8_t  songs;              /* songs that came in */
+} sc_bench_block;
+
+const char *sc_bench_part_name(int part); /* NULL past the last */
+const char *sc_bench_name(sc_bench_variant v);
+
+/* sc_bench_play() with more to say about every block. own_us: the processor time of this thread, or NULL. It
+ * is read outside what times[] measures. split: the clock is read between the parts of every span too, some
+ * fifteen times each, so times[] is a little higher. blocks[] is as long as times[]. */
+uint32_t sc_bench_look(const sc_bench_case *k, uint32_t rate, uint32_t block, double seconds, void *mem,
+                       size_t mem_size, float *scratch, double *times, sc_bench_block *blocks,
+                       bool split, size_t times_cap, double (*now_us)(void), double (*own_us)(void),
+                       sc_bench_result *out);
+
+/* Plays a band several times, plain and looked into, and prints the worst blocks of every run, then those that
+ * are the worst with the machine's own interruptions taken out (each block by its fastest run), with what
+ * is in them. False when there is no memory. */
+bool sc_bench_detail(sc_bench_variant v, uint32_t rate, uint32_t block, double seconds,
+                     double (*now_us)(void), double (*own_us)(void), FILE *to);
 
 #endif /* SC_BENCH_H */

@@ -524,6 +524,41 @@ static bool changes_tier(const drum_tier *t, const move *m)
     return true;
 }
 
+/* The rows of one pattern: from *tab on, as many as come back. The chords and bass tables are in order of
+ * pattern (sc_band_moves_in_order), and a press looks here several times for every part. */
+static int rows_of(const move **tab, int count, uint8_t id)
+{
+    const move *at = *tab, *const end = at + count;
+    while (count > 0) {
+        const int half = count / 2;
+        if (at[half].id < id) {
+            at += half + 1;
+            count -= half + 1;
+        } else {
+            count = half;
+        }
+    }
+    int n = 0;
+    while (at + n < end && at[n].id == id)
+        ++n;
+    *tab = at;
+    return n;
+}
+
+static bool in_order(const move *tab, int count)
+{
+    for (int i = 1; i < count; ++i)
+        if (tab[i].id < tab[i - 1].id)
+            return false;
+    return true;
+}
+
+bool sc_band_moves_in_order(void)
+{
+    return in_order(k_comp, (int)(sizeof k_comp / sizeof k_comp[0])) &&
+           in_order(k_bass, (int)(sizeof k_bass / sizeof k_bass[0]));
+}
+
 /* A move of pattern `id` whose edits all lie before `limit`; `not` and moves that touch the
  * same hits are left out. At the end of a phrase one of its END moves three times in four.
  * `bar` is what the draw is for: bars that pass the same number get the same move. */
@@ -532,6 +567,9 @@ static const move *pick(const move *tab, int count, uint8_t id, int where, int l
                         const drum_tier *tier)
 {
     const move *fit[MOVES_MAX];
+    const bool bass = tab == k_bass;
+    if (tab != k_drums) /* grooves and fills are mixed there */
+        count = rows_of(&tab, count, id);
     for (int pass = 0; pass < 2; ++pass) {
         int want = pass ? ANY : where, n = 0;
         if (want == END && !chance(sc_note_hash(seed, seat, bar, 0, STREAM_END), 75))
@@ -542,7 +580,7 @@ static const move *pick(const move *tab, int count, uint8_t id, int where, int l
                 continue;
             bool ok = true;
             for (int k = 0; k < m->n; ++k)
-                ok = ok && (m->e[k].at < limit || (tab == k_bass && m->e[k].what == APPR));
+                ok = ok && (m->e[k].at < limit || (bass && m->e[k].what == APPR));
             if (ok && (!tier || changes_tier(tier, m)))
                 fit[n++] = m;
         }
@@ -774,6 +812,7 @@ static void set_note(sc_band_bass_plan *p, int32_t tick, int32_t end, int32_t to
         p->note[i].tick = tick;
         p->note[i].length = next - tick < most ? next - tick : most;
         p->note[i].hold = 0;
+        p->note[i].joins = 0;
     }
     p->note[i].pitch = (uint8_t)pitch;
     p->note[i].tier = tier;
@@ -933,7 +972,7 @@ void sc_band_take_bass_same(sc_band_bass_plan *plan, const sc_band_timeline *tl,
     int start[SC_MAX_LOOP_BARS + 1];
     const int segs = sc_band_bass_segments(tl, frames, seg);
     const bass_part p = part_of(figure, seed, tl->total_ticks);
-    memset(plan, 0, sizeof *plan);
+    plan->count = 0;
     for (int i = 0; i < segs && i < SC_MAX_LOOP_BARS; ++i) {
         const int32_t ticks = seg[i].end - seg[i].grid;
         int j = 0;

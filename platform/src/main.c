@@ -12,6 +12,9 @@
  * sc_engine_render. MIDI keyboards are read and played on a thread of their own (midi_in.h). It and the
  * main thread both post to the engine, one at a time, through the desk (desk.h).
  */
+#if defined(__linux__)
+#define _POSIX_C_SOURCE 200809L /* clock_gettime, for the benchmark */
+#endif
 #define SDL_MAIN_HANDLED
 #include "app.h"
 #include "chip_order.h"
@@ -2637,6 +2640,42 @@ static int bench_run(const app_options *o)
     return rc;
 }
 
+/* The processor time this thread has had: without what the system gave to others meanwhile. */
+#if defined(__linux__) && defined(CLOCK_THREAD_CPUTIME_ID)
+static double bench_own_us(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return (double)t.tv_sec * 1.0e6 + (double)t.tv_nsec * 1.0e-3;
+}
+#else
+#define bench_own_us NULL
+#endif
+
+/* --bench-detail: what is in the slowest blocks of it. */
+static int bench_detail_run(const app_options *o)
+{
+    const uint32_t rate = (uint32_t)(o->sample_rate > 0 ? o->sample_rate : 48000);
+    const uint32_t block = (uint32_t)(o->buffer_frames > 0 ? o->buffer_frames : 256);
+    int found = 0;
+    for (int v = 0; v < SC_BENCH_VARIANTS; ++v) {
+        if (strcmp(o->bench_detail, "all") && strcmp(o->bench_detail, sc_bench_name((sc_bench_variant)v)))
+            continue;
+        found = 1;
+        if (!sc_bench_detail((sc_bench_variant)v, rate, block, 20.0, bench_now_us, bench_own_us, stdout)) {
+            fprintf(stderr, "bench: out of memory\n");
+            return 1;
+        }
+    }
+    if (found)
+        return 0;
+    fprintf(stderr, "bench: no band is called that. There are: all");
+    for (int v = 0; v < SC_BENCH_VARIANTS; ++v)
+        fprintf(stderr, ", %s", sc_bench_name((sc_bench_variant)v));
+    fprintf(stderr, "\n");
+    return 2;
+}
+
 int main(int argc, char **argv)
 {
     static app a; /* large; keep it off the stack */
@@ -2658,6 +2697,8 @@ int main(int argc, char **argv)
 
     if (a.opt.bench)
         return bench_run(&a.opt);
+    if (a.opt.bench_detail[0])
+        return bench_detail_run(&a.opt);
     if (a.opt.list_audio) {
         if (SDL_Init(0) != 0) return 1;
         audio_list(a.opt.audio_driver);

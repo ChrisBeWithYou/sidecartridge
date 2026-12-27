@@ -50,6 +50,7 @@ typedef struct app_options {
     char   gfx_shots[APP_PATH_MAX];    /* folder for --gfx-shots screenshots */
     char   prints_dir[APP_PATH_MAX];   /* for file prints; empty = prints/ beside the program */
     int    bench;                      /* 1 = run the kitchen-sink benchmark and exit */
+    char   bench_detail[16];           /* and what is in its worst blocks: a band's name or "all" */
     char   stills[APP_PATH_MAX];       /* folder for --stills */
     int    still_frames, stage_cost;
     int    capture_prints;             /* 1 = also keep every live print as a WAV file */

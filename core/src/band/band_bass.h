@@ -44,7 +44,7 @@ typedef struct sc_band_bass_note {
 
 typedef struct sc_band_bass_plan {
     int32_t count;
-    sc_band_bass_note note[SC_BAND_BASS_MAX_NOTES]; /* by tick, all in the loop */
+    sc_band_bass_note note[SC_BAND_BASS_MAX_NOTES]; /* by tick, all in the loop; not set from `count` on */
 } sc_band_bass_plan;
 
 /* ---- Register helpers (MIDI notes, limits from sc_band_bass_range) -------- */
