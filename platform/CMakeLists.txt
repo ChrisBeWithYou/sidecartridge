@@ -59,6 +59,8 @@ add_executable(sidecartridge
   src/layout.c
   src/audio.c
   src/route.c
+  src/route_watch.c
+  src/volume.c
   src/input.c
   src/hud.c
   src/gfx.c
@@ -245,6 +247,20 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_picker PRIVATE m)
   endif()
   add_test(NAME test_picker COMMAND test_picker)
+
+  # The volume: the sound server's answers, when the readout shows and what it says. No SDL.
+  add_executable(test_volume tests/test_volume.c src/volume.c src/font.c src/font_data.c)
+  target_include_directories(test_volume PRIVATE src)
+  target_link_libraries(test_volume PRIVATE sc_warnings)
+  add_test(NAME test_volume COMMAND test_volume)
+  # The thread that asks for it, with a made-up sound server that changes, restarts and hangs.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(test_route_watch tests/test_route_watch.c src/route_watch.c src/route.c src/volume.c)
+    target_include_directories(test_route_watch PRIVATE src)
+    target_link_libraries(test_route_watch PRIVATE ${SC_SDL2_LIBS} sc_warnings)
+    add_test(NAME test_route_watch COMMAND test_route_watch)
+    set_tests_properties(test_route_watch PROPERTIES TIMEOUT 60)
+  endif()
 
   # Which notes the melody buttons play. No SDL.
   add_executable(test_melody tests/test_melody.c src/melody.c)

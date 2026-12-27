@@ -31,6 +31,7 @@
 #include "stage.h"
 #include "stage_model.h"
 #include "title_shape.h"
+#include "volume.h"
 #include "sc/sc.h"
 #include "sc/sc_events.h"
 
@@ -129,6 +130,9 @@ typedef struct ui_state {
     double     note_ms;                  /* how long it stays */
     int        tip;                      /* it goes with the first press */
 
+    volume_readout volume;   /* of the sound output */
+    int        volume_on;    /* 0: the readout is switched off; the Print page still says it */
+
     /* chords-part cartridge and its swap */
     int        family, from_family, swap_dir, swap_quick;
     double     swap_t0;      /* ms; negative = idle */
@@ -209,6 +213,8 @@ int  ui_octave(const ui_state *u);
 void ui_say(ui_state *u, const char *text);
 /* The same for somebody who is new: it stays longer, and goes with the first press. */
 void ui_tip(ui_state *u, const char *text);
+/* The volume of the output, a number for which output that is, as the sound server says. */
+void ui_volume(ui_state *u, const volume_level *v, int output);
 /* Takes the next change the picker asks for. Returns 0 when there is none. Ask after every
  * button and once per frame. */
 int  ui_take_request(ui_state *u, picker_request *out);

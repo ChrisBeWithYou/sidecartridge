@@ -4,6 +4,7 @@
 
 #include "gfx.h"
 #include "print_page.h"
+#include "volume.h"
 
 /* What the application is doing about prints; the interface only shows it. */
 typedef struct print_status {
@@ -36,6 +37,7 @@ typedef struct print_view {
     const char *chords;     /* what the progression is called */
     const print_summary *sum;
     const print_status  *st;
+    const volume_level *volume; /* of the sound output */
     int    device_rate;
     int    strip;             /* the melody strip lies over the lower lines of a live print */
 } print_view;
@@ -43,9 +45,13 @@ typedef struct print_view {
 int  print_page_visible(const print_page *p, const print_view *v);
 void print_page_draw(gfx *g, const print_page *p, const print_view *v);
 
+/* Where the volume shows when it changes: over the second row, clear of the count-in and of what you get. */
+#define PRINT_VOLUME_Y 54
+
 /* The whole screen while a live print runs, over the Stage. Its last line, which says what the
  * buttons do, stands this far under the middle. */
 #define PRINT_LIVE_FOOT 180
+#define PRINT_LIVE_EDGE 10 /* the frame round it */
 void print_live_draw(gfx *g, const print_view *v, const live_print *l);
 
 #endif /* SC_PRINT_VIEW_H */
