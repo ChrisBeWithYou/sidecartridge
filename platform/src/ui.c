@@ -507,11 +507,9 @@ static int button_down(ui_state *u, int button, int layer, int select, uint64_t 
         u->t_note = -1e9;
     }
     if (u->printing) { /* what the table has for it and no more: a tap means nothing afterwards */
-        const ui_binding *b = binding_find(CTX_PRINTING, button, layer >= 0 ? layer : select ? BTN_SELECT : -1);
         u->eaten |= 1u << button;
         u->select_armed = 0;
-        return u->print_over && layer < 0 ? ACT_PRINT_STOP : !b ? ACT_NONE
-             : u->print_over && b->action != ACT_PRINT_STOP ? ACT_NONE : do_action(u, b->action);
+        return do_action(u, binding_printing(button, layer >= 0 ? layer : select ? BTN_SELECT : -1, u->print_over));
     }
     if (u->help) {
         /* Any button closes the page and does nothing else, except a Select combination
@@ -1407,8 +1405,13 @@ static void stage_shots(ui_state *u, const layout *l, const ui_band *band)
             continue;
         char name[96];
         stage_chair chairs[STAGE_MAX_CHAIRS];
-        snprintf(name, sizeof name, "stage-%dx%d-%dch-%s.bmp", l->out_w, l->out_h,
-                 stage_seat_players(song, chairs), S[i].name);
+        /* Named by the size of the file, as shot() saves it, and by the scale when there is one:
+         * a picture of half the size drawn twice as large fills the same file as a whole one. */
+        char times[16] = "";
+        if (l->scale > 1)
+            snprintf(times, sizeof times, "-%dx", l->scale);
+        snprintf(name, sizeof name, "stage-%dx%d%s-%dch-%s.bmp", l->out_w * l->scale, l->out_h * l->scale,
+                 times, stage_seat_players(song, chairs), S[i].name);
         draw_stage(u, l, band, &S[i].pose);
         shot(u, l, name);
         u->stage_shots |= 1u << i;

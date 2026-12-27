@@ -39,6 +39,29 @@ int label_slide_at(const label_slide *s, double now, double span, double *old_dx
     return 1;
 }
 
+slide_room slide_room_make(int from, int next)
+{
+    const slide_room r = { from, next - SLIDE_GAP };
+    return r;
+}
+
+int slide_shown(slide_room r, int x, int wide, int dx, int *x0, int *x1)
+{
+    *x0 = x + dx < r.from ? r.from : x + dx;
+    *x1 = x + dx + wide > r.to ? r.to : x + dx + wide;
+    return *x1 > *x0;
+}
+
+slide_room player_who_room(int w)
+{
+    return slide_room_make(PLAYER_VALUE_X - SLIDE_GAP, w - PLAYER_NEXT_W);
+}
+
+slide_room player_sound_room(int w, int sounds)
+{
+    return slide_room_make(PLAYER_VALUE_X - SLIDE_GAP, w - 10 - 8 * sounds);
+}
+
 void place_text(int at, int count, char *out, size_t cap)
 {
     if (at < 0)

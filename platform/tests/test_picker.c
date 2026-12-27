@@ -505,6 +505,8 @@ static void test_bindings(void)
             const int played = with == BTN_R1 && (melody_button_of(k) || k == BTN_L1 || k == BTN_L2);
             const int quit = k == BTN_START && with == BTN_MENU;
             CHECK(stop ? p && p->action == ACT_PRINT_STOP : played || quit ? p && p == s : !p);
+            CHECK(binding_printing(k, with, 0) == (p ? p->action : ACT_NONE));
+            CHECK(binding_printing(k, with, 1) == ACT_PRINT_STOP); /* over: any button, R1 held or not */
         }
     CHECK(binding_hint(CTX_PRINTING, 1)->action == ACT_PRINT_STOP && binding_layer(CTX_PRINTING, BTN_R1, 1));
     CHECK(binding_place(CTX_PRINTING)[0]);
@@ -1067,6 +1069,37 @@ static void test_round_trip(void)
 /* ---- Effects ----------------------------------------------------------------------------- */
 
 /* A style's song as main.c makes it. */
+/* What slides on the PLAYERS row stays between the buttons before it and what stands after it. */
+static void slides_in(slide_room r, int wide, int before, int after)
+{
+    for (int dx = -SLIDE_SPAN; dx <= SLIDE_SPAN; dx += SLIDE_SPAN / 2) {
+        int x0, x1;
+        if (!slide_shown(r, PLAYER_VALUE_X, wide, dx, &x0, &x1))
+            continue;
+        CHECK(x0 > before && x1 < after);
+        CHECK(dx || (x0 == PLAYER_VALUE_X && x1 == PLAYER_VALUE_X + wide)); /* nothing is cut at rest */
+    }
+}
+
+static void test_slide_rooms(void)
+{
+    static const int row[] = { 508, 588 }; /* the row's inside on screens 640 and 720 wide */
+    shelf sh;
+    for (size_t z = 0; z < sizeof row / sizeof row[0]; ++z) {
+        const int w = row[z];
+        slides_in(player_who_room(w), font_measure(FONT_UI_L, "NOBODY"), PLAYER_KEYS_X + 28, w - PLAYER_NEXT_W);
+        for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+            for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role) {
+                shelf_make(&sh, engine, role, 0);
+                for (int i = 0; i < sh.count; ++i) {
+                    const int f = shelf_family(&sh, i), n = sh.start[f + 1] - sh.start[f];
+                    slides_in(player_sound_room(w, n), font_measure(FONT_UI_L, sc_voice_name((uint8_t)engine, sh.voice[i])),
+                              PLAYER_KEYS_X + 28, w - 10 - 8 * n);
+                }
+            }
+    }
+}
+
 static void fx_song(sc_song *s, const uint8_t pick[FX_COUNT], int style)
 {
     sc_song_demo(s);
@@ -1239,6 +1272,7 @@ int main(void)
     test_round_trip();
     test_effects();
     test_hardware_switch();
+    test_slide_rooms();
     test_fill_hold();
     printf("test_picker: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
