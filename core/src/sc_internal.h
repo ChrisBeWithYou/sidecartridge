@@ -267,6 +267,7 @@ typedef struct sc_seat_mix {
         double  align_d;
     } cstate, sstate;       /* the character's state for the seat, and for its side */
     uint8_t side_on;        /* sstate is in use */
+    uint8_t at_rest;        /* out of the mix, and silence no longer changes the states */
     uint8_t hardware;       /* what the character has been told */
     const sc_character_api *capi;
 } sc_seat_mix;

@@ -9,7 +9,6 @@
 #include "test_util.h"
 #include "sc_bench.h"
 #include "sc_internal.h"
-#include <math.h>
 #ifdef HOLD_PARTS
 #include "parts_tables.h"
 #endif
@@ -319,20 +318,13 @@ static float *play(const sc_song *s, const script *k, int64_t frames, uint32_t b
     return x;
 }
 
-/* `within` is 0, every sample the same, but for the one case check_feels names. */
-static void compare_near(const float *a, const float *b, int64_t frames, const char *what, int engine, int bars,
-                         uint32_t block, float within)
-{
-    int64_t i = 0;
-    while (i < 2 * frames && fabsf(a[i] - b[i]) <= within) ++i;
-    CHECK_MSG(i == 2 * frames, "%s, engine %d, %d 16ths, block %u: differs from frame %lld", what, engine, bars,
-              block, (long long)i / 2);
-}
-
 static void compare_sound(const float *a, const float *b, int64_t frames, const char *what, int engine, int bars,
                           uint32_t block)
 {
-    compare_near(a, b, frames, what, engine, bars, block, 0.0f);
+    int64_t i = 0;
+    while (i < 2 * frames && a[i] == b[i]) ++i;
+    CHECK_MSG(i == 2 * frames, "%s, engine %d, %d 16ths, block %u: differs from frame %lld", what, engine, bars,
+              block, (long long)i / 2);
 }
 
 /* The benchmark's band has rolls, percussion, glides, a drone, a second part, the fast arpeggio, pump and
@@ -451,12 +443,7 @@ static void check_feels(void)
             float *a = play(&s, &k, frames, 256, true, NULL), *b = play(&s, &k, frames, 0u, false, NULL);
             CHECK(buf_peak(a, (size_t)(2 * frames)) > 0.01f);
             snprintf(what, sizeof what, "%s, feel %d, the long way", sc_style_id(style), feel);
-            /* Going from this feel, the player on the arp's chair leaves and comes back. The 8-bit character of a
-             * seat stands still from the end of the span in which it leaves the mix, so what is left in its
-             * output filter then depends on the block: under a millionth of full scale. */
-            const bool leaves = style == SC_BAND_STYLE_electro && feel == 0 && engine == SC_ENGINE_CHIP;
-            compare_near(a, b, frames, what, engine, (int)(sc__song_total_ticks(&s) / SC_TICKS_PER_16), 0u,
-                         leaves ? 1.0e-6f : 0.0f);
+            compare_sound(a, b, frames, what, engine, (int)(sc__song_total_ticks(&s) / SC_TICKS_PER_16), 0u);
             free(a);
             free(b);
             ++heard;

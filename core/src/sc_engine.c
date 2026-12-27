@@ -151,11 +151,13 @@ static void sync_seats(sc_engine *e)
             memset(&m->cstate, 0, sizeof m->cstate);
             m->capi->init(m->cstate.bytes, e->sample_rate);
             m->side_on = 0;
+            m->at_rest = 0;
             m->hardware = 0; /* as init() leaves it */
         }
         const bool on = seat_hardware(e, p);
         if (on != (m->hardware != 0)) {
             m->hardware = on ? 1u : 0u;
+            m->at_rest = 0;
             if (m->capi->set_hardware) {
                 m->capi->set_hardware(m->cstate.bytes, on);
                 if (m->side_on)
@@ -789,6 +791,16 @@ static void play_back(sc_engine *e, int64_t at, uint32_t len, bool wide)
     sc__vinyl_process(&e->vinyl, &job);
 }
 
+/* The character of a seat that is out of the mix, over silence. True if that left its state as it was: from
+ * there on it can stand still, and when it stops makes no difference. */
+static bool settle(const sc_character_api *capi, uint8_t *state, float *buf, uint32_t len)
+{
+    uint8_t was[SC_CHAR_STATE_MAX];
+    memcpy(was, state, capi->state_size);
+    capi->process(state, buf, len);
+    return memcmp(was, state, capi->state_size) == 0;
+}
+
 /* `pos`: absolute frame of the first one. */
 static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, float peak[SC_CHANNELS])
 {
@@ -859,8 +871,10 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
     }
     sc__book(e->probe, SC_PART_VOICES);
 
-    /* A seat with no voice, no gain and no gain target contributes nothing; its
-     * character is not run, which keeps eight seats cheap when few are in use. */
+    /* A seat with no voice, no gain and no gain target contributes nothing. Its last voice ends with a
+     * span, and what its character still holds when the seat comes back must not depend on that: so it
+     * goes on in silence until nothing in it moves, a second or two, and is then not run at all, which
+     * keeps eight seats cheap when few are in use. */
     float target[SC_MAX_SEATS];
     uint8_t mixed[SC_MAX_SEATS];
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
@@ -868,9 +882,17 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
         mixed[p] = (uint8_t)((sounding[p] || target[p] != 0.0f || e->mix[p].gain != 0.0f) &&
                              ((e->print.mix_mask >> p) & 1u));
         sc_seat_mix *m = &e->mix[p];
-        if (mixed[p])
-            m->capi->process(m->cstate.bytes, e->part_buf[p], len);
-        if (mixed[p] && sided[p]) {
+        if (!mixed[p]) {
+            if (!m->at_rest && ((e->print.mix_mask >> p) & 1u)) {
+                m->at_rest = settle(m->capi, m->cstate.bytes, e->part_buf[p], len);
+                if (sided[p] && m->side_on && !settle(m->capi, m->sstate.bytes, e->side_buf[p], len))
+                    m->at_rest = 0;
+            }
+            continue;
+        }
+        m->at_rest = 0;
+        m->capi->process(m->cstate.bytes, e->part_buf[p], len);
+        if (sided[p]) {
             if (!m->side_on) {
                 memset(&m->sstate, 0, sizeof m->sstate);
                 m->capi->init(m->sstate.bytes, e->sample_rate);
