@@ -19,7 +19,7 @@ typedef struct sheet { float *x; size_t n, cap; int calls, stop_at; } sheet;
 static bool take_in(void *user, const float *x, uint32_t frames)
 {
     sheet *s = user;
-    if (s->n + frames <= s->cap)
+    if (frames && s->n + frames <= s->cap) /* a call without frames may come before there is a sheet */
         memcpy(s->x + 2 * s->n, x, frames * 2 * sizeof(float));
     s->n += frames;
     return ++s->calls != s->stop_at;
