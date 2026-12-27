@@ -43,7 +43,8 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
 /* Not here: the effect sounds (sc_fx_id), since no seat of a song can hold one. The riser and the fall cost
  * a little more per voice than what is seated above on the 8-bit and the FM engine. */
 
-/* The style and feel with the most notes per bar at the full tier, counted over all of them. */
+/* The style and feel whose chords have the most notes per bar at the full tier, counted over all of them: the
+ * chords are what the benchmark takes from it, the other parts are set below. */
 #define BENCH_STYLE "disco"
 #define BENCH_FEEL  "slow"
 /* A drummer with a clap and a percussionist who fill every 16th, with rolls on most of them
