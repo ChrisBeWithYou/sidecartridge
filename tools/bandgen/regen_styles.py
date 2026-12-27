@@ -92,8 +92,12 @@ def main() -> int:
             if name in own[kind]:
                 new[kind][name] = int(n)
         for k in own:
-            if missing := set(own[k]) - set(new[k]):
-                raise SystemExit(f"error: {sid}: no feel plays {sorted(missing)}, so it cannot be measured")
+            missing = [n for n in own[k] if n not in new[k]]
+            if unknown := [n for n in missing if n not in have.get(k, {})]:
+                raise SystemExit(f"error: {sid}: no feel plays {unknown}, so it cannot be measured")
+            if missing: # left there for saved songs, which name patterns
+                new[k].update({n: have[k][n] for n in missing})
+                print(f"{sid}: no feel plays {missing}: their numbers stay")
         # only that one line of the file changes: people write these by hand
         text, found = re.subn(r'(?m)^ "loud": .*,$', lambda _: f' "loud": {json.dumps(new)},',
                               path.read_text(encoding="utf-8"))

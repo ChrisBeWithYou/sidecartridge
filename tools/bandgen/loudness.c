@@ -6,7 +6,9 @@
  *
  * One line each: comp or bass, the id, the number for the table. It is the RMS of the pattern alone at
  * level 1, per mille of full scale: averaged over six progressions, 84 and 124 BPM and richness 0 and
- * 1 (0 alone for a style that voices only what is written), played as hard as in the groove tier, with the default chip sounds, the Shape and the swing the style gives it, and no effects. */
+ * 1 (0 alone for a style that voices only what is written), played as hard as in the groove tier, with
+ * the default chip sounds, the Shape and the swing the style gives it, the pump and the swell of its
+ * seat, and no effects. */
 #include "sc/sc.h"
 #include "band_tables.h"
 
@@ -76,6 +78,8 @@ static double measure(int style, int feel, int tier, uint8_t role, int pat, bool
                 if (second) {
                     s.seats[seat].feel = s.seats[SC_SEAT_ARP].feel;
                     s.seats[seat].patch.macros[SC_MACRO_SHAPE] = s.seats[SC_SEAT_ARP].patch.macros[SC_MACRO_SHAPE];
+                    s.seats[seat].pump = s.seats[SC_SEAT_ARP].pump; /* the chords' own do not reach him */
+                    s.seats[seat].swell_from = s.seats[seat].swell_to = 0;
                     s.seats[SC_SEAT_ARP].enabled = 0;
                 }
                 s.seats[seat].feel.pattern = (uint8_t)(pat + 1);
