@@ -63,7 +63,8 @@ A print is audio made to be cut up. Tap R1 from the Stage and choose what kind.
 | **Chord notes** | A file for each different chord, with eight notes that fit it. | Two files fill 16 pads. Play each over its chord. |
 
 Loops and chops go out **live** or to a **file**. Sessions, hits and notes are always files. A melody you
-play during a live print is in it, and is saved as a second file, as long and in step.
+play during a live print is in it. The print is then saved too, with your line alone as a second file if
+the melody has a chair of its own.
 
 **Live** means the audio output, with your sampler listening. The band goes silent for two bars
 while the screen counts down: ARM YOUR SAMPLER. The first beat arrives after clean silence, so
@@ -161,8 +162,9 @@ The loop repeats exactly until you press something.
   <img src="docs/images/melody.png" width="480" alt="The Stage while R1 is held: a strip of eight notes, four on the D-pad and four on the face buttons, with the chord they belong to.">
 </p>
 
-Play it during a live print and it is in the print, and your line alone is saved beside it as a
-file of its own. It is not saved with the song, and a file print holds only the band.
+Play it during a live print and it is in the print. Your line alone is saved beside it as a file of
+its own. If all eight chairs are taken and none is a lead, the melody shares the chords player's
+chair, and while he is in the print only the print is saved. It is not saved with the song, and a file print holds only the band.
 
 ## Chords
 

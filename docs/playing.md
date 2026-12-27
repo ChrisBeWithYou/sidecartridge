@@ -181,9 +181,10 @@ A live print plays out loud while your sampler records.
 
 Start stops a live print; every other button does nothing, except that you can hold R1 (`P`) and play.
 Your melody is then in the print. A note you strike just before the first beat and hold starts on the
-beat. Afterwards the `prints` folder has two files: the print as you heard it, and your line alone
-(`..._lead.wav`), as long and in step. A print you stop is kept up to its last whole bar. If you play
-nothing, a live print leaves no file.
+beat. Afterwards the `prints` folder has the print as you heard it and, beside it, your line alone
+(`..._lead.wav`), as long and in step. If all eight chairs are taken and none is a lead, the melody
+shares the chords player's chair, and while he is in the print only the print is saved. A print you stop is
+kept up to its last whole bar. If you play nothing, a live print leaves no file.
 
 To save a WAV instead:
 
