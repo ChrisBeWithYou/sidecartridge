@@ -138,6 +138,7 @@ want to change the chords you have and not start over.
 4. For the whole list press South (`K`): your own songs, the style's progressions, then the general
    ones in groups. Left and Right go from group to group. South plays the one that is lit, and R2
    (`O`) brings your chords back.
+5. The list stays open so you can try more. Press East (`L`) to close it.
 
 Only the chords and their mode change. Your key note, tempo and band stay.
 
