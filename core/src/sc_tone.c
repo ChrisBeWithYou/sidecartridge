@@ -65,7 +65,8 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     /* sixteen levels already: fewer steps to lose, and they are lost sooner */
     [SC_ENGINE_QUAD] = { 10000.0f, 3.3f, 1.41f, 0.75f, 0.0f, 0.0f, 128.0f, 7.0f, 1.08f },
     /* recordings have a top of their own to lose: plain and warm, with a little drive */
-    [SC_ENGINE_SAMPLER] = { 11000.0f, 3.6f, 1.41f, 1.10f, 2.3f, 0.0f, 0.0f, 0.0f, 1.12f }
+    [SC_ENGINE_SAMPLER] = { 11000.0f, 3.6f, 1.41f, 1.10f, 2.3f, 0.0f, 0.0f, 0.0f, 1.12f },
+    [SC_ENGINE_DISC] = { 14000.0f, 3.6f, 1.41f, 1.10f, 1.0f, 0.0f, 0.0f, 0.0f, 1.16f }
 };
 
 static const voicing *voicing_of(uint8_t engine)

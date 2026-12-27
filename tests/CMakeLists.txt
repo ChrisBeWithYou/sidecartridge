@@ -48,6 +48,7 @@ set(SC_TESTS
   test_sid
   test_quad
   test_sampler
+  test_disc
   test_perc
   test_percussion
   test_own_fills

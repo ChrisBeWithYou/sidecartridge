@@ -16,9 +16,10 @@
 #define PRESS_LATE_MS 80u  /* under a quarter of a beat at BENCH_TEMPO */
 
 static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "wavetable", "6581",
-                                                      "4-bit wave", "sampler", "mixed", "8-bit hw", "FM hw",
+                                                      "4-bit wave", "sampler", "disc", "mixed", "8-bit hw", "FM hw",
                                                       "6581 hw", "4-bit hw", "8-bit +ch", "FM +ch",
-                                                      "wave +ch", "6581 +ch", "4-bit +ch", "smplr +ch", "mixed +ch" };
+                                                      "wave +ch", "6581 +ch", "4-bit +ch", "smplr +ch",
+                                                      "disc +ch", "mixed +ch" };
 
 const char *sc_bench_name(sc_bench_variant v)
 {
@@ -61,7 +62,9 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
     [SC_ENGINE_QUAD] = { 1 + SC_SEAT_SECTION, SC_VOICE_CHOIR, SC_VOICE_TUNED_STATIC, SC_VOICE_PAD,
                          SC_VOICE_STAIR_BASS, 0, SC_VOICE_TUNED_STATIC, SC_VOICE_VOX_LEAD },
     [SC_ENGINE_SAMPLER] = { SC_VOICE_FIDDLE, SC_VOICE_FIDDLE, SC_VOICE_WHISTLE, SC_VOICE_WHISTLE,
-                            SC_VOICE_CHOIR, 0, SC_VOICE_WHISTLE, SC_VOICE_CHOIR }
+                            SC_VOICE_CHOIR, 0, SC_VOICE_WHISTLE, SC_VOICE_CHOIR },
+    [SC_ENGINE_DISC] = { SC_VOICE_SWEEP_PAD, SC_VOICE_CHOIR, SC_VOICE_WHISTLE, SC_VOICE_WHISTLE,
+                         SC_VOICE_CHOIR, 0, SC_VOICE_WHISTLE, SC_VOICE_CHOIR }
 };
 
 /* Not here: the effect sounds (sc_fx_id), since no seat of a song can hold one. The riser and the fall cost

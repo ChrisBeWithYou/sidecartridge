@@ -32,7 +32,7 @@
  *
  * Which engines have the mode is stated in k_old_chip, and an engine that is not in it has none: with
  * nothing to copy there is nothing to do. That is the wavetable engine, and any modern one that comes
- * after it without a word being said here. The 16-bit sampler is not in it either: that chip had places
+ * after it without a word being said here. The samplers are not in it either: those chips had places
  * from left to right and an echo of its own, so the band is heard on it as we play it. In a band of both, the seats on such an engine keep room,
  * ensemble, filter and place. Echo and room are shared and voiced by the chords seat's engine, as
  * ever, so that one also decides which kind of echo the band has. An engine that is entered here needs

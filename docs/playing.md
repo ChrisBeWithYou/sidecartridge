@@ -157,7 +157,7 @@ The EFFECTS row below has SPACE and TONE: South for more, North for less, West f
 has. On the four older chips a new song starts in hardware mode, where players on those chips have no
 TONE and SPACE is only the echo for them. HARDWARE, the third stop on the row, switches that mode off
 (North) and on (South), from the next bar line. Try SPACE and TONE on the
-sampler or the wavetable chip, or with HARDWARE off.
+sampler, the 32-bit disc chip or the wavetable chip, or with HARDWARE off.
 
 ## 9. Save the song
 

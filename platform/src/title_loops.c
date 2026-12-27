@@ -44,6 +44,13 @@ static const title_line table[] = {
     { SC_ENGINE_SAMPLER, "emo",       0, "emo_shared_tone_loop",         126 },
     { SC_ENGINE_SAMPLER, "new_orleans", 0, "new_orleans_bass_climb_circle", 104 },
 
+    { SC_ENGINE_DISC,   "jungle",     3, "jungle_ninth_steps_down",       160 },
+    { SC_ENGINE_DISC,   "rnb",        1, "rnb_climb_to_sus",             102 },
+    { SC_ENGINE_DISC,   "trance",     2, "trance_dark_steps",             146 },
+    { SC_ENGINE_DISC,   "film_score", 0, "film_score_heroic_flat_lift",    96 },
+    { SC_ENGINE_DISC,   "pop",        0, "pop_home_withheld",             112 },
+    { SC_ENGINE_DISC,   "gospel",     0, "gospel_climb_past_four",         88 },
+
     { SC_ENGINE_WAVE,   "house",      0, "house_minor_lift",              124 },
     { SC_ENGINE_WAVE,   "film_score", 0, "film_score_rising_flat_two",     96 },
     { SC_ENGINE_WAVE,   "ambient",    1, "ambient_soft_five_pair",         86 },
