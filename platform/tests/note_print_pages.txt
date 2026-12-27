@@ -8,6 +8,7 @@
 1800 Right
 1900 Right
 1950 Right
+2000 Right
 2500 shot lead-notes.bmp
 2600 South
 9000 shot lead-notes-saved.bmp

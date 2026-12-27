@@ -97,7 +97,8 @@ static void usage(FILE *f)
         "  --captures-dir DIR       where those go (default: captures/ beside the program)\n"
         "  --config FILE            read settings from FILE (default: conf/" DEFAULT_CONFIG
         ", then ./" DEFAULT_CONFIG ")\n"
-        "  --version, -h, --help\n"
+        "  --version, -h, --help\n");
+    fprintf(f,
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
         "sample_rate, buffer, size, cell, edge_margin, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
