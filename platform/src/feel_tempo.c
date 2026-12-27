@@ -9,6 +9,14 @@ float feel_tempo_for(const int bpm[3], float tempo)
     return tempo < (float)bpm[0] || tempo > (float)bpm[2] ? (float)bpm[1] : tempo;
 }
 
+float tempo_by_hand(float tempo, int steps)
+{
+    const float t = (float)((int)(tempo + 0.5f) + steps);
+    return t < TEMPO_MIN ? TEMPO_MIN : t > TEMPO_MAX ? TEMPO_MAX : t;
+}
+
+int tempo_differs(float a, float b) { return !same(a, b); }
+
 void feel_tempo_settled(feel_tempo *t) { t->from = t->to = 0.0f; }
 
 /* The band has the feel now that it is to have; `was` is the one before. */

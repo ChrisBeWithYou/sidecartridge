@@ -28,6 +28,12 @@ void chords_places_make(chords_places *p, int w, int h)
     p->line_y = h - HINT_BAR_H - 24;
 }
 
+int chords_volume_y(const chords_places *p, int h)
+{
+    const font_face *f = &font_faces[FONT_XL];
+    return p->big_y + p->big_h / 2 - CHORDS_NAME_UP + f->baseline - f->cap + CHORDS_NAME_CUT - h;
+}
+
 int chords_page(int cursor) { return cursor / CHORD_PAGE; }
 
 int chords_slot_box(const chords_places *p, int count, int cursor, int slot, chords_box *out)

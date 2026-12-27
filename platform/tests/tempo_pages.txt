@@ -1,0 +1,42 @@
+# The tempo buttons on the Stage: a tap is 1, a hold runs. This progression starts at 104.
+#   sidecartridge --screen stage --progression soul_climb_two_endings --script tempo_pages.txt
+# Four taps right after a bar line, so that they wait to be heard. The number moves at once.
+100 volume 50
+200 Start
+2800 Down
+2900 Down
+3000 Down
+3100 Down
+3200 shot tempo-01-stage-100-waits.bmp
+3250 volume 62
+3350 shot tempo-02-stage-100-waits-volume.bmp
+5400 shot tempo-03-stage-100-heard.bmp
+# Held for 0.65 s: the press and three steps, 96; the number stands while the button is still down.
+7100 Down+
+7750 Down-
+7850 shot tempo-04-stage-held-waits.bmp
+# The Chords screen says the same.
+7900 Select+
+7950 R1
+8050 Select-
+8150 shot tempo-05-chords-waits.bmp
+11000 shot tempo-06-chords-heard.bmp
+11100 Select+
+11150 R1
+11250 Select-
+12100 shot tempo-07-stage-held-heard.bmp
+# Up and Down together do nothing more: the first press is the only step.
+12200 Up+
+12250 Down+
+13500 Down-
+13900 Up-
+14000 shot tempo-08-stage-both.bmp
+# Two seconds: it runs fast. On the way the band takes what is there at each bar line, and no more often.
+14100 Up+
+16100 Up-
+16200 shot tempo-09-stage-ran-up.bmp
+19000 shot tempo-10-stage-ran-up-heard.bmp
+19100 R1
+20000 shot tempo-11-print-page.bmp
+20100 R1
+20400 Down

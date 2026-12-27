@@ -181,6 +181,7 @@ void offline_band_view(offline_band *p, int w, int h, stage_view *v)
     v->muted = v->want_muted = p->muted;
     v->playing = 1;
     v->beat_ms = motion_beat_ms((double)p->song.tempo_bpm);
+    v->tempo = p->song.tempo_bpm;
     stage_position_at(&p->song, tick_of(p), &v->pos);
     v->next_ms = v->pos.to_next * v->beat_ms / (double)SC_PPQ;
     p->chord[0] = p->next[0] = '\0';

@@ -238,7 +238,7 @@ const ui_binding ui_bindings[] = {
     { HUD | ART | STAGE, -1, BTN_WEST,  ACT_NOTE, SAME },
     { HUD | ART | STAGE, -1, BTN_NORTH, ACT_NOTE, SAME },
     { HUD | ART | STAGE, -1, BTN_EAST,  ACT_NOTE, SAME },
-    { HUD | BLOOM | STAGE, -1, BTN_UP,   ACT_TEMPO_UP, UPDOWN, 0, "tempo", "Faster or slower", 0, NULL },
+    { HUD | BLOOM | STAGE, -1, BTN_UP,   ACT_TEMPO_UP, UPDOWN, 0, "tempo", "Tempo by 1; hold to run", 0, NULL },
     { HUD | BLOOM | STAGE, -1, BTN_DOWN, ACT_TEMPO_DOWN, SAME },
     { HUD | BLOOM | STAGE, -1, BTN_LEFT,  ACT_LESS, SIDES, 0, "tone",
       "How busy (or the tone)", ALT_BAND, "how busy" },

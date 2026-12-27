@@ -3,6 +3,7 @@
 #include "ui.h"
 #include "chords_shape.h"
 #include "chords_view.h"
+#include "feel_tempo.h"
 #include "fx_art.h"
 #include "keys.h"
 #include "material.h"
@@ -609,6 +610,16 @@ int ui_button(ui_state *u, const input_event *e, uint32_t held)
     return button_down(u, e->button, layer, (int)((held >> BTN_SELECT) & 1u), e->t_us);
 }
 
+int ui_tempo_run(ui_state *u, uint64_t now_us)
+{
+    int button = -1;
+    const int n = u->ok ? press_run(&u->press, 1u << BTN_UP | 1u << BTN_DOWN, now_us, &button) : 0;
+    if (!n || u->help || ((u->eaten >> button) & 1u) || ((u->press.held >> BTN_SELECT) & 1u))
+        return 0;
+    const ui_binding *b = binding_find(context(u), button, -1);
+    return !b ? 0 : b->action == ACT_TEMPO_UP ? n : b->action == ACT_TEMPO_DOWN ? -n : 0;
+}
+
 /* ---- Audio clock and heard events ---------------------------------------------- */
 
 /* As the STYLE row has it; empty without a style. */
@@ -1161,6 +1172,13 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     print_page_draw(&u->g, &u->print, &v);
 }
 
+/* The tempo that was asked for is not the one that is heard yet: it comes at the bar line. */
+static int tempo_waits(const ui_state *u, const ui_band *band)
+{
+    return u->heard_playing && u->heard.serial && u->title.phase == TITLE_GONE &&
+           tempo_differs(band->song->tempo_bpm, u->heard.song.tempo_bpm);
+}
+
 /* The name of the progression the chords are, NULL when they are nobody's but the player's. Worked out when
  * they have changed. */
 static const char *chords_title(const chord_edit *e)
@@ -1191,6 +1209,7 @@ static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, 
     v.moves = chord_keys_moves(&u->keys, (uint32_t)(u->now_us / CHORD_POLL_US));
     v.modifier = u->help ? -1 : chord_keys_modifier(&u->keys);
     v.title = chords_title(u->chords);
+    v.tempo_waits = tempo_waits(u, band);
     chords_draw(&u->g, &v);
 }
 
@@ -1315,6 +1334,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.playing = u->heard_playing && !pose->stopped && !waits;
     v.beat_ms = motion_beat_ms(song->tempo_bpm);
     v.style = heard ? heard->style : "";
+    v.tempo = u->title.phase == TITLE_GONE ? edit->tempo_bpm : song->tempo_bpm; /* under the title, the cartridge's */
+    v.tempo_waits = v.playing && tempo_waits(u, band);
     v.density = heard ? heard->density : 1;
     v.selected = pose->selected;
     v.motion = pose->motion;
@@ -1576,42 +1597,41 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
                       (band->style >= 0) | (band->print->hearing ? 4 : 0));
 }
 
-/* The volume, for a moment after it has changed, over whatever is there: in the middle, where the screen has
- * neither the chord's name nor a count nor hints. */
+/* The volume, for a moment after it has changed, over whatever is there: at the left edge, in the same place
+ * on every screen (volume.h). */
 static void draw_volume(ui_state *u, const layout *l)
 {
-    enum { W = 216, H = 48, PAD = 8, BAR = 6 };
     const theme *th = &theme_dark;
     const volume_level *v = &u->volume.last;
     if (!u->volume_on || !volume_shows(&u->volume, now_ms(u)))
         return;
-    int y = 7 * 16;                      /* the Stage and the start screen: on the flower */
-    if (u->printing)
-        y = PRINT_LIVE_EDGE;             /* above the words, in the frame */
-    else if (!with_band(u->screen))
-        ;
-    else if (u->print.open)
-        y = PRINT_VOLUME_Y;
-    else if (u->pick.open || u->sheet.kind || u->help)
-        y = 4;                           /* on the song's name, the row with the least to do with it */
-    else if (u->screen == SCREEN_CHORDS) {
-        chords_places p;                 /* between the two crosses of tiles */
+    volume_meter m;
+    volume_meter_place(&m, l->cell, l->origin_x, l->origin_y);
+    if (writing(u) && !u->printing && !u->chords->detail && !u->help) { /* there it would hide the chord's name */
+        chords_places p;
         chords_places_make(&p, l->out_w, l->out_h);
-        y = p.tile_y;
+        volume_meter_to(&m, chords_volume_y(&p, m.h));
     }
-    const int x = (l->out_w - W) / 2, full = volume_full(v);
+    const int full = volume_full(v), fill = volume_bar(v, m.bar_h);
     const uint32_t c = v->high > 100 && !v->muted ? SC_RGB(0xFF7A66) : full ? th->focus : th->ink;
     char word[16], value[16];
     volume_words(v, word, value);
-    gfx_rect(&u->g, x, y, W, H, SC_RGB(0x08090C));
-    if (word[0]) {
-        gfx_text(&u->g, FONT_UI_M, x + PAD, y + 11, full ? c : th->sec, word);
-        gfx_text_right(&u->g, FONT_UI_L, x + W - PAD, y, c, value);
-    } else {
-        gfx_text_center(&u->g, FONT_UI_L, x + W / 2, y, c, value);
+    gfx_rect(&u->g, m.x, m.y, m.w, m.h, SC_RGB(0x08090C));
+    if (value[0]) { /* the sign is a size smaller, on the same line */
+        const font_face *big = &font_faces[m.number_face], *small = &font_faces[m.sign_face];
+        const int base = m.number_cy + big->cap / 2;
+        int x = m.number_cx - (font_measure(m.number_face, value) + font_measure(m.sign_face, "%")) / 2;
+        x += gfx_text(&u->g, m.number_face, x, base - big->baseline, c, value);
+        gfx_text(&u->g, m.sign_face, x, base - small->baseline, c, "%");
     }
-    gfx_rect(&u->g, x + PAD, y + H - BAR - 3, W - 2 * PAD, BAR, SC_ALPHA(th->ink, 50));
-    gfx_rect(&u->g, x + PAD, y + H - BAR - 3, volume_bar(v, W - 2 * PAD), BAR, c);
+    gfx_rect(&u->g, m.bar_x, m.bar_y, m.bar_w, m.bar_h, SC_ALPHA(th->ink, 50));
+    gfx_rect(&u->g, m.bar_x, m.bar_y + m.bar_h - fill, m.bar_w, fill, c);
+    const font_face *f = &font_faces[m.word_face];
+    int y = m.word_y + (m.word_h - (int)strlen(word) * m.pitch + m.pitch + f->cap) / 2 - f->baseline;
+    for (const char *s = word; *s; ++s, y += m.pitch) {
+        const char letter[2] = { *s, '\0' };
+        gfx_text_center(&u->g, m.word_face, m.word_cx, y, full || v->muted ? c : th->sec, letter);
+    }
 }
 
 /* ---- Screenshots --------------------------------------------------------------- */

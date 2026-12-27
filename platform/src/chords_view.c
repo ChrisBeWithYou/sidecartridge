@@ -74,8 +74,15 @@ static void head(gfx *g, const chords_view *v, const chords_places *p)
     bars_text(chord_edit_bars16(v->edit), bars, sizeof bars);
     text_caps(bars);
     form_letters(v->edit->now.chord, v->edit->now.count, form);
-    snprintf(line, sizeof line, "%s%s%s   %d BPM", form, form[0] ? "   " : "", bars, (int)(v->song->tempo_bpm + 0.5f));
-    gfx_text_right(g, FONT_UI_M, v->w - 12, p->head_h / 2 - 8, th->ink, line);
+    char left[sizeof form + sizeof bars + 4];
+    snprintf(left, sizeof left, "%s%s%s", form, form[0] ? "   " : "", bars);
+    const int room = v->w - 12 - 24 - 12 - font_measure(FONT_UI_L, line) - font_measure(FONT_UI_M, left) - 12;
+    const int bpm = (int)(v->song->tempo_bpm + 0.5f), top = p->head_h / 2 - 8;
+    snprintf(line, sizeof line, "%d BPM%s", bpm, v->tempo_waits ? " FROM THE NEXT BAR" : "");
+    if (font_measure(FONT_UI_M, line) > room)
+        snprintf(line, sizeof line, "%d BPM", bpm);
+    gfx_text_right(g, FONT_UI_M, v->w - 12, top, v->tempo_waits ? th->focus : th->ink, line);
+    gfx_text_right(g, FONT_UI_M, v->w - 12 - font_measure(FONT_UI_M, line) - 12, top, th->ink, left);
 }
 
 static uint32_t slot_colour(const chords_view *v, int slot)
@@ -230,7 +237,7 @@ static void big_chord(gfx *g, const chords_view *v, const chords_places *p, int 
     slot_symbol(v, slot, SC_SYMBOL_FULL, s);
     const int right = font_measure(FONT_UI_M, "SOUNDS AS XXXXXXXXX");
     const int face = face_has(FONT_XL, s) && font_measure(FONT_XL, s) <= w - right ? FONT_XL : FONT_UI_L;
-    gfx_text(g, face, x, y + h / 2 - (face == FONT_XL ? 33 : 17), slot_colour(v, slot), s);
+    gfx_text(g, face, x, y + h / 2 - (face == FONT_XL ? CHORDS_NAME_UP : 17), slot_colour(v, slot), s);
     title(g, v, p, x + font_measure(face, s) + 12, x + w, y + h / 2 - 39);
     if (seat < 0 || slot >= v->song->chord_count)
         return;

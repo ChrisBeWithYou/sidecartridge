@@ -245,9 +245,11 @@ static void draw_text(const painter *p, const stage_layout *l)
     gfx_text(g, FONT_UI_M, l->left, 88, th->ink, v->style);
     /* the tempo stands here, clear of the flower whatever the era is called */
     char bpm[16];
-    snprintf(bpm, sizeof bpm, "%d", (int)(v->song->tempo_bpm + 0.5f));
+    snprintf(bpm, sizeof bpm, "%d", (int)(v->tempo + 0.5f));
     gfx_text(g, FONT_UI_M, l->left + (*v->style ? font_measure(FONT_UI_M, v->style) + 10 : 0), 88,
-             th->sec, bpm);
+             v->tempo_waits ? th->focus : th->sec, bpm);
+    if (v->tempo_waits)
+        gfx_text(g, FONT_UI_S, l->left, 100, th->focus, "FROM THE NEXT BAR");
     if (v->keys)
         stage_draw_keys(g, l->left + (*v->style ? font_measure(FONT_UI_M, v->style) + 10 : 0) + font_measure(FONT_UI_M, bpm) + 12,
                         90, v->keys);

@@ -44,6 +44,8 @@ typedef struct stage_view {
     int    hand_next;        /* and so is `next`, on its way */
     int    keys;             /* KEYS_* */
     const char *style;       /* ASCII, may be empty */
+    float  tempo;            /* the one asked for, */
+    int    tempo_waits;      /* and whether it is still to come, at the bar line */
     int    density;          /* 0..2 */
     int    chairs_from;      /* the row glides from this many chairs to `chairs` */
     int    chairs;

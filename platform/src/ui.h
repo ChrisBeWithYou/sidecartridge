@@ -221,6 +221,9 @@ int  ui_take_request(ui_state *u, picker_request *out);
 /* Feeds a button event. Returns the binding_action that is left for main.c to carry out
  * (ACT_FOR_MAIN and up), or ACT_NONE. held = input_state.mask after the event. */
 int  ui_button(ui_state *u, const input_event *e, uint32_t held);
+/* The steps of 1 BPM that a held tempo button has run on since it was asked last, down below 0. Ask once per
+ * frame; the press itself comes from ui_button(). */
+int  ui_tempo_run(ui_state *u, uint64_t now_us);
 /* Opens a song sheet, its list at the song or the progression that is there. */
 void ui_sheet(ui_state *u, int kind);
 /* What the CHORDS list points at. */

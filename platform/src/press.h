@@ -37,6 +37,14 @@
 #define PRESS_REPEAT_FIRST_US 420000u
 #define PRESS_REPEAT_NEXT_US  150000u
 
+/* A held button that runs through numbers one by one, faster the longer it is held: from RUN_SLOW steps a
+ * second to RUN_FAST, which it has reached after RUN_FULL. */
+#define PRESS_RUN_FIRST_US 400000u
+#define PRESS_RUN_FULL_US  1500000u
+#define PRESS_RUN_SLOW     8.0
+#define PRESS_RUN_FAST     30.0
+#define PRESS_RUN_STALL_US 100000u /* a frame that took longer counts as this much */
+
 /* A button held this long with nothing else pressed is a long press (Select: help; L2: chip). */
 #define PRESS_LONG_US         500000u
 
@@ -58,6 +66,9 @@ typedef struct press_state {
     uint8_t  first;             /* the shoulder that owns the layer, or PRESS_NO_LAYER, PRESS_SPENT */
     uint64_t t_repeat;
     uint8_t  repeat_button;
+    uint64_t t_run;             /* press_run(): asked last, */
+    uint64_t run_us;            /* how long it has been held by then, */
+    int      run_steps;         /* and the steps it has made */
     uint8_t  alone;             /* held button that went down alone and still is */
 } press_state;
 
@@ -71,6 +82,12 @@ int  press_layer_open(const press_state *s, int shoulder, uint64_t now_us);
 /* The held button out of `mask` that is due to repeat now, or -1. Buttons inside a layer do
  * not repeat. Call once per frame. */
 int  press_repeat(press_state *s, uint32_t mask, uint64_t now_us);
+/* The steps a button has made in all when it has been held for so long, the press itself not counted. */
+int  press_run_steps(uint64_t held_us);
+/* How many of them are due since it was asked last, and for which held button out of `mask`; 0 = none. It
+ * goes by the clock, so the steps are the same at any frame rate. Two of `mask` held together stop it
+ * until the next press, and so does any other button. Call once per frame. */
+int  press_run(press_state *s, uint32_t mask, uint64_t now_us, int *button);
 /* True once per press, when `button` has been held alone for PRESS_LONG_US; L2 may go down while
  * another button is still on its way up. After that its release is no tap. Call once per frame. */
 int  press_long(press_state *s, int button, uint64_t now_us);

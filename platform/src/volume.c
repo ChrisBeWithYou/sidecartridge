@@ -1,6 +1,8 @@
 /* The volume of the sound output. See volume.h. No SDL. */
 #include "volume.h"
 
+#include "font.h" /* the names of the faces only */
+
 #include <stdio.h>
 #include <string.h>
 
@@ -112,22 +114,53 @@ int volume_full(const volume_level *v)
 void volume_words(const volume_level *v, char word[16], char value[16])
 {
     if (v->muted) {
-        word[0] = '\0';
-        snprintf(value, 16, "MUTED");
+        snprintf(word, 16, "MUTED");
+        value[0] = '\0';
         return;
     }
     snprintf(word, 16, "%s", v->high > 100 ? "BOOSTED" : volume_full(v) ? "MAXIMUM" : "VOLUME");
-    snprintf(value, 16, "%d%%", v->high);
+    snprintf(value, 16, "%d", v->high);
 }
 
-int volume_bar(const volume_level *v, int w)
+int volume_bar(const volume_level *v, int most)
 {
     if (v->muted || v->high <= 0)
         return 0;
     if (v->high >= 100)
-        return w;
-    const int n = w * v->high / 100;
+        return most;
+    const int n = most * v->high / 100;
     return n < 1 ? 1 : n;
+}
+
+void volume_meter_place(volume_meter *m, int cell, int origin_x, int origin_y)
+{
+    const int q = cell / 4; /* every cell size is a multiple of four */
+    m->x = origin_x + 3 * q;
+    m->y = origin_y + 30 * q; /* seven rows and a half */
+    m->w = 3 * cell;
+    m->h = 7 * cell;
+    m->number_cx = m->x + m->w / 2;
+    m->number_cy = m->y + 3 * q;
+    m->bar_x = m->x + 2 * q;
+    m->bar_y = m->y + 6 * q;
+    m->bar_w = cell;
+    m->bar_h = VOLUME_WORD_MOST * 3 * q;
+    m->word_cx = m->x + 9 * q;
+    m->word_y = m->bar_y;
+    m->word_h = m->bar_h;
+    m->pitch = 3 * q;
+    m->number_face = cell >= 32 ? FONT_UI_L : FONT_UI_M;
+    m->sign_face = m->number_face - 1;
+    m->word_face = cell >= 24 ? FONT_UI_M : FONT_UI_S;
+}
+
+void volume_meter_to(volume_meter *m, int y)
+{
+    const int by = y - m->y;
+    m->y += by;
+    m->bar_y += by;
+    m->number_cy += by;
+    m->word_y += by;
 }
 
 const char *volume_print_note(const volume_level *v, char *out, size_t cap)

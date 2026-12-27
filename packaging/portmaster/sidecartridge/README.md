@@ -93,7 +93,7 @@ for that; without the setting no button leads there.
 | Start screen: any other button | Do it |
 | Start | Play / stop |
 | South, West, North, East | Play one note of the first chord while held |
-| D-pad Up / Down | Tempo up / down (takes effect at the next bar) |
+| D-pad Up / Down | Tempo up / down by 1 BPM; held, it runs on, faster and faster. The number moves at once, the band from the next bar |
 | D-pad Left / Right | How much the band plays; without a style, the tone of the chords part |
 | L1 / R1 (test readout) | Previous / next band style |
 | Select (tap, with `debug = 1`) | Switch between the test readout and the Stage |

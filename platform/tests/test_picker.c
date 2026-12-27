@@ -186,6 +186,66 @@ static void test_layer_and_repeat(void)
     CHECK(press_repeat(&s, dirs, 9999999u) == -1);
 }
 
+/* Up held from 1 s on and asked every `frame` us until it has been held for `held`: the steps. */
+static int run_for(uint64_t frame, uint64_t held)
+{
+    const uint32_t dirs = (1u << BTN_UP) | (1u << BTN_DOWN);
+    press_state s;
+    press out[2];
+    int n = 0, b = -1;
+    press_init(&s, 250);
+    press_feed(&s, BTN_UP, 1, 1000000u, out);
+    for (uint64_t t = frame; t < held; t += frame)
+        n += press_run(&s, dirs, 1000000u + t, &b);
+    n += press_run(&s, dirs, 1000000u + held, &b);
+    CHECK(n == 0 || b == BTN_UP);
+    press_feed(&s, BTN_UP, 0, 1000000u + held, out);
+    CHECK(press_run(&s, dirs, 1000000u + held + 50000u, &b) == 0); /* let go: over at once */
+    return n;
+}
+
+static void test_run(void)
+{
+    const uint32_t dirs = (1u << BTN_UP) | (1u << BTN_DOWN);
+    CHECK(press_run_steps(0) == 0 && press_run_steps(PRESS_RUN_FIRST_US - 1u) == 0);
+    CHECK(press_run_steps(PRESS_RUN_FIRST_US) == 1);
+    int was = 0;
+    for (uint64_t t = 0; t < 4000000u; t += 1000u) { /* never two at once: it can stop on any number */
+        const int n = press_run_steps(t);
+        CHECK(n == was || n == was + 1);
+        was = n;
+    }
+    CHECK(press_run_steps(650000u) - press_run_steps(400000u) == 2); /* about 8 a second at first */
+    CHECK(press_run_steps(2500000u) - press_run_steps(1500000u) == 30);
+    CHECK(press_run_steps(3500000u) - press_run_steps(2500000u) == 30);
+
+    static const uint64_t holds[] = { 200000u, 400000u, 900000u, 1500000u, 3000000u };
+    for (int i = 0; i < 5; ++i) { /* the same at 30, 60 and 165 frames a second */
+        const int n = press_run_steps(holds[i]);
+        CHECK(run_for(33333u, holds[i]) == n && run_for(16667u, holds[i]) == n && run_for(6061u, holds[i]) == n);
+    }
+
+    press_state s;
+    press out[2];
+    int b = -1;
+    press_init(&s, 250);
+    press_feed(&s, BTN_DOWN, 1, 1000000u, out);
+    CHECK(press_run(&s, dirs, 9000000u, &b) == 0); /* a stall counts for little: no leap */
+    CHECK(press_run(&s, 1u << BTN_LEFT, 9100000u, &b) == 0);
+    press_feed(&s, BTN_UP, 1, 9150000u, out); /* both: nothing, and nothing when one is let go */
+    for (uint64_t t = 9200000u; t < 11000000u; t += 50000u)
+        CHECK(press_run(&s, dirs, t, &b) == 0);
+    press_feed(&s, BTN_DOWN, 0, 11000000u, out);
+    for (uint64_t t = 11050000u; t < 13000000u; t += 50000u)
+        CHECK(press_run(&s, dirs, t, &b) == 0);
+    press_feed(&s, BTN_UP, 0, 13000000u, out);
+
+    press_feed(&s, BTN_L1, 1, 14000000u, out); /* inside a shoulder's hold it is another button */
+    press_feed(&s, BTN_UP, 1, 14100000u, out);
+    for (uint64_t t = 14150000u; t < 16000000u; t += 50000u)
+        CHECK(press_run(&s, dirs, t, &b) == 0);
+}
+
 static void test_long_press(void)
 {
     press_state s;
@@ -1518,6 +1578,7 @@ int main(void)
 {
     test_press();
     test_layer_and_repeat();
+    test_run();
     test_long_press();
     test_hold_or_tap();
     test_mutes_sent();
