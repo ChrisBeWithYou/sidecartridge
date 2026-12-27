@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define COUNT 531
+#define COUNT 582
 
 /* in the order of the engine's table */
 static const char *const k_note[COUNT] = {
@@ -1071,6 +1071,108 @@ static const char *const k_note[COUNT] = {
     "Nothing changes but the players and the filter. Any bar of it can be cut out and fits any other.",
     /* trance_dark_steps */
     "A step under home, then a half step over it: the two chords close in on home from both sides.",
+    /* afropop_four_comes_early */
+    "The sweet loop, one chord a bar. The last one lands an 8th early and leans over the bar line, so the round never sits down.",
+    /* afropop_four_turns_minor */
+    "A love song in four bars. One note of the fourth chord sinks by a half step and pulls the loop home without a V.",
+    /* afropop_minor_round */
+    "Starts dark and walks round to the bright relative chord, then drops back. Plain triads, so the offbeat keys stay clean.",
+    /* afropop_two_a_bar_dance */
+    "The dance section: two chords a bar, round and round, never closing. The picked guitar is the tune.",
+    /* afropop_four_falls_to_three */
+    "Two soft chords a step apart, the second one early. Home is never played, which leaves it to the singer.",
+    /* afropop_two_five_home_six */
+    "Home comes in bar three and is gone again in bar four. The V is a plain triad, so it lifts without sounding like jazz.",
+    /* afropop_six_and_four */
+    "Two chords with three notes in common. Only the bass really moves, and the whole two-bar figure is heard on both.",
+    /* afropop_minor_step_down */
+    "Down two steps and one back up, with the turn arriving an 8th early. The minor side of the club.",
+    /* afropop_home_comes_late */
+    "Six bars of climbing and sliding away from IV before home arrives and stays for two bars. Verse and answer in one loop.",
+    /* afropop_minor_two_a_bar */
+    "A short minor round. The last chord is a minor v, so it leans home without a push.",
+    /* afropop_minor_real_five */
+    "Half the loop at home, then the minor four and a true dominant. The raised third in bar four is the old coastal colour.",
+    /* afropop_bass_climbs */
+    "Home twice, the second time standing on its third, so the bass walks up to IV and V while the guitar keeps rolling.",
+    /* amapiano_two_minor_nines */
+    "Two minor ninths, two bars each. The log drum says its whole line once over each chord.",
+    /* amapiano_three_bars_home */
+    "Three bars on one chord let the bass be the tune. The major ninth on the six lands an 8th early and turns the loop.",
+    /* amapiano_early_six */
+    "Two dark chords for a steady kick. The second comes an 8th early, so the change is felt before the bar line.",
+    /* amapiano_sunday_fall */
+    "Church chords that step down and rest two bars on the minor. The major home is never played.",
+    /* amapiano_two_five_home */
+    "The jazz cadence at walking pace. Two bars of rest at the end leave space for a voice.",
+    /* amapiano_dorian_light */
+    "The major four over a minor home lets some light in without leaving the groove.",
+    /* amapiano_one_wide_chord */
+    "Eight bars of one wide chord. Only the bass and the percussion move, and the pad slowly rises.",
+    /* amapiano_sharp_nine_turn */
+    "One bar of bite before two bars of home. The dominant is the only hard colour in the loop.",
+    /* amapiano_short_answer */
+    "The shortest loop: the log drum asks over the first chord and answers over the second.",
+    /* amapiano_long_hymn */
+    "A slow round of ninths, two bars each. The last chord hangs and never quite asks to go home.",
+    /* reggaeton_minor_drama */
+    "One chord a bar, three soft ones and then a major V that begs for home. The sung one.",
+    /* reggaeton_one_chord_dry */
+    "Nothing changes. The riff, the low note and the three-three-two are the whole tune.",
+    /* reggaeton_six_then_home */
+    "Starts on the major six and sinks to the minor home. Two bars each, so the long low note has time to slide.",
+    /* reggaeton_bright_climb */
+    "Two major chords climb into a minor one that stays for half the loop. Bright, but it never lands on the major home.",
+    /* reggaeton_climb_home */
+    "Up by step into home, then two bars of rest there: the space where the singer answers.",
+    /* reggaeton_half_step_threat */
+    "Three bars of one minor chord and one bar a half step above it. The riff moves up with it and turns nasty.",
+    /* reggaeton_two_bar_drop */
+    "Home and the major chord a step below. Two bars: the shortest loop here to cut.",
+    /* reggaeton_warm_rise */
+    "A major home whose top notes barely move on the way to the four. Warm, for light plucks.",
+    /* reggaeton_eight_bar_story */
+    "Two halves that begin alike in weight: the first drifts to the major side, the second turns back through iv to a major V.",
+    /* cumbia_minor_long_five */
+    "Two bars of minor, two bars of its dominant. Long enough for the bass to say its whole line on both.",
+    /* cumbia_down_from_three */
+    "Starts bright on the relative major and steps down into the minor, as five-note mountain tunes do. No dominant anywhere.",
+    /* cumbia_heavy_four_five */
+    "The plainest minor cadence there is. Played this slowly every change feels like a door closing.",
+    /* cumbia_late_seven */
+    "Three bars on one chord for the low end and the echo, then one major chord a step below throws it back to the top.",
+    /* cumbia_major_long_five */
+    "The sunny side of the coast: home, two bars of dominant, home again. Nothing else is needed to dance.",
+    /* cumbia_four_steps_down */
+    "Four chords straight down the stairs, and the dominant at the bottom sends you up again.",
+    /* cumbia_quick_four */
+    "Home and iv share the first bar, the dominant has the second to itself. The shortest loop here to cut.",
+    /* cumbia_from_the_four */
+    "The refrain: it jumps in away from home, comes back, and has to go round by the dominant to rest.",
+    /* cumbia_six_leans_on_five */
+    "Two bars at home, then the bass sits a half step above the dominant and falls onto it. Dark, and made for a sub.",
+    /* cumbia_eight_visits_three */
+    "A whole verse: out to the relative major through its own dominant, then iv, home, and two bars of V7 to turn round.",
+    /* salsa_minor_four_five */
+    "One chord a bar, and each new one arrives a beat early with the bass. The iv on both sides of the V keeps it turning without a full stop.",
+    /* salsa_half_diminished_verse */
+    "Starts away from home. Two dark chords lean on each other, then two bars of rest in the minor for a voice or a sample.",
+    /* salsa_three_majors */
+    "The oldest cycle of the countryside: three major chords, up and back down. Plucked strings and a hand drum are enough for it.",
+    /* salsa_cha_two_chords */
+    "One bar dark, one bar bright, for as long as you like. No chord is early here, so the bell and the bass step together.",
+    /* salsa_minor_long_five */
+    "Two bars of minor, two of its dominant. Each chord hears the whole clave once, so either half is a loop of its own.",
+    /* salsa_down_the_stairs */
+    "Four chords straight down, each a beat early. The dominant at the bottom falls on the busy side of the clave and throws you back up.",
+    /* salsa_home_in_bar_two */
+    "Home is in bar 2, where the clave has three strokes. Start your chop at bar 2 and the same band plays 3-2.",
+    /* salsa_bright_two_five */
+    "The polished ballroom turn. A sixth on the home chord keeps it warm without making it sleepy.",
+    /* salsa_cha_three_majors */
+    "Three bright chords and no hurry. Every change falls on beat 1, right where the dancers and the bell are.",
+    /* salsa_eight_bar_verse */
+    "A whole verse: two bars at home, two on the iv, then a tight turn through the dominant and two bars of rest.",
 };
 
 const char *style_prog_note(int prog)
@@ -1079,4 +1181,4 @@ const char *style_prog_note(int prog)
          ? k_note[prog - SC_STYLE_PROG_FIRST] : NULL;
 }
 
-uint32_t style_prog_notes_hash(void) { return 0xA04B6D6Du; }
+uint32_t style_prog_notes_hash(void) { return 0x8035A5DBu; }

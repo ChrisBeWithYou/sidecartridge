@@ -432,10 +432,11 @@ static void check_feels(void)
             float *a = play(&s, &k, frames, 256, true, NULL), *b = play(&s, &k, frames, 0u, false, NULL);
             CHECK(buf_peak(a, (size_t)(2 * frames)) > 0.01f);
             snprintf(what, sizeof what, "%s, feel %d, the long way", sc_style_id(style), feel);
-            /* Going from this feel, the player on the arp's chair leaves and comes back. The 8-bit character of a
+            /* Going from these feels, the player on the arp's chair leaves and comes back. The character of a
              * seat stands still from the end of the span in which it leaves the mix, so what is left in its
              * output filter then depends on the block: under a millionth of full scale. */
-            const bool leaves = style == SC_BAND_STYLE_electro && feel == 0 && engine == SC_ENGINE_CHIP;
+            const bool leaves = (style == SC_BAND_STYLE_electro && feel == 0 && engine == SC_ENGINE_CHIP) ||
+                                (style == SC_BAND_STYLE_amapiano && feel == 2 && engine == SC_ENGINE_SID);
             compare_near(a, b, frames, what, engine, (int)(sc__song_total_ticks(&s) / SC_TICKS_PER_16), 0u,
                          leaves ? 1.0e-6f : 0.0f);
             free(a);

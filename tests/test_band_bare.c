@@ -183,14 +183,18 @@ static void test_rests_and_takes(void)
                 collect(&s, i, &g_other);
                 sc_band_plan_build(&g_plan, &o);
                 collect(&o, i, &g_bare);
-                CHECK(g_bare.n == g_other.n);
+                /* The dembow has nothing but its snare to keep the time with: the home take's pickup falls on one
+                 * of its strokes and is left out, another take's stands a 16th later, as the last stroke. */
+                const bool pickup = k == SC_BAND_STYLE_reggaeton && s.seats[i].role == SC_SEAT_DRUMS &&
+                                    g_bare.n == g_other.n + 1;
+                CHECK(g_bare.n == g_other.n || pickup);
                 int differ = 0;
-                for (int n = 0; n < g_bare.n; ++n)
+                for (int n = 0; n < g_other.n; ++n)
                     differ += g_bare.v[n].tick != g_other.v[n].tick || g_bare.v[n].pitch != g_other.v[n].pitch;
                 /* one hit moved past another swaps two places of the list */
                 CHECK_MSG(differ <= (s.seats[i].role == SC_SEAT_DRUMS ? 2 : 0), "%s seat %d: %d differ",
                           sc_style_id(k), i, differ);
-                moved += differ > 0;
+                moved += differ > 0 || pickup;
             }
         }
     }

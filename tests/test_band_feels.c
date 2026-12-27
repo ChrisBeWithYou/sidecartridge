@@ -69,6 +69,9 @@ static void test_numbers(void)
         { "boogie", "default broken slow machine" }, { "uk_garage", "default four half bassline" },
         { "jungle", "default liquid dark deep" }, { "electro", "default boom breaks rave" },
         { "techno", "default dub acid hard" }, { "trance", "default progressive psychedelic breakdown" },
+        { "afropop", "default sway coast run" }, { "amapiano", "default log afro hymn" },
+        { "reggaeton", "default perreo half island" }, { "cumbia", "default psych slowed digital" },
+        { "salsa", "default verse son cha" },
         { "reggae", "default rockers steppers lilt dub" } };
     for (size_t i = 0; i < sizeof T / sizeof T[0]; ++i)
         for (int k = 0; k < sc_style_count(); ++k) {

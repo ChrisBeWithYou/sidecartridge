@@ -111,12 +111,15 @@ static bool bass_overlaps(const sc_band_bass_plan *p, int32_t total)
     return false;
 }
 
-/* Without the shaker: he plays on under every take, and his strokes only thin out what the rest changes. */
-static const notes *no_shaker(const notes *from, notes *to)
+/* Without the shaker: he plays on under every take, and his strokes only thin out what the rest changes. So does
+ * the scraper of cumbia, which is an open and two closed strokes of the hand kit's hats on every beat. */
+static const notes *no_shaker(int style, const notes *from, notes *to)
 {
     to->n = 0;
     for (int i = 0; i < from->n; ++i)
-        if (from->v[i].pitch != SC_BAND_DV_SHAKER)
+        if (from->v[i].pitch != SC_BAND_DV_SHAKER &&
+            (style != SC_BAND_STYLE_cumbia ||
+             (from->v[i].pitch != SC_BAND_DV_HH_OPEN && from->v[i].pitch != SC_BAND_DV_HH_CLOSED)))
             to->v[to->n++] = from->v[i];
     return to;
 }
@@ -176,7 +179,7 @@ static void test_styles(void)
                         double d = differ(&g_take[0], &g_take[t]);
                         static notes a, b;
                         /* chords moved as one block are never turned over: their moves are all that varies */
-                        varied += (r == 2 ? differ(no_shaker(&g_take[0], &a), no_shaker(&g_take[t], &b)) : d) >=
+                        varied += (r == 2 ? differ(no_shaker(k, &g_take[0], &a), no_shaker(k, &g_take[t], &b)) : d) >=
                                   (blocks ? 0.025 : least[r]);
                         if (d < g_least[r]) g_least[r] = d;
                         if (d > g_most[r])  g_most[r] = d;

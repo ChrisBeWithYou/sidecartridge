@@ -120,7 +120,9 @@ static void test_rhythm(void)
                 for (int i = 0; i < SC_RHYTHM_STEPS; ++i)
                     bad += r.hit[k][i] > 3;
             CHECK(!bad);
-            CHECK_MSG(row_sum(&r, SC_RHYTHM_LOW) > 0, "%s has no low row", sc_style_id(style));
+            /* salsa has no kick at all in its sparse step: clave, bell and open drums alone */
+            CHECK_MSG(row_sum(&r, SC_RHYTHM_LOW) > 0 || (tier == 0 && style == style_named("salsa")),
+                      "%s has no low row", sc_style_id(style));
             /* a train beat is all snare, so either upper row will do */
             CHECK_MSG(row_sum(&r, SC_RHYTHM_MID) + row_sum(&r, SC_RHYTHM_HIGH) > 0,
                       "%s has no upper row", sc_style_id(style));

@@ -3407,6 +3407,224 @@ const sc_chord sc_band_sprog_chords[SC_BAND_SPROG_CHORDS] = {
     { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
     { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm */
     { { 0x01, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bb */
+    /* afropop_four_comes_early */
+    { { 0x00, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Dadd9 */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* A */
+    { { 0x45, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bm7 */
+    { { 0x03, 0x00, 0x00, 0x00 }, 2, -1, 4, 0, 16 }, /* G */
+    /* afropop_four_turns_minor */
+    { { 0x40, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dmaj7 */
+    { { 0x42, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F#m7 */
+    { { 0x03, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Gadd9 */
+    { { 0x23, 0x19, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm6 */
+    /* afropop_minor_round */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    { { 0x02, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    /* afropop_two_a_bar_dance */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* D */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* G */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* A */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* G */
+    /* afropop_four_falls_to_three */
+    { { 0x43, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gmaj7 */
+    { { 0x42, 0x00, 0x00, 0x00 }, 2, -1, 4, 0, 16 }, /* F#m7 */
+    /* afropop_two_five_home_six */
+    { { 0x41, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Em7 */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* A */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* D */
+    { { 0x45, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bm7 */
+    /* afropop_six_and_four */
+    { { 0x45, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Bm7 */
+    { { 0x03, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Gadd9 */
+    /* afropop_minor_step_down */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bb */
+    { { 0x06, 0x00, 0x00, 0x00 }, 2, -1, 4, 0, 16 }, /* C */
+    /* afropop_home_comes_late */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* A */
+    { { 0x02, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F#m */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bm */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* A */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* D */
+    /* afropop_minor_two_a_bar */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Dm */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Bb */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* C */
+    { { 0x24, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Am */
+    /* afropop_minor_real_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm */
+    { { 0x24, 0x08, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* A7 */
+    /* afropop_bass_climbs */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* D */
+    { { 0x00, 0x00, 0x00, 0x04 }, 0, -1, 4, 0, 16 }, /* D/F# */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* A7 */
+    /* amapiano_two_minor_nines */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm9 */
+    { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Gm9 */
+    /* amapiano_three_bars_home */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 48 }, /* Dm9 */
+    { { 0x45, 0x00, 0x01, 0x00 }, 2, -1, 4, 0, 16 }, /* Bbmaj9 */
+    /* amapiano_early_six */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm9 */
+    { { 0x45, 0x00, 0x00, 0x00 }, 2, -1, 4, 0, 32 }, /* Bbmaj7 */
+    /* amapiano_sunday_fall */
+    { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Bbmaj9 */
+    { { 0x42, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am7 */
+    { { 0x45, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm9 */
+    /* amapiano_two_five_home */
+    { { 0x41, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm9 */
+    { { 0x24, 0x08, 0x20, 0x00 }, 0, -1, 4, 0, 16 }, /* C13 */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Fmaj9 */
+    /* amapiano_dorian_light */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm9 */
+    { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* G9 */
+    /* amapiano_one_wide_chord */
+    { { 0x40, 0x00, 0x09, 0x00 }, 0, -1, 4, 0, 128 }, /* Dm11 */
+    /* amapiano_sharp_nine_turn */
+    { { 0x45, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Bbmaj9 */
+    { { 0x24, 0x08, 0x04, 0x00 }, 0, -1, 4, 0, 16 }, /* A7(#9) */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm9 */
+    /* amapiano_short_answer */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm9 */
+    { { 0x24, 0x09, 0x00, 0x00 }, 2, -1, 4, 0, 16 }, /* Am7 */
+    /* amapiano_long_hymn */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Fmaj9 */
+    { { 0x45, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm9 */
+    { { 0x41, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Gm9 */
+    { { 0x24, 0x0D, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* C9sus4 */
+    /* reggaeton_minor_drama */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x24, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E */
+    /* reggaeton_one_chord_dry */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Am */
+    /* reggaeton_six_then_home */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* F */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    /* reggaeton_bright_climb */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* D */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* F#m */
+    /* reggaeton_climb_home */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    /* reggaeton_half_step_threat */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 48 }, /* Am */
+    { { 0x01, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bb */
+    /* reggaeton_two_bar_drop */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    /* reggaeton_warm_rise */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* A */
+    { { 0x02, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C#m */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* D */
+    /* reggaeton_eight_bar_story */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x02, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x24, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E */
+    /* cumbia_minor_long_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* E7 */
+    /* cumbia_down_from_three */
+    { { 0x02, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    /* cumbia_heavy_four_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E7 */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    /* cumbia_late_seven */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 48 }, /* Am */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    /* cumbia_major_long_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* G7 */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    /* cumbia_four_steps_down */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E7 */
+    /* cumbia_quick_four */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Am */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Dm */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E7 */
+    /* cumbia_from_the_four */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E7 */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    /* cumbia_six_leans_on_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E7 */
+    /* cumbia_eight_visits_three */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x46, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G7 */
+    { { 0x02, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* E7 */
+    /* salsa_minor_four_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x03, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* Gm */
+    { { 0x44, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* A7 */
+    { { 0x03, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* Gm */
+    /* salsa_half_diminished_verse */
+    { { 0x41, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Em7b5 */
+    { { 0x44, 0x00, 0x02, 0x00 }, 3, -1, 4, 0, 16 }, /* A7(b9) */
+    { { 0x00, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 32 }, /* Dm */
+    /* salsa_three_majors */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x03, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* C */
+    { { 0x44, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* D7 */
+    { { 0x03, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* C */
+    /* salsa_cha_two_chords */
+    { { 0x40, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am7 */
+    { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* D9 */
+    /* salsa_minor_long_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm */
+    { { 0x44, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 32 }, /* A7 */
+    /* salsa_down_the_stairs */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x06, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* C */
+    { { 0x05, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* Bb */
+    { { 0x44, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* A7 */
+    /* salsa_home_in_bar_two */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* A7 */
+    { { 0x00, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* Dm */
+    { { 0x03, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* Gm */
+    { { 0x44, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* A7 */
+    /* salsa_bright_two_five */
+    { { 0x41, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm7 */
+    { { 0x44, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* G7 */
+    { { 0x00, 0x18, 0x00, 0x00 }, 3, -1, 4, 0, 32 }, /* C6 */
+    /* salsa_cha_three_majors */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x44, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G7 */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    /* salsa_eight_bar_verse */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm */
+    { { 0x03, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 32 }, /* Gm */
+    { { 0x41, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 16 }, /* Em7b5 */
+    { { 0x44, 0x00, 0x02, 0x00 }, 3, -1, 4, 0, 16 }, /* A7(b9) */
+    { { 0x00, 0x00, 0x00, 0x00 }, 3, -1, 4, 0, 32 }, /* Dm */
 };
 
 const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
@@ -4472,6 +4690,108 @@ const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
       SC_BAND_STYLE_trance, 1, 2869, 145, 8, 9, 4, 0, 2, { 2, 1 } },
     { "trance_dark_steps", "i, then vii, then bII",
       SC_BAND_STYLE_trance, 3, 2870, 146, 4, 9, 4, 0, 1, { 2 } },
+    { "afropop_four_comes_early", "I-V-vi, IV early",
+      SC_BAND_STYLE_afropop, 4, 2873, 103, 4, 2, 0, 1, 1, { 0 } },
+    { "afropop_four_turns_minor", "I-iii-IV, IV turns minor",
+      SC_BAND_STYLE_afropop, 4, 2877, 88, 4, 2, 0, 0, 1, { 1 } },
+    { "afropop_minor_round", "i-iv-VII-III, minor",
+      SC_BAND_STYLE_afropop, 4, 2881, 98, 4, 2, 1, 0, 2, { 2, 0 } },
+    { "afropop_two_a_bar_dance", "I-IV-V-IV, two a bar",
+      SC_BAND_STYLE_afropop, 4, 2885, 124, 2, 2, 0, 0, 1, { 3 } },
+    { "afropop_four_falls_to_three", "IV falls to iii",
+      SC_BAND_STYLE_afropop, 2, 2889, 100, 2, 2, 0, 0, 2, { 0, 1 } },
+    { "afropop_two_five_home_six", "ii-V-I and on to vi",
+      SC_BAND_STYLE_afropop, 4, 2891, 105, 4, 2, 0, 0, 2, { 0, 1 } },
+    { "afropop_six_and_four", "vi and IV, two bars each",
+      SC_BAND_STYLE_afropop, 2, 2895, 86, 4, 2, 0, 0, 2, { 1, 0 } },
+    { "afropop_minor_step_down", "i-VII-VI, VII early",
+      SC_BAND_STYLE_afropop, 4, 2897, 104, 4, 2, 1, 0, 2, { 0, 2 } },
+    { "afropop_home_comes_late", "8-bar, home comes late",
+      SC_BAND_STYLE_afropop, 7, 2901, 102, 8, 2, 0, 0, 2, { 0, 1 } },
+    { "afropop_minor_two_a_bar", "minor, two chords a bar",
+      SC_BAND_STYLE_afropop, 4, 2908, 100, 2, 2, 1, 0, 1, { 2 } },
+    { "afropop_minor_real_five", "i two bars, iv, then V7",
+      SC_BAND_STYLE_afropop, 3, 2912, 94, 4, 2, 1, 0, 2, { 2, 1 } },
+    { "afropop_bass_climbs", "bass climbs from I to V",
+      SC_BAND_STYLE_afropop, 4, 2915, 126, 4, 2, 0, 0, 1, { 3 } },
+    { "amapiano_two_minor_nines", "i9 to iv9",
+      SC_BAND_STYLE_amapiano, 2, 2919, 110, 4, 2, 1, 1, 1, { 0 } },
+    { "amapiano_three_bars_home", "three bars home, one up",
+      SC_BAND_STYLE_amapiano, 2, 2921, 113, 4, 2, 1, 0, 2, { 1, 0 } },
+    { "amapiano_early_six", "i9 and an early bVI",
+      SC_BAND_STYLE_amapiano, 2, 2923, 121, 4, 2, 1, 0, 2, { 2, 1 } },
+    { "amapiano_sunday_fall", "IVmaj9-iii7-vi9",
+      SC_BAND_STYLE_amapiano, 3, 2925, 106, 4, 5, 0, 0, 2, { 3, 0 } },
+    { "amapiano_two_five_home", "ii9-V13-Imaj9",
+      SC_BAND_STYLE_amapiano, 3, 2928, 110, 4, 5, 0, 0, 2, { 0, 3 } },
+    { "amapiano_dorian_light", "i9 to IV9, dorian",
+      SC_BAND_STYLE_amapiano, 2, 2931, 122, 4, 2, 2, 0, 2, { 2, 0 } },
+    { "amapiano_one_wide_chord", "one minor 11th, held",
+      SC_BAND_STYLE_amapiano, 1, 2933, 113, 8, 2, 2, 0, 2, { 1, 2 } },
+    { "amapiano_sharp_nine_turn", "bVImaj9-V7sharp9-i9",
+      SC_BAND_STYLE_amapiano, 3, 2934, 110, 4, 2, 1, 0, 3, { 0, 3, 1 } },
+    { "amapiano_short_answer", "i9, v7 early",
+      SC_BAND_STYLE_amapiano, 2, 2937, 113, 2, 2, 1, 0, 2, { 1, 2 } },
+    { "amapiano_long_hymn", "Imaj9-vi9-ii9-V9sus",
+      SC_BAND_STYLE_amapiano, 4, 2939, 106, 8, 5, 0, 0, 1, { 3 } },
+    { "reggaeton_minor_drama", "i-VI-iv, major V",
+      SC_BAND_STYLE_reggaeton, 4, 2943, 92, 4, 9, 1, 1, 2, { 0, 2 } },
+    { "reggaeton_one_chord_dry", "one minor chord, dry",
+      SC_BAND_STYLE_reggaeton, 1, 2947, 97, 4, 9, 1, 0, 1, { 1 } },
+    { "reggaeton_six_then_home", "VI and i, two bars each",
+      SC_BAND_STYLE_reggaeton, 2, 2948, 88, 4, 9, 1, 0, 2, { 2, 0 } },
+    { "reggaeton_bright_climb", "IV-V, long vi",
+      SC_BAND_STYLE_reggaeton, 3, 2950, 102, 4, 9, 0, 0, 1, { 3 } },
+    { "reggaeton_climb_home", "VI-VII, home two bars",
+      SC_BAND_STYLE_reggaeton, 3, 2953, 94, 4, 9, 1, 0, 2, { 0, 3 } },
+    { "reggaeton_half_step_threat", "i, flat two last bar",
+      SC_BAND_STYLE_reggaeton, 2, 2956, 98, 4, 9, 4, 0, 2, { 1, 2 } },
+    { "reggaeton_two_bar_drop", "i and VII, bar each",
+      SC_BAND_STYLE_reggaeton, 2, 2958, 96, 2, 9, 1, 0, 2, { 1, 0 } },
+    { "reggaeton_warm_rise", "I-iii, long IV",
+      SC_BAND_STYLE_reggaeton, 3, 2960, 100, 4, 9, 0, 0, 1, { 3 } },
+    { "reggaeton_eight_bar_story", "8 bars, late major V",
+      SC_BAND_STYLE_reggaeton, 8, 2963, 92, 8, 9, 1, 0, 1, { 0 } },
+    { "cumbia_minor_long_five", "minor i, long V7",
+      SC_BAND_STYLE_cumbia, 2, 2971, 96, 4, 9, 1, 1, 2, { 0, 3 } },
+    { "cumbia_down_from_three", "III-VII, then home",
+      SC_BAND_STYLE_cumbia, 3, 2973, 104, 4, 9, 1, 0, 2, { 1, 0 } },
+    { "cumbia_heavy_four_five", "i-iv-V7, home last",
+      SC_BAND_STYLE_cumbia, 4, 2976, 68, 4, 9, 1, 0, 2, { 2, 0 } },
+    { "cumbia_late_seven", "one minor, late VII",
+      SC_BAND_STYLE_cumbia, 2, 2980, 100, 4, 9, 1, 0, 2, { 3, 1 } },
+    { "cumbia_major_long_five", "major I, long V7",
+      SC_BAND_STYLE_cumbia, 3, 2982, 98, 4, 0, 0, 0, 1, { 0 } },
+    { "cumbia_four_steps_down", "i-VII-VI-V7 descent",
+      SC_BAND_STYLE_cumbia, 4, 2985, 102, 4, 9, 1, 0, 3, { 1, 0, 2 } },
+    { "cumbia_quick_four", "quick i-iv, V7 a bar",
+      SC_BAND_STYLE_cumbia, 3, 2989, 98, 2, 9, 1, 0, 2, { 0, 1 } },
+    { "cumbia_from_the_four", "starts on the iv",
+      SC_BAND_STYLE_cumbia, 4, 2992, 94, 4, 9, 1, 0, 2, { 0, 2 } },
+    { "cumbia_six_leans_on_five", "VI leans on V7",
+      SC_BAND_STYLE_cumbia, 3, 2996, 98, 4, 9, 1, 0, 2, { 3, 2 } },
+    { "cumbia_eight_visits_three", "8 bars, visits III",
+      SC_BAND_STYLE_cumbia, 6, 2999, 96, 8, 9, 1, 0, 2, { 0, 1 } },
+    { "salsa_minor_four_five", "i-iv-V7-iv, early",
+      SC_BAND_STYLE_salsa, 4, 3005, 186, 4, 2, 1, 1, 2, { 0, 1 } },
+    { "salsa_half_diminished_verse", "iim7b5-V7(b9), home",
+      SC_BAND_STYLE_salsa, 3, 3009, 176, 4, 2, 1, 0, 2, { 1, 0 } },
+    { "salsa_three_majors", "I-IV-V7-IV, early",
+      SC_BAND_STYLE_salsa, 4, 3012, 150, 4, 7, 0, 0, 2, { 2, 0 } },
+    { "salsa_cha_two_chords", "i7 to IV9, on the beat",
+      SC_BAND_STYLE_salsa, 2, 3016, 122, 2, 9, 2, 0, 1, { 3 } },
+    { "salsa_minor_long_five", "i and V7, 2 bars each",
+      SC_BAND_STYLE_salsa, 2, 3018, 190, 4, 2, 1, 0, 2, { 0, 2 } },
+    { "salsa_down_the_stairs", "i-VII-VI-V7, early",
+      SC_BAND_STYLE_salsa, 4, 3020, 184, 4, 2, 1, 0, 2, { 0, 1 } },
+    { "salsa_home_in_bar_two", "home on the 3-side",
+      SC_BAND_STYLE_salsa, 4, 3024, 186, 4, 2, 1, 0, 2, { 0, 2 } },
+    { "salsa_bright_two_five", "ii7-V7, then I6",
+      SC_BAND_STYLE_salsa, 3, 3028, 178, 4, 0, 0, 0, 2, { 1, 0 } },
+    { "salsa_cha_three_majors", "I-IV-V7-IV, on the beat",
+      SC_BAND_STYLE_salsa, 4, 3031, 118, 4, 0, 0, 0, 1, { 3 } },
+    { "salsa_eight_bar_verse", "8 bars, out and back",
+      SC_BAND_STYLE_salsa, 5, 3035, 174, 8, 2, 1, 0, 2, { 1, 0 } },
 };
 
 const sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT] = {
@@ -4519,4 +4839,9 @@ const sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT] = {
     [SC_BAND_STYLE_electro] = { 498, 10 },
     [SC_BAND_STYLE_techno] = { 508, 12 },
     [SC_BAND_STYLE_trance] = { 520, 11 },
+    [SC_BAND_STYLE_afropop] = { 531, 12 },
+    [SC_BAND_STYLE_amapiano] = { 543, 10 },
+    [SC_BAND_STYLE_reggaeton] = { 553, 9 },
+    [SC_BAND_STYLE_cumbia] = { 562, 10 },
+    [SC_BAND_STYLE_salsa] = { 572, 10 },
 };
