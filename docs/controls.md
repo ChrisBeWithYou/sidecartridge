@@ -111,7 +111,7 @@ nearest one it has.
 
 New songs on the four older chips start in hardware mode. In it, players on those chips have no TONE,
 and SPACE is only the echo for them. The HARDWARE switch turns the mode off and on. A player on the
-wavetable chip has no such mode and keeps both.
+sampler or the wavetable chip has no such mode and keeps both.
 
 ## Chords screen
 

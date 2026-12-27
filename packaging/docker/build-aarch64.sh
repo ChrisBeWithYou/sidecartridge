@@ -55,6 +55,7 @@ if [ -f LICENSE ]; then
 else
   echo "WARNING: no LICENSE file at the repository root; PortMaster requires the project's licence" >&2
 fi
+cp third_party/samples/CREDITS.md "$P/sidecartridge/licenses/CREDITS.samples.md" # the recordings in the program
 if [ ! -f "$P/screenshot.png" ] && [ ! -f "$P/screenshot.jpg" ]; then
   echo "WARNING: no screenshot; PortMaster requires a real 640x480 device capture under 100 KB" >&2
 fi

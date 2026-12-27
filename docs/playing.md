@@ -58,7 +58,7 @@ lead is there too, waiting for you.
 <img src="images/band-style.png" width="480" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring.">
 
 1. Tap L1 (`Q`). The band page opens and the band keeps playing.
-2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are five.
+2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are six.
 3. Press Down for the STYLE row, then Right. The next style plays from the next bar, with its own
    sounds, chords, key and tempo. There are 31; hold the direction to run through them.
 4. Still on STYLE, South (`K`) makes the band busier and North (`I`) calmer.
@@ -156,7 +156,8 @@ Only the chords and their mode change. Your key note, tempo and band stay.
 The EFFECTS row below has SPACE and TONE: South for more, North for less, West for what the style
 has. On the four older chips a new song starts in hardware mode, where players on those chips have no
 TONE and SPACE is only the echo for them. HARDWARE, the third stop on the row, switches that mode off
-(North) and on (South), from the next bar line. Try SPACE and TONE on the wavetable chip, or with HARDWARE off.
+(North) and on (South), from the next bar line. Try SPACE and TONE on the
+sampler or the wavetable chip, or with HARDWARE off.
 
 ## 9. Save the song
 

@@ -178,6 +178,7 @@ sidecartridge/
     sidecartridge.cfg.example    settings template
     licenses/LICENSE.font8x8.txt one file per bundled component, flat folder
     licenses/LICENSE.font-sans.txt  interface font (baked by tools/fonts/bake_fonts.py)
+    licenses/CREDITS.samples.md     the recordings the 16-bit sampler plays (third_party/samples/CREDITS.md)
 ```
 
 In the install zip, `port.json`, `gameinfo.xml` and the screenshot move into the port
