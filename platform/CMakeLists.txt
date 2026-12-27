@@ -78,6 +78,8 @@ add_executable(sidecartridge
   src/material_cell.c
   src/cell_shape.c
   src/glow_shape.c
+  src/material_cut.c
+  src/cut_shape.c
   src/stage_model.c
   src/stage.c
   src/stage_flower.c
@@ -193,6 +195,15 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_glow PRIVATE m)
   endif()
   add_test(NAME test_glow COMMAND test_glow)
+
+  # The cut material's geometry. No SDL.
+  add_executable(test_cut tests/test_cut.c src/cut_shape.c)
+  target_include_directories(test_cut PRIVATE src)
+  target_link_libraries(test_cut PRIVATE sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_cut PRIVATE m)
+  endif()
+  add_test(NAME test_cut COMMAND test_cut)
 
   # The cell material's pieces, light and palette. No SDL.
   add_executable(test_cell tests/test_cell.c src/cell_shape.c)

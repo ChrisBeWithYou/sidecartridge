@@ -111,6 +111,8 @@ extern const material material_ramp;
 extern const material material_glow;
 /* Character cells in a fixed palette, for the 6581-style engine (material_cell.c). */
 extern const material material_cell;
+/* Shapes cut into slices in front of a recording, for the 16-bit sampler (material_cut.c). */
+extern const material material_cut;
 
 /* Puts the materials' sprites into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when all of them fit. */
