@@ -1038,6 +1038,10 @@ typedef enum {
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
 #define SC_BAND_STYLE_FEEL_COUNT 177
+#define SC_BAND_FILL_DEF_COUNT 12
+#define SC_BAND_FILL_LANE_COUNT 24
+#define SC_BAND_FILL_POOL 230
+#define SC_BAND_FILL_ID_COUNT 28
 
 /* ---- Density tiers and feels ---- */
 
@@ -1139,8 +1143,8 @@ enum { SC_BAND_T_ARP = 15 };
 
 /* What a groove has beside its lanes. The arrays are per tier. */
 typedef struct sc_band_drum_info {
-    uint8_t fill_every[3]; /* bars from fill to fill, 0 = none; not read yet */
-    uint8_t turn_beats[3]; /* length of a phrase's end, 0 = a pickup; not read yet */
+    uint8_t fill_every[3]; /* bars from fill to fill, 0 = none; read where the groove has written fills */
+    uint8_t turn_beats[3]; /* length of a phrase's end, 0 = a pickup; the same */
     uint8_t bank;          /* sc_band_fill_bank or SC_BAND_NONE; not read yet */
     uint8_t moves;         /* sc_band_move_set or SC_BAND_NONE; not read yet */
     uint8_t flags;         /* SC_BAND_INFO_* */
@@ -1192,6 +1196,29 @@ static inline int sc_band_roll_hits(uint8_t r)
 static inline int sc_band_roll_steps(uint8_t r) { return (r & 7u) == 5u || (r & 7u) == 6u ? 2 : 1; }
 static inline int sc_band_roll_ramp(uint8_t r)  { return r >> 3 & 3; }
 extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
+
+/* A fill written for the grooves of a style: `beats` long, up to where it lands. What is not in its
+ * lanes is silent, but for the voices in `keeps` and the hand percussion, which play on. */
+enum { SC_BAND_FILL_AUTO = 1, SC_BAND_FILL_TURN = 2, SC_BAND_FILL_PRESS = 4 };
+enum { SC_BAND_GROOVE_FILLS_MAX = 6, SC_BAND_FILL_HITS_MAX = 40 }; /* rolls counted as their hits */
+typedef struct sc_band_fill_def {
+    uint16_t lane_offset; /* into sc_band_fill_lanes */
+    uint16_t keeps;       /* a bit per sc_band_drum_voice */
+    uint8_t  lane_count;  /* 0: silence */
+    uint8_t  beats;       /* 1, 2 or 4 */
+    uint8_t  use;         /* SC_BAND_FILL_* */
+    uint8_t  low;         /* few notes, or a hole */
+    uint8_t  crash;       /* played by himself it lands on one */
+} sc_band_fill_def;
+extern const sc_band_fill_def sc_band_fill_defs[SC_BAND_FILL_DEF_COUNT + 1];
+/* Lanes as those of a groove, `steps` over the fill. A step: bits 0-2 the hit, above them its roll. */
+extern const sc_band_drum_lane sc_band_fill_lanes[SC_BAND_FILL_LANE_COUNT + 1];
+extern const uint8_t sc_band_fill_steps[SC_BAND_FILL_POOL + 1];
+/* The fills of a groove, the preferred one first: `count` numbers from `offset` in sc_band_fill_ids. */
+typedef struct sc_band_groove_fill_list { uint16_t offset; uint8_t count; } sc_band_groove_fill_list;
+extern const sc_band_groove_fill_list sc_band_groove_fills[SC_BAND_DRUM_COUNT];
+extern const uint8_t sc_band_fill_ids[SC_BAND_FILL_ID_COUNT + 1];
+
 /* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
  * Beside sc_band_bass_steps. */
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];

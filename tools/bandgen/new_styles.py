@@ -32,6 +32,7 @@ band_players.c, band_takes.c, sc_amounts.c and sc_stereo.c append to their own t
                        it comes out wrong in the band (test_band_play)
     sounds             read by the generator of sc_style_sounds.h
     newComp newBass cells grooves   as in feels.json
+    fills              fills of the style's own, named by its grooves: see written_fills.py
     moves              what another take may change, for every new pattern but the plain groove:
                        {"comp": {id: [MOVE...]}, "bass": {...}, "drums": {...}}, a MOVE being
                        ["any" | "end", EDIT, up to three EDITs]: in any bar, or at the end of a phrase.
@@ -53,7 +54,7 @@ The folder "feels" beside it has ID.json for a style some of whose feels sound d
                        leaves an amount as the style has it) and width; for chip, fm, wave, sid, quad six
                        names as in the style's sounds, "=" for the style's and "-" for the role's own voice
     newFeels           for one of the first styles only: rows as in feels.json that go after those it has,
-                       with newComp newBass cells grooves moves loud as above
+                       with newComp newBass cells grooves fills moves loud as above
 
 samples.json beside this file has worked examples in the same form, which no style plays; they come after
 everything of the styles.
@@ -69,8 +70,9 @@ from drum_feels import FeelError, is_drone, roll_code
 
 NATURALS = "CDEFGAB"
 KEYS = {"id", "label", "key", "depth", "richness", "progressions", "leadScales", "section", "feels", "plain",
-        "effects", "loud", "moves", "sounds", "newComp", "newBass", "cells", "grooves", "note", "trim"}
-LOOK_KEYS = {"style", "note", "newFeels", "newComp", "newBass", "cells", "grooves", "moves", "loud", "trim", "feels"}
+        "effects", "loud", "moves", "sounds", "newComp", "newBass", "cells", "grooves", "fills", "note", "trim"}
+LOOK_KEYS = {"style", "note", "newFeels", "newComp", "newBass", "cells", "grooves", "fills", "moves", "loud", "trim",
+             "feels"}
 ENGINES = ["chip", "fm", "wave", "sid", "quad"]
 ROLES = ["CHORDS", "SECTION", "BASS", "ARP", "LEAD", "DRUMS"]
 EFFECTS = {"echo": 4, "ensemble": 2, "tone": 4, "room": 5}
@@ -111,7 +113,7 @@ class NewStyles:
     """Attributes named as the parts of feels.json they are added to, and `styles`, `recipes`."""
 
     def __init__(self, folder: Path | None, looks: Path | None = None) -> None:
-        self.comp, self.bass, self.cells, self.grooves = {}, {}, {}, {}
+        self.comp, self.bass, self.cells, self.grooves, self.fills = {}, {}, {}, {}, {}
         self.styles, self.recipes, self.feels, self.plain = {}, {}, {}, {}
         self.files: list[dict] = []
         self.looks: list[dict] = []
@@ -152,6 +154,8 @@ class NewStyles:
             self.more_feels[sid] = d["newFeels"]
             self.moves(d, bad)
             self.files.append({**d, "id": f"{sid} (feels)", "extra": True})
+        elif d.get("fills"):
+            bad("fills are for the grooves of newFeels")
         for fid, x in d["feels"].items():
             fx = x.get("effects", {})
             if set(x) - {"effects", "sounds", "plain", "note"} or set(fx) - set(EFFECTS) - {"width"}:
@@ -198,7 +202,7 @@ class NewStyles:
         def bad(msg: str) -> None:
             raise StyleError(f"{sid}.json: {msg}")
 
-        need = KEYS - {"note", "cells", "loud", "trim"}
+        need = KEYS - {"note", "cells", "fills", "loud", "trim"}
         if d.get("id") != sid or not re.fullmatch(r"[a-z][a-z0-9_]*", sid):
             bad(f"its id is {d.get('id')!r}; a-z 0-9 _ only")
         if set(d) - KEYS or need - set(d):
@@ -240,7 +244,7 @@ class NewStyles:
 
     def patterns(self, d: dict, bad) -> None:
         for name, into in (("newComp", self.comp), ("newBass", self.bass), ("cells", self.cells),
-                           ("grooves", self.grooves)):
+                           ("grooves", self.grooves), ("fills", self.fills)):
             for k, v in d.get(name, {}).items():
                 if k in into:
                     bad(f"{name} {k} is another new style's already")

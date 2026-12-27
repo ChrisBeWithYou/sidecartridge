@@ -29,7 +29,7 @@ static uint32_t rnd(uint32_t seed, uint32_t n) { return sc_note_hash(seed, 0, n,
 /* Everything but the padding. */
 static bool same_song(const sc_song *a, const sc_song *b)
 {
-    bool same = memcmp(a, b, offsetof(sc_song, pump_four) + 1) == 0 && a->seed == b->seed &&
+    bool same = memcmp(a, b, offsetof(sc_song, own_fills) + 1) == 0 && a->seed == b->seed &&
                 memcmp(a->chords, b->chords, sizeof a->chords) == 0 && a->frames_sig == b->frames_sig &&
                 memcmp(a->frames, b->frames, sizeof a->frames) == 0;
     const size_t from = offsetof(sc_seat, level), to = offsetof(sc_seat, swell_curve) + 1;
@@ -142,6 +142,7 @@ static void test_every_field(test_engine *t)
     s->tone = -35;
     s->space = 45;
     s->drums_next = 1;
+    s->own_fills = 1;
     s->swing_ease = 1;
     s->hardware = 1;
     s->pump = -20;
@@ -460,14 +461,15 @@ static void test_versions(void)
     CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 &&
           d.song.tape == 0 && d.song.vinyl == 0 && d.song.hardware == 0 && d.band.muted == 0 && d.song.swing_pct == 50 &&
           d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
-    static const char *const old[] = { "1.0", "1.1", "1.2" };
-    for (int i = 0; i < 3; ++i) { /* 1.3 brought these */
+    static const char *const old[] = { "1.0", "1.1", "1.2", "1.3" };
+    for (int i = 0; i < 4; ++i) { /* 1.3 brought these, 1.4 the fills */
         char text[300];
         snprintf(text, sizeof text, "sidecartridge song %s\ntempo = 100\nkey = C major\n" CHORDS "[seat 1]\nrole = chords\non = yes\nend\n",
                  old[i]);
         CHECK(reads(&d, text) && g_rep.warnings == 0);
         const sc_seat *st = &d.song.seats[0];
         CHECK(st->enabled && d.song.pump == 0 && d.song.pump_release == 0 && d.song.pump_four == 0);
+        CHECK(d.song.own_fills == 0);
         CHECK(st->feel.arp_rate == 0 && st->feel.drag_lo_ms == 0 && st->feel.drag_hi_ms == 0 && st->pump == 0 &&
               st->swell_from == 0 && st->swell_to == 0 && st->swell_beats == 0 && st->swell_turn == 0 && st->swell_curve == 0);
     }

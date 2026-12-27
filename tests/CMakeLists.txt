@@ -47,6 +47,7 @@ set(SC_TESTS
   test_quad
   test_perc
   test_percussion
+  test_own_fills
   test_glide
   test_throughput
   test_events

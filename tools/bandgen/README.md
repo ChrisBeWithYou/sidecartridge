@@ -87,8 +87,14 @@ python tools/bandgen/regen_styles.py --private <folder with the private data> --
 `sc_loudness STYLE` is the measuring tool. A groove with `"plain": true` is the style's plain
 drummer (`sc_song_plain_drummer()`).
 
+A style may write fills for its grooves, a pool `"fills"` that a groove names some of. `written_fills.py`
+states what is in one and refuses what cannot be played beside the groove. They are played in songs with
+`sc_song.own_fills` (`sc_render --style-fills`); elsewhere, and in a groove without any, the general ones are.
+
 `same_sound.py` proves that the styles there were before still sound the same: `record` hashes some
 4800 renders and prints with the `sc_render` of the old commit, `check` compares a new one with them.
+`record --fills` makes a list of its own of what the drummer does by himself and when he is asked; `--also` and
+`--except` are for a change that is meant for some styles only.
 
 ## Progressions of the styles
 

@@ -211,6 +211,7 @@ typedef struct sc_live {
     uint8_t  seat;
     uint8_t  shown;              /* its start has been reported */
     uint16_t land_mask;          /* pitches of the hits at `end` */
+    uint16_t keeps;              /* pitches of the groove that play on until then */
     int64_t  armed;              /* start of a fill waiting for its bar; SC_NEVER = none */
     uint8_t  armed_energy;
     int64_t  landed;             /* where the last fill landed, and on what: the groove's */

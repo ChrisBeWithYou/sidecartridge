@@ -50,7 +50,8 @@ enum {
     SC_NOTE_ANCHOR = 1 << 0, /* never moved early: bar one, slice boundaries */
     SC_NOTE_LEGATO = 1 << 1, /* takes over from the note before it in its seat, which ends here */
     SC_NOTE_GHOST  = 1 << 2,
-    SC_NOTE_FULL   = 1 << 3  /* as long as it says: sc_feel.length_pct leaves it alone */
+    SC_NOTE_FULL   = 1 << 3, /* as long as it says: sc_feel.length_pct leaves it alone */
+    SC_NOTE_FILL   = 1 << 4  /* a hit of a fill written for the groove: it keeps its place and its level */
 };
 
 /* The fast chip arpeggio: a whole chord on one voice, which runs through its notes dozens of times a
@@ -492,6 +493,10 @@ typedef struct sc_song {
     int8_t   pump;           /* sc_seat.pump of the whole song, as `tone` and `space` are for theirs */
     uint8_t  pump_release;   /* how long a dip takes to come back, in percent of a beat; 0 = 75 */
     uint8_t  pump_four;      /* 1 = the dips are on every beat, whatever the groove. So they are without one */
+    uint8_t  own_fills;      /* 1 = where a groove has fills written for it the drummer plays those: by himself,
+                                at the end of a phrase and when he is asked (SC_CMD_FILL). A groove that has
+                                none is played as ever. Nothing here sets it: an application does for new
+                                songs. 0 = the general fills everywhere, as songs had them before */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];
@@ -726,6 +731,8 @@ typedef enum {
  * A fill replaces the drummer's part from now on and ends on the next line with a hit there;
  * the first hit comes on the next 16th (swung as the groove is). Which fill it is depends only
  * on the take, the bar and the 16th it starts on. Another SC_CMD_FILL replaces the one playing.
+ * A fill written for the groove (sc_song.own_fills) is lined up with its end, so a late press hears
+ * the last of it; limbs it leaves alone play on, and one that is silence is told at once (SC_UI_FILL).
  * Nothing happens but a refusal (sc_stats.fills_refused, SC_UI_FILL) if no drummer is heard,
  * or while stopped or printing. Muting the drums ends the fill.
  *

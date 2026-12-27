@@ -257,7 +257,7 @@ void sc_band_touch_drums(const sc_band_touch *t, const sc_band_drummer *d,
         int32_t lean = limb == SC_BAND_LIMB_BACKBEAT && n->tick % SC_PPQ == 0 ? t->lean_us
                      : limb == SC_BAND_LIMB_GHOST ? t->ghost_us
                      : limb == SC_BAND_LIMB_CYMBAL && n->pitch != SC_BAND_DV_HH_PEDAL ? t->hat_us : 0;
-        if (lean != 0 && (fill || sc_band_drums_in_fill(d, edits, n->tick)))
+        if (lean != 0 && (fill || (n->flags & SC_NOTE_FILL) || sc_band_drums_in_fill(d, edits, n->tick)))
             lean = 0;
         int32_t us = limb_us(t, limb, n->tick, lean);
         if (limb == SC_BAND_LIMB_BACKBEAT && with_kick(notes, count, i)) {
@@ -292,7 +292,7 @@ void sc_band_touch_accents(const sc_band_touch *t, sc_note *notes, int count)
         const uint8_t grid = n->pitch == SC_BAND_DV_HH_CLOSED ? t->hat_grid
                            : n->pitch == SC_BAND_DV_RIDE ? t->ride_grid
                            : n->pitch == SC_BAND_DV_SHAKER ? t->shaker_grid : 0;
-        if (n->accent != 1 || grid == 0)
+        if (n->accent != 1 || grid == 0 || (n->flags & SC_NOTE_FILL))
             continue;
         const int pct = 100 + (pulse(n->tick, grid, n->pitch == SC_BAND_DV_RIDE) - 100) *
                                   t->accent_pct / 100;

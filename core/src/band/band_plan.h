@@ -110,10 +110,12 @@ int sc_band_strike(const sc_band_plan *plan, const sc_song *song, int seat, int6
 
 /* A fill on demand by the drummer on seat `seat`, read from the song alone (no plan). Loop
  * ticks: the hits written from `from` on, the fill's first 16th at `first`, landing at `end`.
- * The hits come back swung and with their offsets, in any order of time; the landing comes
+ * The hits come back swung and with their offsets, rolls written out, in any order of time; the landing comes
  * last, its tick exactly `end`. Returns the count. */
 int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first, int64_t end,
                       bool bar_line, int energy, uint32_t sample_rate, sc_note *out, int max);
+/* What of the groove plays on through that fill. */
+sc_band_press sc_band_live_press(const sc_song *song, int seat, int64_t first, int64_t end, int energy);
 /* Where a chord that starts at a tick is played, swing included. */
 int64_t sc_band_song_tick(const sc_song *song, int64_t tick);
 /* Where a tick of that drummer is played, swing included. */
