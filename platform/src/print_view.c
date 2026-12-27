@@ -171,7 +171,8 @@ static void action(gfx *g, const print_page *p, const print_view *v, int x, int 
     int button = 1;
     small = NULL;
     if (st->saving) {
-        big = "STOP";
+        big = st->keeping ? "YOUR TAKE" : "STOP";
+        button = !st->keeping;
         snprintf(line, sizeof line, "SAVING %d%%", (int)(100.0 * st->saved));
         small = line;
     } else if (!v->sum->ok) {
@@ -194,11 +195,12 @@ static void action(gfx *g, const print_page *p, const print_view *v, int x, int 
     if (st->saving) {
         gfx_text(g, FONT_UI_L, x + 24, y + h / 2 - 19, th->ink, small);
         tx = x + w - tw - kw - 24;
-        gfx_rect(g, tx - 10, y + 3, tw + kw + 31, h - 6, th->focus);
+        if (button)
+            gfx_rect(g, tx - 10, y + 3, tw + kw + 31, h - 6, th->focus);
     }
     if (button)
         keys_draw(g, BIT(BTN_SOUTH), tx, y + h / 2 - 20, 40, ink, SC_ALPHA(DARK, 90));
-    gfx_text(g, FONT_UI_L, tx + kw, y + h / 2 - 19, ink, big);
+    gfx_text(g, FONT_UI_L, tx + kw, y + h / 2 - 19, st->saving && !button ? th->ink : ink, big);
 }
 
 void print_page_draw(gfx *g, const print_page *p, const print_view *v)

@@ -299,6 +299,16 @@ static void test_live(void)
     CHECK(l.phase == LIVE_DONE && l.done == 1.0);
 }
 
+/* South: a file can be stopped, a take somebody played cannot, neither before nor while it is saved. */
+static void test_press(void)
+{
+    CHECK(print_page_press(0, 0, 0) == PRINT_PRESS_START);
+    CHECK(print_page_press(0, 1, 0) == PRINT_PRESS_START); /* saved: the next one */
+    CHECK(print_page_press(1, 0, 0) == PRINT_PRESS_STOP);
+    CHECK(print_page_press(1, 1, 0) == PRINT_PRESS_NOTHING);
+    CHECK(print_page_press(0, 0, 1) == PRINT_PRESS_NOTHING && print_page_press(0, 1, 1) == PRINT_PRESS_NOTHING);
+}
+
 /* Stopped just after a bar line, with the stats still those of just before it: the bar counts. */
 static void test_live_cut(void)
 {
@@ -1439,6 +1449,7 @@ int main(int argc, char **argv)
     test_rows();
     test_summary();
     test_live();
+    test_press();
     test_live_cut();
     test_hush();
     test_files();

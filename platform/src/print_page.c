@@ -345,6 +345,13 @@ uint32_t print_live_cut(sc_engine *e, const sc_print_plan *plan, sc_stats *st)
     return (uint32_t)((st->frames_rendered - st->print_downbeat) * plan->loop_16ths / plan->loop_frames / 16u * 16u);
 }
 
+print_press print_page_press(int saving, int take, int waiting)
+{
+    if (saving)
+        return take ? PRINT_PRESS_NOTHING : PRINT_PRESS_STOP;
+    return waiting ? PRINT_PRESS_NOTHING : PRINT_PRESS_START;
+}
+
 /* ---- Files ------------------------------------------------------------------------------------- */
 
 const char *save_text(save_result r)

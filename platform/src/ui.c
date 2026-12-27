@@ -632,7 +632,7 @@ static void style_label(int style, char *out, size_t cap)
 }
 
 void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density,
-                    int engine)
+                    int engine, int melody_chip)
 {
     ui_posted *p = &u->posted[serial % UI_POSTED];
     p->serial = serial;
@@ -640,6 +640,7 @@ void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style
     p->style_i = style;
     p->density = density;
     p->engine = engine;
+    p->melody = melody_chip;
     style_label(style, p->style, sizeof p->style);
 }
 
@@ -1403,6 +1404,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.engine_heard = v.engine;
     o.muted = band->muted;
     o.heard = song;
+    o.melody = band->melody_chip;
+    o.melody_heard = u->heard.serial ? u->heard.melody : band->melody_chip;
     o.style = band->style;
     o.style_heard = heard ? heard->style_i : band->style;
     o.density = band->density;

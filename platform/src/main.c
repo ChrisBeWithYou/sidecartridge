@@ -132,6 +132,7 @@ typedef struct app {
     const char   *midi_say;       /* for the Stage, once it is there */
     uint8_t       lead;           /* seat they play on */
     int           lead_hidden;    /* nobody sits there; the engine's copy has a silent player */
+    int           melody_chip;    /* of that player, which is heard too; FX_NO_MELODY without one */
 
     sc_stats      stats;
     audio_snapshot snap;
@@ -256,9 +257,22 @@ static uint8_t lead_seat(const sc_song *song, int *hidden)
     return (uint8_t)(i < 0 ? LIVE_PART : i);
 }
 
+/* The chip of the melody's player where it is not among the seats, FX_NO_MELODY where it is. */
+static int melody_chip_of(const band_state *b, const sc_song *song)
+{
+    int hidden;
+    const uint8_t seat = lead_seat(song, &hidden);
+    if (!hidden || song->seats[seat].enabled)
+        return FX_NO_MELODY;
+    sc_seat player = song->seats[seat];
+    band_lead_make(b, song, &player);
+    return player.patch.engine;
+}
+
 static void lead_find(app *a)
 {
     a->lead = lead_seat(&a->edit, &a->lead_hidden);
+    a->melody_chip = melody_chip_of(&a->band, &a->edit);
 }
 
 /* The player of the melody when no lead sits on the Stage is only in the engine's copy of the song. */
@@ -353,7 +367,7 @@ static void song_posted(app *a, const sc_song *shown, const band_state *b, float
     a->serial_at_post = a->stats.song_serial;
     ++a->songs_posted;
     /* one song is posted at a time and each one is adopted, so the count is its serial */
-    ui_song_posted(&a->ui, shown, a->songs_posted, b->style, b->tier, b->engine);
+    ui_song_posted(&a->ui, shown, a->songs_posted, b->style, b->tier, b->engine, melody_chip_of(b, shown));
 }
 
 /* Posts the edit copy when the previous post has taken effect. */
@@ -430,7 +444,7 @@ static void band_apply(app *a)
         printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", fx_name(i),
                a->band.fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
                fx_value(&a->edit, i));
-    printf("effects: hardware mode %s, %s\n", a->edit.hardware ? "on" : "off", fx_state(&a->edit, FX_HARD, 0, a->band.style));
+    printf("effects: hardware mode %s, %s\n", a->edit.hardware ? "on" : "off", fx_state(&a->edit, a->melody_chip, FX_HARD, 0, a->band.style));
 }
 
 static int step_wrap(int v, int d, int lo, int hi) /* lo..hi inclusive */
@@ -553,12 +567,12 @@ static void band_requests(app *a)
             continue;
         }
         case REQ_FX:
-            if (!fx_heard(&a->edit, r.seat)) {
+            if (!fx_heard(&a->edit, a->melody_chip, r.seat)) {
                 ui_say(&a->ui, r.seat == FX_HARD ? "NOBODY HERE PLAYS AN OLD CHIP" : "NOT HEARD WITH " FX_HARD_NAME " ON");
                 picker_effect_refused(&a->ui.pick);
                 continue;
             }
-            if (r.seat == FX_HARD && hard_change(&a->band.hardware, hard_who(&a->edit), r.dir))
+            if (r.seat == FX_HARD && hard_change(&a->band.hardware, hard_who(&a->edit, a->melody_chip), r.dir))
                 break;
             if (r.seat < FX_COUNT && fx_change(a->band.fx_pick, r.seat, r.dir, fx_home(&a->edit, r.seat)))
                 break;
@@ -1558,13 +1572,17 @@ static void print_go(app *a)
 {
     const print_page *p = &a->ui.print;
     print_summary sum;
-    if (a->printer.running) {
+    /* until print_keep() has them it needs that print's song, its job and the notes in the engine */
+    const int waiting = a->print_cut && clock_us() - a->cut_us < 1000000u;
+    switch (print_page_press(a->printer.running, a->printer.job.live, waiting)) {
+    case PRINT_PRESS_STOP:
         printer_stop(&a->printer);
         return;
-    }
-    if (a->print_cut && clock_us() - a->cut_us < 1000000u) {
-        printf("print: not yet, the stopped one is still to be saved\n");
-        return; /* print_keep() needs its song, its job and the notes in the engine */
+    case PRINT_PRESS_NOTHING:
+        printf("print: not now, %s\n", waiting ? "the stopped one is still to be saved" : "what was played is being saved");
+        return;
+    case PRINT_PRESS_START:
+        break;
     }
     a->print_cut = 0; /* the sound output has gone: nothing will come of that one */
     print_page_summary(p, song_to_print(a), a->mute_want, sc_style_id(a->band.style),
@@ -1650,7 +1668,7 @@ static void print_service(app *a)
         if (post(a, &c)) {
             ++a->songs_posted;
             ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier,
-                           a->band.engine); /* without the melody's hidden player */
+                           a->band.engine, a->melody_chip); /* without the melody's hidden player */
             memset(&c, 0, sizeof c);
             c.type = SC_CMD_PRINT;
             c.u.print = a->print_req.p;
@@ -1693,6 +1711,7 @@ static void print_service(app *a)
     if (w->has_result && (a->result_row < p->t_row || a->result_nudge < p->t_nudge || !p->open))
         w->has_result = 0;
     a->print.saving = w->running;
+    a->print.keeping = w->running && w->job.live;
     a->print.saved = (double)SDL_AtomicGet(&w->permille) / 1000.0;
     a->print.result = w->has_result;
     a->print.name = w->job.name;
@@ -2850,6 +2869,7 @@ int main(int argc, char **argv)
         band.hand_lost = a.keys_lost;
         band.hand_alone = a.hear.n && a.hear.hand;
         band.hand = a.hand_now;
+        band.melody_chip = a.melody_chip;
         for (int i = 0; i < MELODY_SLOTS; ++i)
             band.melody |= (unsigned)(a.melody.on[i] != 0) << i;
         band.frozen = a.band.frozen;

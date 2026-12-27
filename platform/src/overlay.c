@@ -860,7 +860,7 @@ static void strip_effects(gfx *g, const overlay_view *v, const SDL_Rect *r, int 
 {
     const theme *th = &theme_dark;
     for (int e = 0; e < FX_COUNT; ++e) {
-        const int x = r->x + fx_strip_x(v->w, e), n = fx_heard(v->want, e) ? fx_step_of(fx_now(v->want, e)) : 0;
+        const int x = r->x + fx_strip_x(v->w, e), n = fx_heard(v->want, v->melody, e) ? fx_step_of(fx_now(v->want, e)) : 0;
         const int home = fx_step_of(fx_home(v->want, e));
         fx_art_small(g, v->engine, e, n > 0, x, cy - 14);
         gfx_rect(g, x + 34, cy, 4, 2, n ? th->sec : th->ink);
@@ -869,10 +869,10 @@ static void strip_effects(gfx *g, const overlay_view *v, const SDL_Rect *r, int 
                 gfx_rect(g, x + 41 + 11 * i, cy - 5, 8, 8, th->ink);
             else
                 gfx_rect_outline(g, x + 41 + 11 * i, cy - 5, 8, 8, 2, th->sec);
-        if (fx_heard(v->want, e))
+        if (fx_heard(v->want, v->melody, e))
             fx_caret(g, home ? x + 45 + 11 * (home - 1) : x + 36, cy + 6, 2, th->focus);
     }
-    const int x = r->x + fx_strip_x(v->w, FX_HARD), can = fx_heard(v->want, FX_HARD), on = can && v->want->hardware;
+    const int x = r->x + fx_strip_x(v->w, FX_HARD), can = fx_heard(v->want, v->melody, FX_HARD), on = can && v->want->hardware;
     fx_art_small(g, v->engine, FX_HARD, on, x, cy - 14);
     fx_switch(g, x + 41, cy - 8, 36, 16, can ? on : -1, th->ink);
 }
@@ -883,10 +883,10 @@ static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_R
 {
     const theme *th = &theme_dark;
     const int sel = e == p->fx, x = in->x + at->panel_x[e], y = in->y;
-    const int knob = e == FX_HARD, can = fx_heard(v->want, e); /* what cannot be heard waits, dim */
+    const int knob = e == FX_HARD, can = fx_heard(v->want, v->melody, e); /* what cannot be heard waits, dim */
     const int n = knob ? can && v->want->hardware : fx_step_of(fx_now(v->want, e));
     const int heard = knob ? n : fx_step_of(fx_now(v->heard, e));
-    const int wait = v->playing && fx_waits(v->want, v->heard, e), side = FX_UNITS * at->unit;
+    const int wait = v->playing && fx_waits(v->want, v->melody, v->heard, v->melody_heard, e), side = FX_UNITS * at->unit;
     const int fresh = sel && v->now - p->t_amount < T_S, stop = sel && v->now - p->t_end < T_S;
     fx_pose pose;
     fx_pose_rest(&pose);
@@ -895,7 +895,7 @@ static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_R
         const double hit = chords < 0 ? 0.0 : stage_hit(v->now, v->model->t_seat[chords], v->beat_ms);
         fx_pose_at(&pose, v->step, v->beat_ms, hit, v->motion == MOTION_CALM);
     }
-    fx_art_draw(g, v->engine, e, can ? n : 0, hard_all(v->want), x + at->picture_x, y + at->picture_y, at->unit, &pose,
+    fx_art_draw(g, v->engine, e, can ? n : 0, hard_all(v->want, v->melody), x + at->picture_x, y + at->picture_y, at->unit, &pose,
                 v->degrade && !sel);
     if (wait && !fresh) /* at 60 % until it is heard */
         gfx_rect(g, x + at->picture_x, y + at->picture_y, side, side, SC_ALPHA(0x08090C, 102));
@@ -933,8 +933,8 @@ static void tall_effects(gfx *g, const picker *p, const overlay_view *v, const S
     fx_places at;
     picker_layout(p, v->w, v->h, v->now, 1, settled);
     fx_layout(in->w, settled[ROW_EFFECTS].h - 6, FX_STOPS, &at);
-    const int e = p->fx, knob = e == FX_HARD, can = fx_heard(v->want, e);
-    const int wait = v->playing && fx_waits(v->want, v->heard, e);
+    const int e = p->fx, knob = e == FX_HARD, can = fx_heard(v->want, v->melody, e);
+    const int wait = v->playing && fx_waits(v->want, v->melody, v->heard, v->melody_heard, e);
     const int n = knob ? v->want->hardware != 0 : fx_step_of(fx_now(v->want, e)), most = knob ? 1 : FX_STEPS;
     const int set = !knob && can && ((v->fx_set >> e) & 1u), y = in->y + at.line_y;
     const int less = can && n > 0, more = can && n < most;
@@ -942,7 +942,7 @@ static void tall_effects(gfx *g, const picker *p, const overlay_view *v, const S
 
     gfx_text(g, FONT_UI_M, in->x, in->y + 9, th->focus, row_name[ROW_EFFECTS]);
     gfx_text_right(g, FONT_UI_M, in->x + in->w, in->y + 9, wait ? th->focus : th->ink,
-                   wait ? "FROM THE NEXT BAR" : fx_about(v->want, e));
+                   wait ? "FROM THE NEXT BAR" : fx_about(v->want, v->melody, e));
     tab_on_line(g, in, in->x + at.panel_x[e] + at.panel_w / 2, at.panel_w, in->y + at.panel_y, y);
     for (int i = 0; i < FX_STOPS; ++i)
         fx_panel(g, p, v, in, &at, i);
@@ -955,7 +955,7 @@ static void tall_effects(gfx *g, const picker *p, const overlay_view *v, const S
              !can ? knob ? "NOT HERE" : "NOT HEARD" : knob ? n ? "ON" : "OFF" : fx_word(n));
     cut_end(g, &cut);
     gfx_text(g, FONT_UI_M, in->x + 10, y + 37, set ? th->focus : th->sec,
-             fx_state(v->want, e, set, v->style));
+             fx_state(v->want, v->melody, e, set, v->style));
     keys_draw(g, 1u << BTN_NORTH, kx, y + 8, KEYS_S, less ? th->focus : th->sec, th->sec);
     gfx_text(g, FONT_UI_M, kx + 21, y + 8, less ? th->ink : th->sec, knob ? "off" : "less");
     keys_draw(g, 1u << BTN_SOUTH, kx + 80, y + 8, KEYS_S, more ? th->focus : th->sec, th->sec);
