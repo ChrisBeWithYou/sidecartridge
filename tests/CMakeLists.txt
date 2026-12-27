@@ -263,6 +263,15 @@ if(TARGET sc_render)
                        PASS_REGULAR_EXPRESSION "Bluegrass [^\n]*120-160 [(][+] 104-160[)]")
 endif()
 
+# The handheld's launch script with a made-up launcher, app and processor folder. It is a script for the
+# build machine's own shell, so it runs in a cross build too.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+  find_program(SC_BASH bash)
+  if(SC_BASH)
+    add_test(NAME test_launch_script COMMAND ${SC_BASH} ${CMAKE_CURRENT_SOURCE_DIR}/test_launch_script.sh)
+  endif()
+endif()
+
 # The bundled samples: data, tables, manifest, licence texts and credits, checked by a
 # script that needs the Python standard library alone (3.11 or later), reads only the
 # checkout and uses neither the cache of originals nor the network. Left out when no
