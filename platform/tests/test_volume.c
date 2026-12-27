@@ -108,11 +108,37 @@ static int says(volume_level v, const char *word, const char *value)
 {
     char w[16], n[16];
     volume_words(&v, w, n);
-    /* the box in ui.c: 216 wide, 8 at either side, and a gap between the two */
-    const int wide = font_measure(FONT_UI_M, w) + font_measure(FONT_UI_L, n) + (w[0] ? 8 : 0);
-    if (wide > 200)
-        printf("%s %s is %d wide\n", w, n, wide);
-    return !strcmp(w, word) && !strcmp(n, value) && wide <= 200;
+    return !strcmp(w, word) && !strcmp(n, value) && strlen(w) <= VOLUME_WORD_MOST;
+}
+
+/* The meter at every cell size, with the words and numbers it has to hold. */
+static void test_meter(void)
+{
+    static const int cells[] = { 16, 24, 32 };
+    static const char *const words[] = { "VOLUME", "MAXIMUM", "BOOSTED", "MUTED" };
+    for (int i = 0; i < 3; ++i) {
+        const int c = cells[i];
+        volume_meter m, off;
+        volume_meter_place(&m, c, 0, 0);
+        volume_meter_place(&off, c, 11, 5);
+        CHECK(off.x == m.x + 11 && off.y == m.y + 5 && off.bar_x == m.bar_x + 11 && off.word_y == m.word_y + 5);
+        CHECK(m.w == 3 * c && m.h == 7 * c);
+        CHECK(m.bar_x > m.x && m.bar_y > m.y && m.bar_y + m.bar_h < m.y + m.h);
+        CHECK(m.number_cy + font_faces[m.number_face].cap / 2 < m.bar_y);
+        CHECK(m.number_cy - font_faces[m.number_face].cap / 2 > m.y);
+        CHECK(font_measure(m.number_face, "999") + font_measure(m.sign_face, "%") <= m.w);
+        CHECK(font_faces[m.word_face].cap < m.pitch && VOLUME_WORD_MOST * m.pitch <= m.word_h);
+        for (int k = 0; k < 4; ++k)
+            for (const char *s = words[k]; *s; ++s) {
+                const int wide = font_measure_n(m.word_face, s, 1);
+                CHECK(m.word_cx - wide / 2 > m.bar_x + m.bar_w && m.word_cx + (wide + 1) / 2 <= m.x + m.w);
+            }
+    }
+    /* 640x480: under the tempo's line, over the melody strip (232), left of the cartridge (64), and clear of the
+     * frame round a live print (10) */
+    volume_meter m;
+    volume_meter_place(&m, 16, 0, 0);
+    CHECK(m.x >= 10 && m.x + m.w <= 64 && m.y >= 104 && m.y + m.h <= 232);
 }
 
 static int note(volume_level v, const char *want)
@@ -126,12 +152,12 @@ static int note(volume_level v, const char *want)
 
 static void test_words(void)
 {
-    CHECK(says(level(62, 62, 0), "VOLUME", "62%"));
-    CHECK(says(level(99, 99, 0), "VOLUME", "99%"));
-    CHECK(says(level(100, 100, 0), "MAXIMUM", "100%"));
-    CHECK(says(level(40, 100, 0), "VOLUME", "100%")); /* one side is not */
-    CHECK(says(level(130, 130, 0), "BOOSTED", "130%"));
-    CHECK(says(level(100, 100, 1), "", "MUTED"));
+    CHECK(says(level(62, 62, 0), "VOLUME", "62"));
+    CHECK(says(level(99, 99, 0), "VOLUME", "99"));
+    CHECK(says(level(100, 100, 0), "MAXIMUM", "100"));
+    CHECK(says(level(40, 100, 0), "VOLUME", "100")); /* one side is not */
+    CHECK(says(level(130, 130, 0), "BOOSTED", "130"));
+    CHECK(says(level(100, 100, 1), "MUTED", ""));
     CHECK(note(level(62, 62, 0), "volume 62%: louder at 100%"));
     CHECK(note(level(100, 100, 0), "out loud, volume 100%"));
     CHECK(note(level(130, 130, 0), "out loud, volume 130%"));
@@ -187,6 +213,7 @@ int main(void)
     test_readout();
     test_words();
     test_bar();
+    test_meter();
     test_script();
     printf("test_volume: %d checks, %d failures\n", checks, failures);
     return failures != 0;

@@ -46,3 +46,12 @@
 23600 Select
 23900 volume 62
 24100 shot volume-16-detail-62.bmp
+24300 Select
+24700 Select+
+25300 volume 80
+25500 shot volume-17-help-80.bmp
+25600 Select-
+# East closes the help. The band plays at the end, as a self-test wants it.
+25800 East
+26100 Start
+28500 volume 85

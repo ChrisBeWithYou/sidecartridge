@@ -45,9 +45,6 @@ typedef struct print_view {
 int  print_page_visible(const print_page *p, const print_view *v);
 void print_page_draw(gfx *g, const print_page *p, const print_view *v);
 
-/* Where the volume shows when it changes: over the second row, clear of the count-in and of what you get. */
-#define PRINT_VOLUME_Y 54
-
 /* The whole screen while a live print runs, over the Stage. Its last line, which says what the
  * buttons do, stands this far under the middle. */
 #define PRINT_LIVE_FOOT 180
