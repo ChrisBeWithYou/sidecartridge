@@ -1,7 +1,7 @@
 # New chords start from their first one, written chords do not move the loop. The log says at which bar each
 # song was posted and at which it came in; the pictures are taken just after that line. A bar is 2.3 seconds
 # at 104 bpm. With an empty folder of its own:
-#   sidecartridge --screen title --songs-dir songs-top --script from_top_pages.txt
+#   sidecartridge --screen title --style soul --songs-dir songs-top --script from_top_pages.txt
 1800 South
 # picked in the second bar: the next line is bar 1 of the new one, not bar 3
 2500 L1

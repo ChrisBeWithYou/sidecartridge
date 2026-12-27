@@ -72,9 +72,15 @@ int ui_title(const ui_state *u)
     return u->title.phase == TITLE_SHOWN;
 }
 
-unsigned ui_title_notes(const ui_state *u)
+double ui_now(const ui_state *u)
 {
-    return title_notes(&u->title, now_ms(u));
+    return now_ms(u);
+}
+
+uint64_t ui_frame_heard_at(const ui_state *u, double ms)
+{
+    const double f = u->clock_off + ms / 1000.0 * (double)u->sample_rate - u->latency_frames;
+    return u->clock_valid && f > 0.0 ? (uint64_t)f : 0;
 }
 
 /* ---- Chords: names and position, from the song through the public API ---------- */
@@ -620,6 +626,20 @@ void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style
     style_label(style, p->style, sizeof p->style);
 }
 
+void ui_cartridge(ui_state *u, const sc_song *song, int style, int density, int engine)
+{
+    ui_posted *p = &u->cart;
+    u->cart_on = song != NULL;
+    if (!song)
+        return;
+    p->serial = UINT32_MAX;
+    p->song = *song;
+    p->style_i = style;
+    p->density = density;
+    p->engine = engine;
+    style_label(style, p->style, sizeof p->style);
+}
+
 /* The posted song with this serial is what is heard since `at`: whatever is new about the
  * band shows on that bar line, not when it was picked. */
 static void song_heard(ui_state *u, uint32_t serial, double at)
@@ -644,8 +664,18 @@ static void song_heard(ui_state *u, uint32_t serial, double at)
         u->walk_later = 1;
     else if (walk)
         stage_walk_on(&u->stage, walk & seats_on(&p->song), at);
-    if (!first && was != p->engine)
+    if (!first && was != p->engine && u->title.phase == TITLE_GONE) /* a cartridge brings its own wave */
         stage_reskin(&u->stage, at);
+    if (u->cart_on && serial == u->cart.serial && u->title.phase == TITLE_SHOWN) {
+        const double turn = u->title.turn_at;
+        const double late = at - (turn >= 0.0 && !u->title.stopped ? turn : title_seat(&u->title));
+        if (u->motion == MOTION_FULL && late < 500.0) /* else it sat before, or nothing moves */
+            printf("title: %s is heard %.1f ms after its cartridge sits\n", p->style, late);
+        else
+            printf("title: %s is heard\n", p->style);
+    }
+    if (u->cart_on && serial == u->cart.serial)
+        title_heard(&u->title, p->engine, at, 4.0 * motion_beat_ms(p->song.tempo_bpm));
 }
 
 static void hand_chord(const sc_held_chord *h, sc_chord *c, sc_harmony_frame *f)
@@ -1157,8 +1187,20 @@ static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, 
     chords_draw(&u->g, &v);
 }
 
-/* What the Stage shows under the title, and the cartridge's own part of the picture. */
-static void title_under(ui_state *u, stage_view *v, double now, title_layout *tl, title_pose *q, int *look)
+/* The start screen shows a cartridge whose band is not heard yet: its song is what is in the window. */
+static int cart_waits(const ui_state *u, const layout *l, double now)
+{
+    title_layout tl;
+    title_pose q;
+    if (u->title.phase == TITLE_GONE || !u->cart_on || (u->heard.serial && u->heard.serial >= u->cart.serial))
+        return 0;
+    title_layout_compute(&tl, l->out_w, l->out_h);
+    title_pose_at(&u->title, &tl, now, &q);
+    return (q.chip >= 0 ? q.chip : u->title.home) == u->cart.engine;
+}
+
+/* What the Stage shows under the title, and the cartridge's own part of the picture. waits: as above. */
+static void title_under(ui_state *u, stage_view *v, double now, int waits, title_layout *tl, title_pose *q, int *look)
 {
     int looks[TITLE_LOOKS];
     stage_layout sl;
@@ -1172,8 +1214,11 @@ static void title_under(ui_state *u, stage_view *v, double now, title_layout *tl
         v->show = STAGE_SHOW_FLOWER | STAGE_SHOW_WAVES;
     if (!q->flower)
         v->show &= ~STAGE_SHOW_FLOWER;
-    u->stage.old.petals = 0;
-    u->stage.t_change = u->title.flower_at;
+    const double seat = title_seat(&u->title), opens = seat > u->title.flower_at ? seat : u->title.flower_at;
+    if (waits || !v->playing || u->stage.t_change < u->title.flower_at) { /* then it opens anew for every chord */
+        u->stage.old.petals = 0;
+        u->stage.t_change = waits && !u->title.early ? opens : u->title.flower_at;
+    }
     if (q->wave_at >= 0.0)
         u->stage.t_skin = q->wave_at;
     if (q->grow < 1.0f) {
@@ -1246,22 +1291,24 @@ static void hand_view(ui_state *u, const sc_song *song, double tick, double per_
 
 static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const stage_pose *pose)
 {
-    const sc_song *edit = band->song, *song = u->heard.serial ? &u->heard.song : edit;
+    double tnow = now_ms(u);
+    const int waits = cart_waits(u, l, tnow);
+    const ui_posted *heard = waits ? &u->cart : u->heard.serial ? &u->heard : NULL;
+    const sc_song *edit = band->song, *song = heard ? &heard->song : edit;
     if (!song)
         return;
-    double tnow = now_ms(u);
     char cur[SC_SYMBOL_MAX] = "", nxt[SC_SYMBOL_MAX] = "";
     stage_view v;
     memset(&v, 0, sizeof v);
     v.w = l->out_w;
     v.h = l->out_h;
     v.song = song;
-    v.engine = u->heard.serial ? u->heard.engine : band->engine;
+    v.engine = heard ? heard->engine : band->engine;
     v.muted = u->heard_mutes;
-    v.playing = u->heard_playing && !pose->stopped;
+    v.playing = u->heard_playing && !pose->stopped && !waits;
     v.beat_ms = motion_beat_ms(song->tempo_bpm);
-    v.style = u->heard.serial ? u->heard.style : "";
-    v.density = u->heard.serial ? u->heard.density : 1;
+    v.style = heard ? heard->style : "";
+    v.density = heard ? heard->density : 1;
     v.selected = pose->selected;
     v.motion = pose->motion;
     v.degrade = u->degrade;
@@ -1270,7 +1317,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.lead_seat = melody && !band->lead_hidden ? band->lead : -1;
     pending_seats(u, band, song, &v.want_muted, &v.waiting);
 
-    double per_ms = ticks_per_ms(song), tick = pose->stopped ? 0.0 : heard_tick(u, song);
+    double per_ms = ticks_per_ms(song), tick = pose->stopped || waits ? 0.0 : heard_tick(u, song);
     stage_position_at(song, tick, &v.pos);
     v.next_ms = v.pos.to_next / per_ms;
     const int sounding = v.playing ? chord_edit_sounding(u->chords, song, v.pos.chord) : -1;
@@ -1299,7 +1346,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         flower_spec f;
         double since = v.pos.since / per_ms;
         stage_flower_spec(v.song, v.pos.chord, v.density, &f);
-        f.style = 1 + (u->heard.serial ? u->heard.style_i : band->style);
+        f.style = 1 + (heard ? heard->style_i : band->style);
         /* The change is dated back to when it was heard; one found late starts now. */
         stage_show_chord(model, shown, &f,
                          pose->stopped ? tnow - 1000.0
@@ -1328,7 +1375,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.muted = band->muted;
     o.heard = song;
     o.style = band->style;
-    o.style_heard = u->heard.serial ? u->heard.style_i : band->style;
+    o.style_heard = heard ? heard->style_i : band->style;
     o.density = band->density;
     o.density_heard = v.density;
     o.fx_set = band->fx_set;
@@ -1370,13 +1417,14 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     int look = 0;
     const int chords = writing(u) && !u->printing && !pose->stopped;
     if (title)
-        title_under(u, &v, tnow, &tl, &tq, &look);
+        title_under(u, &v, tnow, waits, &tl, &tq, &look);
     if (chords)
         draw_chords(u, band, &v, tick, sounding);
     else
         stage_draw(model, &u->g, &v, tnow);
     if (title)
-        title_draw(&u->g, &tl, &tq, look, sc_engine_label((uint8_t)(tq.chip >= 0 ? tq.chip : u->title.home)), u->title.slow || u->degrade);
+        title_draw(&u->g, &tl, &tq, look, sc_engine_label((uint8_t)(tq.chip >= 0 ? tq.chip : u->title.home)),
+                   u->cart_on ? v.style : "", u->title.slow || u->degrade);
     if (!chords && overlay_visible(pk, &o)) {
         overlay_window win;
         overlay_draw_back(&u->g, pk, &o);
@@ -1439,7 +1487,7 @@ static const char *title_about(const ui_state *u, char *out, size_t cap)
     if (u->note[0])
         return u->note;
     switch (u->title.choice) {
-    case TITLE_START: return "a ready band, to play with at once";
+    case TITLE_START: return "go on with this band";
     case TITLE_NEW:   return "a blank song, for your own chords";
     case TITLE_EXIT:  return "close the app";
     case TITLE_LOAD:

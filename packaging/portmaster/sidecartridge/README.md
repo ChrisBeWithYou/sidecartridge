@@ -4,10 +4,12 @@ sidecartridge is an open-source, chords-first music instrument with chip-style s
 engines, made to be recorded into a hardware sampler.
 
 This is an early build. A band plays your chords, or built-in progressions, in the style you
-pick, on the sound chip you pick. The app opens on a start screen: START plays a ready band,
+pick, on the sound chip you pick. The app opens on a start screen: START goes on with the band you hear,
 CONTINUE your last song as you left it, LOAD shows your saved songs, NEW is a blank song on the
-Chords screen, EXIT closes the app. TITLE on the SONG row brings you back here. The cartridge changes to the next chip every few seconds, or with L1 and R1, and then
-it stays; START and NEW play on the chip you see, a saved song on its own. The D-pad chooses, any
+Chords screen, EXIT closes the app. TITLE on the SONG row brings you back here. Every cartridge is a sound chip and plays a loop in a style it drew when the app started;
+the style's name is on it. After four bars the next one comes, or press L1 and R1, and then
+it stays. START keeps the style, chords, tempo and chip you hear, NEW takes the chip, a saved song has its own.
+For a silent start screen set `title_sound = 0` in `conf/sidecartridge.cfg`. The D-pad chooses, any
 other button goes. CONTINUE and LOAD are only there once
 there are songs. Hold Select on the Stage for a list of buttons.
 
@@ -79,7 +81,7 @@ for that; without the setting no button leads there.
 | Button | Action |
 |--|--|
 | Start screen: D-pad | Choose START, CONTINUE, LOAD, NEW or EXIT |
-| Start screen: L1 / R1 | Plug in another chip; START and NEW play on the one shown |
+| Start screen: L1 / R1 | Plug in another chip and hear it; START goes on with it |
 | Start screen: any other button | Do it |
 | Start | Play / stop |
 | South, West, North, East | Play one note of the first chord while held |

@@ -1,6 +1,6 @@
 # The switch at the end of the EFFECTS row: off and on again on an old chip, what SPACE and TONE say
 # meanwhile, no use for it on the wavetable chip, one old chip among its players, and the song's own back.
-#   sidecartridge --screen title --songs-dir songs-hardware --script hardware_pages.txt
+#   sidecartridge --screen title --style soul --songs-dir songs-hardware --script hardware_pages.txt
 1800 South
 3000 L1
 3300 Up

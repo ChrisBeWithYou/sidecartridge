@@ -116,6 +116,7 @@ add_executable(sidecartridge
   src/hear_fx.c
   src/overlay.c
   src/title_shape.c
+  src/title_loops.c
   src/title.c
   src/ui.c
   src/midi_event.c
@@ -217,6 +218,22 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_title PRIVATE m)
   endif()
   add_test(NAME test_title COMMAND test_title)
+
+  # What the start screen's cartridges play: the draw, the turns on the downbeat, and what START takes over. No SDL.
+  add_executable(test_title_loops tests/test_title_loops.c src/title_loops.c src/title_shape.c src/follow.c
+    src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c src/font.c
+    src/font_data.c)
+  target_include_directories(test_title_loops PRIVATE src)
+  target_link_libraries(test_title_loops PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_title_loops PRIVATE m)
+  endif()
+  add_test(NAME test_title_loops COMMAND test_title_loops)
+  if(NOT CMAKE_CROSSCOMPILING) # the same in the whole app, with no screen and no sound
+    add_test(NAME title_loops COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DDIR=${CMAKE_CURRENT_BINARY_DIR}/title_loops -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/title_loops.cmake)
+    set_tests_properties(title_loops PROPERTIES TIMEOUT 150)
+  endif()
 
   # The press grammar (tap or hold), the band picker's state, the binding table behind the
   # hints and the help page, and which sound output is put back at exit. No SDL.

@@ -21,6 +21,8 @@ typedef struct follow {
 
 /* START: the opening progression of a style for this feel. feel, next: as in sc_style_prog_tempo(). */
 void follow_start(follow *f, int style, int feel, int next, chord_edit *e, float *tempo);
+/* The same with a progression that is in already: START goes on with what the start screen plays. */
+void follow_given(follow *f, const chord_edit *e, float tempo);
 /* The song is the player's: it is new, opened or saved, or a progression was picked. */
 void follow_mine(follow *f);
 /* After every press: if anything is not as it was given, the song is the player's. */

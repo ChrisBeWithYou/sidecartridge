@@ -1,0 +1,40 @@
+# Runs the app on title_loops_pages.txt, silently, and reads its log: each cartridge begins at bar 1, by itself
+# after four bars and by hand when it sits, and START posts nothing: the loop goes on where it is.
+#   cmake -DAPP=... -DDIR=(a folder of its own) -P title_loops.cmake
+set(ENV{SDL_VIDEODRIVER} dummy)
+set(ENV{SDL_AUDIODRIVER} dummy)
+file(REMOVE_RECURSE ${DIR})
+file(MAKE_DIRECTORY ${DIR})
+function(run out)
+  execute_process(COMMAND ${APP} --config none.cfg --screen title --script ${CMAKE_CURRENT_LIST_DIR}/title_loops_pages.txt ${ARGN}
+    WORKING_DIRECTORY ${DIR} OUTPUT_VARIABLE log ERROR_VARIABLE err)
+  string(REPLACE "\r" "" log "${log}")
+  set(${out} "${log}\n${err}" PARENT_SCOPE)
+endfunction()
+function(must log what)
+  if(NOT log MATCHES "${what}")
+    message(FATAL_ERROR "not there: ${what}\n---- the app said\n${log}")
+  endif()
+endfunction()
+
+run(log --title-seed 1)
+must("${log}" "title: 1 posted, [^\n]* for when it sits")
+must("${log}" "title: 2 posted, [^\n]* for the bar line")
+must("${log}" "song: 2 is in, the loop is at bar 1 beat 1")
+must("${log}" "title: 3 posted, ([^ ]+) on ([^,]+), for when it sits")
+must("${log}" "title: 3 posted, ([^ ]+) on ([^,]+), for when it sits")
+string(REGEX MATCH "title: 3 posted, ([^ ]+) on ([^,]+)," line "${log}")
+must("${log}" "title: START takes ${CMAKE_MATCH_1} on ${CMAKE_MATCH_2}, [^\n]* which plays on")
+must("${log}" "songs +posted 3, serial 3")
+if(log MATCHES "song: [0-9]+ posted")
+  message(FATAL_ERROR "START posted a song\n---- the app said\n${log}")
+endif()
+
+# the setting: nothing sounds before START, which begins the band of the cartridge
+run(quiet --title-seed 1 --no-title-sound)
+if(quiet MATCHES "title: [0-9]+ posted")
+  message(FATAL_ERROR "a cartridge played\n---- the app said\n${quiet}")
+endif()
+must("${quiet}" "title: START takes [^\n]* which begins")
+must("${quiet}" "result +PASS")
+must("${log}" "result +PASS")
