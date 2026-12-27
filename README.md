@@ -99,7 +99,8 @@ harmony and work out their part from it, so a new chord or a new key moves the v
 bass line together. Put your soul chords under the reggae band and they are reggae chords.
 
 **Takes.** Select + Start asks for another one: same chords, same style, different choices. A take
-is a fixed thing. It repeats exactly until you ask for the next.
+is a fixed thing. It repeats exactly until you ask for the next. Some firmwares use Select + Start to
+leave a program; there it closes the app instead.
 
 **Players.** There are eight chairs. Put keys, bass, arp, lead, a pad or drums in any of them, or
 nobody. Each player has a shelf of sounds sorted into families, and can sit on a different chip

@@ -207,6 +207,7 @@ Set DRUMS to OUT to leave the drummer out of a loop, chops or a session.
 
 ## Where to go next
 
-- Select + Start (`Tab` + `Enter`) asks for a new take: same chords, played differently.
+- Select + Start (`Tab` + `Enter`) asks for a new take: same chords, played differently. Some
+  firmwares use it to leave a program; there it closes the app instead.
 - Select + Left or Right makes the chords plainer or richer, with the same names.
 - [Controls](controls.md) has every button on every screen.
