@@ -66,7 +66,9 @@ static void test_numbers(void)
         { "hiphop", "default lofi chop offgrid" }, { "trap", "default drill fast slow" },
         { "rnb", "default swingbeat dark pocket" }, { "chiptune", "default cave battle town" },
         { "film_score", "default suspense tender chase" }, { "ambient", "default heavy chill dark" },
-        { "boogie", "default broken slow machine" },
+        { "boogie", "default broken slow machine" }, { "uk_garage", "default four half bassline" },
+        { "jungle", "default liquid dark deep" }, { "electro", "default boom breaks rave" },
+        { "techno", "default dub acid hard" }, { "trance", "default progressive psychedelic breakdown" },
         { "reggae", "default rockers steppers lilt dub" } };
     for (size_t i = 0; i < sizeof T / sizeof T[0]; ++i)
         for (int k = 0; k < sc_style_count(); ++k) {

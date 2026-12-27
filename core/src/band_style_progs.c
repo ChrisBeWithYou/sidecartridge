@@ -3207,6 +3207,206 @@ const sc_chord sc_band_sprog_chords[SC_BAND_SPROG_CHORDS] = {
     { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Fm9 */
     { { 0x24, 0x0D, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* G7sus4 */
     { { 0x44, 0x00, 0x04, 0x00 }, 0, -1, 4, 0, 8 }, /* G7(#9) */
+    /* uk_garage_minor_two */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Cm9 */
+    { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Fm9 */
+    /* uk_garage_six_seven_climb */
+    { { 0x40, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Cm7 */
+    { { 0x45, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Abmaj7 */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bb */
+    /* uk_garage_flat_two_pass */
+    { { 0x40, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 48 }, /* Cm7 */
+    { { 0x41, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dbmaj7 */
+    /* uk_garage_one_chord_riff */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 64 }, /* Cm9 */
+    /* uk_garage_soul_turn */
+    { { 0x21, 0x09, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm9 */
+    { { 0x24, 0x08, 0x20, 0x00 }, 0, -1, 4, 0, 16 }, /* G13 */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Cm9 */
+    /* uk_garage_down_from_six */
+    { { 0x45, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Abmaj9 */
+    { { 0x24, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm7 */
+    { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Fm9 */
+    { { 0x40, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Cm7 */
+    /* uk_garage_three_ninths */
+    { { 0x20, 0x09, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Cm9 */
+    { { 0x24, 0x09, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm9 */
+    { { 0x23, 0x09, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Fm9 */
+    /* uk_garage_early_six */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Cm9 */
+    { { 0x45, 0x00, 0x00, 0x00 }, 2, -1, 4, 0, 16 }, /* Abmaj7 */
+    /* uk_garage_dark_minor_six */
+    { { 0x20, 0x09, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Cm9 */
+    { { 0x25, 0x09, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Abm9 */
+    /* uk_garage_eight_sharp_nine */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Cm9 */
+    { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Fm9 */
+    { { 0x45, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Abmaj7 */
+    { { 0x24, 0x08, 0x04, 0x00 }, 0, -1, 4, 0, 32 }, /* G7(#9) */
+    /* jungle_home_four_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Dm */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Em */
+    /* jungle_two_soft_ninths */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Am9 */
+    { { 0x45, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Fmaj9 */
+    /* jungle_one_dark_chord */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Am */
+    /* jungle_ninth_steps_down */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Am9 */
+    { { 0x46, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Gmaj7 */
+    /* jungle_two_bar_step */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    /* jungle_two_three_float */
+    { { 0x41, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Bm9 */
+    { { 0x42, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* C#m7 */
+    /* jungle_flat_two_over_home */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x01, 0x00, 0x00, 0x0B }, 0, -1, 4, 0, 32 }, /* Bb/A */
+    /* jungle_tritone_drop */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 48 }, /* Am */
+    { { 0x2C, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Eb */
+    /* jungle_minors_fall_home */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x22, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Cm */
+    { { 0x29, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bbm */
+    /* jungle_two_sus_chords */
+    { { 0x20, 0x0D, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* A7sus4 */
+    { { 0x26, 0x0D, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* G7sus4 */
+    /* jungle_wide_open_six */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 64 }, /* Am9 */
+    { { 0x45, 0x00, 0x10, 0x00 }, 0, -1, 4, 0, 64 }, /* Fmaj7(#11) */
+    /* jungle_eight_bar_soul */
+    { { 0x40, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Am9 */
+    { { 0x45, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Fmaj9 */
+    { { 0x43, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm9 */
+    { { 0x24, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Em7 */
+    /* jungle_eight_bar_dub */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Am */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Em */
+    /* electro_late_answers */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 24 }, /* Gm */
+    { { 0x01, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Ab */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 24 }, /* Gm */
+    { { 0x26, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* F */
+    /* electro_one_cold_chord */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Gm */
+    /* electro_riff_four_chords */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* F */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* C */
+    /* electro_minor_stab_climbs */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm */
+    { { 0x22, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Bbm */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Cm */
+    /* electro_minor_stab_falls */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Gm */
+    { { 0x26, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Fm */
+    { { 0x25, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Ebm */
+    /* electro_low_six_seven */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Gm */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Eb */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    /* electro_half_step_over_home */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm */
+    { { 0x01, 0x00, 0x00, 0x0B }, 0, -1, 4, 0, 16 }, /* Ab/G */
+    /* electro_bare_fifths */
+    { { 0x20, 0x06, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G5 */
+    { { 0x22, 0x06, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Bb5 */
+    { { 0x23, 0x06, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* C5 */
+    /* electro_minor_neighbours */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 24 }, /* Gm */
+    { { 0x21, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Abm */
+    /* electro_eight_bar_drop */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Gm */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Eb */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* F */
+    /* techno_one_minor */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Gm */
+    /* techno_minor_seventh_air */
+    { { 0x40, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 128 }, /* Gm7 */
+    /* techno_hanging_fourth */
+    { { 0x20, 0x0D, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* G7sus4 */
+    /* techno_fifth_half_step */
+    { { 0x20, 0x06, 0x00, 0x00 }, 0, -1, 4, 0, 48 }, /* G5 */
+    { { 0x21, 0x06, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Ab5 */
+    /* techno_late_flat_two */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 96 }, /* Gm */
+    { { 0x01, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Ab */
+    /* techno_fixed_root */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Gm */
+    { { 0x01, 0x00, 0x00, 0x0B }, 0, -1, 4, 0, 16 }, /* Ab/G */
+    { { 0x06, 0x00, 0x00, 0x02 }, 0, -1, 4, 0, 16 }, /* Fm/G */
+    /* techno_same_shape_down */
+    { { 0x20, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Gm7 */
+    { { 0x26, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Fm7 */
+    /* techno_minor_third_jump */
+    { { 0x20, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 48 }, /* Gm7 */
+    { { 0x22, 0x09, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bbm7 */
+    /* techno_inner_half_step */
+    { { 0x40, 0x00, 0x02, 0x00 }, 0, -1, 4, 0, 64 }, /* Gm7(b9) */
+    /* techno_tritone_switch */
+    { { 0x20, 0x06, 0x00, 0x00 }, 0, -1, 4, 0, 24 }, /* G5 */
+    { { 0x2C, 0x06, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Db5 */
+    /* techno_sus_slide_down */
+    { { 0x20, 0x05, 0x00, 0x00 }, 0, -1, 4, 0, 48 }, /* Gsus4 */
+    { { 0x26, 0x05, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Fsus4 */
+    /* techno_dark_sixth */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Gm */
+    { { 0x25, 0x01, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Ebm */
+    /* trance_long_lift */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x05, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Fadd9 */
+    { { 0x02, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* C */
+    { { 0x26, 0x05, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gsus4 */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    /* trance_slow_shift */
+    { { 0x00, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 64 }, /* Amadd9 */
+    { { 0x05, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Fadd9 */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Em */
+    /* trance_half_step_tail */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 56 }, /* Am */
+    { { 0x01, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 8 }, /* Bb */
+    /* trance_from_the_four */
+    { { 0x03, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 32 }, /* Dmadd9 */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* F */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* G */
+    /* trance_climb_to_five */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* F */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Em */
+    /* trance_falls_to_home */
+    { { 0x05, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Fadd9 */
+    { { 0x04, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Em */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Am */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* G */
+    /* trance_bright_lift */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* C */
+    { { 0x02, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Em */
+    { { 0x03, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 16 }, /* Fadd9 */
+    { { 0x24, 0x05, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gsus4 */
+    /* trance_major_five */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x05, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* F */
+    { { 0x03, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Dm */
+    { { 0x24, 0x05, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Esus4 */
+    { { 0x24, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* E */
+    /* trance_long_road */
+    { { 0x00, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 64 }, /* Amadd9 */
+    { { 0x06, 0x00, 0x00, 0x02 }, 0, -1, 4, 0, 64 }, /* G/A */
+    { { 0x05, 0x00, 0x01, 0x00 }, 0, -1, 4, 0, 64 }, /* Fadd9 */
+    { { 0x26, 0x05, 0x00, 0x00 }, 0, -1, 4, 0, 64 }, /* Gsus4 */
+    /* trance_one_note */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 128 }, /* Am */
+    /* trance_dark_steps */
+    { { 0x00, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 32 }, /* Am */
+    { { 0x06, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Gm */
+    { { 0x01, 0x00, 0x00, 0x00 }, 0, -1, 4, 0, 16 }, /* Bb */
 };
 
 const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
@@ -4160,6 +4360,118 @@ const sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {
       SC_BAND_STYLE_boogie, 3, 2719, 112, 4, 0, 0, 0, 2, { 0, 1 } },
     { "boogie_vamp_and_lift", "8-bar, vamp then lift",
       SC_BAND_STYLE_boogie, 7, 2722, 108, 8, 0, 1, 0, 3, { 0, 1, 2 } },
+    { "uk_garage_minor_two", "i9 to iv9, two bars each",
+      SC_BAND_STYLE_uk_garage, 2, 2729, 132, 4, 0, 1, 1, 1, { 0 } },
+    { "uk_garage_six_seven_climb", "i7, then VI and VII",
+      SC_BAND_STYLE_uk_garage, 3, 2731, 132, 4, 0, 1, 0, 2, { 1, 0 } },
+    { "uk_garage_flat_two_pass", "i7, flat two turns back",
+      SC_BAND_STYLE_uk_garage, 2, 2734, 140, 4, 0, 4, 0, 1, { 2 } },
+    { "uk_garage_one_chord_riff", "one minor 9th, four bars",
+      SC_BAND_STYLE_uk_garage, 1, 2736, 138, 4, 0, 1, 0, 2, { 3, 2 } },
+    { "uk_garage_soul_turn", "ii9-V13, home two bars",
+      SC_BAND_STYLE_uk_garage, 3, 2737, 132, 4, 0, 1, 0, 2, { 0, 1 } },
+    { "uk_garage_down_from_six", "VI-v-iv, home last",
+      SC_BAND_STYLE_uk_garage, 4, 2740, 130, 4, 0, 1, 0, 2, { 1, 0 } },
+    { "uk_garage_three_ninths", "one minor 9th, i-v-iv",
+      SC_BAND_STYLE_uk_garage, 3, 2744, 134, 4, 0, 1, 0, 3, { 0, 1, 3 } },
+    { "uk_garage_early_six", "i9 and VI, VI early",
+      SC_BAND_STYLE_uk_garage, 2, 2747, 132, 2, 0, 1, 0, 3, { 0, 1, 3 } },
+    { "uk_garage_dark_minor_six", "i9, then a dark minor VI",
+      SC_BAND_STYLE_uk_garage, 2, 2749, 140, 4, 0, 1, 0, 2, { 2, 3 } },
+    { "uk_garage_eight_sharp_nine", "8 bars, sharp-nine V",
+      SC_BAND_STYLE_uk_garage, 4, 2751, 132, 8, 0, 1, 0, 2, { 0, 1 } },
+    { "jungle_home_four_five", "i held, then iv and v",
+      SC_BAND_STYLE_jungle, 3, 2755, 164, 4, 9, 1, 1, 2, { 0, 2 } },
+    { "jungle_two_soft_ninths", "i9 and VImaj9, 2 bars",
+      SC_BAND_STYLE_jungle, 2, 2758, 174, 4, 9, 1, 0, 2, { 1, 3 } },
+    { "jungle_one_dark_chord", "one minor chord, held",
+      SC_BAND_STYLE_jungle, 1, 2760, 172, 4, 9, 4, 0, 2, { 2, 0 } },
+    { "jungle_ninth_steps_down", "i9 and VIImaj7, 2 bars",
+      SC_BAND_STYLE_jungle, 2, 2761, 160, 4, 9, 2, 0, 2, { 3, 1 } },
+    { "jungle_two_bar_step", "i and VII, bar each",
+      SC_BAND_STYLE_jungle, 2, 2763, 166, 2, 9, 1, 0, 2, { 0, 2 } },
+    { "jungle_two_three_float", "ii9-iii7, never home",
+      SC_BAND_STYLE_jungle, 2, 2765, 174, 4, 9, 0, 0, 1, { 1 } },
+    { "jungle_flat_two_over_home", "bII over home bass",
+      SC_BAND_STYLE_jungle, 2, 2767, 172, 4, 9, 4, 0, 2, { 2, 3 } },
+    { "jungle_tritone_drop", "i, tritone in bar 4",
+      SC_BAND_STYLE_jungle, 2, 2769, 174, 4, 9, 4, 0, 1, { 2 } },
+    { "jungle_minors_fall_home", "minors fall to home",
+      SC_BAND_STYLE_jungle, 3, 2771, 170, 4, 9, 1, 0, 2, { 2, 0 } },
+    { "jungle_two_sus_chords", "two sus chords, a step",
+      SC_BAND_STYLE_jungle, 2, 2774, 162, 4, 9, 2, 0, 2, { 3, 1 } },
+    { "jungle_wide_open_six", "i9, VI with raised 4th",
+      SC_BAND_STYLE_jungle, 2, 2776, 158, 8, 9, 1, 0, 1, { 3 } },
+    { "jungle_eight_bar_soul", "8-bar, soft minor turn",
+      SC_BAND_STYLE_jungle, 4, 2778, 174, 8, 9, 1, 0, 1, { 1 } },
+    { "jungle_eight_bar_dub", "8-bar, late VI and v",
+      SC_BAND_STYLE_jungle, 4, 2782, 162, 8, 9, 1, 0, 1, { 0 } },
+    { "electro_late_answers", "i, late bII, late bVII",
+      SC_BAND_STYLE_electro, 4, 2786, 122, 4, 7, 4, 1, 1, { 0 } },
+    { "electro_one_cold_chord", "one minor chord, held",
+      SC_BAND_STYLE_electro, 1, 2790, 132, 4, 7, 1, 0, 3, { 1, 0, 2 } },
+    { "electro_riff_four_chords", "i, then bVII and IV",
+      SC_BAND_STYLE_electro, 3, 2791, 112, 2, 7, 2, 0, 2, { 2, 0 } },
+    { "electro_minor_stab_climbs", "one minor stab, 3 roots",
+      SC_BAND_STYLE_electro, 3, 2794, 138, 2, 7, 1, 0, 2, { 3, 2 } },
+    { "electro_minor_stab_falls", "minor stab steps down",
+      SC_BAND_STYLE_electro, 3, 2797, 140, 4, 7, 1, 0, 1, { 3 } },
+    { "electro_low_six_seven", "i held, bVI-bVII",
+      SC_BAND_STYLE_electro, 3, 2800, 136, 4, 7, 1, 0, 3, { 1, 0, 3 } },
+    { "electro_half_step_over_home", "bII over a home bass",
+      SC_BAND_STYLE_electro, 2, 2803, 126, 2, 7, 4, 0, 2, { 0, 1 } },
+    { "electro_bare_fifths", "bare fifths, i-bIII-IV",
+      SC_BAND_STYLE_electro, 3, 2805, 108, 2, 7, 1, 0, 1, { 2 } },
+    { "electro_minor_neighbours", "i and the i above it",
+      SC_BAND_STYLE_electro, 2, 2808, 144, 2, 7, 4, 0, 2, { 3, 0 } },
+    { "electro_eight_bar_drop", "8 bars, late bVI-bVII",
+      SC_BAND_STYLE_electro, 3, 2810, 124, 8, 7, 1, 0, 4, { 0, 1, 2, 3 } },
+    { "techno_one_minor", "one minor chord, held",
+      SC_BAND_STYLE_techno, 1, 2813, 132, 4, 7, 4, 1, 1, { 0 } },
+    { "techno_minor_seventh_air", "one minor 7th, 8 bars",
+      SC_BAND_STYLE_techno, 1, 2814, 123, 8, 7, 1, 0, 1, { 1 } },
+    { "techno_hanging_fourth", "one 7sus4, no third",
+      SC_BAND_STYLE_techno, 1, 2815, 134, 4, 7, 4, 0, 2, { 2, 1 } },
+    { "techno_fifth_half_step", "bare fifths, up a half",
+      SC_BAND_STYLE_techno, 2, 2816, 145, 4, 7, 4, 0, 2, { 3, 0 } },
+    { "techno_late_flat_two", "i, then bII at the end",
+      SC_BAND_STYLE_techno, 2, 2818, 132, 8, 7, 4, 0, 3, { 0, 3, 2 } },
+    { "techno_fixed_root", "fixed root, moving top",
+      SC_BAND_STYLE_techno, 3, 2820, 132, 4, 7, 4, 0, 2, { 0, 1 } },
+    { "techno_same_shape_down", "minor 7th, whole step",
+      SC_BAND_STYLE_techno, 2, 2823, 123, 4, 7, 1, 0, 2, { 1, 0 } },
+    { "techno_minor_third_jump", "minor 7th, up a third",
+      SC_BAND_STYLE_techno, 2, 2825, 124, 4, 7, 1, 0, 2, { 1, 0 } },
+    { "techno_inner_half_step", "minor 7th with a b9",
+      SC_BAND_STYLE_techno, 1, 2827, 145, 4, 7, 4, 0, 2, { 3, 0 } },
+    { "techno_tritone_switch", "fifths, a tritone apart",
+      SC_BAND_STYLE_techno, 2, 2828, 145, 2, 7, 4, 0, 2, { 3, 0 } },
+    { "techno_sus_slide_down", "sus4, down a step",
+      SC_BAND_STYLE_techno, 2, 2830, 134, 4, 7, 4, 0, 2, { 2, 1 } },
+    { "techno_dark_sixth", "i to a minor bvi",
+      SC_BAND_STYLE_techno, 2, 2832, 130, 8, 7, 1, 0, 2, { 0, 1 } },
+    { "trance_long_lift", "i-VI-III, VII held back",
+      SC_BAND_STYLE_trance, 5, 2834, 138, 8, 9, 1, 1, 1, { 0 } },
+    { "trance_slow_shift", "i add9, four bars, VI-v",
+      SC_BAND_STYLE_trance, 3, 2839, 130, 8, 9, 1, 0, 1, { 1 } },
+    { "trance_half_step_tail", "i, bII for two beats",
+      SC_BAND_STYLE_trance, 2, 2842, 145, 4, 9, 4, 0, 1, { 2 } },
+    { "trance_from_the_four", "iv-VI-i-VII, two bars",
+      SC_BAND_STYLE_trance, 4, 2844, 136, 8, 9, 1, 0, 2, { 3, 0 } },
+    { "trance_climb_to_five", "VI-VII-i, on to v",
+      SC_BAND_STYLE_trance, 4, 2848, 138, 4, 9, 1, 0, 2, { 0, 3 } },
+    { "trance_falls_to_home", "VI-v-i, VII to turn",
+      SC_BAND_STYLE_trance, 4, 2852, 138, 4, 9, 1, 0, 2, { 0, 1 } },
+    { "trance_bright_lift", "I-iii-IV, V suspended",
+      SC_BAND_STYLE_trance, 4, 2856, 138, 4, 0, 0, 0, 2, { 0, 3 } },
+    { "trance_major_five", "i-VI-iv, V opens late",
+      SC_BAND_STYLE_trance, 5, 2860, 136, 8, 9, 1, 0, 2, { 3, 0 } },
+    { "trance_long_road", "four bars a chord",
+      SC_BAND_STYLE_trance, 4, 2865, 130, 16, 9, 1, 0, 1, { 1 } },
+    { "trance_one_note", "one chord, eight bars",
+      SC_BAND_STYLE_trance, 1, 2869, 145, 8, 9, 4, 0, 2, { 2, 1 } },
+    { "trance_dark_steps", "i, then vii, then bII",
+      SC_BAND_STYLE_trance, 3, 2870, 146, 4, 9, 4, 0, 1, { 2 } },
 };
 
 const sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT] = {
@@ -4202,4 +4514,9 @@ const sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT] = {
     [SC_BAND_STYLE_film_score] = { 441, 12 },
     [SC_BAND_STYLE_ambient] = { 453, 12 },
     [SC_BAND_STYLE_boogie] = { 465, 10 },
+    [SC_BAND_STYLE_uk_garage] = { 475, 10 },
+    [SC_BAND_STYLE_jungle] = { 485, 13 },
+    [SC_BAND_STYLE_electro] = { 498, 10 },
+    [SC_BAND_STYLE_techno] = { 508, 12 },
+    [SC_BAND_STYLE_trance] = { 520, 11 },
 };
