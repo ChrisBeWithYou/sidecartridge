@@ -176,7 +176,7 @@ On BARS, South + Up makes the whole loop twice as long and South + Down half as 
 |---|---|
 | Up / Down | Another row |
 | Left / Right | Change it |
-| South | Print, or stop a file that is being saved |
+| South | Print, or stop a file that is being saved. What you played in a live print is always saved to the end |
 | East, or R1 (tap) | Close the page |
 | L1 (tap) | Band page |
 | Start during a live print | Stop it. Hold R1 and play: the melody is in the print. The other buttons do nothing |

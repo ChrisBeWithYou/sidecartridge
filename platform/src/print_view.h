@@ -13,6 +13,7 @@ typedef struct print_status {
     uint64_t      downbeat, end; /* 0 until the engine has begun */
 
     int           saving;     /* a file print is being rendered */
+    int           keeping;    /* it is a live print somebody played in: no button stops it */
     double        saved;      /* 0..1 of it */
     int           result;     /* 1: the last file print is over, with save_result `how` */
     int           how;

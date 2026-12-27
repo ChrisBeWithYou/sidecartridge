@@ -1290,13 +1290,17 @@ static void print_go(app *a)
 {
     const print_page *p = &a->ui.print;
     print_summary sum;
-    if (a->printer.running) {
+    /* until print_keep() has them it needs that print's song, its job and the notes in the engine */
+    const int waiting = a->print_cut && clock_us() - a->cut_us < 1000000u;
+    switch (print_page_press(a->printer.running, a->printer.job.live, waiting)) {
+    case PRINT_PRESS_STOP:
         printer_stop(&a->printer);
         return;
-    }
-    if (a->print_cut && clock_us() - a->cut_us < 1000000u) {
-        printf("print: not yet, the stopped one is still to be saved\n");
-        return; /* print_keep() needs its song, its job and the notes in the engine */
+    case PRINT_PRESS_NOTHING:
+        printf("print: not now, %s\n", waiting ? "the stopped one is still to be saved" : "what was played is being saved");
+        return;
+    case PRINT_PRESS_START:
+        break;
     }
     a->print_cut = 0; /* the sound output has gone: nothing will come of that one */
     print_page_summary(p, song_to_print(a), a->mute_want, sc_style_id(a->band.style),
@@ -1417,6 +1421,7 @@ static void print_service(app *a)
     if (w->has_result && (a->result_row < p->t_row || a->result_nudge < p->t_nudge || !p->open))
         w->has_result = 0;
     a->print.saving = w->running;
+    a->print.keeping = w->running && w->job.live;
     a->print.saved = (double)SDL_AtomicGet(&w->permille) / 1000.0;
     a->print.result = w->has_result;
     a->print.name = w->job.name;
