@@ -238,7 +238,9 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     is at the top right): do the neighbours sound related, and is each style in the family you would look in?
     Press West there on BLUES, HOUSE and REGGAE: does each feel (its name is below the style's) sound like its
     name from the next bar, with the same chords? Then flip on the CHORDS row: the feel beside the style's name
-    changes with the chords. Does a slow feel at a fast tempo, or the other way round, bother you?
+    changes with the chords. The tempo moves only when the new feel is not meant for the one that is playing, and
+    a line at the bottom says so: on BLUES at 112, West to SLOW 12/8 goes to 62. Does it come in together with the
+    feel, and is it a good tempo to start at? After a flip to a slow one, does West bring the old tempo back?
     On the PLAYERS row L2 and R2 do the same with a player's sounds: does one press each way feel the same?
     Result: ____________________
 

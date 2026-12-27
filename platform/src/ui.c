@@ -1409,7 +1409,9 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         stage_layout sl; /* other chords come at the bar line */
         char line[64];
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
-        snprintf(line, sizeof line, "NEXT: %.40s", o.words->name);
+        const int bpm = (int)(edit->tempo_bpm + 0.5f), n = snprintf(line, sizeof line, "NEXT: %.40s", o.words->name);
+        if (bpm != (int)(u->heard.song.tempo_bpm + 0.5f)) /* it comes with them */
+            snprintf(line + n, sizeof line - (size_t)n, ", TEMPO %d", bpm);
         note_draw(&u->g, v.w / 2, sl.feet_y - sl.hit - 36, line);
     } else if (note_shows(u, tnow) && !u->printing && !ui_title(u) && !u->sheet.kind && !pk->open) {
         /* the band page's rows fill the screen: there the hint bar makes room for it */

@@ -1,0 +1,47 @@
+# The tempo and the feels of a style: West on the STYLE row from a fast tempo, each feel heard before the
+# next, and the tempo moves only where the feel does not reach. The log has a "feel:" line for each.
+#   sidecartridge --screen stage --style blues --script feel_tempo_pages.txt
+# faster by hand on the Stage
+100 Up
+200 Up
+300 Up
+500 Start
+900 L1
+1100 Down
+2000 shot ftempo-01-shuffle.bmp
+# slow 12/8 does not reach there: the line says so, and it comes in with the feel
+4000 West
+4300 shot ftempo-02-slow-asked.bmp
+9500 shot ftempo-03-slow-heard.bmp
+# the rhumba: up again
+9700 West
+10000 shot ftempo-04-rhumba-asked.bmp
+16000 shot ftempo-05-rhumba-heard.bmp
+# straight 8s reach that tempo: nothing moves, nothing is said
+16200 West
+16500 shot ftempo-06-straight-stays.bmp
+# jump
+20000 West
+20300 shot ftempo-07-jump-asked.bmp
+25000 shot ftempo-08-jump-heard.bmp
+# round the end, to the shuffle
+25200 West
+# quickly past the slow one within a bar: it was never heard, so the tempo stays
+31000 West
+31150 West
+31400 shot ftempo-09-passed.bmp
+# the CHORDS row: flip to a slow one, and back in one press
+36000 Down
+36300 Right
+36500 Right
+36750 shot ftempo-10-flipped.bmp
+42000 shot ftempo-11-flipped-heard.bmp
+42200 West
+42450 shot ftempo-12-back.bmp
+# the Stage: the name and the tempo in one line
+48000 L1
+48600 Select+
+48700 Down
+48800 Down
+49000 Select-
+49200 shot ftempo-13-stage.bmp

@@ -101,6 +101,7 @@ add_executable(sidecartridge
   src/chords_shape.c
   src/chords_view.c
   src/band_state.c
+  src/feel_tempo.c
   src/follow.c
   src/from_top.c
   src/song_session.c
@@ -307,6 +308,16 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_feels PRIVATE m)
   endif()
   add_test(NAME test_feels COMMAND test_feels)
+
+  # When the tempo moves with the feel, and what brings it back. No SDL.
+  add_executable(test_feel_tempo tests/test_feel_tempo.c src/feel_tempo.c src/follow.c src/band_state.c
+    src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c src/font.c src/font_data.c)
+  target_include_directories(test_feel_tempo PRIVATE src ${PROJECT_SOURCE_DIR}/tests)
+  target_link_libraries(test_feel_tempo PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_feel_tempo PRIVATE m)
+  endif()
+  add_test(NAME test_feel_tempo COMMAND test_feel_tempo)
 
   # Which changes make the band start the loop from its first chord. No SDL.
   add_executable(test_from_top_flag tests/test_from_top_flag.c src/from_top.c src/follow.c src/chord_edit.c)
