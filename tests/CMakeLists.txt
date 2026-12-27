@@ -129,8 +129,8 @@ if(TARGET sc_hit)
   set(wrong_sign 1 0 0 -1 4)
   set(wrong_frames 1 0 0 60000 0)
   foreach(w engine text kit drum velocity tail sign frames)
-    add_test(NAME test_hit_wrong_${w} COMMAND sc_hit ${wrong_${w}})
-    set_tests_properties(test_hit_wrong_${w} PROPERTIES PASS_REGULAR_EXPRESSION "sc_hit: [A-Z]+ is ")
+    add_test(NAME test_hit_wrong_${w} COMMAND ${CMAKE_COMMAND} "-DSAYS=sc_hit: [A-Z]+ is "
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_refusal.cmake -- ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:sc_hit> ${wrong_${w}})
   endforeach()
 endif()
 
