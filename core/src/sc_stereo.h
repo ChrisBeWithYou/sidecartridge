@@ -23,6 +23,9 @@
  *    so the two never have to match.
  *  - One on the whole mix (sc_tape.c, sc_vinyl.c): run it on the middle and on the side after the low
  *    cut, both with the same moving delay. Noise: one source for the middle, another for the side.
+ *  - Hardware mode (sc_hardware.c) has a third way to the side beside `pan` and `apart`: a seat wired to
+ *    one speaker. It joins the side behind the low cut, because half a bass note in the other speaker
+ *    is not one side; the middle is not touched, so the first rule holds.
  *  - A state must forget in a bounded time or be a function of the position in the loop; a
  *    recursive filter on the side would keep passes of a loop from being equal.
  */

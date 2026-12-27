@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #define SONG_FORMAT_MAJOR 1
-#define SONG_FORMAT_MINOR 0
+#define SONG_FORMAT_MINOR 1 /* 1.1: hardware, [kept-chords] */
 #define SONG_NAME_MAX     64     /* bytes of UTF-8, NUL included */
 #define SONG_TEXT_MAX     32768  /* no song file is longer; a full one takes less than half */
 #define SONG_LINE_MAX     255

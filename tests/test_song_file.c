@@ -29,7 +29,7 @@ static uint32_t rnd(uint32_t seed, uint32_t n) { return sc_note_hash(seed, 0, n,
 /* Everything but the padding. */
 static bool same_song(const sc_song *a, const sc_song *b)
 {
-    bool same = memcmp(a, b, offsetof(sc_song, swing_ease) + 1) == 0 && a->seed == b->seed &&
+    bool same = memcmp(a, b, offsetof(sc_song, hardware) + 1) == 0 && a->seed == b->seed &&
                 memcmp(a->chords, b->chords, sizeof a->chords) == 0 && a->frames_sig == b->frames_sig &&
                 memcmp(a->frames, b->frames, sizeof a->frames) == 0;
     const size_t from = offsetof(sc_seat, level), to = offsetof(sc_seat, spread) + 1;
@@ -143,6 +143,7 @@ static void test_every_field(test_engine *t)
     s->space = 45;
     s->drums_next = 1;
     s->swing_ease = 1;
+    s->hardware = 1;
     s->seed = 0xFEDCBA9876543210ull;
     s->chord_count = 1;
     const sc_slot f = { 5, SC_ACC_FLAT, 1, 0, SC_TRIAD_SUS4, SC_SEV_MAJ7, 0xFF, 7 };
@@ -443,7 +444,7 @@ static void test_versions(void)
     /* an earlier file without the newest settings plays as songs did before there were any */
     CHECK(reads(&d, HEAD CHORDS "end\n") && g_rep.warnings == 0);
     CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 &&
-          d.song.tape == 0 && d.song.vinyl == 0 && d.band.muted == 0 && d.song.swing_pct == 50 &&
+          d.song.tape == 0 && d.song.vinyl == 0 && d.song.hardware == 0 && d.band.muted == 0 && d.song.swing_pct == 50 &&
           d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
 }
 

@@ -119,6 +119,13 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
     return v;
 }
 
+void sc_voice_set_hardware(sc_voice *v, bool on)
+{
+    v->hardware = on ? 1u : 0u;
+    if (v->api->set_hardware)
+        v->api->set_hardware(v->state.bytes, on);
+}
+
 void sc_voice_release(sc_voice_pool *p, sc_voice *v)
 {
     if (!v->active || v->released)

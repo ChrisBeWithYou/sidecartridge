@@ -22,6 +22,9 @@ typedef struct band_state {
     int        feel;                     /* which of the style's feels */
     int        drums_next;               /* the newer parts, where a feel has some */
     int        tape, vinyl;              /* 0..100; no button sets them yet, a file may */
+    int        hardware;                 /* the old chips as they were heard (sc_song.hardware). Off from
+                                            band_init(): who begins a new song switches it on, and a
+                                            file without it means off */
     int        engine;                   /* sc_engine_id for every seat */
     int8_t     chair_role[SC_MAX_SEATS]; /* a role, or one of the two above */
     sound_pick sounds[SC_MAX_SEATS];     /* by chair, each for one style (picker.h) */

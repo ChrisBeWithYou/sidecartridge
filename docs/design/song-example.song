@@ -1,4 +1,4 @@
-sidecartridge song 1.0
+sidecartridge song 1.1
 name = Rainy street
 key = C minor
 style = soul
@@ -13,6 +13,7 @@ space = 0
 width = 60
 tape = 0
 vinyl = 0
+hardware = no
 seed = 0x5eed
 
 [chords]

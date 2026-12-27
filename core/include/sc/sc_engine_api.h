@@ -33,6 +33,20 @@ typedef struct sc_engine_api {
     /* Adds `frames` mono samples into buf. Returns false once the voice is silent
      * and can be reused. */
     bool (*render)(void *vs, float *buf, uint32_t frames);
+    /* Hardware mode (sc_song.hardware) for the note that has just begun, or NULL for an engine that
+     * sounds the same in it. Called once per note, right after note_on and before its first frame,
+     * with false as well as true, also on a voice taken from another note. It is fixed for the life of
+     * the note: a song that switches the mode is heard in the notes after it. False must be, to the last
+     * bit, the sound of an engine that has no such function.
+     *
+     * What a voice may do with it: put its own output through the chip's converter and filter, in
+     * render(), last, on the voice alone. The core pans, sums and levels after that, so a hard-panned
+     * voice stays clean of the others. The steps are relative to a full-level voice and may follow the
+     * patch and the velocity, never the seat's level, which the voice does not know. Silence in must
+     * be true zeros out, and a finished voice must reach them, or it is never free again. No state that
+     * outlives the note, nothing that depends on the block size, nothing random that is not a function of
+     * the note. */
+    void (*set_hardware)(void *vs, bool on);
 } sc_engine_api;
 
 typedef struct sc_character_api {
@@ -41,6 +55,12 @@ typedef struct sc_character_api {
     void (*init)(void *cs, uint32_t sample_rate);
     /* Processes one seat's mono mix in place. */
     void (*process)(void *cs, float *buf, uint32_t frames);
+    /* Hardware mode for the seat, or NULL. After init() it is off. Called when it changes, between two
+     * calls of process() and possibly while the seat sounds: keep the filter's memory and change only its
+     * settings, or it clicks. A seat's side has a state of its own and is told too. Off must be the
+     * sound of a character without this function. Steps and other bends belong in the voice: middle
+     * and side come through here apart. */
+    void (*set_hardware)(void *cs, bool on);
 } sc_character_api;
 
 const sc_engine_api    *sc_engine_api_get(uint8_t engine_id);

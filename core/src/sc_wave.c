@@ -887,5 +887,6 @@ const sc_engine_api sc_wave_engine = {
     wave_note_on,
     wave_note_off,
     wave_set_macro,
-    wave_render
+    wave_render,
+    NULL /* set_hardware */
 };

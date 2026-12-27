@@ -1115,7 +1115,8 @@ const sc_engine_api sc_sid_engine = {
     sid_note_on,
     sid_note_off,
     sid_set_macro,
-    sid_render
+    sid_render,
+    NULL /* set_hardware */
 };
 
 /* ---- Native character: the way out ----------------------------------------------------
@@ -1165,5 +1166,6 @@ const sc_character_api sc_sid_character = {
     "sid native",
     sizeof(sid_char),
     sid_char_init,
-    sid_char_process
+    sid_char_process,
+    NULL /* set_hardware */
 };

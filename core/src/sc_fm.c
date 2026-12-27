@@ -701,7 +701,8 @@ const sc_engine_api sc_fm_engine = {
     fm_note_on,
     fm_note_off,
     fm_set_macro,
-    fm_render
+    fm_render,
+    NULL /* set_hardware */
 };
 
 /* ---- Native character: the converter and the filter behind it ------------------------
@@ -754,5 +755,6 @@ const sc_character_api sc_fm_character = {
     "fm native",
     sizeof(fm_char),
     fm_char_init,
-    fm_char_process
+    fm_char_process,
+    NULL /* set_hardware */
 };

@@ -4,7 +4,10 @@
  * A song amount is an offset from the seats' own settings: 0 leaves them exactly as they are,
  * -100 takes the effect away, and 100 brings every seat up to k_full. A seat that is already past
  * that stays where it is. So "more" also works in a style that starts dry, and a song from before
- * these fields existed, where they are 0, does not change. */
+ * these fields existed, where they are 0, does not change.
+ *
+ * In hardware mode a seat on an old chip has no filter and no room (sc_hardware.c), and the homes count
+ * only what can be heard: SPACE is then the echo alone, and TONE has nothing to do. */
 #include "sc_amounts.h"
 #include "sc_internal.h"
 #include "band_tables.h"
@@ -80,6 +83,8 @@ static float scaled(int own, int most, int song)
 float sc__seat_tone(const sc_song *song, int seat)
 {
     const sc_seat *st = &song->seats[seat];
+    if (sc__hardware(song, seat))
+        return 0.0f;
     return scaled(st->tone, full(st)->tone, song->tone);
 }
 
@@ -92,6 +97,8 @@ float sc__seat_echo(const sc_song *song, int seat)
 float sc__seat_room(const sc_song *song, int seat)
 {
     const sc_seat *st = &song->seats[seat];
+    if (sc__hardware(song, seat))
+        return 0.0f;
     const float asked = scaled(st->room, full(st)->room, song->space);
     if (st->role != SC_SEAT_DRUMS || asked == 0.0f)
         return asked;
@@ -126,7 +133,7 @@ uint8_t sc_song_space_home(const sc_song *song)
     int most = 0;
     for (int i = 0; song && i < SC_MAX_SEATS; ++i) {
         const sc_seat *st = &song->seats[i];
-        const int echo = share(st->echo, full(st)->echo), room = share(st->room, full(st)->room);
+        const int echo = share(st->echo, full(st)->echo), room = sc__hardware(song, i) ? 0 : share(st->room, full(st)->room);
         most = echo > most ? echo : most;
         most = room > most ? room : most;
     }
@@ -137,7 +144,7 @@ uint8_t sc_song_tone_home(const sc_song *song)
 {
     int most = 0;
     for (int i = 0; song && i < SC_MAX_SEATS; ++i) {
-        const int tone = share(song->seats[i].tone, full(&song->seats[i])->tone);
+        const int tone = sc__hardware(song, i) ? 0 : share(song->seats[i].tone, full(&song->seats[i])->tone);
         most = tone > most ? tone : most;
     }
     return (uint8_t)most;

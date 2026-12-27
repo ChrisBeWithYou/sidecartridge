@@ -1,6 +1,6 @@
 # Song files
 
-Status: specification, format version 1.0. The code is `tools/song/` (`song_file.h`), shared by the
+Status: specification, format version 1.1. The code is `tools/song/` (`song_file.h`), shared by the
 application and `sc_render`; `tests/test_song_file.c` tests it. A complete example is
 [song-example.song](song-example.song). That test loads it and checks that saving it again gives the
 same bytes.
@@ -12,7 +12,7 @@ names end in `.song`.
 ## 1. The file
 
 ```
-sidecartridge song 1.0
+sidecartridge song 1.1
 name = Rainy street
 key = C minor
 style = soul
@@ -85,6 +85,10 @@ version is known and `finish()` where the whole file has been read.
 
 The number of chords went from 16 to 32 before any file was given out, so the version stayed 1.0.
 
+| Version | New |
+|---|---|
+| 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept |
+
 ## 4. Every field
 
 "Stored" fields of `sc_song` come back exactly, unless they were out of range. Then what the engine
@@ -104,6 +108,7 @@ makes of them is stored (it takes a pan of 120 for 100).
 | `tone`, `space` | `tone`, `space` | -100 to 100 | 0 |
 | `width` | `width` | 0 to 100 | 0 |
 | `tape`, `vinyl` | `tape`, `vinyl` | 0 to 100; 0 is off | 0 |
+| `hardware` | `hardware` | yes, no. Hardware mode: the old chips as they were heard, without our effects. The seats' own amounts and places are stored as they are and wait for `no` | no |
 | `seed` | `seed` | 0x and up to 16 digits. The engine does not read it yet; it is there for later | 0x5eed |
 | `chords`, `chord_count` | `[chords]` | One `chord` line each (4.2) | required, may be empty |
 | `seats` | `[seat N]` | 4.3 | empty seats |
@@ -275,7 +280,7 @@ with the reason, and names ending in `.song.txt`, which it does not load.
 
 - `--song FILE` renders a saved song. Options given with it change it, wherever they stand on the
   line: `--engine`, `--bpm`, `--prog`, `--comp`, `--richness`, `--echo`, `--ensemble`, `--width`,
-  `--tone`, `--sweep`, `--room`, `--song-tone`, `--space`, `--voice`, `--drums` and `--take`.
+  `--tone`, `--sweep`, `--room`, `--song-tone`, `--space`, `--hardware`, `--voice`, `--drums` and `--take`.
 - `--style`, `--tier`, `--feel`, `--drums-next`, `--sounds` and `--kit` are refused with it. They set
   up another band, and it would be a guess which of the song's own settings should survive that.
 - `--take N` is take N of the song, whichever take was saved. Without it the saved take is rendered.

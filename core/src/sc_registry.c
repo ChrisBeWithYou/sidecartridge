@@ -20,7 +20,7 @@ static void clean_process(void *cs, float *buf, uint32_t frames)
 }
 
 const sc_character_api sc_clean_character = {
-    "clean", 0, clean_init, clean_process
+    "clean", 0, clean_init, clean_process, NULL
 };
 
 static const sc_engine_api *const k_engines[SC_ENGINE_COUNT] = {
