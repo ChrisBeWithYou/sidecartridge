@@ -392,7 +392,7 @@ void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl
     int max = SC_BAND_BASS_MAX_NOTES, n = 0;
     sc_band_rng rng;
     sc_band_rng_seed(&rng, seed);
-    memset(plan, 0, sizeof *plan);
+    plan->count = 0;
     if (figure >= SC_BAND_BASS_COUNT)
         return;
 
@@ -428,7 +428,11 @@ void sc_band_bass_tie(sc_band_bass_plan *plan, const sc_band_timeline *tl)
     const bool wrapped = tl->count > 0 && (tl->win[tl->count - 1].flags & SC_BAND_WIN_WRAPPED);
     const int64_t early = wrapped ? tl->win[tl->count - 1].start : INT64_MAX; /* the first chord again */
     int n = 0; /* notes kept */
-    for (int i = 0; i < plan->count; ++i) {
+    while (n < plan->count && !(plan->note[n].hold & SC_BAND_B_TIE))
+        ++n; /* nothing changes before the first tied one, and most lines have none */
+    if (n == plan->count)
+        return;
+    for (int i = n; i < plan->count; ++i) {
         const sc_band_bass_note b = plan->note[i];
         sc_band_bass_note *last = n > 0 ? &plan->note[n - 1] : NULL;
         if (last && (last->hold & SC_BAND_B_TIE)) {
@@ -457,7 +461,7 @@ void sc_band_bass_join(sc_band_bass_plan *plan, int32_t total_ticks)
         sc_band_bass_note *b = &plan->note[i];
         if (!b->slide_len || b->slide != SC_BAND_SLIDE_PREV)
             continue;
-        sc_band_bass_note *was = &plan->note[(i + plan->count - 1) % plan->count];
+        sc_band_bass_note *was = &plan->note[i > 0 ? i - 1 : plan->count - 1];
         const int32_t since = i > 0 ? b->tick - was->tick : b->tick - was->tick + total_ticks;
         const int32_t gap = since - was->length;
         b->slide = (int8_t)(was->pitch - b->pitch); /* the register is two octaves */

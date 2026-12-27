@@ -41,6 +41,9 @@ int sc_band_form_like(int bar, int bars);
 void sc_band_take_variants(uint8_t pattern, uint32_t seed, uint8_t seat, int32_t total_ticks,
                            uint8_t out[SC_MAX_LOOP_BARS]);
 
+/* The rows of the chords and bass moves are sorted by pattern: a take finds those of its own by that. */
+bool sc_band_moves_in_order(void);
+
 /* The moves of one take, laid out by the form. */
 void sc_band_take_comp(sc_band_comp_edits *out, uint8_t pattern, uint32_t seed, uint8_t seat,
                        const sc_band_timeline *tl);

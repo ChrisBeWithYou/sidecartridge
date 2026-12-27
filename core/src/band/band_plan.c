@@ -7,6 +7,7 @@
 #include "band_theory.h"
 #include "sc_chord_model.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #define PIN_LO 60 /* a pinned top note is folded into this range */
@@ -380,8 +381,12 @@ static bool chords_voicing(const sc_band_plan *plan, int chords_seat, int slot,
     return out->count > 0;
 }
 
+#define PAD_MADE 4 /* pads remembered, with one chord all through */
+
 static void build_pad(sc_band_plan *plan, const sc_song *song, int seat)
 {
+    struct { sc_band_voicing comp, pad; } made[PAD_MADE];
+    int mades = 0;
     int chords_seat = sc_song_find_seat(song, SC_SEAT_CHORDS);
     int richness = sc_seat_richness(song, seat);
     for (int i = 0; i < plan->tl.count; ++i) {
@@ -389,11 +394,21 @@ static void build_pad(sc_band_plan *plan, const sc_song *song, int seat)
         if (w->flags & SC_BAND_WIN_WRAPPED)
             continue;
         const sc_harmony_frame *f = &song->frames[w->slot];
+        sc_band_voicing comp, pad;
+        bool has_comp = chords_voicing(plan, chords_seat, w->slot, &comp);
+        if (!has_comp)
+            comp.count = 0;
+        const sc_band_voicing clear_of = comp;
+        int k_made = 0;
+        while (k_made < mades && !same_voicing(&made[k_made].comp, &comp))
+            ++k_made;
+        if (k_made < mades) { /* the chords are all that could make a difference */
+            plan->seat[seat].voicing[w->slot] = made[k_made].pad;
+            continue;
+        }
         uint8_t iv[SC_BAND_MAX_TONES];
         uint16_t allowed;
         int n = chord_tones(f, richness, iv, &allowed);
-        sc_band_voicing comp, pad;
-        bool has_comp = chords_voicing(plan, chords_seat, w->slot, &comp);
         sc_band_voice_pad(f->root_pc, iv, n, has_comp ? &comp : NULL, &pad);
         if (pad.count == 0) { /* the comp has them all: its voices above the lowest */
             if (!has_comp)
@@ -414,6 +429,10 @@ static void build_pad(sc_band_plan *plan, const sc_song *song, int seat)
             pad = r;
         }
         plan->seat[seat].voicing[w->slot] = pad;
+        if (plan->tl.same && mades < PAD_MADE) {
+            made[mades].comp = clear_of;
+            made[mades++].pad = pad;
+        }
     }
 }
 
@@ -774,8 +793,12 @@ static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan 
         if (like) {
             for (const int here = b->tick / SC_TICKS_PER_BAR; bar < here;)
                 start[++bar] = k;
-            if (like[bar] != bar) {
-                b->pitch = line->note[start[like[bar]] + k - start[bar]].pitch;
+            if (like[bar] != bar) { /* the whole bar at once; `first` is 0 here */
+                const int32_t end = (bar + 1) * SC_TICKS_PER_BAR;
+                const sc_band_bass_note *from = &line->note[start[like[bar]]];
+                for (; k < line->count && line->note[k].tick < end; ++k)
+                    line->note[k].pitch = (from++)->pitch;
+                --k;
                 continue;
             }
         }
@@ -935,12 +958,23 @@ static int64_t played_tick(const sc_song *song, int swing, bool triplets, int64_
          : eases(song) ? sc_band_triplet_tick(tick, swing) : tick;
 }
 
+/* Somebody in a held chord's plan plays the placeholder, or the pads look there for the chords. */
+static bool wants_placeholder(const sc_band_plan *plan, const sc_song *song, int keys)
+{
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        const uint8_t role = song->seats[p].role;
+        if (plan->seat[p].play == SC_BAND_PLAY_PLACEHOLDER &&
+            (p == keys || (song->seats[p].enabled && role != SC_SEAT_DRUMS && role != SC_SEAT_LEAD)))
+            return true;
+    }
+    return false;
+}
+
 static void plan_build(sc_band_plan *plan, const sc_song *song, bool same)
 {
-    memset(plan, 0, sizeof *plan);
-    if (same)
-        sc_harmony_plan_build_same(&plan->placeholder, song);
-    else
+    memset(plan, 0, offsetof(sc_band_plan, bass));
+    memset(plan->bass_seed, 0, sizeof *plan - offsetof(sc_band_plan, bass_seed));
+    if (!same)
         sc_harmony_plan_build(&plan->placeholder, song);
     sc_band_timeline_build(&plan->tl, song);
     plan->tl.same = same;
@@ -1015,6 +1049,8 @@ static void plan_build(sc_band_plan *plan, const sc_song *song, bool same)
                 sp->drone = (uint8_t)sc_band_pc_at_or_above(key_note(song, entry == 2), DRONE_LO);
         }
     }
+    if (same && wants_placeholder(plan, song, keys))
+        sc_harmony_plan_build_same(&plan->placeholder, song);
     for (int p = 0; p < SC_MAX_SEATS; ++p)
         if (plan->seat[p].play == SC_BAND_PLAY_COMP && plan->seat[p].second) {
             build_second(plan, song, p);
