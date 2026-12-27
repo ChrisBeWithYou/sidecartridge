@@ -164,10 +164,10 @@ length of the loop is the sum of the chords' lengths, at most 32 bars, and is no
 | `feel.loose_ms`, `.strum_ms` | `loose`, `strum` | 0 to 255 | 0 |
 | `feel.arp_rate` | `arp-rate` | 10 to 120 notes a second, for a chord that one voice runs through, or `chip` for a frame of the engine's own chip | `chip` |
 | `feel.strum_dir` | `strum-direction` | `up`, `down`, `alternate` | `up` |
-| `feel.accent_shape` | `accent-shape` | 0 to 255. Not read by the engine yet, like the two marked * | 0 |
+| `feel.accent_shape` | `accent-shape` | 0 to 255: how a pitched seat spreads its strength over the bar and the phrase (`sc_accent_shape`: 1 steady, 2 pocket, 3 swing, 4 off-beat, 5 clave, 6 singing, 7 machine). 0 and higher values: as the pattern is written, which is what songs saved before this have | 0 |
 | `feel.accent_depth` | `accent-depth` | 0 to 100 | 0 |
-| `feel.balance` * | `balance` | 0 to 100 | 0 |
-| `feel.anticipate` * | `anticipate` | yes, no | no |
+| `feel.balance` | `balance` | 0 to 100, how far the top note of a chord stands out. Only read with an `accent-shape` | 0 |
+| `feel.anticipate` | `anticipate` | yes, no. Not read by the engine yet | no |
 | `feel.length_pct` | `length` | 0 to 120; 0 counts as 100 | 0 |
 | `feel.voicing` | `voicing` | 0 to 6 | 0 |
 | `feel.busy` | `busy` | 0 to 100, or `bare` | 0 |

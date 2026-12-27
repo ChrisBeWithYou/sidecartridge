@@ -14,6 +14,7 @@
 #include "band_bass.h"
 #include "band_comp.h"
 #include "band_drums.h"
+#include "band_dynamics.h"
 #include "band_takes.h"
 #include "band_timeline.h"
 #include "band_touch.h"
@@ -52,6 +53,7 @@ typedef struct sc_band_seat_plan {
         sc_band_bare_drums bare;
     } take;                                 /* the form of the loop and what this take changes */
     sc_band_touch touch;
+    sc_band_dynamics dynamics; /* every pitched player: how hard each note is struck */
     uint8_t arps;           /* the part is one for the fast chip arpeggio: chords come from one voice */
 } sc_band_seat_plan;
 
