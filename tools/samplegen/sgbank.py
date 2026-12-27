@@ -9,11 +9,12 @@ import re
 from pathlib import Path
 
 NO_LOOP = 0xFFFFFFFF
-KINDS = {"SC_SMP_SUSTAIN": "sustain", "SC_SMP_DECAY": "decay", "SC_SMP_KIT": "kit"}
+KINDS = {"SC_SMP_SUSTAIN": "sustain", "SC_SMP_DECAY": "decay", "SC_SMP_KIT": "kit",
+         "SC_SMP_ONESHOT": "oneshot"}
 
 _ARRAY = re.compile(r"const uint8_t (sc_smp_d_([a-z0-9_]+))\[(\d+)\] = \{([^}]*)\};")
 _ZONE = re.compile(r"\{ (sc_smp_d_[a-z0-9_]+), (\d+)u, (\d+|SC_SMP_NO_LOOP)u?, (\d+)u, "
-                   r"(\d+), (\d+), (\d+), 0, (-?\d+), 0 \},")
+                   r"(\d+), (\d+), (\d+), 0, (-?\d+), (-?\d+) \},")
 _INSTRUMENT = re.compile(r'\{ "([^"]*)", (\d+), (\d+), (SC_SMP_[A-Z]+), (SC_SMP_CREDIT_[A-Z]+), '
                          r'(\d+|SC_SMP_NO_CREDIT), \{ 0, 0 \} \},')
 CREDITS = {"SC_SMP_CREDIT_NONE": "none", "SC_SMP_CREDIT_COURTESY": "courtesy",
@@ -60,7 +61,7 @@ def read_bank(data_dir: Path) -> dict:
             "loop_block": None if m.group(3) == "SC_SMP_NO_LOOP" else int(m.group(3)),
             "rate_q16": int(m.group(4)),
             "root_key": int(m.group(5)), "key_lo": int(m.group(6)), "key_hi": int(m.group(7)),
-            "decay_cb_s": int(m.group(8)),
+            "decay_cb_s": int(m.group(8)), "level_cb": int(m.group(9)),
         })
     instruments = []
     for m in _INSTRUMENT.finditer(_body(bank, "const sc_smp_instrument sc_smp_instruments")):

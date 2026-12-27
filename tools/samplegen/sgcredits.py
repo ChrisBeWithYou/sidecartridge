@@ -221,7 +221,9 @@ def changes(man: dict, sid: str) -> str:
 
 
 def used_in(man: dict, sid: str) -> list[str]:
-    return [i["name"] for i in man["instruments"] if i["source"] == sid]
+    """The instruments with samples of a source, those mixed here from it and others included."""
+    return [i["name"] for i in man["instruments"]
+            if i["source"] == sid or sid in man["sources"][i["source"]].get("made_of", ())]
 
 
 def credit_line(man: dict, sid: str, cred: dict, name: str) -> str:

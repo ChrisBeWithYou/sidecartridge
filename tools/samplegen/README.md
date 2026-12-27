@@ -2,8 +2,7 @@
 
 Makes the sample data for the 16-bit sampler engine: from freely licensed recordings to
 4-bit block data in `core/src/samples/`, with a manifest row and a saved licence text for
-every sample, and a credit where one is due. The engine is not here yet; this is the
-tooling, the first set of data and the checks that come before it.
+every sample, and a credit where one is due. The engine is `core/src/sc_sampler.c`.
 
 The rule for what may ship is in `third_party/samples/README.md`: public domain (CC0 1.0)
 or attribution alone (CC BY 3.0 or 4.0), stated by the source itself, with the proof kept.
@@ -15,6 +14,7 @@ The format of the data is in `FORMAT.md`.
 |---|---|
 | `fetch.py` | downloads originals and licence texts into the cache, applies the licence gate |
 | `probe.py` | prints what an original is: format, onset, level over time, pitch, channel likeness |
+| `own.py`, `own_note.c` | make the originals nobody recorded: notes of our own engines, and sections mixed from single players |
 | `process.py` | original to shipped data; writes the C tables, the manifest and the notices |
 | `verify.py` | checks the shipped data against the manifest, the notices and the format |
 | `listen.py` | renders listening files from the shipped data |
@@ -28,6 +28,7 @@ The format of the data is in `FORMAT.md`.
 | `ccheck/` | a C decoder written from `FORMAT.md`, to prove the page is enough |
 | `third_party/samples/sources.toml` | the sources: our ids, class, credit duty, pinned revisions, the sentences required |
 | `third_party/samples/recipe.toml` | every parameter of every zone; originals by SHA-256 |
+| `third_party/samples/own.toml` | which public-domain notes our sections are mixed from, by SHA-256 |
 | `third_party/samples/credits.toml` | creator and links of each credited source, as its owner writes them, and where its title stands in its saved text |
 | `third_party/samples/manifest.json`, `MANIFEST.md` | generated: one row per shipped sample |
 | `third_party/samples/CREDITS.md` | generated: the credits |
@@ -47,7 +48,7 @@ by courtesy.
 - Python 3.11 or later (for `tomllib`).
 - `verify.py` and `sgbank.py`: the standard library only.
 - `process.py`, `listen.py`, `probe.py`, `test_codec.py`, `test_process.py`: numpy.
-- Originals in FLAC (six of the ten sources): the `soundfile` package, which brings
+- Originals in FLAC (about half of the sources): the `soundfile` package, which brings
   libsndfile. WAV originals are read with the standard `wave` module. Without `soundfile`
   the tools stop with a message; they never run an external program to decode audio.
 - `fetch.py`: the standard library only (`urllib`).
@@ -66,8 +67,11 @@ default, or `--cache DIR`, or the `SC_SAMPLE_CACHE` environment variable. Run Py
 `-I` (isolated mode) for everything that reads downloaded files.
 
     # 1. originals and licence texts (network; needs the private map, see below;
-    #    134 originals and 30 licence files, 168 MB)
+    #    some 260 originals with their licence texts, about 400 MB)
     python -I tools/samplegen/fetch.py
+
+    # our own originals: notes of our engines and mixes of the ones just fetched
+    python -I tools/samplegen/own.py --note build/win/tools/samplegen/Release/sc_own_note.exe
 
     # 2. the data, the manifest, the credits and the notices (no network; a few minutes)
     python -I tools/samplegen/process.py

@@ -13,54 +13,23 @@ requires credit the program itself carries a short line (creator, licence, and t
 name of this file); a credit given at a maker's request is here only. The titles
 stand here and in the sources' own texts under `licenses/`, and nowhere else.
 
-## Credit required
-
-Under an attribution licence, which allows any use, commercial too, and changes, as
-long as credit is given. Whoever passes these samples on, or a recording made with
-them, passes the credit line on too.
-
-### Reed piano
-
-- Title: Wurlitzer EP200 Electric Piano v1.1 (16-May-1999)
-- Creator: Greg Sullivan, http://www.sullivang.net/
-- Also: mapped and converted to FLAC by kinwie
-- Source: https://github.com/sfzinstruments/GregSullivan.E-Pianos at revision `8c3e581acda3594b553948ff0222d4f84a698376`
-- Licence: [Creative Commons Attribution 3.0 Unported](https://creativecommons.org/licenses/by/3.0/). The text as the source gives it, with its disclaimer of warranties, is in `licenses/reed-piano-set/`.
-- Changes made: 8 samples taken; reduced to one channel, trimmed, resampled to 16 to 28 kHz and tuned, looped with a crossfade, levelled and re-encoded as 4-bit blocks.
-- Our source id: `reed-piano-set`
-
-Credit line:
-
-> "Wurlitzer EP200 Electric Piano v1.1 (16-May-1999)" by Greg Sullivan (http://www.sullivang.net/), mapped and converted to FLAC by kinwie. Source: https://github.com/sfzinstruments/GregSullivan.E-Pianos. Licensed under Creative Commons Attribution 3.0 Unported (https://creativecommons.org/licenses/by/3.0/), without warranty. Changes made: 8 samples taken; reduced to one channel, trimmed, resampled to 16 to 28 kHz and tuned, looped with a crossfade, levelled and re-encoded as 4-bit blocks. Used in: Reed piano.
-
-In the program:
-
-> Samples by Greg Sullivan. Licence: Creative Commons Attribution 3.0 Unported (https://creativecommons.org/licenses/by/3.0/). Full credit: CREDITS.md, shipped with the app.
-
-What the source says, from `licenses/reed-piano-set/README.md`, unmodified:
-
-```
-This repository contains 3 piano instruments made by
-[Greg Sullivan], with the author permission with the request for attribution.
-```
-
 ## Credit given at the maker's request
 
 Public domain: nothing is required. The maker asks for credit and we give it.
 
-### String section, Violin, Trumpet, Trombone, Horn, Flute, Clarinet
+### String section, Violin, Trumpet, Trombone, Horn, Flute, Clarinet, Oboe, Tuba, Brass section, Sax section, Low string section, Short strings, Plucked strings, Orchestra hit
 
 - Title: VS Chamber Orchestra: Community Edition
 - Creator: Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell
 - Source: https://github.com/sgossner/VSCO-2-CE at revision `440300901dfe9275fd84e0b7763af1f8443ae62e`
 - Homepage: https://versilian-studios.com/vsco-community/
 - Licence: [Creative Commons CC0 1.0 Universal](https://creativecommons.org/publicdomain/zero/1.0/). The text as the source gives it, with its disclaimer of warranties, is in `licenses/chamber-orchestra/`.
-- Changes made: 36 samples taken; reduced to one channel, trimmed, resampled to 16 to 32 kHz and tuned, looped with a crossfade, levelled and re-encoded as 4-bit blocks.
+- Changes made: 62 samples taken; reduced to one channel, trimmed, resampled to 16 to 32 kHz and tuned, looped with a crossfade (48 of them), levelled and re-encoded as 4-bit blocks.
 - Our source id: `chamber-orchestra`
 
 Credit line:
 
-> "VS Chamber Orchestra: Community Edition" by Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell. Source: https://github.com/sgossner/VSCO-2-CE. Homepage: https://versilian-studios.com/vsco-community/. Dedicated to the public domain under Creative Commons CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/); credited at the maker's request. Changes made: 36 samples taken; reduced to one channel, trimmed, resampled to 16 to 32 kHz and tuned, looped with a crossfade, levelled and re-encoded as 4-bit blocks. Used in: String section, Violin, Trumpet, Trombone, Horn, Flute, Clarinet.
+> "VS Chamber Orchestra: Community Edition" by Versilian Studios/Sam Gossner, and/or Ivy Audio/Simon Dalzell. Source: https://github.com/sgossner/VSCO-2-CE. Homepage: https://versilian-studios.com/vsco-community/. Dedicated to the public domain under Creative Commons CC0 1.0 Universal (https://creativecommons.org/publicdomain/zero/1.0/); credited at the maker's request. Changes made: 62 samples taken; reduced to one channel, trimmed, resampled to 16 to 32 kHz and tuned, looped with a crossfade (48 of them), levelled and re-encoded as 4-bit blocks. Used in: String section, Violin, Trumpet, Trombone, Horn, Flute, Clarinet, Oboe, Tuba, Brass section, Sax section, Low string section, Short strings, Plucked strings, Orchestra hit.
 
 This credit is given here only; the program carries no line for it.
 

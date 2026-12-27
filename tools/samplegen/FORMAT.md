@@ -129,8 +129,8 @@ typedef struct sc_smp_zone {
     uint8_t  key_lo;       /* keys served; in a kit both are the hit's index */
     uint8_t  key_hi;
     uint8_t  pad;
-    int16_t  decay_cb_s;   /* how fast the original was dying at the loop, 0.1 dB/s; 0 = held */
-    int16_t  pad2;
+    int16_t  decay_cb_s;   /* how fast the note dies from the loop on, 0.1 dB/s; 0 = held */
+    int16_t  level_cb;     /* what to add so the zones of an instrument are equally loud, 0.1 dB */
 } sc_smp_zone;
 ```
 
@@ -144,18 +144,21 @@ typedef struct sc_smp_zone {
   zone's `key_hi` are the range the instrument was prepared for; an engine may play beyond
   them with the nearest zone.
 - `decay_cb_s`: for an instrument that dies away (a plucked or struck one), the loop is cut
-  from the dying tail and levelled so that it can repeat. This is how fast the original was
-  dying there, in tenths of a decibel per second, as a starting point for the envelope that
-  has to carry the decay on. 0 for held instruments and one-shots.
-- All zones are normalised to the same peak (0.89 of full scale), so the level of one zone
-  against the next is the engine's business.
+  from the dying tail and levelled so that it can repeat. This is how fast the envelope has to
+  carry the decay on, in tenths of a decibel per second: what was measured at the loop, with
+  the readings of an instrument's zones smoothed along the keyboard (a beating string can
+  measure nothing, or double). The manifest keeps the reading itself. 0 for held instruments
+  and one-shots.
+- `level_cb`: all zones are normalised to the same peak (0.89 of full scale), so a spiky note
+  is softer than a round one. This is what to add, in tenths of a decibel, so that the zones of
+  an instrument are equally loud over their first third of a second; -60 to 60, 0 in a kit.
 
 ```c
 typedef struct sc_smp_instrument {
     const char *name;
     uint16_t first_zone;   /* index into sc_smp_zones, zones in rising key order */
     uint8_t  zone_count;
-    uint8_t  kind;         /* SC_SMP_SUSTAIN, SC_SMP_DECAY or SC_SMP_KIT */
+    uint8_t  kind;         /* SC_SMP_SUSTAIN, _DECAY, _KIT or _ONESHOT */
     uint8_t  credit;       /* SC_SMP_CREDIT_NONE, _COURTESY or _REQUIRED */
     uint8_t  credit_index; /* index into sc_smp_credits when credit is REQUIRED,
                             * SC_SMP_NO_CREDIT otherwise */
@@ -168,6 +171,7 @@ extern const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT];
 - `SC_SMP_SUSTAIN`: every zone is looped and holds for as long as the note.
 - `SC_SMP_DECAY`: a zone is either looped on a levelled tail (see `decay_cb_s`) or, where the
   sound is over within a second, a one-shot without a loop. Check `loop_block` per zone.
+- `SC_SMP_ONESHOT`: every zone plays once to its end, at the pitch of its key.
 - `SC_SMP_KIT`: every zone is a one-shot hit; zone `first_zone + i` is slot `i`, and
   `key_lo == key_hi == i`. `root_key` is 60 and means nothing more than "this rate is the
   recorded pitch".

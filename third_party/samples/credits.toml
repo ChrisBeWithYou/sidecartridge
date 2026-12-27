@@ -43,16 +43,3 @@ asked_file = "Readme.txt"
 asked_from = "2. Terms"
 asked_to = "CE homepage."
 note = "The samples are not sold: they are part of a free, open-source instrument."
-
-[credit.reed-piano-set]
-title_file = "README.md"
-title_line = 10
-title_sha256 = "d863e64192597af598c881021b02745af14cfe21701e68c6ea41fea963c61354"
-title_strip = "- "
-creator = "Greg Sullivan"
-creator_link = "http://www.sullivang.net/"
-source_link = "https://github.com/sfzinstruments/GregSullivan.E-Pianos"
-via = "mapped and converted to FLAC by kinwie"
-asked_file = "README.md"
-asked_from = "This repository contains"
-asked_to = "request for attribution."
