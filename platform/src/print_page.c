@@ -217,8 +217,8 @@ void print_page_summary(const print_page *p, const sc_song *edit, uint32_t muted
             out->ok = 0;
             out->why = "Nobody plays chords";
         }
-        const int seat = sc_song_find_seat(&s, kind == SC_SHOTS_DRUMS ? SC_SEAT_DRUMS
-                                               : kind == SC_SHOTS_CHORDS ? SC_SEAT_CHORDS : SC_SEAT_LEAD);
+        const int seat = kind == SC_SHOTS_DRUMS ? sc_song_find_seat(&s, SC_SEAT_DRUMS)
+                         : kind == SC_SHOTS_CHORDS ? sc_song_find_seat(&s, SC_SEAT_CHORDS) : sc_song_melody_seat(&s);
         if (seat >= 0)
             heard = 1u << seat;
     } else if (sc_print_plan_make(&s, &j.p, rate, &plan)) {

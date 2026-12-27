@@ -221,11 +221,11 @@ int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pit
     return CHORD_NOTES;
 }
 
-/* A seat to play the kit or the single notes on: the song's drums or lead seat, or a default one with
- * the band's engine. */
+/* A seat to play the kit or the single notes on: the song's drums seat or the melody's, or a default one
+ * with the band's engine. */
 static int own_seat(sc_song *s, uint8_t role)
 {
-    int seat = role == SC_SEAT_LEAD ? sc_song_find_seat(s, role) : -1;
+    int seat = role == SC_SEAT_LEAD ? sc_song_melody_seat(s) : -1;
     for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
         if (s->seats[i].role == role)
             seat = i;

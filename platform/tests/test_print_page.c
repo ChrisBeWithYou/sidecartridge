@@ -209,6 +209,17 @@ static void test_summary(void)
     print_page_summary(&p, &s, 0, "soul", 48000, &m);
     CHECK(m.ok && m.files == 4 && m.loops == 8 && m.seconds > 31.99 * bar && m.seconds < 32.01 * bar);
     CHECK(m.seat[SC_SEAT_LEAD] == IN_PRINT && !strcmp(m.name, "soul_93_Cmaj_8sl_01-Am"));
+    sc_song two = s; /* a second lead on an earlier chair: the melody and its notes stay with the lead's own */
+    two.seats[SC_SEAT_BASS].role = SC_SEAT_LEAD;
+    print_page_summary(&p, &two, 0, "soul", 48000, &m);
+    CHECK(m.seat[SC_SEAT_LEAD] == IN_PRINT && m.seat[SC_SEAT_BASS] == OUT_NOT_USED);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) { /* no lead and no chair for one: the chords' player has it */
+        two.seats[i].enabled = 1;
+        if (two.seats[i].role == SC_SEAT_LEAD)
+            two.seats[i].role = SC_SEAT_SECTION;
+    }
+    print_page_summary(&p, &two, 0, "soul", 48000, &m);
+    CHECK(m.seat[SC_SEAT_CHORDS] == IN_PRINT && m.seat[SC_SEAT_LEAD] == OUT_NOT_USED);
     s.chord_count = 0; /* then there is a key, but nothing to fit */
     sc_song_compile(&s);
     print_page_summary(&p, &s, 0, "soul", 48000, &m);

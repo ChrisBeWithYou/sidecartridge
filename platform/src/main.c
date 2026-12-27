@@ -207,19 +207,17 @@ static void post_live(app *a, uint8_t type, uint8_t seat, uint8_t pitch)
     post(a, &c);
 }
 
-/* Finds the seat that plays the face buttons and the melody: the lead, or a free seat for a
- * player nobody sees, or the chords when every chair is taken. */
+/* Finds the seat that plays the face buttons and the melody, by the rule the prints of single notes
+ * have too, or a free seat for a player nobody sees. */
 static void lead_find(app *a)
 {
     const sc_seat *s = a->edit.seats;
-    int i = s[LIVE_PART].enabled && s[LIVE_PART].role == SC_SEAT_LEAD
-                ? (int)LIVE_PART : sc_song_find_seat(&a->edit, SC_SEAT_LEAD);
-    a->lead_hidden = i < 0;
+    int i = sc_song_melody_seat(&a->edit);
+    a->lead_hidden = i < 0 || s[i].role != SC_SEAT_LEAD;
     for (int k = 0; i < 0 && k < SC_MAX_SEATS; ++k) {
         const int seat = ((int)LIVE_PART + k) % SC_MAX_SEATS;
         if (!s[seat].enabled) i = seat;
     }
-    if (i < 0) i = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
     a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
 }
 

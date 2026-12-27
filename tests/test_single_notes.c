@@ -345,6 +345,30 @@ static void check_player(uint8_t kind)
     CHECK(!same(&a, &b));
     free(b.x);
 
+    o = s; /* of two leads the one on the lead's own chair plays, as the melody does in the band */
+    o.seats[SC_SEAT_CHORDS].role = SC_SEAT_LEAD;
+    CHECK(sc_seat_set_voice(&o.seats[SC_SEAT_CHORDS], 1 + SC_SEAT_BASS));
+    b = print_of(&t, &o, kind, &q);
+    CHECK(same(&a, &b));
+    free(b.x);
+    o.seats[SC_SEAT_LEAD].enabled = 0; /* and without that one, the other */
+    b = print_of(&t, &o, kind, &q);
+    CHECK(!same(&a, &b));
+    free(b.x);
+
+    o = s; /* every chair taken and no lead: the melody is played on the chords' sound */
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        o.seats[i].enabled = 1;
+        if (o.seats[i].role == SC_SEAT_LEAD)
+            sc_seat_default(&o.seats[i], SC_SEAT_SECTION);
+    }
+    b = print_of(&t, &o, kind, &q);
+    CHECK(sc_seat_set_voice(&o.seats[SC_SEAT_CHORDS], 1 + SC_SEAT_BASS));
+    sheet other = print_of(&t, &o, kind, &q);
+    CHECK(!same(&b, &other));
+    free(b.x);
+    free(other.x);
+
     o = s; /* nobody anywhere: the engine's own lead */
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (o.seats[i].role == SC_SEAT_LEAD)
