@@ -26,7 +26,7 @@ The name is a working title.
 <table>
   <tr>
     <td width="340"><img src="docs/images/band-chip.png" width="320" alt="The band page open on the CHIP row, with the chosen sound chip in the middle and the other rows around it."></td>
-    <td><b>1. Pick a chip.</b><br>Six of them, from 8-bit pulses to sampled strings and wide wavetables. The whole band changes instruments at the next bar, without stopping.</td>
+    <td><b>1. Pick a chip.</b><br>Seven of them, from 8-bit pulses to sampled strings and wide wavetables. The whole band changes instruments at the next bar, without stopping.</td>
   </tr>
   <tr>
     <td><img src="docs/images/band-style.png" width="320" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring."></td>
