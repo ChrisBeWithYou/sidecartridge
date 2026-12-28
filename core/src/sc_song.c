@@ -220,6 +220,19 @@ int sc_song_find_seat(const sc_song *s, uint8_t role)
     return -1;
 }
 
+int sc_song_melody_seat(const sc_song *s)
+{
+    const sc_seat *own = &s->seats[SC_SEAT_LEAD];
+    int seat = own->enabled && own->role == SC_SEAT_LEAD ? (int)SC_SEAT_LEAD : sc_song_find_seat(s, SC_SEAT_LEAD);
+    if (seat >= 0)
+        return seat;
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (!s->seats[i].enabled)
+            return -1;
+    seat = sc_song_find_seat(s, SC_SEAT_CHORDS);
+    return seat >= 0 ? seat : (int)SC_SEAT_LEAD;
+}
+
 bool sc_song_bass_playing(const sc_song *s)
 {
     for (int i = 0; i < SC_MAX_SEATS; ++i) {

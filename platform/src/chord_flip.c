@@ -143,6 +143,8 @@ void flip_from_doc(chord_flip *f, const chord_edit *e, const song_doc *d)
         memcpy(f->own.chord, k->chord, f->own.count * sizeof k->chord[0]);
     } else if (k->progression >= 0 && !sc_style_prog_info(k->progression, &p)) {
         chord_song_of(&f->own, k->progression);
+    } else if (e->now.count && as_written(e, &p) < 0) {
+        f->own = e->now; /* they are what plays: were they new to flip_look(), the guest would go */
     }
     f->has_own = f->own.count > 0;
     if (k->song[0]) {
@@ -183,6 +185,17 @@ int flip_waits(const sc_song *heard, const sc_song *want)
     const int n = want->chord_count > SC_MAX_CHORDS ? SC_MAX_CHORDS : want->chord_count;
     return heard->chord_count != want->chord_count || heard->key_mode != want->key_mode ||
            memcmp(heard->chords, want->chords, (size_t)n * sizeof want->chords[0]) != 0;
+}
+
+slide_room flip_name_room(int w, int right_w)
+{
+    return slide_room_make(0, w - right_w);
+}
+
+int flip_from_room(int w, int name_w, int right_w)
+{
+    const int room = flip_name_room(w, right_w).to - name_w - FLIP_FROM_GAP;
+    return room < font_measure(FONT_UI_M, "from A...") ? 0 : room;
 }
 
 int flip_chords_h(int h, int note_lines)

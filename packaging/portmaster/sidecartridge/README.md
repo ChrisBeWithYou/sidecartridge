@@ -156,9 +156,11 @@ On the Print page Up and Down choose a row and Left and Right change it.
 
 South prints. A live print starts with silence: arm your sampler while the screen counts down.
 Start stops it. Hold R1 and play, and your melody is in the print; every other button does nothing.
-A note you strike just before the first beat and hold starts on the beat. Afterwards `prints` has two
-files: the print as you heard it, and your line alone (`..._lead.wav`), as long and in step. A print
-you stop is kept up to its last whole bar. If you play nothing there are no files. Players you have muted are left out. East or a tap of R1 closes the page.
+A note you strike just before the first beat and hold starts on the beat. Afterwards `prints` has the
+print as you heard it and, beside it, your line alone (`..._lead.wav`), as long and in step. If all
+eight chairs are taken and none is a lead, the melody shares the chords player's chair, and while he
+is in the print only the print is saved. A print you stop is kept up to its last
+whole bar. If you play nothing there are no files. Players you have muted are left out. East or a tap of R1 closes the page.
 
 The last five choices of WHAT are one-shots, always files. Drum hits and effect hits start as SEPARATE:
 a folder in `prints` with a WAV for every sound, numbered (`soul_90_Cmin_drum/01-kick_90_Cmin.wav`), never

@@ -157,6 +157,16 @@ static void wraps(const char *s, int w, size_t cap)
     CHECK(!strcmp(all, want));
 }
 
+/* A buffer of no size takes nothing and is not written to, and one of a single byte has room only for the end. */
+static void no_room(void)
+{
+    char part[2] = "x";
+    CHECK(font_line_take(FONT_UI_M, "two words", 400, part, 0) == NULL);
+    CHECK(part[0] == 'x');
+    CHECK(font_line_take(FONT_UI_M, "two words", 400, part, 1) == NULL);
+    CHECK(part[0] == 'x');
+}
+
 static void test_wrap(void)
 {
     static const int wide[] = { 640, 720, 960, 1280, 1920 };
@@ -178,6 +188,7 @@ static void test_wrap(void)
     CHECK(longest > 96); /* or the wide ones prove nothing */
     CHECK(!font_line_take(FONT_UI_M, "C", 1, out, sizeof out));
     wraps("Abcdefghijklmnopqrstuvwxyzabcdefghijkl", 580, 16); /* a word longer than the buffer */
+    no_room();
 }
 
 int main(void)

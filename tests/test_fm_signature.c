@@ -165,6 +165,63 @@ static void test_macros(void)
     }
 }
 
+/* One partial of a held note. */
+static double partial(const float *x, double hz, double rate)
+{
+    const int n = 9600;
+    double re = 0.0, im = 0.0;
+    for (int i = 0; i < n; ++i) {
+        const double w = x[4800 + i] * (0.5 - 0.5 * cos(2.0 * PI * i / n)), at = 2.0 * PI * hz * i / rate;
+        re += w * cos(at);
+        im += w * sin(at);
+    }
+    return sqrt(re * re + im * im);
+}
+
+static double second_partial(const float *x, int pitch, double rate)
+{
+    const double f = pitch_hz(pitch), two = 2.0 * f < 0.5 * rate ? 2.0 * f : rate - 2.0 * f; /* folded */
+    return 20.0 * log10(partial(x, two, rate) / partial(x, f, rate));
+}
+
+/* The organ's first operator is heard itself. Its feedback is 0.12 cycles, times Tone, times velocity, and
+ * nothing else: at full velocity no pitch takes any away. Its second partial comes of nothing but that (the
+ * other pipes are at 3, 5 and 8), so it has to be that of one plain operator with so much feedback. */
+static void test_touch(void)
+{
+    const sc_engine_api *api = sc_engine_api_get(SC_ENGINE_FM);
+    static const uint16_t vel[4] = { 65535, 50000, 32768, 16384 };
+    static const float tones[3] = { 0.0f, 0.3f, 1.0f };
+    static const double by[3] = { 0.35, 1.0, 2.2 };
+    static const struct { uint32_t rate; int pitch; } at[4] = { { 48000, 60 }, { 44100, 84 }, { 32000, 60 }, { 32000, 125 } };
+    static float x[14400], y[14400];
+    double worst = 0.0;
+    for (int a = 0; a < 4; ++a)
+        for (int t = 0; t < 3; ++t)
+            for (int k = 0; k < 4; ++k) {
+                const float macros[SC_MACROS] = { tones[t], 0.25f, 0.0f, 0.0f };
+                const double rate = at[a].rate, cycles = 0.12 * by[t] * vel[k] / 65535.0;
+                union { double d; void *p; uint8_t b[SC_VOICE_STATE_MAX]; } v;
+                memset(&v, 0, sizeof v);
+                memset(x, 0, sizeof x);
+                api->voice_init(v.b, at[a].rate);
+                api->note_on(v.b, SC_VOICE_HOLLOW_ORGAN, (uint8_t)at[a].pitch, vel[k], macros);
+                api->render(v.b, x, 14400);
+                double y1 = 0.0, y2 = 0.0;
+                for (int i = 0; i < 14400; ++i) {
+                    const double now = sin(2.0 * PI * (fmod(i * pitch_hz(at[a].pitch) / rate, 1.0) + 0.5 * cycles * (y1 + y2)));
+                    y2 = y1;
+                    y1 = now;
+                    y[i] = (float)now;
+                }
+                const double is = second_partial(x, at[a].pitch, rate), want = second_partial(y, at[a].pitch, rate);
+                worst = fabs(is - want) > worst ? fabs(is - want) : worst;
+                CHECK_MSG(fabs(is - want) < 0.5, "tone organ, key %d at %.0f Hz, tone %.1f, velocity %u: second partial %.1f dB, not %.1f",
+                          at[a].pitch, rate, (double)tones[t], vel[k], is, want);
+            }
+    printf("tone organ: second partial within %.2f dB of the plain operator\n", worst);
+}
+
 /* A band of the new sounds, three loops, with the voice pool in use. */
 static void test_loops(void)
 {
@@ -216,6 +273,7 @@ int main(void)
     test_keyboard_and_rates();
     test_on_pitch();
     test_macros();
+    test_touch();
     test_loops();
     test_style_table();
     return test_finish("test_fm_signature");
