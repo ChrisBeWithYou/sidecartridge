@@ -25,6 +25,11 @@ const mat_place *place_of(int engine)
         [SC_ENGINE_QUAD] = &place_paper,
         [SC_ENGINE_SAMPLER] = &place_clouds,
         [SC_ENGINE_CART] = &place_islands,
+        [SC_ENGINE_OPL] = &place_falls,
+        [SC_ENGINE_FM] = &place_aqueduct,
+        [SC_ENGINE_SID] = &place_city,
+        [SC_ENGINE_DISC] = &place_dock,
+        [SC_ENGINE_WAVE] = &place_ridge,
     };
     return engine >= 0 && engine < SC_ENGINE_COUNT ? place[engine] : NULL;
 }

@@ -141,7 +141,7 @@ static void glow_fill(gfx *g, const mat_shape *s)
         cx = s->bx + (s->tx - s->bx) * at;
         cy = s->by + (s->ty - s->by) * at;
     }
-    double white = 0.35 + 0.45 * s->hit;
+    double white = s->axis ? 0.10 + 0.70 * s->hit : 0.35 + 0.45 * s->hit; /* in the flower light means sound */
     if (s->glint_on) { /* the light that runs over the flower brightens the lamps it meets */
         float d = cx + 0.6f * cy - s->glint;
         if (d < 0.0f) d = -d;
@@ -149,7 +149,7 @@ static void glow_fill(gfx *g, const mat_shape *s)
     }
     const uint32_t lamp = material_mix(s->colour, WHITE, white > 0.9 ? 0.9 : white);
     const uint32_t glass = deep(s->colour, 0.50 - 0.34 * s->hit);
-    const uint32_t half = material_mix(glass, s->colour, 0.70);
+    const uint32_t half = material_mix(glass, s->colour, s->axis ? 0.50 + 0.30 * s->hit : 0.70);
     const float bulb = 0.16f * (w < h ? w : h);
     glow_melt(rim, n, cx, cy, 0.62f, bulb, mid);
     glow_melt(rim, n, cx, cy, 0.0f, bulb, core);
@@ -309,8 +309,8 @@ static void dawn(gfx *g, const mat_scene *c)
     const double lit = 0.75 + 0.25 * (double)c->level.loudest;
     const uint32_t tone[4] = { faded(c->glow, alpha_of(190.0 * lit)),
                                faded(material_mix(c->glow, SC_RGB(0xE8487C), 0.25), alpha_of(140.0 * lit)),
-                               faded(material_mix(c->glow, SC_RGB(0x8A3FD0), 0.65), alpha_of(60.0 * lit)),
-                               faded(SC_RGB(0x4B3FD0), 0) };
+                               faded(material_mix(c->glow, SC_RGB(0x14323C), 0.65), alpha_of(60.0 * lit)),
+                               faded(SC_RGB(0x14323C), 0) };
     const float ridge = c->cy + (92.0f - 22.0f * (float)(GLOW_WAVES - 1)) * c->scale;
     for (int i = 0; i < 3; ++i) {
         const float ya = ridge + up[i] * c->scale, yb = ridge + up[i + 1] * c->scale;

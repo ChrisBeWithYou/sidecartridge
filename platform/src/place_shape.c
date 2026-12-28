@@ -149,3 +149,37 @@ float isle_rock(int isle, int i)
     const float u = (float)i / (float)(ISLE_POINTS - 1), round = sinf(3.1415927f * u);
     return round <= 0.001f ? 0.0f : 0.95f * sqrtf(round) * (0.6f + 0.4f * round) * (0.8f + 0.2f * sinf(2.3f * (float)(i * 2 + 3 * isle)));
 }
+
+/* ---- The falls room ----------------------------------------------------------------- */
+
+/* -1 at the left edge, 1 at the right one; the picture's middle 640 pixels are what counts. */
+static float across(int x, int w)
+{
+    const float u = ((float)x - 0.5f * (float)w) / 320.0f;
+    return u < -1.0f ? -1.0f : u > 1.0f ? 1.0f : u;
+}
+
+int cave_ceiling(int plane, int x, int w)
+{
+    const float u = fabsf(across(x, w)), rough = (float)place_pick(x / 24, 30 + plane, 5) * (plane ? 6.0f : 9.0f);
+    const float down = plane ? 14.0f + 150.0f * u * u * u * u * u * u * u * u + rough : 34.0f + 130.0f * u * u * u * u + rough;
+    return (int)down / 4 * 4;
+}
+
+int cave_floor(int plane, int x, int w)
+{
+    const float u = fabsf(across(x, w)), rough = (float)place_pick(x / 16, 40 + plane, 4) * 4.0f;
+    const float up = plane ? 96.0f * (u - 0.72f) / 0.28f + rough : 0.0f;
+    return u < 0.72f || up < 4.0f ? 0 : (int)up / 4 * 4;
+}
+
+/* ---- Cell city ---------------------------------------------------------------------- */
+
+city_block city_at(int i)
+{
+    static const city_block block[CITY_BLOCKS] = {
+        { 0, 88, 136, 1, 0 },   { 88, 72, 96, 0, 0 },  { 168, 104, 120, 0, 1 }, { 272, 72, 160, 1, 0 }, { 344, 96, 88, 0, 0 },
+        { 448, 80, 144, 1, 0 }, { 528, 88, 104, 0, 1 }, { 616, 64, 128, 0, 0 }, { 688, 80, 112, 1, 0 },
+    };
+    return block[i >= 0 && i < CITY_BLOCKS ? i : 0];
+}

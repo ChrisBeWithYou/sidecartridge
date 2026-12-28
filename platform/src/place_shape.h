@@ -66,4 +66,18 @@ float isle_rock(int isle, int i);
 enum { ISLE_SKY = 0x1F5874, ISLE_FOG = 0x2F6E88, ISLE_GRASS = 0x7CC05A, ISLE_LIGHT = 0xB8E078, ISLE_ROCK = 0xA87850, ISLE_LOW = 0x6A4A48,
        ISLE_FALL = 0xC8F0F0, ISLE_EDGE = 0x0A1420, ISLE_EMPTY = 0x1C4458 };
 
+/* ---- The falls room: two-operator FM ---- */
+#define FALLS_COLOURS 8
+/* How far the rock of plane 0 (behind) or 1 (in front) hangs down at x of a picture w wide, and how high it stands
+ * above the feet. The middle, where the flower is, stays free. */
+int cave_ceiling(int plane, int x, int w);
+int cave_floor(int plane, int x, int w);
+enum { CAVE_FAR = 0x2A2430, CAVE_MIDDLE = 0x4A2E1E, CAVE_NEAR = 0x6E4426, CAVE_EDGE = 0xA06A34 };
+
+/* ---- Cell city: 6581 ---- */
+#define CITY_BLOCKS 9
+#define CITY_PERIOD 768
+typedef struct city_block { int x, w, high, step, sign; } city_block; /* step: a smaller storey on top */
+city_block city_at(int i);
+
 #endif /* SC_PLACE_SHAPE_H */

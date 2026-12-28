@@ -92,6 +92,11 @@ add_executable(sidecartridge
   src/place_rooftops.c
   src/place_clouds.c
   src/place_islands.c
+  src/place_falls.c
+  src/place_aqueduct.c
+  src/place_city.c
+  src/place_dock.c
+  src/place_ridge.c
   src/frame_guard.c
   src/stage_model.c
   src/stage.c

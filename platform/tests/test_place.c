@@ -94,6 +94,25 @@ int main(void)
         for (int i = 0; i < ISLE_POINTS; ++i)
             CHECK(isle_rock(k, i) >= 0.0f && isle_rock(k, i) < 1.0f);
     CHECK(isle_rock(1, 0) == 0.0f && isle_rock(1, ISLE_POINTS / 2) > 0.5f);
+
+    /* the cavern leaves the middle to the flower and closes at the sides */
+    for (int w = 640; w <= 720; w += 80)
+        for (int x = 0; x < w; x += 8)
+            for (int p = 0; p < 2; ++p) {
+                const int off = abs(x + 4 - w / 2), down = cave_ceiling(p, x, w), up = cave_floor(p, x, w);
+                CHECK(down > 0 && down % 4 == 0 && up % 4 == 0 && up >= 0 && up <= 112);
+                CHECK(off > 150 || (down < 84 && up == 0));
+            }
+    CHECK(cave_ceiling(1, 0, 640) > cave_ceiling(1, 320, 640) + 80);
+    CHECK(luminance(CAVE_FAR) < 0.05 && luminance(CAVE_MIDDLE) < 0.05);
+    end = 0;
+    for (int i = 0; i < CITY_BLOCKS; ++i) {
+        const city_block b = city_at(i);
+        CHECK(b.x >= end && b.x <= end + 8 && b.w % 8 == 0 && b.high % 8 == 0 && b.high >= 80 && b.high <= 160);
+        CHECK(!(b.step && b.sign));
+        end = b.x + b.w;
+    }
+    CHECK(end == CITY_PERIOD);
     printf("test_place: %d checks, %d failures\n", checks, failures);
     return failures != 0;
 }

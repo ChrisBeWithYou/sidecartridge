@@ -27,6 +27,11 @@ extern const mat_place place_paper;    /* material_tone.c */
 
 extern const mat_place place_clouds;   /* place_clouds.c: 16-bit sampler */
 extern const mat_place place_islands;  /* place_islands.c: 64-bit cart era */
+extern const mat_place place_falls;    /* place_falls.c: two-operator FM */
+extern const mat_place place_aqueduct; /* place_aqueduct.c: 16-bit FM */
+extern const mat_place place_city;     /* place_city.c: 6581 */
+extern const mat_place place_dock;     /* place_dock.c: 32-bit disc era */
+extern const mat_place place_ridge;    /* place_ridge.c: wavetable */
 
 /* For the plates: a filled rectangle with corners of radius r. */
 void place_round(gfx *g, int x, int y, int w, int h, int r, uint32_t argb);
