@@ -87,7 +87,8 @@ static const field k_band[] = {
     BAND("take", K_COUNT, take, 0, 999999999),
     { "chords-tone", K_FLOAT, offsetof(song_band, chords_tone), 0, 1, 1, "style", -1, NULL },
     { "set-tone", K_U8, offsetof(song_band, set_tone), 0, 100, 100, "style", SONG_AS_STYLE, NULL },
-    { "set-space", K_U8, offsetof(song_band, set_space), 0, 100, 100, "style", SONG_AS_STYLE, NULL }
+    { "set-space", K_U8, offsetof(song_band, set_space), 0, 100, 100, "style", SONG_AS_STYLE, NULL },
+    BAND("melody-frozen", K_YESNO, melody_frozen, 0, 1)
 };
 
 static const field k_seat[] = {

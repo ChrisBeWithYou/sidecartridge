@@ -48,6 +48,7 @@ LOAD appear once there are saved songs.
 | R1 (hold) + face button | Melody: a note of the chord you hear |
 | R1 (hold) + D-pad | Melody: a note between those |
 | R1 (hold) + L1 / L2 | Melody an octave up / down while held |
+| R1 (hold) + Select | Freeze the melody: the buttons play the scale of the key in a row, the same over every chord. Again: back to the notes of each chord |
 | R2 | Drum fill to the next bar; hold for more |
 | Select + L1 | Everyone back in, no fill |
 | D-pad Up / Down | Tempo, in steps of 5 BPM |
@@ -181,7 +182,7 @@ On BARS, South + Up makes the whole loop twice as long and South + Down half as 
 | South | Print, or stop a file that is being saved. What you played in a live print is always saved to the end |
 | East, or R1 (tap) | Close the page |
 | L1 (tap) | Band page |
-| Start during a live print | Stop it. Hold R1 and play: the melody is in the print. The other buttons do nothing |
+| Start during a live print | Stop it. Hold R1 and play: the melody is in the print, with L1, L2 and Select as on the Stage. The other buttons do nothing |
 
 | Row | Choices |
 |---|---|

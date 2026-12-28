@@ -156,7 +156,8 @@ The loop repeats exactly until you press something.
 - **Mutes.** Hold L1 and each player shows the button that silences them.
 - **Fills.** R2 plays a drum fill to the next bar. Keep holding for more.
 - **Melody.** Hold R1 and the D-pad and face buttons become eight notes that fit the chord you
-  hear, over three octaves. Chord notes are on the face buttons.
+  hear, over three octaves. Chord notes are on the face buttons. Press Select meanwhile to freeze
+  the buttons to the scale of the key, so that each keeps its note whatever the chord.
 - **Density.** D-pad Left and Right: sparse, groove, full.
 - **Another take.** Select + Start, where the firmware does not keep that for leaving a program.
 

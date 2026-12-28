@@ -87,7 +87,7 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 
 | Version | New |
 |---|---|
-| 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept |
+| 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept. `melody-frozen`. A file without it has the melody buttons follow the chord |
 
 ## 4. Every field
 
@@ -192,6 +192,7 @@ The application needs the others to rebuild the band when the player goes on cha
 | `[band]` | `take` | Which take the seats' seeds belong to, 0 is the first | 0 |
 | `[band]` | `chords-tone` | 0 to 1: the chords' Tone set by hand, or `style` | `style` |
 | `[band]` | `set-tone`, `set-space` | 0 to 100: TONE and SPACE set by hand, or `style` | `style` |
+| `[band]` | `melody-frozen` | yes: the melody buttons keep the scale of the key over every chord. no: they follow the chord | no |
 | `[seat N]` | `seated` | Who was put in this chair by hand: a role, `nobody`, or `style` | `style` |
 | `[seat N]` | `picked` | A sound picked by hand: `role=` and `style=` it was picked for, then `voice=` and `engine=` if set; or `none` | `none` |
 

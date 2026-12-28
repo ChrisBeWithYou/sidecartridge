@@ -183,6 +183,10 @@ bool sc_chord_type_offers_ninth(int type);
  * has the same chord there ("same": nothing changes). */
 bool sc_slot_borrow(uint8_t h[4], uint8_t key_mode);
 
+/* The scale of a mode: its seven notes in semitones above the tonic, rising from 0. This is the table the
+ * diatonic chords are built from. A mode outside sc_mode is major, as in sc_song_compile(). */
+const uint8_t *sc_mode_scale(uint8_t key_mode);
+
 /* Migration from the old format (root pitch class, quality, extension), spec 12.
  * The result sounds identical in a major key with the same key root. */
 typedef enum { SC_Q_MAJOR = 0, SC_Q_MINOR, SC_Q_SUS4, SC_Q_DIM } sc_legacy_quality;

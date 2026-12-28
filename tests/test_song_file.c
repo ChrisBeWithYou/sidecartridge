@@ -198,6 +198,7 @@ static void test_every_field(test_engine *t)
     d.band.chords_tone = 0.35f;
     d.band.set_tone = 17;
     d.band.set_space = 0;
+    d.band.melody_frozen = 1;
     const song_doc back = round_trip(&d, "every field");
     CHECK(!strcmp(back.name, d.name));
     CHECK(sound_of(t, s, RATE / 2) == sound_of(t, &back.song, RATE / 2));
@@ -205,6 +206,7 @@ static void test_every_field(test_engine *t)
     CHECK(a->style == b->style && a->progression == b->progression && a->tier == b->tier && a->engine == b->engine &&
           a->richness == b->richness && a->drummer == b->drummer && a->muted == b->muted && a->take == b->take &&
           a->chords_tone == b->chords_tone && a->set_tone == b->set_tone && a->set_space == b->set_space &&
+          a->melody_frozen == b->melody_frozen &&
           !memcmp(a->chair, b->chair, sizeof a->chair));
 
     CHECK(strstr(g_text, "\nmuted-seats = 2,3,8\n") != NULL);

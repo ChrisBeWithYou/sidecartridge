@@ -33,6 +33,7 @@ take = 3
 chords-tone = style
 set-tone = style
 set-space = style
+melody-frozen = no
 
 [seat 1]
 role = chords

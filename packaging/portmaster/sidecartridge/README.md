@@ -112,6 +112,7 @@ opens on the row used last.
 | R1 (tap) | Open the Print page; close it again |
 | R1 (hold) + D-pad or a face button | Play a melody: chord notes on the face buttons, the notes between on the D-pad |
 | R1 (hold) + L1 / L2 | The melody an octave up / down while held |
+| R1 (hold) + Select | Freeze the melody: the scale of the key in a row, D-pad then face buttons, the same over every chord. Again: back to the notes of each chord |
 | R2 | Drum fill to the next bar; keep holding for more |
 | Select + L1 | Everyone back in, no fill |
 | Band page: Up / Down | Go to another row |
@@ -153,7 +154,8 @@ On the Print page Up and Down choose a row and Left and Right change it.
 | TO | Live, for a sampler to record, or a file |
 
 South prints. A live print starts with silence: arm your sampler while the screen counts down.
-Start stops it. Hold R1 and play, and your melody is in the print; every other button does nothing.
+Start stops it. Hold R1 and play, and your melody is in the print. While you hold R1, L1 and L2 move it an
+octave and Select freezes it to the key or lets it go; every other button does nothing.
 A note you strike just before the first beat and hold starts on the beat. Afterwards `prints` has the
 print as you heard it and, beside it, your line alone (`..._lead.wav`), as long and in step. If all
 eight chairs are taken and none is a lead, the melody shares the chords player's chair, and while he
