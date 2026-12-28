@@ -49,7 +49,7 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc_voice_pool_init(&e->pool, cfg->sample_rate);
     sc_queue_clear(&e->queue);
     float *lines = (float *)(void *)(e + 1);
-    sc__echo_init(&e->echo, lines, cfg->sample_rate);
+    sc__echo_init(&e->echo, lines, cfg->sample_rate, e->gain_step);
     sc__side_init(&e->side[0], cfg->sample_rate);
     sc__side_init(&e->side[1], cfg->sample_rate);
     lines += sc__echo_floats(cfg->sample_rate);
@@ -194,6 +194,14 @@ static float seat_target_send(const sc_engine *e, int p);
 static float seat_target_room(const sc_engine *e, int p);
 static float target_width(const sc_engine *e);
 
+/* The repeats of hardware mode follow the song's width, those in the lines and those still to be sent. */
+static void refit_repeats(sc_engine *e)
+{
+    const float by = e->has_song ? sc__echo_refit(&e->echo, &e->songs[e->play_slot]) : 1.0f;
+    for (int p = 0; by != 1.0f && p < SC_MAX_SEATS; ++p)
+        e->mix[p].answer *= by;
+}
+
 /* A seat that holds no voice takes its new gain at once: nothing is sounding, so
  * nothing can click. Called when a song is adopted while stopped, so the first loop
  * after PLAY is not shaped by a glide from the previous gain. */
@@ -207,6 +215,7 @@ static void snap_idle_gains(sc_engine *e)
             busy[v->seat] = 1;
         any = any || v->active;
     }
+    refit_repeats(e);
     if (!any && !sc__echo_ringing(&e->echo) && !sc__room_ringing(&e->room)) {
         e->width = target_width(e);
         sc__medium_idle(&e->tape.m);
@@ -713,6 +722,7 @@ static void play_back(sc_engine *e, int64_t at, uint32_t len, bool wide)
 static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, float peak[SC_CHANNELS])
 {
     sync_seats(e);
+    refit_repeats(e);
 
     /* Which seats have a side of their own. In a mono mix there is none and nothing below that
      * has to do with it runs. */
