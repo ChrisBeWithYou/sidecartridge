@@ -9,10 +9,10 @@ static const disc_fx k_fx[SC_FX_ROWS] = {
     FX(CHIRP) = { .p = { 1.00f, { INS(DRAWBAR_ORGAN), 0, 1.0f, 0.0f, 0.0f }, { INS(GLOCKENSPIEL), 0, 0.6f, 0.0f, 0.0f },
         190.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, -24.0f, 16.0f } },
     /* a block of wood with a bell on it */
-    FX(TICK) = { Z(LATIN_PERC_WOODBLOCK), { 0.74f, { 0, 12, 1.0f, 0.0f, 0.0f }, { INS(GLOCKENSPIEL), 24, 0.35f, 0.0f, 0.0f },
+    FX(TICK) = { .zone = Z(LATIN_PERC_WOODBLOCK), .p = { 0.74f, { 0, 12, 1.0f, 0.0f, 0.0f }, { INS(GLOCKENSPIEL), 24, 0.35f, 0.0f, 0.0f },
         120.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } },
     /* a cymbal slowed down over a kettledrum */
-    FX(BURST) = { Z(ROOM_KIT_CRASH), { 1.08f, { 0, 11, 1.0f, 0.0f, 0.0f }, { INS(TIMPANI), 0, 0.5f, 0.0f, 0.0f },
+    FX(BURST) = { .zone = Z(ROOM_KIT_CRASH), .p = { 1.08f, { 0, 11, 1.0f, 0.0f, 0.0f }, { INS(TIMPANI), 0, 0.5f, 0.0f, 0.0f },
         46.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 14.0f, 90.0f } },
     /* pad and choir from two octaves below, dull, to the note, bright; one bar */
     FX(RISER) = { .p = { 1.01f, { INS(WARM_PAD), 0, 1.0f, 0.0f, 0.0f }, { INS(WARM_PAD), 12, 0.3f, 0.0f, 0.0f },

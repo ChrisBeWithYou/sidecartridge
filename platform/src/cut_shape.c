@@ -73,5 +73,8 @@ float cut_wave(int i)
     static const float hit[4] = { 1.0f, 0.55f, 0.8f, 0.62f };
     const int at = ((i % CUT_COLUMNS) + CUT_COLUMNS) % CUT_COLUMNS, in = at % 16;
     const float grain = 0.72f + 0.28f * (float)((at * 37 + 11) % 17) / 16.0f;
-    return hit[at / 16] * grain * (0.12f + 0.88f * expf(-0.24f * (float)in));
+    float left = 1.0f; /* exp(-0.24 in), without the call: it needs a newer system than the port promises */
+    for (int k = 0; k < in; ++k)
+        left *= 0.786627861f;
+    return hit[at / 16] * grain * (0.12f + 0.88f * left);
 }

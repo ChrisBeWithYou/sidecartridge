@@ -171,7 +171,9 @@ static void check_tuning(uint8_t e, uint8_t id, double from_s, double to_s)
         const uint8_t pitch = sc__fx_pitch(id, key);
         const size_t from = (size_t)(from_s * 48000.0), n = (size_t)((to_s - from_s) * 48000.0);
         note(e, id, pitch, 48000u, 0, false, false, 512, g_a, 96000u);
-        double best = 0.0, at = 0.0;
+        const double heard = power(g_a + from, n);
+        CHECK_MSG(heard > 1e-6 && heard < 1e6, "%s on %u in key %u: nothing to tune in the window", sc_fx_name(e, id), e, key);
+        double best = 0.0, at = -1000.0;
         for (int c = -150; c <= 150; c += 2) {
             const double p = tone_power(g_a + from, n, midi_hz(pitch + c * 0.01), 48000.0);
             if (p > best) {

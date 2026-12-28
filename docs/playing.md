@@ -60,7 +60,7 @@ lead is there too, waiting for you.
 1. Tap L1 (`Q`). The band page opens and the band keeps playing.
 2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are six.
 3. Press Down for the STYLE row, then Right. The next style plays from the next bar, with its own
-   sounds, chords, key and tempo. There are 31; hold the direction to run through them.
+   sounds, chords, key and tempo. There are 49; hold the direction to run through them.
 4. Still on STYLE, South (`K`) makes the band busier and North (`I`) calmer.
 5. Press East (`L`) to close the page.
 
@@ -90,6 +90,12 @@ your own beat under.
 2. Still holding, press the face buttons for notes of the chord you hear, and the D-pad for the
    notes between them. They change with the chords, so they keep fitting.
 3. Still holding, hold L1 (`Q`) for an octave up or L2 (`W`) for an octave down.
+4. Still holding, press Select (`Tab`) to freeze the buttons: they play the scale of the key in a row, from
+   D-pad Down to the right face button, and keep their notes whatever the chord. Press it again to follow the
+   chords. A saved song remembers which it was.
+
+With a USB MIDI keyboard you can do the same from middle C up. Hold keys below middle C and the whole band
+plays that chord until the end of the bar in which you let go. The song itself does not change.
 
 The melody is not saved with the song. Play it during a live print and it is in the print; a file
 print holds only the band.
@@ -153,11 +159,12 @@ Only the chords and their mode change. Your key note, tempo and band stay.
 4. Hold L2 to put that player alone on another chip.
 5. Select + West (`Tab` + `J`) goes back to the sound the style gives.
 
-The EFFECTS row below has SPACE and TONE: South for more, North for less, West for what the style
-has. On the five older chips a new song starts in hardware mode, where players on those chips have no
-TONE and SPACE is only the echo for them. HARDWARE, the third stop on the row, switches that mode off
-(North) and on (South), from the next bar line. Try SPACE and TONE on the
-sampler, the 32-bit disc chip or the wavetable chip, or with HARDWARE off.
+The EFFECTS row below has SPACE, TONE and PUMP: South for more, North for less, West for what the style
+has. PUMP makes the band dip where the kick falls. On the five older chips a new song starts in hardware mode,
+where players on those chips have no TONE and SPACE is only the echo for them. RAW CHIP, the last stop on the
+row, switches that mode off (North) and on (South), from the next bar line: listen to how much rougher the chip
+gets with it on. Try SPACE and TONE on the sampler, the 32-bit disc chip or the wavetable chip,
+or with RAW CHIP off.
 
 ## 9. Save the song
 
@@ -209,7 +216,11 @@ Further along the WHAT row:
 
 - **SESSION** puts 2, 4, 8 or 16 takes of the same chords in one file, one after another. Each loops
   by itself. Keep the one you like.
-- **DRUM HITS** gives 16 hits from the drummer's kit in equal slices.
+- **DRUM HITS** gives 16 hits from the drummer's kit, a WAV for each, in a folder of their own. The AS row
+  below it puts them into one file of equal slices instead.
+- **PERCUSSION** gives eight more in the same way: clap, shaker, tambourine, cowbell, clave and congas.
+- **EFFECT HITS** gives eight effect sounds of the chip you are on in the same way, among them a riser and a
+  fall of one bar. Press West (`J`) to hear them first.
 - **CHORD HITS** gives the different chords of the song, held, and as stabs too if there are no more
   than eight. Every slice is the same length, with room for the echo to die away.
 
