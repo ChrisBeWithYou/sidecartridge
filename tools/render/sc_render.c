@@ -1475,8 +1475,13 @@ int main(int argc, char **argv)
         job.job.style = sc_style_id(band_style);
         job.path = path;
         if (job.job.effect) {
-            const int lead = role_seat(&demo, SC_SEAT_LEAD);
-            const uint8_t on = demo.seats[demo.seats[lead].role == SC_SEAT_LEAD ? lead : 0].patch.engine;
+            int lead = sc_song_melody_seat(&demo); /* the seat the print takes: the melody's if it is a lead, */
+            if (lead >= 0 && demo.seats[lead].role != SC_SEAT_LEAD)
+                lead = -1;
+            for (int i = 0; i < SC_MAX_SEATS && lead < 0; ++i) /* or any lead, or one with the first seat's engine */
+                if (demo.seats[i].role == SC_SEAT_LEAD)
+                    lead = i;
+            const uint8_t on = demo.seats[lead >= 0 ? lead : 0].patch.engine;
             if (!sc_fx_name(on, job.job.effect)) {
                 fprintf(stderr, "sc_render: the %s engine has no such effect (see --list)\n", engine_id(on));
                 return 2;
