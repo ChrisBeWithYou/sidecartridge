@@ -53,10 +53,10 @@ typedef enum { FOLD_FOLD = 0, FOLD_SHUT, FOLD_FALL, FOLD_SHATTER, FOLD_LINGER } 
 typedef enum { FILL_NONE = 0, FILL_FLUTTER, FILL_STRAIN, FILL_WHIRL, FILL_SHED } fill_kind;
 typedef enum { REST_BREATHE = 0, REST_STILL, REST_NOD } rest_kind;
 
-/* PLACE_CHIP: the chip's own scenery. */
+/* Where it would grow: decides how high it hangs and what it brings along; PLACE_CHIP: nothing. */
 typedef enum { PLACE_CHIP = 0, PLACE_VOID, PLACE_FIELD, PLACE_WATER, PLACE_HALL } place_kind;
-/* What stands there; `far` behind the flower, `near` in the wings. */
-typedef enum { SIGHT_NONE = 0, SIGHT_PEAKS, SIGHT_POSTS, SIGHT_ARCHES, SIGHT_SUN, SIGHT_BEAMS, SIGHT_TILES, SIGHT_KINDS } sight_kind;
+/* What stands in the wings (`near`); `far` only throws its sparks. */
+typedef enum { SIGHT_NONE = 0, SIGHT_PEAKS, SIGHT_POSTS, SIGHT_KINDS } sight_kind;
 typedef enum { WEATHER_NONE = 0, WEATHER_SPARKS, WEATHER_KINDS } weather_kind;
 
 typedef struct flower_look {
@@ -73,7 +73,6 @@ typedef struct flower_look {
     float   hold, swell, turn;
     /* the world */
     uint8_t place, far, far_n, near, near_n, weather;
-    uint8_t night_lifted;               /* with few colours to choose from: not the darkest but the one above */
     uint32_t night, accent_a, accent_b; /* sky and ground; sepals and sights; stem, weather, small lights */
 } flower_look;
 
@@ -86,7 +85,7 @@ typedef struct flower_look {
     .fold = FOLD_FOLD, .fill = FILL_NONE, .rest = REST_BREATHE,                                       \
     .hold = 1.0f, .swell = 0.14f, .turn = 6.0f,                                                       \
     .place = PLACE_CHIP, .far = SIGHT_NONE, .far_n = 0, .near = SIGHT_NONE, .near_n = 0,              \
-    .weather = WEATHER_NONE, .night_lifted = 0, .night = 0, .accent_a = 0, .accent_b = 0
+    .weather = WEATHER_NONE, .night = 0, .accent_a = 0, .accent_b = 0
 
 extern const flower_look flower_soul;
 /* The look of a style (its number, -1 = none). Never NULL. */

@@ -138,11 +138,6 @@ static void block_mat_burst(gfx *g, float cx, float cy, float size, float dist, 
     }
 }
 
-static void block_mat_sky(gfx *g, const mat_sky *s)
-{
-    gfx_clear(g, s->night);
-}
-
 static void block_mat_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
 {
     block_rows rows;
@@ -163,7 +158,7 @@ static void block_mat_flat(gfx *g, const float *pts, int n, uint32_t argb, uint3
 
 static const material block = {
     "block", block_pose, block_mat_fill, block_mat_edge, block_mat_ring, block_mat_burst,
-    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, block_mat_sky, block_mat_flat, 8, LETTERS_THIN, PLATE_STAIRS, SC_RGB(0x0F1512), SC_RGB(0xE8C340)
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, block_mat_flat, 8, LETTERS_THIN, PLATE_STAIRS, SC_RGB(0x0F1512), SC_RGB(0xE8C340)
 };
 
 /* ---- What a figure shows of its sound -------------------------------------------- */

@@ -426,7 +426,7 @@ static void draw_pieces(const painter *p, const world_piece *q, int n)
         p->mat->flat(p->g, q[i].pts, q[i].n, q[i].colour, p->ground, q[i].land);
 }
 
-/* What a world moves with: mostly what the chip's scenery does. */
+/* What a style's things at the sides move with: mostly what the chip's scenery does. */
 static void world_from(world_view *w, const painter *p, const stage_model *m, const stage_layout *l, const mat_scene *c, int moving)
 {
     const int drums = sc_song_find_seat(p->v->song, SC_SEAT_DRUMS);
@@ -439,24 +439,9 @@ static void world_from(world_view *w, const painter *p, const stage_model *m, co
     w->scale = l->scale;
     w->now = p->now;
     w->at = p->v->motion == MOTION_OFF ? 0.0 : p->v->pos.at / (double)SC_PPQ;
-    w->bar = c->bar;
     w->hit = moving && drums >= 0 && m->v_seat[drums] > 0.55f && !((p->v->muted >> drums) & 1u) ? p->now - m->t_seat[drums] : 1e9;
-    w->turned = p->v->motion == MOTION_OFF ? 1e9 : p->now - m->t_change;
-    w->hue = flower_colour[m->cur.hue];
-    w->hue_old = flower_colour[m->old.hue];
     w->level = c->level;
-    w->ripple = moving && m->fill;
     w->degrade = c->degrade;
-}
-
-/* The world of a style that has one, instead of the chip's own scenery. */
-static void draw_world(const painter *p, const flower_look *k, const mat_scene *c, const world_view *w)
-{
-    world_piece q[WORLD_PIECES];
-    mat_sky sky = { c->w, c->h, c->feet, world_horizon(k, w), k->night, world_tone(k->night, k->accent_a, 0.35f, WORLD_WORDS),
-                    k->night_lifted, c->beats };
-    p->mat->sky(p->g, &sky);
-    draw_pieces(p, q, flower_world(k, w, q, WORLD_PIECES));
 }
 
 void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
@@ -472,7 +457,6 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
     int moving = v->motion != MOTION_OFF && v->playing;
     const flower_look *look = v->plain ? &flower_soul : flower_look_of(m->cur.style - 1);
     const mat_place *place = v->show & STAGE_KEEP ? NULL : place_of(v->engine);
-    const int own_world = !place && look->place != PLACE_CHIP; /* until every chip has a place */
     world_view world;
     if (moving && beat_u >= 0.0 && beat_u < 1.0)
         p.phase = beat_u;
@@ -481,12 +465,10 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         painter_ground(&p, place->ground(m->cur.hue));
         if (place->backing)
             p.backing = place->backing;
-    } else if (own_world && !(v->show & STAGE_KEEP)) {
-        painter_ground(&p, look->night);
     }
     if (v->show & STAGE_KEEP) {
         /* over what is there */
-    } else if (place || p.mat->back || own_world) {
+    } else if (place || p.mat->back) {
         mat_scene c;
         memset(&c, 0, sizeof c);
         c.w = v->w;
@@ -520,12 +502,10 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
             world_piece q[WORLD_PIECES];
             place->back(g, &c);
             draw_pieces(&p, q, flower_props(look, &world, q, WORLD_PIECES));
-        } else if (own_world) {
-            draw_world(&p, look, &c, &world);
         } else {
             p.mat->back(g, &c);
         }
-        if (!place && !own_world && p.mat->shadow && (v->show & STAGE_SHOW_FLOWER))
+        if (!place && p.mat->shadow && (v->show & STAGE_SHOW_FLOWER))
             p.mat->shadow(g, l.cx, (float)c.horizon + 34.0f, 150.0f * l.scale, 0.0f);
     } else {
         gfx_clear(g, p.ground);
@@ -585,8 +565,6 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
     at.scale = (home ? l.scale : v->flower_scale) * swell * strain;
     at.cx = home ? l.cx : v->flower_cx;
     at.cy = (home ? l.cy : v->flower_cy) + flower_drop(look) * (home ? l.scale : v->flower_scale);
-    if (own_world && look->place == PLACE_WATER)
-        at.cy += 6.0f * l.scale * (float)pulse; /* afloat: every swell presses it down */
     at.turn = turn;
     at.floor = home ? (float)l.feet_y : at.cy + 100.0f * v->flower_scale;
     at.since = v->motion == MOTION_OFF ? 1e9 : now - m->t_change;
@@ -607,15 +585,12 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         flower_stand from = at;
         world_piece q[16];
         from.cy += (flower_drop(was) - flower_drop(look)) * (home ? l.scale : v->flower_scale);
-        const int own = home && own_world && !(v->show & STAGE_KEEP);
-        if (own && look->stem)
+        if (home && place && look->stem)
             draw_pieces(&p, q, flower_stem(look, &world, at.cx, at.cy, q, 16));
         stage_flower_leave(&p, m, was, &from);
         at.since = since < 0.0 ? 0.0 : since;
         stage_flower_draw(&p, m, look, &at);
         stage_flower_centre(&p, look, &at, hit_at(&p, m->t_bass));
-        if (own)
-            draw_pieces(&p, q, flower_waterline(look, &world, q));
         stage_flower_shed(&p, m, look, &at);
     }
 

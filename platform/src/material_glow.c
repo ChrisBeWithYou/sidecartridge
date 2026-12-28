@@ -353,18 +353,6 @@ static void glow_back(gfx *g, const mat_scene *c)
     }
 }
 
-/* A soft light over the horizon, and the dark below it. */
-static void glow_sky(gfx *g, const mat_sky *s)
-{
-    const float w = (float)s->w, hz = s->horizon;
-    const float top[4] = { 0.0f, 0.0f, w, 0.0f }, mid[4] = { 0.0f, hz, w, hz }, low[4] = { 0.0f, (float)s->h, w, (float)s->h };
-    gfx_clear(g, s->night);
-    if (!g->geometry)
-        return;
-    gfx_shade(g, top, mid, 2, 0, s->night, s->far);
-    gfx_shade(g, mid, low, 2, 0, s->far, s->night);
-}
-
 /* Dark glass with a thin edge that has the whole colour. */
 static void glow_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
 {
@@ -535,5 +523,5 @@ static void glow_effect(gfx *g, const mat_effect *e)
 
 const material material_glow = {
     "glow", glow_pose, glow_fill, glow_edge, glow_ring, glow_burst, glow_back, glow_shadow,
-    glow_chosen, glow_ray, glow_dot, NULL, glow_effect, glow_effect_small, glow_sky, glow_flat, 0, LETTERS_SMOOTH, PLATE_LIT, SC_RGB(0x12161C), ACCENT
+    glow_chosen, glow_ray, glow_dot, NULL, glow_effect, glow_effect_small, glow_flat, 0, LETTERS_SMOOTH, PLATE_LIT, SC_RGB(0x12161C), ACCENT
 };

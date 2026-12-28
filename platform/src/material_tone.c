@@ -151,11 +151,6 @@ static void tone_dot(gfx *g, float cx, float cy, float r, uint32_t argb)
     gfx_rect(g, ((int)cx & ~1) - h, ((int)cy & ~1) - h, 2 * h, 2 * h, argb);
 }
 
-static void tone_sky(gfx *g, const mat_sky *s)
-{
-    gfx_clear(g, s->night);
-}
-
 static void tone_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
 {
     const tone_ink *ink = tone_ink_on(ground);
@@ -165,7 +160,7 @@ static void tone_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t g
 
 const material material_tone = {
     "tone", tone_pose, tone_fill, tone_edge, tone_ring, tone_burst,
-    NULL, NULL, NULL, NULL, tone_dot, NULL, NULL, NULL, tone_sky, tone_flat, 4, LETTERS_THIN, PLATE_STAIRS, GROUND, ACCENT
+    NULL, NULL, NULL, NULL, tone_dot, NULL, NULL, NULL, tone_flat, 4, LETTERS_THIN, PLATE_STAIRS, GROUND, ACCENT
 };
 
 /* ---- Paper hills --------------------------------------------------------------------- */

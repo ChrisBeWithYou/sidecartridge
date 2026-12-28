@@ -104,85 +104,10 @@ static void bar(maker *m, float ax, float ay, float bx, float by, float thick, u
     piece(m, pts, 4, tint, u, 1.0f, 0);
 }
 
-/* ---- The land -------------------------------------------------------------------- */
-
-float world_horizon(const flower_look *k, const world_view *v)
+static float world_horizon(const flower_look *k, const world_view *v)
 {
     static const float y[] = { 320.0f, 344.0f, 312.0f, 296.0f, 320.0f };
     return v->cy + (y[k->place] - HOME_Y) * v->scale;
-}
-
-static float water_y(const maker *m, int i) /* line i of 9: further apart towards you */
-{
-    return world_horizon(m->k, m->v) + ((float)i * 8.0f + (float)(i * (i - 1))) * m->v->scale;
-}
-
-static void land(maker *m)
-{
-    const world_view *v = m->v;
-    const float hz = world_horizon(m->k, v), w = (float)v->w, h = (float)v->h, s = v->scale;
-    const uint32_t a = m->k->accent_a;
-    switch (m->k->place) {
-    case PLACE_VOID:
-        box(m, 0.0f, (float)v->feet + 6.0f, w, h, a, 0.25f, 0.03f, 1);
-        break;
-    case PLACE_FIELD: { /* one low hill */
-        float pts[2 * WORLD_PTS];
-        const int top = WORLD_PTS - 2;
-        for (int i = 0; i < top; ++i) {
-            const float u = 2.0f * (float)i / (float)(top - 1) - 1.0f;
-            pts[2 * i] = 0.5f * w + 0.5f * w * u;
-            pts[2 * i + 1] = hz + 22.0f * s * u * u;
-        }
-        pts[2 * top] = w;
-        pts[2 * top + 1] = h;
-        pts[2 * top + 2] = 0.0f;
-        pts[2 * top + 3] = h;
-        piece(m, pts, WORLD_PTS, a, 0.38f, 0.03f, 1);
-        break;
-    }
-    case PLACE_WATER:
-        box(m, 0.0f, hz, w, h, a, 0.28f, 0.022f, 1);
-        break;
-    case PLACE_HALL:
-        box(m, 0.0f, hz, w, h, a, 0.30f, 0.026f, 1);
-        break;
-    default:
-        break;
-    }
-}
-
-/* What lies on the land, in front of what stands behind it. */
-static void surface(maker *m)
-{
-    const world_view *v = m->v;
-    const float hz = world_horizon(m->k, v), w = (float)v->w, s = v->scale;
-    const float lit = 0.45f + 0.25f * (float)v->bar;
-    if (m->k->place == PLACE_HALL)
-        box(m, 0.0f, hz, w, hz + 3.0f, m->k->accent_a, lit, 1.0f, 0);
-    if (m->k->place != PLACE_WATER)
-        return;
-    for (int i = 0; i < 9; ++i) {
-        const float stir = v->ripple ? 2.0f * s * sinf(PI_F * (float)(2.0 * v->at) + 1.9f * (float)i) : 0.0f;
-        const float y = water_y(m, i) + stir;
-        if (y < (float)v->h)
-            box(m, 0.0f, y, w, y + 3.0f, m->k->accent_a, i ? 0.55f : lit + 0.1f, 1.0f, 0);
-    }
-    for (int i = 0; i < 5; ++i) { /* the flower's colour, smeared over it; the bass spreads it */
-        const float half = (104.0f - 17.0f * (float)i) * s * (1.0f + 0.22f * v->level.bass), y = water_y(m, i) + 5.0f * s;
-        const float side = 5.0f * s * (float)((i & 1) * 2 - 1);
-        box(m, v->cx - half + side, y, v->cx + half + side, y + (3.0f + (float)i) * s, v->hue, 0.25f, 1.0f, 0);
-    }
-}
-
-int flower_waterline(const flower_look *k, const world_view *v, world_piece *out)
-{
-    maker m = { k, v, out, 0, 1 };
-    if (k->place != PLACE_WATER || k->arc == 360)
-        return 0;
-    const float y = water_y(&m, 0), half = 44.0f * v->scale;
-    box(&m, v->cx - half, y, v->cx + half, y + 3.0f, k->accent_a, 0.8f, 1.0f, 0);
-    return m.n;
 }
 
 /* ---- Sights ---------------------------------------------------------------------- */
@@ -217,69 +142,6 @@ static void near_peak(const maker *m, int i, float *x, float *high)
     const float in = (second ? 104.0f : 40.0f) * m->v->scale;
     *x = i & 1 ? (float)m->v->w - in : in;
     *high = second ? 170.0f : 236.0f;
-}
-
-static void arches(maker *m, float lift)
-{
-    const float s = m->v->scale, foot = world_horizon(m->k, m->v) - lift;
-    for (int i = 0; i < m->k->far_n; ++i) {
-        const float x = at_x(m, HOME_X + 120.0f * ((float)i - 0.5f * (float)(m->k->far_n - 1)));
-        for (int in = 0; in < 2; ++in) { /* the frame, then the night in its opening */
-            float pts[2 * WORLD_PTS];
-            const float half = (in ? 36.0f : 45.0f) * s, spring = foot - 144.0f * s;
-            const int round = WORLD_PTS - 2;
-            for (int k = 0; k < round; ++k) {
-                const float a = PI_F * (float)k / (float)(round - 1);
-                pts[2 * k] = x - half * cosf(a);
-                pts[2 * k + 1] = spring - half * sinf(a);
-            }
-            pts[2 * round] = x + half;
-            pts[2 * round + 1] = foot;
-            pts[2 * round + 2] = x - half;
-            pts[2 * round + 3] = foot;
-            piece(m, pts, WORLD_PTS, m->k->accent_a, in ? 0.0f : 0.5f, 0.03f, in);
-        }
-    }
-}
-
-static void sun(maker *m, float lift)
-{
-    float pts[2 * WORLD_PTS];
-    const float s = m->v->scale, y = world_horizon(m->k, m->v), r = 140.0f * s; /* it has to look over a flower that lies on the water */
-    for (int i = 0; i < WORLD_PTS; ++i) { /* the half above the horizon */
-        const float a = PI_F * (float)i / (float)(WORLD_PTS - 1);
-        pts[2 * i] = m->v->cx - r * cosf(a);
-        pts[2 * i + 1] = y - (r + lift) * sinf(a);
-    }
-    piece(m, pts, WORLD_PTS, m->k->accent_b, 0.5f, 1.0f, 0);
-}
-
-static void beams(maker *m)
-{
-    const world_view *v = m->v;
-    const float x = v->cx, y = at_y(m, -40.0f), down = world_horizon(m->k, v) - y, n = (float)m->k->far_n;
-    for (int i = 0; i < m->k->far_n; ++i) {
-        const float off = (float)i - 0.5f * (n - 1.0f), a = off * 24.0f * PI_F / 180.0f, half = 7.0f * PI_F / 180.0f;
-        /* the chord's colour runs through them from the middle outwards */
-        const double u = motion_progress(v->turned, 70.0 * (double)fabsf(off), 160.0);
-        const uint32_t c = mix(m->k->accent_a, mix(v->hue_old, v->hue, (float)u), 0.55f);
-        const float pts[6] = { x, y, x + down * tanf(a + half), y + down, x + down * tanf(a - half), y + down };
-        piece(m, pts, 3, c, 0.22f + 0.10f * (float)v->pulse, 0.04f, 0);
-    }
-}
-
-static void tiles(maker *m, float light)
-{
-    const float side = 56.0f * m->v->scale, top = world_horizon(m->k, m->v) - 4.0f * side, gap = 2.0f;
-    const int turn = (int)floor(m->v->at) & 1, rows = 4, cols = m->k->near_n / (2 * rows);
-    for (int r = 0; r < rows; ++r)
-        for (int c = 0; c < cols; ++c) {
-            if ((r + c + turn) & 1)
-                continue; /* the dark ones are the wall */
-            const float x = 8.0f + (float)c * side, y = top + (float)r * side, q = (float)m->v->w - x - side;
-            box(m, x + gap, y + gap, x + side - gap, y + side - gap, m->k->accent_a, 0.42f + light, 1.0f, 0);
-            box(m, q + gap, y + gap, q + side - gap, y + side - gap, m->k->accent_a, 0.42f + light, 1.0f, 0);
-        }
 }
 
 /* A fence: posts and two rails a side. */
@@ -333,35 +195,10 @@ static void sides(maker *m, float light, float size)
         near_peak(m, m->k->near_n - 1 - i, &x, &high);
         peak(m, x, (float)m->v->feet, i < m->k->near_n / 2 ? 76.0f * size : 92.0f * size, high * size, 0.52f + light);
     }
-    if (m->k->near == SIGHT_TILES && size >= 1.0f) /* a floor of lights: in a place it would hang in the air */
-        tiles(m, light);
-    else if (m->k->near == SIGHT_POSTS)
+    if (m->k->near == SIGHT_POSTS)
         fence(m, light);
     if (m->k->weather == WEATHER_SPARKS)
         sparks(m);
-}
-
-int flower_world(const flower_look *k, const world_view *v, world_piece *out, int max)
-{
-    maker m = { k, v, out, 0, max };
-    if (k->place == PLACE_CHIP)
-        return 0;
-    const float lift = 4.0f * v->level.bass * v->scale, light = 0.18f * v->level.drums;
-    if (k->far == SIGHT_SUN)
-        sun(&m, lift);
-    else if (k->far == SIGHT_BEAMS)
-        beams(&m);
-    else if (k->far == SIGHT_ARCHES)
-        arches(&m, 0.0f);
-    for (int i = 0; k->far == SIGHT_PEAKS && i < k->far_n; ++i) {
-        float x, wide, high;
-        far_peak(&m, i, &x, &wide, &high);
-        peak(&m, x, world_horizon(k, v) + (k->place == PLACE_VOID ? 0.0f : 20.0f * v->scale), wide, high + lift / v->scale, 0.42f);
-    }
-    land(&m);
-    surface(&m);
-    sides(&m, light, 1.0f);
-    return m.n;
 }
 
 /* ---- The stem -------------------------------------------------------------------- */

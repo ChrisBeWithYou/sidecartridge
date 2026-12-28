@@ -368,20 +368,11 @@ static int dark_like(uint32_t argb)
 }
 
 /* The night in the same border as ever, and one slow bar in the colour of the land. */
-static void cell_sky(gfx *g, const mat_sky *s)
+void material_cell_field(int night, int w, int h)
 {
-    static const uint8_t low[4] = { CELL_NIGHT, CELL_NIGHT, CELL_BLUE, CELL_BLUE }, high[4] = { CELL_BLUE, CELL_BLUE, CELL_NIGHT, CELL_NIGHT };
-    const uint8_t *const bars[1] = { s->lifted ? high : low };
-    const uint32_t line = pal(CELL_LAVENDER);
-    const int floor_y = s->feet + 6;
-    field.night = s->lifted ? CELL_BLUE : CELL_NIGHT;
-    field.x1 = s->w - BORDER;
-    field.y1 = s->h;
-    gfx_clear(g, pal(field.night));
-    raster_bars(g, BORDER, s->w - 2 * BORDER, 116, (int)s->horizon, BAR_LINE, bars, 1, 0.5 * s->beats);
-    gfx_rect(g, 0, 0, s->w, BORDER, line);
-    gfx_rect(g, 0, BORDER, BORDER, floor_y - BORDER, line);
-    gfx_rect(g, s->w - BORDER, BORDER, BORDER, floor_y - BORDER, line);
+    field.night = night;
+    field.x1 = w - BORDER;
+    field.y1 = h;
 }
 
 /* A rectangle as far as it lies inside the border. */
@@ -557,5 +548,5 @@ static void cell_effect(gfx *g, const mat_effect *e)
 
 const material material_cell = {
     "cell", cell_pose, cell_fill, cell_edge, cell_ring, cell_burst, cell_back, cell_shadow,
-    cell_chosen, cell_ray, cell_dot, cell_window, cell_effect, NULL, cell_sky, cell_flat, 4, LETTERS_WIDE, PLATE_CELLS, CELL_GROUND, CELL_ACCENT
+    cell_chosen, cell_ray, cell_dot, cell_window, cell_effect, NULL, cell_flat, 4, LETTERS_WIDE, PLATE_CELLS, CELL_GROUND, CELL_ACCENT
 };

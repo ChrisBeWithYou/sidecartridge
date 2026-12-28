@@ -39,8 +39,8 @@ static void city(gfx *g, const mat_scene *c)
 {
     static const uint8_t dusk[8] = { CELL_LAVENDER, CELL_BLUE, CELL_LAVENDER, CELL_VIOLET, CELL_VIOLET, CELL_ROSE, CELL_VIOLET, CELL_ROSE };
     const int on = place_scroll(c->beats, 16, CELL), street = c->feet - CELL;
-    const mat_sky sky = { c->w, c->h, c->feet, (float)c->horizon, cell_palette[CELL_BLUE], cell_palette[CELL_BLUE], 1, c->beats };
-    material_cell.sky(g, &sky); /* the border and the field; the pieces of a style are drawn on it, too */
+    material_cell_field(CELL_BLUE, c->w, c->h); /* what a style brings along is drawn on it, too */
+    gfx_clear(g, cell_palette[CELL_LAVENDER]);
     gfx_rect(g, BORDER, BORDER, c->w - 2 * BORDER, c->h - BORDER - (c->h - street > 40 ? 24 : BORDER), cell_palette[CELL_BLUE]);
     for (int i = 0; i < 8; ++i)
         gfx_rect(g, BORDER, c->feet - 200 + 4 * i, c->w - 2 * BORDER, 4, cell_palette[dusk[i]]);

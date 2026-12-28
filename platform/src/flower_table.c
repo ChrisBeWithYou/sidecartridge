@@ -26,7 +26,7 @@ static const struct { const char *style; flower_look look; } rows[] = {
         .added = ADDED_INSIDE, .empty = EMPTY_TIPS, .sepals = 1, .centre_r = 26.0f,
         .note = NOTE_SWAY, .hold = 1.7f, .swell = 0.09f, .pulse = PULSE_HALF, .turn = 3.0f, .turn_how = TURN_ROCK,
         .open = OPEN_RISE, .fold = FOLD_SHUT, .fill = FILL_FLUTTER,
-        .place = PLACE_WATER, .far = SIGHT_SUN, .far_n = 1, .night_lifted = 1,
+        .place = PLACE_WATER,
         .night = 0xFF0A2A30u, .accent_a = 0xFF1F6E5Au, .accent_b = 0xFFE8A060u } },
     /* a hanging lily: long points and bone stamens under a hooked stem, in a hall of arches */
     { "classical", { FLOWER_SOUL,
@@ -34,7 +34,7 @@ static const struct { const char *style; flower_look look; } rows[] = {
         .added = ADDED_STAMEN, .empty = EMPTY_NONE, .sepals = 1, .centre_r = 18.0f, .stem = STEM_STRAIGHT, .leaves = 2,
         .note = NOTE_BLOOM, .hold = 1.5f, .swell = 0.03f, .pulse = PULSE_BAR, .turn = 2.0f, .turn_how = TURN_ROCK,
         .open = OPEN_PAIRS, .rest = REST_NOD,
-        .place = PLACE_HALL, .far = SIGHT_ARCHES, .far_n = 5,
+        .place = PLACE_HALL,
         .night = 0xFF15141Fu, .accent_a = 0xFF5A5470u, .accent_b = 0xFF6E9A5Cu } },
     /* a mirrored dahlia: square petals with bars, a full circle of gold behind, never standing still */
     { "disco", { FLOWER_SOUL,
@@ -42,7 +42,7 @@ static const struct { const char *style; flower_look look; } rows[] = {
         .empty = EMPTY_TIPS, .sepals = 1, .centre = CENTRE_RINGED, .centre_r = 24.0f,
         .note = NOTE_BLOOM, .hold = 0.8f, .swell = 0.12f, .turn = 12.0f, .turn_how = TURN_GLIDE,
         .open = OPEN_SPIN, .fill = FILL_WHIRL,
-        .place = PLACE_HALL, .far = SIGHT_BEAMS, .far_n = 5, .near = SIGHT_TILES, .near_n = 16, .night_lifted = 1,
+        .place = PLACE_HALL,
         .night = 0xFF180E28u, .accent_a = 0xFFC08A2Cu, .accent_b = 0xFFD860B0u } },
     /* a ragged ray daisy: every petal a pair of thin ribbons, on a bent stem in a field */
     { "bluegrass", { FLOWER_SOUL,

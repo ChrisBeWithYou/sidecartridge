@@ -243,14 +243,11 @@ static void test_worlds(void)
                 v.cy = l.cy;
                 v.scale = l.scale;
                 v.at = 3.3;
-                v.hue = v.hue_old = 0xFFF4B43Cu;
                 v.hit = loud ? 40.0 : 1e9;
-                v.bar = v.pulse = loud;
-                v.ripple = loud;
                 if (loud)
                     v.level.chords = v.level.bass = v.level.drums = v.level.loudest = 1.0f;
-                int n = flower_world(k[c], &v, q, WORLD_PIECES);
-                CHECK((k[c]->place == PLACE_CHIP) == (n == 0));
+                int n = flower_props(k[c], &v, q, WORLD_PIECES);
+                CHECK((k[c]->near == SIGHT_NONE && k[c]->weather == WEATHER_NONE) ? n == 0 : n > 0);
                 CHECK(n < WORLD_PIECES); /* full would mean that some are missing */
                 for (int part = 0; part < 2; ++part) {
                     for (int i = 0; i < n; ++i) {
@@ -264,9 +261,9 @@ static void test_worlds(void)
                 for (int i = 0; i < n; ++i) /* a stem passes below the words */
                     for (int j = 0; j < q[i].n && sizes[s][1] < 720; ++j)
                         CHECK(q[i].pts[2 * j] > 230.0f || q[i].pts[2 * j + 1] > 108.0f);
-                const int all = flower_world(k[c], &v, q, WORLD_PIECES);
+                const int all = flower_props(k[c], &v, q, WORLD_PIECES);
                 v.degrade = 1;
-                CHECK(flower_world(k[c], &v, q, WORLD_PIECES) <= all);
+                CHECK(flower_props(k[c], &v, q, WORLD_PIECES) <= all);
             }
 }
 

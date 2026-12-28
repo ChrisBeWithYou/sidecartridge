@@ -216,17 +216,6 @@ static void cut_window(gfx *g, const SDL_Rect *r, double beats)
     }
 }
 
-static void cut_sky(gfx *g, const mat_sky *s)
-{
-    enum { BANDS = 5 };
-    const int hz = (int)s->horizon > 0 ? (int)s->horizon : s->h / 2;
-    gfx_clear(g, s->night);
-    for (int k = 1; k < BANDS; ++k)
-        gfx_rect(g, 0, hz * k / BANDS + 1, s->w, hz * (k + 1) / BANDS - hz * k / BANDS - 2,
-                 material_mix(s->night, s->far, (double)k / (double)(BANDS - 1)));
-    gfx_rect(g, 0, hz, s->w, s->h - hz, s->far);
-}
-
 static void cut_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
 {
     cut_line c;
@@ -243,5 +232,5 @@ static void cut_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t gr
 
 const material material_cut = {
     "cut", cut_pose, cut_fill, cut_edge, cut_ring, cut_burst, cut_back, cut_shadow,
-    NULL, NULL, NULL, cut_window, NULL, NULL, cut_sky, cut_flat, 0, LETTERS_THIN, PLATE_CELLS, GROUND, ACCENT
+    NULL, NULL, NULL, cut_window, NULL, NULL, cut_flat, 0, LETTERS_THIN, PLATE_CELLS, GROUND, ACCENT
 };

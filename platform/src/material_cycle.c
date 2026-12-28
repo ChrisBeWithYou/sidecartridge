@@ -193,17 +193,6 @@ static void cycle_window(gfx *g, const SDL_Rect *r, double beats)
     gfx_clip(g, NULL);
 }
 
-/* The sky in even stripes from night to far, as many as a palette has to spare. */
-static void cycle_sky(gfx *g, const mat_sky *s)
-{
-    const int hz = s->horizon > 0.0f ? (int)s->horizon : s->h / 2;
-    gfx_clear(g, s->far);
-    for (int k = 0; k < CYCLE_COLOURS; ++k) {
-        const int a = hz * k / CYCLE_COLOURS, b = hz * (k + 1) / CYCLE_COLOURS;
-        gfx_rect(g, 0, a, s->w, b - a, material_mix(s->night, s->far, (double)k / (double)CYCLE_COLOURS));
-    }
-}
-
 static void cycle_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
 {
     float p[2 * CYCLE_POINTS];
@@ -220,5 +209,5 @@ static void cycle_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t 
 
 const material material_cycle = {
     "cycle", cycle_pose, cycle_fill, cycle_edge, cycle_ring, cycle_burst, cycle_back, cycle_shadow,
-    NULL, NULL, NULL, cycle_window, NULL, NULL, cycle_sky, cycle_flat, 0, LETTERS_WIDE, PLATE_STAIRS, GROUND, ACCENT
+    NULL, NULL, NULL, cycle_window, NULL, NULL, cycle_flat, 0, LETTERS_WIDE, PLATE_STAIRS, GROUND, ACCENT
 };

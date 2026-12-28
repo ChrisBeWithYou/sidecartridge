@@ -182,18 +182,6 @@ static void facet_window(gfx *g, const SDL_Rect *r, double beats)
     gfx_clip(g, NULL);
 }
 
-/* The sky in large flat triangles that meet at the horizon. */
-static void facet_sky(gfx *g, const mat_sky *s)
-{
-    enum { PARTS = 6 };
-    const float hz = s->horizon > 0.0f ? s->horizon : 0.5f * (float)s->h, step = (float)s->w / (float)PARTS;
-    gfx_clear(g, s->night);
-    for (int i = 0; i < PARTS; ++i)
-        gfx_tri(g, step * (float)i, hz, step * ((float)i + 0.5f), hz * (0.35f + 0.3f * facet_hill(i)), step * (float)(i + 1), hz,
-                material_mix(s->night, s->far, i & 1 ? 0.45 : 0.7));
-    gfx_rect(g, 0, (int)hz, s->w, s->h - (int)hz, s->far);
-}
-
 static void facet_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
 {
     facet_fan f;
@@ -210,5 +198,5 @@ static void facet_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t 
 
 const material material_facet = {
     "facet", facet_pose, facet_fill, facet_edge, facet_ring, facet_burst, facet_back, facet_shadow,
-    NULL, NULL, facet_dot, facet_window, NULL, NULL, facet_sky, facet_flat, 0, LETTERS_WIDE, PLATE_BEVEL, GROUND, ACCENT
+    NULL, NULL, facet_dot, facet_window, NULL, NULL, facet_flat, 0, LETTERS_WIDE, PLATE_BEVEL, GROUND, ACCENT
 };

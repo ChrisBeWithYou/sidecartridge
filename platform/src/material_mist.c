@@ -189,18 +189,6 @@ static void mist_window(gfx *g, const SDL_Rect *r, double beats)
     gfx_clip(g, NULL);
 }
 
-static void mist_sky(gfx *g, const mat_sky *s)
-{
-    enum { PARTS = 6 };
-    const float hz = s->horizon > 0.0f ? s->horizon : 0.5f * (float)s->h;
-    gfx_clear(g, s->far);
-    for (int k = 0; k < PARTS; ++k) {
-        const float a = (float)k / (float)PARTS, b = (float)(k + 1) / (float)PARTS;
-        even(g, 0.0f, (float)s->w, a * hz, b * hz, material_mix(s->night, s->far, (double)mist_fog(1.0f - a)),
-             material_mix(s->night, s->far, (double)mist_fog(1.0f - b)));
-    }
-}
-
 static void mist_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land_)
 {
     float in[2 * MIST_POINTS];
@@ -217,5 +205,5 @@ static void mist_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t g
 
 const material material_mist = {
     "mist", mist_pose, mist_fill, mist_edge, mist_ring, mist_burst, mist_back, mist_shadow,
-    NULL, NULL, mist_dot, mist_window, NULL, NULL, mist_sky, mist_flat, 0, LETTERS_SMOOTH, PLATE_LIT, GROUND, ACCENT
+    NULL, NULL, mist_dot, mist_window, NULL, NULL, mist_flat, 0, LETTERS_SMOOTH, PLATE_LIT, GROUND, ACCENT
 };
