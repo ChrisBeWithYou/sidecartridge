@@ -117,9 +117,9 @@ from the rest of the band.
 **Effects.** Two amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
 adds dirt. Each style sets its own; you turn them up or down.
 
-| Who plays, and with what | SPACE, TONE and HARDWARE |
+| Who plays, and with what | SPACE, TONE and RAW CHIP |
 |---|---|
-| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each, and the HARDWARE switch](docs/images/band-effects.png) |
+| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each, and the RAW CHIP switch](docs/images/band-effects.png) |
 
 ## The chips
 
@@ -144,9 +144,10 @@ kits. Each has its own instruments and drums, and most have their own look.
 
 New songs on the four older chips start in **hardware mode**, which places the band the way such
 chips did: chords hard left, pads and arps hard right, bass and drums in the middle. The echo is
-one bright repeat. The room and the TONE filter are off in this mode, so TONE does nothing there
-and SPACE is only the echo. The HARDWARE switch on the EFFECTS row turns the mode off and on. The
-wavetable chip has no such mode: it has all of it.
+one bright repeat. Each chip also passes through what its output did to the sound: channels that press
+on each other, a converter with few or uneven steps, a dull or a leaning amplifier. The room and the TONE
+filter are off in this mode, so TONE does nothing there and SPACE is only the echo. The RAW CHIP switch
+on the EFFECTS row turns the mode off and on. The wavetable chip has no such mode: it has all of it.
 
 ## Playing it
 

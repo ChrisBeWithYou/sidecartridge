@@ -102,15 +102,16 @@ melody and fills work here as on the Stage.
 | PLAYERS | L2 (tap) | Next family of sounds |
 | PLAYERS | L2 (hold) | Another chip for this player alone |
 | PLAYERS | Select + West | Back to the style's sound, on the band's chip |
-| EFFECTS | Left / Right | SPACE, TONE or HARDWARE |
-| EFFECTS | South / North | More / less; HARDWARE on / off |
+| EFFECTS | Left / Right | SPACE, TONE or RAW CHIP |
+| EFFECTS | South / North | More / less; RAW CHIP on / off |
 | EFFECTS | West | SPACE and TONE as the style has them |
 
 A sound you picked stays when the chip changes: the new chip plays the same instrument, or the
 nearest one it has.
 
 New songs on the four older chips start in hardware mode. In it, players on those chips have no TONE,
-and SPACE is only the echo for them. The HARDWARE switch turns the mode off and on. A player on the
+and SPACE is only the echo for them; each chip sounds as rough as its own output was. The RAW CHIP
+switch turns the mode off and on. A player on the
 wavetable chip has no such mode and keeps both.
 
 ## Chords screen

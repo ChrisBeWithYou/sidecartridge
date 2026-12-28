@@ -155,8 +155,9 @@ Only the chords and their mode change. Your key note, tempo and band stay.
 
 The EFFECTS row below has SPACE and TONE: South for more, North for less, West for what the style
 has. On the four older chips a new song starts in hardware mode, where players on those chips have no
-TONE and SPACE is only the echo for them. HARDWARE, the third stop on the row, switches that mode off
-(North) and on (South), from the next bar line. Try SPACE and TONE on the wavetable chip, or with HARDWARE off.
+TONE and SPACE is only the echo for them. RAW CHIP, the third stop on the row, switches that mode off
+(North) and on (South), from the next bar line: listen to how much rougher the chip gets with it on. Try SPACE
+and TONE on the wavetable chip, or with RAW CHIP off.
 
 ## 9. Save the song
 
