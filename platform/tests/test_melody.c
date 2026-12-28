@@ -221,9 +221,11 @@ static void test_scale(void)
                     tones |= 1u << ((s.frames[d].root_pc + s.frames[d].tone_iv[i]) % 12);
                 CHECK(!(tones & ~in));
                 const unsigned slots = melody_chord_tones(&s.frames[d], &m[2]);
-                for (int i = 0; i < MELODY_SLOTS; ++i)
-                    if ((slots >> i) & 1u)
-                        lit |= 1u << (m[2].pitch[i] % 12);
+                for (int i = 0; i < MELODY_SLOTS; ++i) {
+                    const unsigned on = (slots >> i) & 1u, pc = m[2].pitch[i] % 12;
+                    CHECK(on == ((tones >> pc) & 1u)); /* each button: the first and the last are the same note */
+                    lit |= on << pc;
+                }
                 CHECK(lit == tones);
             }
         }
