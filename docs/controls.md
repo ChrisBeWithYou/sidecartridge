@@ -48,6 +48,7 @@ LOAD appear once there are saved songs.
 | R1 (hold) + face button | Melody: a note of the chord you hear |
 | R1 (hold) + D-pad | Melody: a note between those |
 | R1 (hold) + L1 / L2 | Melody an octave up / down while held |
+| R1 (hold) + Select | Freeze the melody: the buttons play the scale of the key in a row, the same over every chord. Again: back to the notes of each chord |
 | R2 | Drum fill to the next bar; hold for more |
 | Select + L1 | Everyone back in, no fill |
 | D-pad Up / Down | Tempo, 1 BPM a press; hold to run. The number changes at once, the band from the next bar |
@@ -55,7 +56,7 @@ LOAD appear once there are saved songs.
 | Face buttons | Notes of the first chord, while held |
 | Select + Start | New take of the same chords |
 | Select + Left / Right | Plainer / richer chords |
-| Select + Up | Drummer in or out |
+| Select + Up | Drummer in, plain (the same bar all the way, in styles that have it) or out |
 | Select + Down | The next chords on the band page's CHORDS row |
 | Select (hold) | Help |
 | Menu + Start | Quit |
@@ -92,6 +93,7 @@ melody and fills work here as on the Stage.
 | CHIP | Left / Right | Another chip for the whole band |
 | STYLE | Left / Right | Another style, with its sounds; hold to keep going |
 | STYLE | South / North | Busier / calmer |
+| STYLE | West | The next feel of the style, over the same chords |
 | CHORDS | Left / Right | Your own chords, then the progressions of the style |
 | CHORDS | South | The list of all chords |
 | CHORDS | North | Chords screen |
@@ -102,16 +104,17 @@ melody and fills work here as on the Stage.
 | PLAYERS | L2 (tap) | Next family of sounds |
 | PLAYERS | L2 (hold) | Another chip for this player alone |
 | PLAYERS | Select + West | Back to the style's sound, on the band's chip |
-| EFFECTS | Left / Right | SPACE, TONE or HARDWARE |
-| EFFECTS | South / North | More / less; HARDWARE on / off |
-| EFFECTS | West | SPACE and TONE as the style has them |
+| EFFECTS | Left / Right | SPACE, TONE, PUMP or RAW CHIP |
+| EFFECTS | South / North | More / less; RAW CHIP on / off |
+| EFFECTS | West | SPACE, TONE and PUMP as the style has them |
 
 A sound you picked stays when the chip changes: the new chip plays the same instrument, or the
 nearest one it has.
 
 New songs on the four older chips start in hardware mode. In it, players on those chips have no TONE,
-and SPACE is only the echo for them. The HARDWARE switch turns the mode off and on. A player on the
-sampler, the 32-bit disc chip or the wavetable chip has no such mode and keeps both.
+and SPACE is only the echo for them; each chip sounds as rough as its own output was. The RAW CHIP
+switch turns the mode off and on. A player on the sampler, the
+32-bit disc chip or the wavetable chip has no such mode and keeps both.
 
 ## Chords screen
 
@@ -152,6 +155,10 @@ L1 and R1 work here as on the Chords screen.
 
 On BARS, South + Up makes the whole loop twice as long and South + Down half as long.
 
+FORM, beside it, gives the loop sections: AABA, ABAB, AAB and so on. A loop without a form becomes A and is
+written out for every section, to be changed where you like. The last column of the chords, PART, says that a section
+starts at this chord. Select + North copies a section over the others with its letter.
+
 ## Lists and names
 
 | Screen | Button | What it does |
@@ -171,6 +178,21 @@ On BARS, South + Up makes the whole loop twice as long and South + Down half as 
 | Name | South | Keep this name |
 | Any of them | East | Back |
 
+## MIDI keyboard
+
+A USB MIDI keyboard works beside the buttons. A small keyboard on the Stage shows that it is connected.
+
+| Keys | What they do |
+|---|---|
+| Middle C and up | The melody, up to six notes at once, with velocity and the sustain pedal |
+| One key below middle C | The band plays the chord that belongs on that note in the song's key |
+| More keys below middle C | The band plays the chord they spell |
+
+These low keys make no sound of their own. The band takes the chord on the next beat and keeps it to the end of
+the bar in which you let go; then the loop goes on where it would have been. The song is not changed. A live
+print holds what was heard. A device that also carries sound, such as a sampler with pads, is ignored
+unless `midi_audio_devices = 1` is set.
+
 ## Print page
 
 | Button | What it does |
@@ -180,11 +202,13 @@ On BARS, South + Up makes the whole loop twice as long and South + Down half as 
 | South | Print, or stop a file that is being saved. What you played in a live print is always saved to the end |
 | East, or R1 (tap) | Close the page |
 | L1 (tap) | Band page |
+| West | With effect hits chosen: play them one after another. Any button stops |
 | Start during a live print | Stop it. Hold R1 and play: the melody is in the print. The other buttons do nothing |
 
 | Row | Choices |
 |---|---|
-| WHAT | Loop, chops, session, drum hits, chord hits |
+| WHAT | Loop, chops, session, drum hits, percussion, chord hits, effect hits, lead notes, chord notes |
+| AS | For one-shots: separate files in a folder, or one file of equal slices |
 | LOOPS | 1, 2, 4 or 8 |
 | SLICES | 4, 8, 16 or 32 |
 | TAKES | 2, 4, 8 or 16 |

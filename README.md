@@ -30,7 +30,7 @@ The name is a working title.
   </tr>
   <tr>
     <td><img src="docs/images/band-style.png" width="320" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring."></td>
-    <td><b>2. Pick a style.</b><br>31 styles. Each brings its own patterns, timing, sounds and, until you write something, its own chords, key and tempo.</td>
+    <td><b>2. Pick a style.</b><br>49 styles. Each brings its own patterns, timing, sounds and, until you write something, its own chords, key and tempo.</td>
   </tr>
   <tr>
     <td><img src="docs/images/chords-screen.png" width="320" alt="The Chords screen: a row of slots with the chords of the loop, the name of the current one in large letters, and a cross that shows which chord is on which face button."></td>
@@ -57,10 +57,16 @@ A print is audio made to be cut up. Tap R1 from the Stage and choose what kind.
 | **Loop** | The loop 1, 2, 4 or 8 times, bar-exact. Tails wrap round, so the end runs into the start. | As a file, drop it on a pad and let it run. No trimming. |
 | **Chops** | One pass of the loop in 4, 8, 16 or 32 equal slices, opening on a struck chord. | Divide by 16 and every slice lands on a pad, in time. |
 | **Session** | 2, 4, 8 or 16 takes of the same chords in one file, each looping by itself. | Digging, except that everything in the crate is in your key and at your tempo. |
-| **Drum hits** | 16 hits from the drummer's kit in equal slices: kicks, snares, stick, hats, ride, crash, toms, ghost notes. | A kit that matches the loop, one hit to a pad. |
+| **Drum hits** | 16 hits from the drummer's kit, a file for each: kicks, snares, stick, hats, ride, crash, toms, ghost notes. | A kit that matches the loop, one hit to a pad. |
 | **Chord hits** | The song's different chords, held. With up to eight of them, short stabs as well. | Replay the progression on pads, in your own order. |
+| **Percussion** | Eight more hits: clap, shaker, tambourine, cowbell, clave and three congas. | The hand percussion for the same loop. |
+| **Effect hits** | Eight effect sounds of the chip you are on, a file for each: a zap, a burst, a riser and a fall of one bar, and so on. West plays them to you first. | Transitions in your key and at your tempo. |
 | **Lead notes** | 16 single notes in the sound of the melody, in equal slices: the low tonic, then two octaves of the scale going up. | A melody of your own on the pads, in key. Nothing in the file is a tune; that part is yours. |
 | **Chord notes** | A file for each different chord, with eight notes that fit it. | Two files fill 16 pads. Play each over its chord. |
+
+Drum hits, percussion and effect hits come as separate files in a folder of their own, each as long as it sounds and as loud
+beside the others as the band has it. The row AS puts them into one file of equal slices instead. Chord hits and
+lead notes start as one file and can be had separately too.
 
 Loops and chops go out **live** or to a **file**. Sessions, hits and notes are always files. A melody you
 play during a live print is in it. The print is then saved too, with your line alone as a second file if
@@ -96,15 +102,20 @@ idea of where the beat sits.
 
 | | |
 |---|---|
-| **Soul and groove** | Soul, Funk / R&B, Gospel, Disco, Afrobeat, Reggae |
+| **Soul and groove** | Soul, Funk, Modern R&B, Gospel, Disco, Boogie, Afrobeat, Afropop, Amapiano, Reggae |
+| **Beats and dance** | Hip-hop, Trap, House, UK Garage, Jungle, Electro, Techno, Trance |
 | **Jazz and blues** | Blues, Jazz, Manouche Jazz, New Orleans, Ragtime / Stride, Western Swing |
 | **Rock and louder** | Rock, Surf, Punk, Emo, Shoegaze, Prog, Metal, Djent |
 | **Pop** | Pop, City Pop, Synthwave |
-| **Roots and tradition** | Country, Bluegrass, Folk, Norteño, Latin / Bossa, Tango, Flamenco, Classical |
+| **Screens and calm** | Chiptune, Film Score, Ambient |
+| **Roots and tradition** | Country, Bluegrass, Folk, Norteño, Latin / Bossa, Salsa, Cumbia, Reggaeton, Tango, Flamenco, Classical |
 
 **Change a chord and everyone follows.** The players do not hold recorded phrases. They read the
 harmony and work out their part from it, so a new chord or a new key moves the voicings and the
 bass line together. Put your soul chords under the reggae band and they are reggae chords.
+
+**Sections.** A loop of up to 32 bars can have a form, such as AABA. Write one section and the others start as copies
+of it. A letter on the Stage shows where you are.
 
 **Takes.** Select + Start asks for another one: same chords, same style, different choices. A take
 is a fixed thing. It repeats exactly until you ask for the next. Some firmwares use Select + Start to
@@ -114,12 +125,12 @@ leave a program; there it closes the app instead.
 nobody. Each player has a shelf of sounds sorted into families, and can sit on a different chip
 from the rest of the band.
 
-**Effects.** Two amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
-adds dirt. Each style sets its own; you turn them up or down.
+**Effects.** Three amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
+adds dirt. PUMP makes the band dip where the kick falls. Each style sets its own; you turn them up or down.
 
-| Who plays, and with what | SPACE, TONE and HARDWARE |
+| Who plays, and with what | SPACE, TONE and RAW CHIP |
 |---|---|
-| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each, and the HARDWARE switch](docs/images/band-effects.png) |
+| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each, and the RAW CHIP switch](docs/images/band-effects.png) |
 
 ## The chips
 
@@ -147,11 +158,16 @@ more play recordings: the 16-bit sampler one to a note, unpacked the way such a 
   <img src="docs/images/stage-4bit.png" width="270" alt="The Stage with the 4-bit wave chip: a flat pixel flower on black, in the look it shares with the 8-bit chip.">
 </p>
 
+Five styles have a flower and a world of their own on every chip: Metal, Reggae, Classical, Disco and
+Bluegrass. The petals are still the notes of the chord.
+
 New songs on the four older chips start in **hardware mode**, which places the band the way such
 chips did: chords hard left, pads and arps hard right, bass and drums in the middle. The echo is
-one bright repeat. The room and the TONE filter are off in this mode, so TONE does nothing there
-and SPACE is only the echo. The HARDWARE switch on the EFFECTS row turns the mode off and on. The
-sampler, the 32-bit disc chip and the wavetable chip have no such mode: they have all of it.
+one bright repeat. Each chip also passes through what its output did to the sound: channels that press
+on each other, a converter with few or uneven steps, a dull or a leaning amplifier. The room and the TONE
+filter are off in this mode, so TONE does nothing there and SPACE is only the echo. The RAW CHIP switch
+on the EFFECTS row turns the mode off and on. The sampler, the 32-bit disc chip
+and the wavetable chip have no such mode: they have all of it.
 
 ## Playing it
 
@@ -160,7 +176,10 @@ The loop repeats exactly until you press something.
 - **Mutes.** Hold L1 and each player shows the button that silences them.
 - **Fills.** R2 plays a drum fill to the next bar. Keep holding for more.
 - **Melody.** Hold R1 and the D-pad and face buttons become eight notes that fit the chord you
-  hear, over three octaves. Chord notes are on the face buttons.
+  hear, over three octaves. Chord notes are on the face buttons. Press Select meanwhile to freeze
+  the buttons to the scale of the key, so that each keeps its note whatever the chord.
+- **A MIDI keyboard.** Plug one in over USB: keys from middle C up play the melody, keys below it hold a chord
+  for the whole band. New, and tested only with simulated keys so far.
 - **Density.** D-pad Left and Right: sparse, groove, full.
 - **Another take.** Select + Start, where the firmware does not keep that for leaving a program.
 
@@ -197,7 +216,8 @@ general ones. Songs save as text files you can read.
 ## What it will not do
 
 - **No timeline and no song arranger.** One loop, up to 32 bars.
-- **No drum programming.** You pick a drummer. The beat is yours to make, on the sampler.
+- **No drum programming.** You pick a drummer. The beat is yours to make, on the sampler. In styles that have
+  one, Select + Up asks for a plainer drummer who plays the same bar all the way, to leave room for it.
 - **No mixing or mastering tools.**
 - **No chopping.** It cuts equal slices and stops there.
 
@@ -295,7 +315,7 @@ The face buttons are I, J, K and L on the keyboard. A game controller works too.
 ## Questions
 
 **Does it sync to my sampler?**
-No. There is no MIDI yet, so no clock. The tempo is on the screen and in the file name, and the
+No. A MIDI keyboard can play the band, but there is no MIDI clock. The tempo is on the screen and in the file name, and the
 bars are exact: set the sampler to the same number and they line up.
 
 **Can I use what I print in a release?**
@@ -317,10 +337,8 @@ Because you have one. Every hour spent on an arranger here would make a worse co
 
 Finished and in review, not in this version yet:
 
-- one-shots as separate files
-- house, the first of a batch of new styles, with fills of its own
-- a flower and scenery of their own for the first five styles
-- a MIDI keyboard on the desktop builds
+- two more chips: two-operator FM and a 64-bit cart era one
+- a place of its own behind the band for every chip
 
 ## How it is built
 
