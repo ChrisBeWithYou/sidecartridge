@@ -269,7 +269,6 @@ const ui_binding ui_bindings[] = {
     { HUD | STAGE, BTN_SELECT, BTN_UP,   ACT_DRUMS, B(BTN_UP), 0, "drums", "Drummer in, plain or out", 0, NULL },
     { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_FLIP, B(BTN_DOWN), 0, "flip", "The next on the CHORDS row", 0, NULL },
 
-
     { HUD | LIVE | PRINT, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
       "Stage or test readout", 0, NULL },
     { TITLE, -1, BTN_UP,    ACT_CHOOSE, DPAD, 1, "pick", "Choose", 0, NULL },

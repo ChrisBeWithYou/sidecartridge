@@ -57,10 +57,16 @@ A print is audio made to be cut up. Tap R1 from the Stage and choose what kind.
 | **Loop** | The loop 1, 2, 4 or 8 times, bar-exact. Tails wrap round, so the end runs into the start. | As a file, drop it on a pad and let it run. No trimming. |
 | **Chops** | One pass of the loop in 4, 8, 16 or 32 equal slices, opening on a struck chord. | Divide by 16 and every slice lands on a pad, in time. |
 | **Session** | 2, 4, 8 or 16 takes of the same chords in one file, each looping by itself. | Digging, except that everything in the crate is in your key and at your tempo. |
-| **Drum hits** | 16 hits from the drummer's kit in equal slices: kicks, snares, stick, hats, ride, crash, toms, ghost notes. | A kit that matches the loop, one hit to a pad. |
+| **Drum hits** | 16 hits from the drummer's kit, a file for each: kicks, snares, stick, hats, ride, crash, toms, ghost notes. | A kit that matches the loop, one hit to a pad. |
 | **Chord hits** | The song's different chords, held. With up to eight of them, short stabs as well. | Replay the progression on pads, in your own order. |
+| **Percussion** | Eight more hits: clap, shaker, tambourine, cowbell, clave and three congas. | The hand percussion for the same loop. |
+| **Effect hits** | Eight effect sounds of the chip you are on, a file for each: a zap, a burst, a riser and a fall of one bar, and so on. West plays them to you first. | Transitions in your key and at your tempo. |
 | **Lead notes** | 16 single notes in the sound of the melody, in equal slices: the low tonic, then two octaves of the scale going up. | A melody of your own on the pads, in key. Nothing in the file is a tune; that part is yours. |
 | **Chord notes** | A file for each different chord, with eight notes that fit it. | Two files fill 16 pads. Play each over its chord. |
+
+Drum hits, percussion and effect hits come as separate files in a folder of their own, each as long as it sounds and as loud
+beside the others as the band has it. The row AS puts them into one file of equal slices instead. Chord hits and
+lead notes start as one file and can be had separately too.
 
 Loops and chops go out **live** or to a **file**. Sessions, hits and notes are always files. A melody you
 play during a live print is in it. The print is then saved too, with your line alone as a second file if
@@ -87,7 +93,7 @@ Three rules hold for every print:
 
 | Chops, sixteen to the loop | One-shots, one to a slice |
 |---|---|
-| ![The Print page set to chops: 16 slices, with rows for drums, count-in and output and the length of the print](docs/images/print-chops.png) | ![The Print page set to one-shots: hits in equal slices, saved to a file](docs/images/print-one-shots.png) |
+| ![The Print page set to chops: 16 slices, with rows for drums, count-in and output and the length of the print](docs/images/print-chops.png) | ![The Print page set to drum hits: a separate file for each sound, and the folder they go to](docs/images/print-one-shots.png) |
 
 ## The band
 
@@ -96,15 +102,20 @@ idea of where the beat sits.
 
 | | |
 |---|---|
-| **Soul and groove** | Soul, Funk / R&B, Gospel, Disco, Afrobeat, Reggae |
+| **Soul and groove** | Soul, Funk, Modern R&B, Gospel, Disco, Boogie, Afrobeat, Afropop, Amapiano, Reggae |
+| **Beats and dance** | Hip-hop, Trap, House, UK Garage, Jungle, Electro, Techno, Trance |
 | **Jazz and blues** | Blues, Jazz, Manouche Jazz, New Orleans, Ragtime / Stride, Western Swing |
 | **Rock and louder** | Rock, Surf, Punk, Emo, Shoegaze, Prog, Metal, Djent |
 | **Pop** | Pop, City Pop, Synthwave |
-| **Roots and tradition** | Country, Bluegrass, Folk, Norteño, Latin / Bossa, Tango, Flamenco, Classical |
+| **Screens and calm** | Chiptune, Film Score, Ambient |
+| **Roots and tradition** | Country, Bluegrass, Folk, Norteño, Latin / Bossa, Salsa, Cumbia, Reggaeton, Tango, Flamenco, Classical |
 
 **Change a chord and everyone follows.** The players do not hold recorded phrases. They read the
 harmony and work out their part from it, so a new chord or a new key moves the voicings and the
 bass line together. Put your soul chords under the reggae band and they are reggae chords.
+
+**Sections.** A loop of up to 32 bars can have a form, such as AABA. Write one section and the others start as copies
+of it. A letter on the Stage shows where you are.
 
 **Takes.** Select + Start asks for another one: same chords, same style, different choices. A take
 is a fixed thing. It repeats exactly until you ask for the next. Some firmwares use Select + Start to
@@ -114,48 +125,54 @@ leave a program; there it closes the app instead.
 nobody. Each player has a shelf of sounds sorted into families, and can sit on a different chip
 from the rest of the band.
 
-**Effects.** Two amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
-adds dirt. Each style sets its own; you turn them up or down.
+**Effects.** Three amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
+adds dirt. PUMP makes the band dip where the kick falls. Each style sets its own; you turn them up or down.
 
 | Who plays, and with what | SPACE, TONE and RAW CHIP |
 |---|---|
-| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE and TONE and the amount of each, and the RAW CHIP switch](docs/images/band-effects.png) |
+| ![The PLAYERS row of the band page: the chairs of the band, with who sits in the chosen one and the sound that player has](docs/images/band-players.png) | ![The EFFECTS row of the band page, with SPACE, TONE and PUMP and the amount of each, and the RAW CHIP switch](docs/images/band-effects.png) |
 
 ## The chips
 
 Six of these make their sound themselves; the only recordings in them are in two of the drum kits. Three
 more play recordings: the 16-bit sampler one to a note, unpacked the way such a chip did it, the 32-bit
-disc engine two at once in a hall, and the 64-bit cart engine short ones at half the rate. Each has its own instruments and drums, and most have their own look.
+disc engine two at once in a hall, and the 64-bit cart engine short ones at half the rate. Each has its own
+instruments and drums, and a look and a place of its own.
 
 | Chip | How it sounds | How it looks |
 |---|---|---|
-| **8-bit** | 2A03-style pulses, triangle and noise. Thin, bright, cuts through anything. | Flat pixel blocks on black |
-| **2-operator FM** | YM3812-style FM with half the operators and eight wave shapes. Reedy organs, buzzing basses, thin brass, hats made of its own noise. | Bands of colour that keep moving on, over a blocky plasma |
-| **16-bit FM** | 4-operator FM. Electric keys, brass, slap bass, bells with some bite. | Shaded petals, mountains, a checkered floor |
-| **16-bit sampler** | Short recordings squeezed into 4 bits. Pianos, strings, horns, guitars, and drummers in a room. | Shapes cut into slices in front of a long recording |
-| **32-bit disc** | Two recordings to a note, drifting apart, in a large hall. Piano with strings, slow pads, stacked guitars, big drums. | Solids of flat triangles over a floor of them |
-| **64-bit cart** | Short, dull recordings mixed at half the rate, in a warm room. Wooden bars, clay flutes, cave choirs, soft basses. | Round shapes in soft light, hills in fog |
+| **8-bit** | 2A03-style pulses, triangle and noise. Thin, bright, cuts through anything. | Flat pixel blocks over the brick roofs of a town |
+| **2-operator FM** | YM3812-style FM with half the operators and eight wave shapes. Reedy organs, buzzing basses, thin brass, hats made of its own noise. | Bands of colour in a cavern with a waterfall and torches |
+| **16-bit FM** | 4-operator FM. Electric keys, brass, slap bass, bells with some bite. | Shaded petals before high arches over water |
+| **16-bit sampler** | Short recordings squeezed into 4 bits. Pianos, strings, horns, guitars, and drummers in a room. | Shapes cut into slices, high over a map at dusk |
+| **32-bit disc** | Two recordings to a note, drifting apart, in a large hall. Piano with strings, slow pads, stacked guitars, big drums. | Solids of flat triangles in a harbour at night |
+| **64-bit cart** | Short, dull recordings mixed at half the rate, in a warm room. Wooden bars, clay flutes, cave choirs, soft basses. | Round shapes in soft light, islands in the sky |
 | **Wavetable** | The modern one. Wide detuned chords, slow pads, a bass that growls. | A glowing landscape of waves |
-| **6581-style** | Three oscillators into a resonant filter. Moving pulses, sync leads, acid lines. | 16 fixed colours, character cells, raster bars |
-| **4-bit wave** | Four channels, with pulses and 32-step waves. Glassy bells, gritty basses. | Shares the 8-bit look for now |
+| **6581-style** | Three oscillators into a resonant filter. Moving pulses, sync leads, acid lines. | 16 fixed colours, character cells, a city at night |
+| **4-bit wave** | Four channels, with pulses and 32-step waves. Glassy bells, gritty basses. | One ink on pale paper, with hills and birds |
 
 <p align="center">
-  <img src="docs/images/stage-8bit.png" width="270" alt="The Stage with the 8-bit chip: a flat pixel flower on a black background, with the players as plain shapes below it.">
-  <img src="docs/images/stage-2op.png" width="270" alt="The Stage with the 2-operator FM chip: a flower of nested colour bands in front of a sky of coarse coloured cells.">
-  <img src="docs/images/stage-16bit.png" width="270" alt="The Stage with the 16-bit FM chip: a flower with shaded petals in front of mountains and a checkered floor.">
-  <img src="docs/images/stage-sampler.png" width="270" alt="The Stage with the 16-bit sampler: a flower whose petals are cut into slices, in front of the columns of a recording.">
-  <img src="docs/images/stage-disc.png" width="270" alt="The Stage with the 32-bit disc chip: a flower of flat triangles above a floor of triangles, with angular hills behind.">
-  <img src="docs/images/stage-cart.png" width="270" alt="The Stage with the 64-bit cart chip: a flower of softly lit round petals over rolling hills in fog.">
+  <img src="docs/images/stage-8bit.png" width="270" alt="The Stage with the 8-bit chip: a pixel flower in a blue sky over the brick roofs of a town, with the players as plain shapes below it.">
+  <img src="docs/images/stage-2op.png" width="270" alt="The Stage with the 2-operator FM chip: a flower of nested colour bands in a cavern with a waterfall on the left and two torches on the right.">
+  <img src="docs/images/stage-16bit.png" width="270" alt="The Stage with the 16-bit FM chip: a flower with shaded petals in front of a long bridge of arches over green water.">
+  <img src="docs/images/stage-sampler.png" width="270" alt="The Stage with the 16-bit sampler: a flower whose petals are cut into slices, high over a map of land and sea at dusk.">
+  <img src="docs/images/stage-disc.png" width="270" alt="The Stage with the 32-bit disc chip: a flower of flat triangles in a harbour at night, between stacked containers, two lamps and a crane.">
+  <img src="docs/images/stage-cart.png" width="270" alt="The Stage with the 64-bit cart chip: a flower of softly lit round petals between green islands that float in the sky.">
   <img src="docs/images/stage-wave.png" width="270" alt="The Stage with the wavetable chip: a glowing flower over a landscape made of waves.">
-  <img src="docs/images/stage-6581.png" width="270" alt="The Stage with the 6581-style chip: a flower built from character cells in front of raster bars.">
-  <img src="docs/images/stage-4bit.png" width="270" alt="The Stage with the 4-bit wave chip: a flat pixel flower on black, in the look it shares with the 8-bit chip.">
+  <img src="docs/images/stage-6581.png" width="270" alt="The Stage with the 6581-style chip: a flower built from character cells over a city at night, with a band of evening light behind the towers.">
+  <img src="docs/images/stage-4bit.png" width="270" alt="The Stage with the 4-bit wave chip: a flower in dark ink on a pale screen, with striped hills, fir trees and birds.">
 </p>
+
+Four styles have a flower of their own on every chip: Metal, Classical, Disco and Bluegrass. The petals are
+still the notes of the chord.
 
 New songs on the five older chips start in **hardware mode**, which places the band the way such
 chips did: chords hard left, pads and arps hard right, bass and drums in the middle. The echo is
-one bright repeat. The room and the TONE filter are off in this mode, so TONE does nothing there
-and SPACE is only the echo. The RAW CHIP switch on the EFFECTS row turns the mode off and on. The
-sampler, the disc chip, the cart chip and the wavetable chip have no such mode: they have all of it.
+one bright repeat. Each chip also passes through what its output did to the sound: channels that press
+on each other, a converter with few or uneven steps, a dull or a leaning amplifier. The room and the TONE
+filter are off in this mode, so TONE does nothing there and SPACE is only the echo. The RAW CHIP switch
+on the EFFECTS row turns the mode off and on. The sampler, the disc chip, the cart
+chip and the wavetable chip have no such mode: they have all of it.
 
 ## Playing it
 
@@ -164,7 +181,10 @@ The loop repeats exactly until you press something.
 - **Mutes.** Hold L1 and each player shows the button that silences them.
 - **Fills.** R2 plays a drum fill to the next bar. Keep holding for more.
 - **Melody.** Hold R1 and the D-pad and face buttons become eight notes that fit the chord you
-  hear, over three octaves. Chord notes are on the face buttons.
+  hear, over three octaves. Chord notes are on the face buttons. Press Select meanwhile to freeze
+  the buttons to the scale of the key, so that each keeps its note whatever the chord.
+- **A MIDI keyboard.** Plug one in over USB: keys from middle C up play the melody, keys below it hold a chord
+  for the whole band. New, and tested only with simulated keys so far.
 - **Density.** D-pad Left and Right: sparse, groove, full.
 - **Another take.** Select + Start, where the firmware does not keep that for leaving a program.
 
@@ -196,12 +216,13 @@ general ones. Songs save as text files you can read.
 
 | Every part of a chord | Progressions to flip through |
 |---|---|
-| ![The chord detail view: a line with key, mode and bars, then a row for each chord with its root, triad, 7th, added notes, fifth, bass and length](docs/images/chord-detail.png) | ![The CHORDS row of the band page, where you flip between your own chords and the progressions written for the style](docs/images/band-chords.png) |
+| ![The chord detail view: a line with key, mode, bars and form, then a row for each chord with its root, triad, 7th, added notes, fifth, bass, length and part](docs/images/chord-detail.png) | ![The CHORDS row of the band page, where you flip between your own chords and the progressions written for the style](docs/images/band-chords.png) |
 
 ## What it will not do
 
 - **No timeline and no song arranger.** One loop, up to 32 bars.
-- **No drum programming.** You pick a drummer. The beat is yours to make, on the sampler.
+- **No drum programming.** You pick a drummer. The beat is yours to make, on the sampler. In styles that have
+  one, Select + Up asks for a plainer drummer who plays the same bar all the way, to leave room for it.
 - **No mixing or mastering tools.**
 - **No chopping.** It cuts equal slices and stops there.
 
@@ -299,7 +320,7 @@ The face buttons are I, J, K and L on the keyboard. A game controller works too.
 ## Questions
 
 **Does it sync to my sampler?**
-No. There is no MIDI yet, so no clock. The tempo is on the screen and in the file name, and the
+No. A MIDI keyboard can play the band, but there is no MIDI clock. The tempo is on the screen and in the file name, and the
 bars are exact: set the sampler to the same number and they line up.
 
 **Can I use what I print in a release?**
@@ -316,15 +337,6 @@ decent way to miss a train stop. The prints are ordinary WAV files.
 
 **Why is there no arranger?**
 Because you have one. Every hour spent on an arranger here would make a worse copy of it.
-
-## Next
-
-Finished and in review, not in this version yet:
-
-- one-shots as separate files
-- house, the first of a batch of new styles, with fills of its own
-- a flower and scenery of their own for the first five styles
-- a MIDI keyboard on the desktop builds
 
 ## How it is built
 
