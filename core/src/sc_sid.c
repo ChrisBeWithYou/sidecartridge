@@ -46,6 +46,7 @@
 #include "sc_chip.h" /* SC__CHAR_SID */
 #include "sc_sid.h"
 #include "sc_sid_waves.h"
+#include "sc_fx.h"
 #include "sc_pcm.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
@@ -160,7 +161,11 @@ typedef struct sid_voice {
     float    cut;               /* octaves above 1 kHz before anything that moves */
     float    env_up, env_fall, env_mul;
     float    lfo, sway;         /* cycles */
-    float    slide, slide_mul;  /* semitones away from the note */
+    float    slide;             /* semitones away from the note */
+    union {
+        float    slide_mul;
+        uint32_t span;          /* a timed effect, which has no slide: frames in all */
+    };
     uint32_t age;               /* ticks since note on */
     int16_t  cut_step;          /* where the filter stands */
     uint16_t macros[SC_MACROS];
@@ -309,6 +314,16 @@ static const sid_drum k_kit[KIT_COUNT] = {
 };
 
 #include "sc_sid_bank.h"
+
+/* An effect sound: a one-shot that ignores note off. In a timed one `open` moves the filter. */
+typedef struct sid_fx {
+    uint8_t    hit;                /* 1: `d` instead of `p` */
+    sc_fx_ride ride;
+    sid_patch  p;
+    sid_drum   d;
+} sid_fx;
+
+#include "sc_fx_sid.h"
 
 /* ---- Small maths ------------------------------------------------------------------- */
 
@@ -527,8 +542,9 @@ static void sid_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity
     for (int i = 0; i < SC_MACROS; ++i)
         v->macros[i] = macro_store(macros[i]);
 
-    if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role)) {
-        v->d = kit_for(role, pitch);
+    const sid_fx *fx = SC_VOICE_IS_FX(role) ? &k_fx[role - SC_VOICE_FX] : NULL;
+    if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role) || (fx && fx->hit)) {
+        v->d = fx ? &fx->d : kit_for(role, pitch);
         const sc_pcm_hit *hit = sc__pcm_hit(role, pitch);
         if (hit) {
             v->is_pcm = 1;
@@ -543,19 +559,23 @@ static void sid_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity
         apply_hit(v);
         return;
     }
-    const sid_patch *p = v->p = patch_for(role);
+    const sid_patch *p = v->p = fx ? &fx->p : patch_for(role);
     const bool glide = legato && p->glide_ms > 0.0f;
     v->slide = glide ? from : p->slide_semi;
     v->slide_mul = fall_factor(glide ? p->glide_ms : p->slide_ms, v->sr);
     for (int k = 0; k < SID_OSCS; ++k)
         v->phase[k] = start_of(p->osc[k].wave) + (p->osc[k].cents != 0.0f ? apart[k] : 0u);
     v->tick_phase = start_of(p->frames ? p->frame[0].wave : p->tick_wave);
+    if (SC_FX_TIMED(role))
+        v->span = 2u * (uint32_t)v->sr;
     apply_note(v);
 }
 
 static void sid_note_off(void *vs)
 {
     sid_voice *v = (sid_voice *)vs;
+    if (SC_VOICE_IS_FX(v->role))
+        return;
     if (v->d) {
         if (v->pitch != SC_BAND_DV_HH_OPEN)
             return;
@@ -567,6 +587,11 @@ static void sid_note_off(void *vs)
     v->released = v->falling = 1;
     v->off = count_rate(FALL_COUNTS, ms < 1000.0f * RELEASE_MAX_S ? ms : 1000.0f * RELEASE_MAX_S,
                         v->sr);
+}
+
+static void sid_set_span(void *vs, uint32_t frames)
+{
+    ((sid_voice *)vs)->span = frames;
 }
 
 static void sid_set_macro(void *vs, uint8_t macro, float value)
@@ -688,6 +713,10 @@ static void note_tick(sid_voice *v)
     const float dt = (float)SID_TICK / v->sr, seconds = (float)v->age * dt;
     const float motion = macro_get(v, SC_MACRO_MOTION);
     const uint8_t before = v->wave[0];
+    sc_fx_now now = { 0.0f, 0.0f, 1.0f, 1.0f };
+    if (SC_FX_TIMED(v->role)) /* on zero at the last tick that ends within the span */
+        sc__fx_at(&k_fx[v->role - SC_VOICE_FX].ride, (v->age + 1u) * SID_TICK, v->span > SID_TICK ? v->span - SID_TICK : 0u,
+                  (uint32_t)v->sr, &now);
 
     /* Envelopes. */
     sid_env *e = &v->env[0];
@@ -709,7 +738,13 @@ static void note_tick(sid_voice *v)
     }
     if (v->falling && e->level == 0)
         v->landing = 1;
-    v->out_step = ((float)e->level * (1.0f / 255.0f) * v->level - v->out) * (1.0f / (float)SID_TICK);
+    if (SC_FX_TIMED(v->role)) {
+        if (now.land <= 0.0f)
+            v->landing = 1;
+        v->out_step = (now.level * now.land * v->level - v->out) * (1.0f / (float)SID_TICK);
+    } else {
+        v->out_step = ((float)e->level * (1.0f / 255.0f) * v->level - v->out) * (1.0f / (float)SID_TICK);
+    }
     if (v->env_up < 1.0f) {
         const float a = p->env_attack_ms * 0.001f > dt ? v->env_up + dt / (p->env_attack_ms * 0.001f) : 1.0f;
         v->env_up = a < 1.0f ? a : 1.0f;
@@ -720,7 +755,7 @@ static void note_tick(sid_voice *v)
     const float env = v->env_up < 1.0f ? v->env_up : p->env_hold + (1.0f - p->env_hold) * v->env_fall;
 
     /* Pitch: slide, arpeggio, vibrato. */
-    float semi = v->slide != 0.0f ? take_slide(v) : 0.0f, lfo = 0.0f, lin = 0.0f;
+    float semi = v->slide != 0.0f ? take_slide(v) : now.semi, lfo = 0.0f, lin = 0.0f;
     if (p->arps > 1) {
         uint32_t k = (uint32_t)(seconds * FRAME_HZ);
         k = p->arp_loop ? k % p->arps : k < p->arps ? k : p->arps - 1u;
@@ -777,7 +812,7 @@ static void note_tick(sid_voice *v)
     float oct = v->cut + p->env_oct * env + (p->lfo_cut + p->lfo_cut_motion * motion) * lfo;
     if (v->released)
         oct += (2.2f * macro_get(v, SC_MACRO_SPACE) - 1.2f) * (1.0f - (float)e->level * (1.0f / 255.0f));
-    move_filter(v, oct, p->res);
+    move_filter(v, SC_FX_TIMED(v->role) ? oct + now.open : oct, p->res);
     v->age++;
 }
 
@@ -1177,7 +1212,8 @@ const sc_engine_api sc_sid_engine = {
     sid_note_off,
     sid_set_macro,
     sid_out,
-    sid_set_hardware
+    sid_set_hardware,
+    sid_set_span
 };
 
 /* ---- Native character: the way out ----------------------------------------------------

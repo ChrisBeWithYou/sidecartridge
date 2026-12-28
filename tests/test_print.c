@@ -399,13 +399,20 @@ static void check_shots(uint8_t engine)
         sc_shots_plan q;
         CHECK(sc_shots_plan_make(&s, kind, 44100u, &q));
         CHECK(q.slices == (kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_LEAD_NOTES ? 16u
-                           : kind == SC_SHOTS_CHORDS ? 8u : 32u) && q.frames == q.slices * q.slice_frames);
+                           : kind == SC_SHOTS_CHORDS || kind == SC_SHOTS_EFFECTS ? 8u
+                           : kind == SC_SHOTS_TIMED ? 4u : 32u) && q.frames == q.slices * q.slice_frames);
+        const bool effects = kind == SC_SHOTS_EFFECTS || kind == SC_SHOTS_TIMED; /* the last two slices are spare */
+        CHECK(q.hits == q.slices - (effects ? 2u : 0u));
         test_engine t = te_make(44100u, 256u);
         take_buf b = { NULL, 0, 0 };
         CHECK(sc_shots_render(t.e, &s, kind, collect, &b) == q.frames && b.n == q.frames);
         const size_t R = (size_t)q.slice_frames;
         for (size_t k = 0; k < q.slices; ++k) {
             const float *x = b.x + 2 * R * k;
+            if (k >= q.hits) {
+                CHECK(buf_peak(x, 2 * R) == 0.0f);
+                continue;
+            }
             CHECK_MSG(first_sound(x, 0, R) < 200, "kind %u slice %zu opens at %zu", kind, k, first_sound(x, 0, R));
             CHECK(x[2 * R - 1] == 0.0f);
             CHECK_MSG(buf_peak(x + 2 * (R - R / 50), 2 * (R / 50)) < 0.004f, "kind %u slice %zu still sounds", kind, k);

@@ -47,6 +47,10 @@ typedef struct sc_engine_api {
      * outlives the note, nothing that depends on the block size, nothing random that is not a function of
      * the note. */
     void (*set_hardware)(void *vs, bool on);
+    /* The note that has just begun lasts exactly `frames` and moves over that time. Called right after
+     * note_on and before the first frame, for the timed effect sounds only (SC_FX_RISER, SC_FX_FALL)
+     * and only when the note has a length; without it they take two seconds. NULL: the engine has none. */
+    void (*set_span)(void *vs, uint32_t frames);
 } sc_engine_api;
 
 typedef struct sc_character_api {

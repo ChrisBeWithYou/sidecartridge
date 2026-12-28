@@ -532,7 +532,7 @@ static void check_print_rules(void)
             sc_echo_cfg cfg;
             CHECK(sc__echo_config(&s, 1u << sc_song_find_seat(&s, SC_SEAT_CHORDS), 44100u, &cfg));
             CHECK(u.slices == v.slices && H == v.slice_frames && (int64_t)R >= (int64_t)H + sc__echo_span(&cfg) &&
-                  R <= H + (size_t)sc__echo_span(&cfg) + beat + 4 && (R - H) % beat <= 4);
+                  R <= H + (size_t)sc__echo_span(&cfg) + beat + 4 && (kind == SC_SHOTS_EFFECTS || (R - H) % beat <= 4));
             for (size_t k = 0; k < u.hits; ++k) {
                 const size_t at = k < u.hits / 2 ? k : u.slices / 2 + k - u.hits / 2;
                 const float *hit = a.x + 2 * R * at;

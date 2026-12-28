@@ -744,6 +744,10 @@ uint8_t sc_seat_voice(const sc_seat *seat);
 const char *sc_voice_name(uint8_t engine, uint8_t id); /* NULL: the engine does not have it */
 int sc_voice_family_of(uint8_t id);                     /* role voices included; -1: unknown */
 
+/* An effect sound (sc_fx_id): "ZAP". NULL: the engine has no such one. Every engine has eight. They are
+ * for one-shots (SC_SHOTS_EFFECTS); in a song such an id is like any unknown one: the role's own voice. */
+const char *sc_fx_name(uint8_t engine, uint8_t id);
+
 /* Gives chords, section, bass, arp, lead and drums the sounds of a style. Call it after
  * sc_song_apply_style() and sc_song_set_engine(); the Shape a style chose for its pattern stays. */
 bool sc_song_apply_style_sounds(sc_song *song, int style);
@@ -874,20 +878,27 @@ typedef enum {
                            chord) the rest of the chord's scale joins what may be added. Never an avoid
                            note. Chords with the same eight notes come once. Meant for a file per chord
                            (`files`) */
+    SC_SHOTS_EFFECTS,   /* 8 slices of 2 s: the short effect sounds of the engine (sc_fx_id) in the order
+                           zap, chirp, tick, burst and the two that only this engine has; two are silent */
+    SC_SHOTS_TIMED,     /* 4 slices of a bar: riser and fall, each exactly a bar long; two are silent */
     SC_SHOTS_COUNT
 } sc_shots_kind;
 
 typedef struct sc_shots_plan {
     uint32_t slices;        /* 0: nothing to print (no chords seat, no chords) */
     uint32_t hits;          /* slices that are not silent */
-    uint64_t hit_frames;    /* drums: 2 s; all others: one bar at the song's tempo */
+    uint64_t hit_frames;    /* drums and short effects: 2 s; all others: one bar at the song's tempo */
     uint64_t slice_frames;  /* the same, or longer by the tail if echo, room or ensemble are on: until
-                               nothing is left of them, in whole beats but for the drums */
+                               nothing is left of them, in whole beats but for those of 2 s */
     uint64_t frames;        /* slices * slice_frames */
     uint32_t files;         /* 1, or for chord notes how many files the slices are for, equally many
                                in each. They come one after the other, with one gain for all */
 } sc_shots_plan;
 
+/* Effect sounds are played by the seat of the lead notes, with its effects, on its engine. Those with a pitch
+ * have the root of the key; the sparkle runs through the song's first chord, or the tonic triad without
+ * one. In place of a kind these functions also take the id of an effect (SC_FX_ZAP ...): one slice
+ * with it alone, as loud as a set. No slices if the engine does not have it. */
 bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
                         sc_shots_plan *out);
 uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_print_sink sink,

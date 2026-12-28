@@ -111,6 +111,8 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
                          int64_t off_frame, bool live, int8_t place);
 /* Right after sc_voice_start(): whether the note is played in hardware mode. */
 void      sc_voice_set_hardware(sc_voice *v, bool on);
+/* And, for a timed effect sound, how long it lasts. Any other `role`, and a note without an end, is left alone. */
+void      sc_voice_set_span(sc_voice *v, uint8_t role, int64_t frames);
 void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
 /* Releases the voice and ends it `frames` later. A fade already running goes on. */
 void      sc_voice_fade(sc_voice_pool *p, sc_voice *v, uint32_t frames);
@@ -301,8 +303,9 @@ struct sc_engine {
     float    hard_out[2][SC_CHUNK]; /* the part of the side that goes around the low cut */
     /* A one-shot slice (sc_print_file.c): a loop of its own for tape and vinyl, and the start of the
      * song's loop for whatever else moves with it. `keep` is how much of
-     * the song's width there is room for. len 0 = none. */
-    struct { int64_t from; int32_t len; uint32_t number; float keep; uint8_t turning; } slice;
+     * the song's width there is room for. len 0 = none. `effect` is the effect sound (sc_fx_id) its notes
+     * have in place of the seat's own voice, 0 = none: a song cannot ask for one. */
+    struct { int64_t from; int32_t len; uint32_t number; float keep; uint8_t turning, effect; } slice;
     float    noise[SC_NOISE_LEN]; /* what tape and vinyl read theirs from */
 };
 

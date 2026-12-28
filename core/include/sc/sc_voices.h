@@ -126,4 +126,30 @@ typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND,
 typedef enum { SC_FAMILY_KEYS = 0, SC_FAMILY_MALLET, SC_FAMILY_PLUCK, SC_FAMILY_STRINGS, SC_FAMILY_WIND,
                SC_FAMILY_BASS, SC_FAMILY_LEAD, SC_FAMILY_COUNT } sc_voice_family;
 
+/* Effect sounds, for one-shot prints only: 128 to 143 are given out, 144 to 159 are spare, and new
+ * instruments go on at 160. The first six are on every engine, the others on the one named. They are no
+ * instruments: sc_seat_set_voice() and song files refuse them, sc_voice_name() does not know them and
+ * nothing offers them for a seat. See sc_fx_name(). */
+#define SC_VOICE_FX 128
+typedef enum {
+    SC_FX_ZAP = SC_VOICE_FX,
+    SC_FX_CHIRP,
+    SC_FX_TICK,
+    SC_FX_BURST,
+    SC_FX_RISER, /* one bar */
+    SC_FX_FALL, /* one bar */
+    SC_FX_SPARKLE, /* 8-bit */
+    SC_FX_RATTLE, /* 8-bit */
+    SC_FX_CLANG, /* FM */
+    SC_FX_DIVE, /* FM */
+    SC_FX_TEAR, /* 6581 */
+    SC_FX_RING, /* 6581 */
+    SC_FX_STUTTER, /* 4-bit wave */
+    SC_FX_CRUNCH, /* 4-bit wave */
+    SC_FX_WHOOSH, /* wavetable */
+    SC_FX_DROP, /* wavetable */
+    SC_VOICE_FX_END
+} sc_fx_id;
+#define SC_VOICE_IS_FX(id) ((id) >= SC_VOICE_FX && (id) < SC_VOICE_FX_END)
+
 #endif

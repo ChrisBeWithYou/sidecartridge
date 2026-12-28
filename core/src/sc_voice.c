@@ -1,6 +1,7 @@
 /* Engine-agnostic voice allocator: fixed pool, oldest-released-then-oldest stealing,
  * per-seat voice cap and same-pitch re-strike. */
 #include "sc_internal.h"
+#include "sc_fx.h"
 
 #include <string.h>
 
@@ -124,6 +125,12 @@ void sc_voice_set_hardware(sc_voice *v, bool on)
     v->hardware = on ? 1u : 0u;
     if (v->api->set_hardware)
         v->api->set_hardware(v->state.bytes, on);
+}
+
+void sc_voice_set_span(sc_voice *v, uint8_t role, int64_t frames)
+{
+    if (SC_FX_TIMED(role) && frames > 0 && frames < INT32_MAX && v->api->set_span)
+        v->api->set_span(v->state.bytes, (uint32_t)frames);
 }
 
 void sc_voice_release(sc_voice_pool *p, sc_voice *v)

@@ -36,6 +36,9 @@ static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
                          SC_VOICE_STAIR_BASS, 0, SC_VOICE_TUNED_STATIC, SC_VOICE_VOX_LEAD }
 };
 
+/* Not here: the effect sounds (sc_fx_id), since no seat of a song can hold one. The riser and the fall cost
+ * a little more per voice than what is seated above on the 8-bit and the FM engine. */
+
 /* The style and feel with the most notes per bar at the full tier, counted over all of them. */
 #define BENCH_STYLE "disco"
 #define BENCH_FEEL  "slow"

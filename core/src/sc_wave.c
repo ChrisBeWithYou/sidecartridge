@@ -34,6 +34,7 @@
 #include "sc_internal.h"
 #include "sc_wave.h"
 #include "sc_wave_tables.h"
+#include "sc_fx.h"
 #include "sc_pcm.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
 
@@ -142,7 +143,11 @@ typedef struct wave_voice {
     float    c[3], c_step[3];   /* filter coefficients, ramping */
     float    mix[2], mix_step[2];  /* table position past the left-hand wave, base[] */
     float    lfo_phase;
-    float    slide, slide_mul;  /* semitones away from the note */
+    float    slide;             /* semitones away from the note */
+    union {
+        float    slide_mul;
+        uint32_t span;          /* a timed effect, which has no slide: frames in all */
+    };
     float    bend;              /* pitch factor for this tick */
     uint32_t age;               /* ticks since note on */
     uint16_t macros[SC_MACROS];
@@ -275,6 +280,14 @@ static const wave_patch k_kit[KIT_COUNT] = {
 
 #include "sc_wave_bank.h"
 
+/* An effect sound: a one-shot that ignores note off. In a timed one `open` moves the filter. */
+typedef struct wave_fx {
+    sc_fx_ride ride;
+    wave_patch p;
+} wave_fx;
+
+#include "sc_fx_wave.h"
+
 static const float k_metal[COPIES_A] = { 1.0f, 1.342f, 1.527f, 1.873f, 2.411f };
 
 /* Where the copies sit between the outermost two. */
@@ -367,6 +380,8 @@ static const wave_patch *patch_for(uint8_t voice)
 {
     if (voice < SC_SEAT_DRUMS)
         return &k_patch[voice];
+    if (SC_VOICE_IS_FX(voice))
+        return &k_fx[voice - SC_VOICE_FX].p;
     if (SC_VOICE_IS_INSTRUMENT(voice) && k_bank[SC_VOICE_INDEX(voice)].tone_mid > 0.0f)
         return &k_bank[SC_VOICE_INDEX(voice)];
     return &k_patch[SC_SEAT_CHORDS];
@@ -501,6 +516,8 @@ static void wave_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
         v->fall_mul = fall_factor(p->decay_ms * 0.001f, v->sr);
         v->slow_mul = p->fade_s > 0.0f ? fall_factor(p->fade_s, v->sr) : 1.0f;
         v->env_mul = fall_factor(p->env_ms * 0.001f, v->sr);
+        if (SC_FX_TIMED(role))
+            v->span = 2u * (uint32_t)v->sr;
         apply_note(v);
     }
     /* A cycle begins with a zero: start just after it, so the first frame already sounds. */
@@ -512,6 +529,8 @@ static void wave_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
 static void wave_note_off(void *vs)
 {
     wave_voice *v = (wave_voice *)vs;
+    if (SC_VOICE_IS_FX(v->role))
+        return;
     if (is_drum(v)) {
         if (v->pitch != SC_BAND_DV_HH_OPEN)
             return;
@@ -522,6 +541,11 @@ static void wave_note_off(void *vs)
     v->released = 1;
     const float s = v->p->release_ms * 0.001f * (1.0f + 4.0f * macro_get(v, SC_MACRO_SPACE));
     v->slow_mul = fall_factor(s < WAVE_REL_MAX ? s : WAVE_REL_MAX, v->sr);
+}
+
+static void wave_set_span(void *vs, uint32_t frames)
+{
+    ((wave_voice *)vs)->span = frames;
 }
 
 static void wave_set_macro(void *vs, uint8_t macro, float value)
@@ -627,6 +651,13 @@ static void wave_tick(wave_voice *v)
         const float s = v->slide * v->slide_mul;
         v->slide = s > 0.01f || s < -0.01f ? s : 0.0f;
     }
+    const bool timed = SC_FX_TIMED(v->role);
+    sc_fx_now now = { 0.0f, 0.0f, 1.0f, 1.0f };
+    if (timed) { /* on zero at the last tick that ends within the span */
+        sc__fx_at(&k_fx[v->role - SC_VOICE_FX].ride, (v->age + 1u) * WAVE_TICK,
+                  v->span > WAVE_TICK ? v->span - WAVE_TICK : 0u, (uint32_t)v->sr, &now);
+        v->bend = wave_exp2(now.semi * (1.0f / 12.0f));
+    }
     if (v->age == 0 || v->bend != 1.0f)
         for (int o = 0; o < 2; ++o) {
             uint32_t top = 0;
@@ -680,6 +711,10 @@ static void wave_tick(wave_voice *v)
         if (v->sub_fall < 1.0e-6f) v->sub_fall = 0.0f;
         sub_to = v->sub_fall * v->sub_level;
     }
+    if (timed) {
+        to *= now.level * now.land;
+        sub_to *= now.level * now.land;
+    }
     if (falling && to < WAVE_SILENT && sub_to < WAVE_SILENT) {
         to = sub_to = 0.0f;
         v->landing = 1;
@@ -704,7 +739,7 @@ static void wave_tick(wave_voice *v)
     float oct = v->cut + p->env_oct * env + p->lfo_cut * motion * lfo;
     if (v->released && !is_drum(v))
         oct += (2.2f * macro_get(v, SC_MACRO_SPACE) - 1.2f) * (1.0f - v->slow);
-    move_filter(v, oct);
+    move_filter(v, timed ? oct + now.open : oct);
     v->age++;
 }
 
@@ -888,5 +923,6 @@ const sc_engine_api sc_wave_engine = {
     wave_note_off,
     wave_set_macro,
     wave_render,
-    NULL /* set_hardware */
+    NULL, /* set_hardware */
+    wave_set_span
 };

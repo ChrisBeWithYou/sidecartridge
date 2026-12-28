@@ -2,6 +2,7 @@
  * caller's thread with an engine of its own; the audio path is the live print's. */
 #include "sc_internal.h"
 #include "sc_chord_model.h"
+#include "sc_fx.h"
 
 #include <math.h>
 #include <string.h>
@@ -221,12 +222,57 @@ int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pit
     return CHORD_NOTES;
 }
 
+/* ---- Effect sounds: a set of them, or one by its id */
+
+static bool effects(uint8_t kind) { return kind == SC_SHOTS_EFFECTS || kind == SC_SHOTS_TIMED || SC_VOICE_IS_FX(kind); }
+static bool in_bars(uint8_t kind) { return kind != SC_SHOTS_DRUMS && kind != SC_SHOTS_EFFECTS &&
+                                           (!SC_VOICE_IS_FX(kind) || SC_FX_TIMED(kind)); }
+static uint32_t effect_slices(uint8_t kind) { return kind == SC_SHOTS_EFFECTS ? 8u : kind == SC_SHOTS_TIMED ? 4u : 1u; }
+
+/* The effect in slice k; 0: it is silent, or the engine does not have it. */
+static uint8_t effect_in(uint8_t kind, uint8_t engine, uint32_t k)
+{
+    static const uint8_t brief[6] = { 0, 1, 2, 3, 6, 7 }; /* of the eight */
+    if (SC_VOICE_IS_FX(kind))
+        return sc_fx_name(engine, kind) ? kind : 0u;
+    if (kind == SC_SHOTS_TIMED)
+        return k < 2u ? sc__fx_of(engine, 4 + (int)k) : 0u;
+    return k < 6u ? sc__fx_of(engine, brief[k]) : 0u;
+}
+
+/* The notes a sparkle runs through, going up: the stated tones of the first chord from its root, and the root
+ * again. The song is compiled. */
+#define SPARKLE_LOW   72
+#define SPARKLE_NOTES 24 /* one every two frames of 60 Hz */
+static int sparkle_notes(const sc_song *s, uint8_t pitch[13])
+{
+    const uint8_t *scale = sc__scale[s->key_mode < SC_MODE_COUNT ? s->key_mode : SC_MODE_MAJOR];
+    unsigned mask = 1u | (1u << scale[2]) | (1u << scale[4]);
+    int root = s->key_root, n = 0;
+    for (int i = 0; i < sc__song_chord_count(s); ++i)
+        if (s->chords[i].length_16ths > 0) {
+            mask = s->frames[i].stated_mask & 0xFFFu;
+            root = s->frames[i].root_pc;
+            break;
+        }
+    root = SPARKLE_LOW + sc__mod12(root - SPARKLE_LOW);
+    for (int iv = 0; iv < 12; ++iv)
+        if ((mask >> iv) & 1u)
+            pitch[n++] = (uint8_t)(root + iv);
+    pitch[n++] = (uint8_t)(root + 12);
+    return n;
+}
+
 /* A seat to play the kit or the single notes on: the song's drums seat or the melody's, or a default one
  * with the band's engine on the last free chair. The last of all gives way only when every one is taken,
- * which happens to the kit alone: the melody then has a seat of the song. */
-static int own_seat(sc_song *s, uint8_t role)
+ * which happens to the kit and to an effect sound: the melody then has a seat of the song, but one of
+ * another role, and an effect sound is played on a lead seat only. */
+static int own_seat(sc_song *s, uint8_t kind)
 {
+    const uint8_t role = kind == SC_SHOTS_DRUMS ? SC_SEAT_DRUMS : SC_SEAT_LEAD;
     int seat = role == SC_SEAT_LEAD ? sc_song_melody_seat(s) : -1;
+    if (effects(kind) && seat >= 0 && s->seats[seat].role != role)
+        seat = -1;
     for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
         if (s->seats[i].role == role)
             seat = i;
@@ -250,7 +296,7 @@ static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
 {
     *s = *song;
     const int seat = kind == SC_SHOTS_CHORDS ? sc_song_find_seat(s, SC_SEAT_CHORDS)
-                                             : own_seat(s, kind == SC_SHOTS_DRUMS ? SC_SEAT_DRUMS : SC_SEAT_LEAD);
+                                             : own_seat(s, kind);
     if (seat < 0)
         return -1;
     s->seats[seat].enabled = 1;
@@ -258,6 +304,12 @@ static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
         s->seats[seat].muted = 0;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         s->seats[i].sweep = 0;
+    if (effects(kind)) { /* neutral, however the lead is set; and the blips of a sparkle may overlap */
+        s->seats[seat].voice_cap = 0;
+        s->seats[seat].patch.macros[SC_MACRO_TONE] = 0.3f;
+        s->seats[seat].patch.macros[SC_MACRO_SHAPE] = 0.25f;
+        s->seats[seat].patch.macros[SC_MACRO_MOTION] = s->seats[seat].patch.macros[SC_MACRO_SPACE] = 0.0f;
+    }
     return seat;
 }
 
@@ -282,15 +334,23 @@ static int64_t shots_tail(const sc_song *made, int seat, uint32_t rate)
 bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
                         sc_shots_plan *out)
 {
-    if (!song || !out || sample_rate == 0 || kind >= SC_SHOTS_COUNT)
+    if (!song || !out || sample_rate == 0 || (kind >= SC_SHOTS_COUNT && !SC_VOICE_IS_FX(kind)))
         return false;
     memset(out, 0, sizeof *out);
     out->files = 1;
     sc_song made;
     const int player = shots_song(song, kind, &made);
     const int64_t tail = player < 0 ? 0 : shots_tail(&made, player, sample_rate);
-    if (kind == SC_SHOTS_DRUMS) {
-        out->slices = out->hits = DRUM_SLICES;
+    if (effects(kind)) {
+        out->slices = effect_slices(kind);
+        for (uint32_t k = 0; k < out->slices; ++k)
+            out->hits += effect_in(kind, made.seats[player].patch.engine, k) != 0;
+        if (out->hits == 0)
+            out->slices = 0;
+    }
+    if (!in_bars(kind)) {
+        if (kind == SC_SHOTS_DRUMS)
+            out->slices = out->hits = DRUM_SLICES;
         out->hit_frames = (uint64_t)sample_rate * DRUM_SLICE_S;
         out->slice_frames = out->hit_frames + (uint64_t)tail;
     } else {
@@ -302,7 +362,9 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
         if (s.frames_sig != sc__song_frames_sig(&s))
             sc_song_compile(&s);
         int n = 0;
-        if (kind == SC_SHOTS_LEAD_NOTES) {
+        if (effects(kind)) {
+            /* counted above */
+        } else if (kind == SC_SHOTS_LEAD_NOTES) {
             out->slices = out->hits = LEAD_NOTES;
         } else if (kind == SC_SHOTS_CHORD_NOTES) {
             const uint32_t files = (uint32_t)note_sets(&s, set);
@@ -328,19 +390,40 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
     return true;
 }
 
-static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length,
-                      int8_t place)
+static void push_shot_at(sc_engine *e, int64_t after, int seat, uint8_t pitch, uint16_t velocity, int64_t length,
+                         int8_t place)
 {
     sc_event ev;
     memset(&ev, 0, sizeof ev);
     ev.type = SC_EV_NOTE;
-    ev.frame = e->cursor;
-    ev.off_frame = length > 0 ? e->cursor + length : INT64_MAX;
+    ev.frame = e->cursor + after;
+    ev.off_frame = length > 0 ? ev.frame + length : INT64_MAX;
     ev.seat = (uint8_t)seat;
     ev.pitch = pitch;
     ev.velocity = velocity;
     ev.place = place;
     (void)sc_queue_push(&e->queue, &ev);
+}
+
+static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length, int8_t place)
+{
+    push_shot_at(e, 0, seat, pitch, velocity, length, place);
+}
+
+/* An effect from the first frame of its slice. The sparkle is its patch 24 times, round and round the
+ * chord while it fades: fast enough to be heard as a shimmer. */
+static void push_effect(sc_engine *e, int seat, uint8_t id, int64_t bar)
+{
+    const sc_song *s = &e->songs[e->play_slot];
+    if (id != SC_FX_SPARKLE) {
+        push_shot(e, seat, sc__fx_pitch(id, s->key_root), NOTE_VELOCITY, SC_FX_TIMED(id) ? bar : 0, 0);
+        return;
+    }
+    uint8_t pitch[13];
+    const int n = sparkle_notes(s, pitch);
+    for (int k = 0; k < SPARKLE_NOTES; ++k)
+        push_shot_at(e, (2 * k * (int64_t)e->sample_rate + 30) / 60, seat, pitch[k % n],
+                     (uint16_t)(NOTE_VELOCITY - (uint32_t)k * (NOTE_VELOCITY - 6000u) / (SPARKLE_NOTES - 1u)), 0, 0);
 }
 
 /* How much of the side may stay when a set is made `gain` times as loud: its mono sum goes up to `peak`,
@@ -424,14 +507,20 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
                 continue;
             met[note / 32] |= 1u << (note % 32);
         }
+        const uint8_t effect = effects(kind) ? effect_in(kind, play->seats[seat].patch.engine, k) : 0u;
         sc__engine_cut(e);
         e->slice.from = e->cursor;
         e->slice.len = (int32_t)slice;
         e->slice.number = k;
-        e->slice.turning = kind != SC_SHOTS_CHORDS || k % bank < (uint32_t)chords; /* a spare one is silent */
+        e->slice.turning = effects(kind) ? effect != 0
+                           : kind != SC_SHOTS_CHORDS || k % bank < (uint32_t)chords; /* a spare one is silent */
         e->slice.keep = width;
+        e->slice.effect = effect;
         sc__engine_snap_gains(e);
-        if (kind == SC_SHOTS_DRUMS) {
+        if (effects(kind)) {
+            if (effect)
+                push_effect(e, seat, effect, hit);
+        } else if (kind == SC_SHOTS_DRUMS) {
             push_shot(e, seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0, 0); /* a drum knows its place */
         } else if (note) {
             push_shot(e, seat, note, NOTE_VELOCITY, hit / 2, 0);
@@ -568,7 +657,7 @@ static void name_fields(text *t, const sc_print_name *n, const text *chord, bool
     }
     if (n->seat) {
         put(t, "_");
-        put_word(t, n->seat, 6);
+        put_word(t, n->seat, 7);
     }
     if (chord->n) {
         put(t, n->place % 100u < 10u ? "_0" : "_");
