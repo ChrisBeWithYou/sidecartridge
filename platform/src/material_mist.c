@@ -52,6 +52,7 @@ static void mist_fill(gfx *g, const mat_shape *s)
         gfx_poly(g, mid, s->n, body);
         return;
     }
+    gfx_poly(g, mid, s->n, body); /* under the seams */
     mist_lit(s->pts, s->n, 0.86f, off, top);
     gfx_shade(g, mid, top, s->n, 1, body, light);
     gfx_poly(g, top, s->n, light);

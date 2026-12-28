@@ -323,6 +323,24 @@ static void sparks(maker *m)
     }
 }
 
+/* What stands in the wings, and the weather. */
+static void sides(maker *m, float light, float size)
+{
+    if (m->v->degrade)
+        return;
+    for (int i = 0; m->k->near == SIGHT_PEAKS && i < m->k->near_n; ++i) {
+        float x, high;
+        near_peak(m, m->k->near_n - 1 - i, &x, &high);
+        peak(m, x, (float)m->v->feet, i < m->k->near_n / 2 ? 76.0f * size : 92.0f * size, high * size, 0.52f + light);
+    }
+    if (m->k->near == SIGHT_TILES && size >= 1.0f) /* a floor of lights: in a place it would hang in the air */
+        tiles(m, light);
+    else if (m->k->near == SIGHT_POSTS)
+        fence(m, light);
+    if (m->k->weather == WEATHER_SPARKS)
+        sparks(m);
+}
+
 int flower_world(const flower_look *k, const world_view *v, world_piece *out, int max)
 {
     maker m = { k, v, out, 0, max };
@@ -342,23 +360,19 @@ int flower_world(const flower_look *k, const world_view *v, world_piece *out, in
     }
     land(&m);
     surface(&m);
-    if (v->degrade)
-        return m.n;
-    for (int i = 0; k->near == SIGHT_PEAKS && i < k->near_n; ++i) {
-        float x, high;
-        near_peak(&m, k->near_n - 1 - i, &x, &high);
-        peak(&m, x, (float)v->feet, i < k->near_n / 2 ? 76.0f : 92.0f, high, 0.52f + light);
-    }
-    if (k->near == SIGHT_TILES)
-        tiles(&m, light);
-    else if (k->near == SIGHT_POSTS)
-        fence(&m, light);
-    if (k->weather == WEATHER_SPARKS)
-        sparks(&m);
+    sides(&m, light, 1.0f);
     return m.n;
 }
 
 /* ---- The stem -------------------------------------------------------------------- */
+
+int flower_props(const flower_look *k, const world_view *v, world_piece *out, int max)
+{
+    maker m = { k, v, out, 0, max };
+    if (k->place != PLACE_CHIP)
+        sides(&m, 0.18f * v->level.drums, 0.6f); /* they must not hide the place */
+    return m.n;
+}
 
 int flower_stem(const flower_look *k, const world_view *v, float x, float y, world_piece *out, int max)
 {

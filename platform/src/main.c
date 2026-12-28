@@ -2914,6 +2914,12 @@ int main(int argc, char **argv)
         audio_fade_out(&a.audio);
 
     const int alone = midi_in_stop(&a.midi);
+    if (a.audio_ok) {
+        audio_snapshot s;
+        audio_snapshot_take(&a.audio, &s);
+        printf("sound: %u buffers of %.2f ms, the slowest took %.0f%% of its time, %u took too long, %u came late\n", s.callbacks,
+               a.audio.period_us / 1000.0, 100.0 * s.cb_worst_us / a.audio.period_us, s.overruns, s.late);
+    }
     if (a.audio_ok && (a.opt.log_input[0] || a.opt.script[0]))
         printf("play: the audio callback came up to %.1f ms before its time; notes allow for %.1f\n",
                (double)SDL_AtomicGet(&a.audio.clock_early_us) / 1000.0, AUDIO_AHEAD_US / 1000.0);

@@ -119,6 +119,8 @@ extern const material material_facet;
 extern const material material_cycle;
 /* Round shapes in the light and hills in fog, for the 64-bit cart era engine (material_mist.c). */
 extern const material material_mist;
+/* Four tones of one ink, for the four-channel 4-bit wave engine (material_tone.c). */
+extern const material material_tone;
 
 /* Puts the materials' sprites into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when all of them fit. */

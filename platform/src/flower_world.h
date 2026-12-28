@@ -41,6 +41,8 @@ typedef struct world_view {
 float world_horizon(const flower_look *k, const world_view *v);
 /* Fills out[max] and returns how many. */
 int   flower_world(const flower_look *k, const world_view *v, world_piece *out, int max);
+/* Only what stands at the sides, for a chip that has a place of its own (place.h). */
+int   flower_props(const flower_look *k, const world_view *v, world_piece *out, int max);
 /* The stem from the floor to the flower's centre (x, y), with its leaves. */
 int   flower_stem(const flower_look *k, const world_view *v, float x, float y, world_piece *out, int max);
 /* The line of water in front of the flower's centre; 0 when there is none. */
