@@ -23,9 +23,6 @@ enum {
     STAGE_KEEP         = 1 << 5  /* draw over what is there instead of clearing first */
 };
 
-/* The chord as what: the flower, a gate for every chord on our way, or the notes as ledges at their height. */
-enum { PICTURE_FLOWER = 0, PICTURE_GATE, PICTURE_LEDGES, PICTURES };
-
 /* The mark that a MIDI keyboard is there. */
 enum { KEYS_THERE = 1, KEYS_CHORD = 2, KEYS_MELODY = 4 }; /* low keys held, a high key just struck */
 
@@ -62,7 +59,6 @@ typedef struct stage_view {
     stage_levels level;      /* how loud the band is, smoothed; for the scenery */
     int    motion;           /* motion_level */
     int    degrade;          /* over the frame budget */
-    int    picture;          /* PICTURE_*; in the picker's window it is always the flower */
     int    plain;            /* 1: the first flower and the chip's scenery, whatever the style */
 } stage_view;
 

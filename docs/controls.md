@@ -90,7 +90,6 @@ melody and fills work here as on the Stage.
 | SONG | Left / Right | Choose OPEN, SAVE, COPY, NEW, NAME or TITLE |
 | SONG | South | Do it |
 | CHIP | Left / Right | Another chip for the whole band |
-| CHIP | South / North | How the Stage shows the chord: flower, gate or ledges |
 | STYLE | Left / Right | Another style, with its sounds; hold to keep going |
 | STYLE | South / North | Busier / calmer |
 | CHORDS | Left / Right | Your own chords, then the progressions of the style |

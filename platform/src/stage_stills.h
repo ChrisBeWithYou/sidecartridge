@@ -10,6 +10,6 @@
 int stage_stills(const char *dir, const char *which, int w, int h, int frames);
 /* Prints one line per style and chip: time to draw a frame, and how much is in it. The renderer is the
  * graphics card's, without waiting for the screen; needs SDL's video. */
-int stage_cost(const char *which, int w, int h, int as);
+int stage_cost(const char *which, int w, int h);
 
 #endif /* SC_STAGE_STILLS_H */

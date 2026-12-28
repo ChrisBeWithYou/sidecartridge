@@ -81,10 +81,6 @@
 # Stage follows at once.
 #motion = full
 
-# How the Stage shows the chord when the app starts: flower, gate or ledges. The two face buttons on
-# the CHIP row of the band page change it while you play.
-#picture = flower
-
 # For a TV that cuts off the edges of the picture: keeps it this many percent inside the screen
 # on each side (0 to 10). Try 3, then 5. Look for a setting on the TV first that shows the whole
 # picture. At 720x480 there is only room at the sides, and at 1920x1080 more than 5 makes everything

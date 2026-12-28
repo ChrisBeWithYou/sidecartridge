@@ -6,7 +6,6 @@
 #include "picker.h"
 #include "place.h"
 #include "stage_flower.h"
-#include "stage_pictures.h"
 #include "theme.h"
 
 #include <math.h>
@@ -513,9 +512,7 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
 
     /* waves: a thin one every beat, a wide coloured one to the corners on the bar */
     const uint32_t wave = place ? place->wave(m->cur.hue) : p.th->ink, wide_wave = place ? wave : flower_colour[m->cur.hue];
-    const int home = !(v->flower_scale > 0.0f);
-    const int picture = home && !(v->show & STAGE_KEEP) ? v->picture : PICTURE_FLOWER;
-    if (!(v->show & STAGE_SHOW_WAVES) || picture == PICTURE_LEDGES) { /* nothing stands in the middle there */
+    if (!(v->show & STAGE_SHOW_WAVES)) {
         /* none */
     } else if (moving && bar_u >= 0.0 && bar_u < 1.0) {
         p.mat->ring(g, l.cx, l.cy, 40.0f + (float)ease_out(bar_u) * 0.75f * (float)v->w, 8.0f,
@@ -561,6 +558,7 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
     }
     if (place && place->still)
         turn = 0.0f;
+    const int home = !(v->flower_scale > 0.0f);
     flower_stand at;
     at.scale = (home ? l.scale : v->flower_scale) * swell * strain;
     at.cx = home ? l.cx : v->flower_cx;
@@ -576,11 +574,7 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         p.glint_on = 1;
         p.glint = at.cx + 0.6f * at.cy + reach * (float)(2.0 * motion_progress(now, m->t_bar + SHINE_AT, T_XL) - 1.0);
     }
-    if ((v->show & STAGE_SHOW_FLOWER) && picture == PICTURE_GATE) {
-        stage_gate_draw(&p, m, &l);
-    } else if ((v->show & STAGE_SHOW_FLOWER) && picture == PICTURE_LEDGES) {
-        stage_ledges_draw(&p, m, &l);
-    } else if (v->show & STAGE_SHOW_FLOWER) {
+    if (v->show & STAGE_SHOW_FLOWER) {
         const flower_look *was = v->plain ? &flower_soul : flower_look_of(m->old.style - 1);
         flower_stand from = at;
         world_piece q[16];
@@ -608,7 +602,7 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         flower_spec bud;
         stage_flower_spec(v->song, v->pos.next, v->density, &bud);
         float r = BUD_R, x = bx, y = by;
-        if (moving && picture == PICTURE_FLOWER && v->pos.next != v->pos.chord && v->next_ms < STAGE_BUD_MS) {
+        if (moving && v->pos.next != v->pos.chord && v->next_ms < STAGE_BUD_MS) {
             float u = (float)ease_in(1.0 - v->next_ms / STAGE_BUD_MS);
             x += (l.cx - bx) * u;
             y += (l.cy + flower_drop(look) * l.scale - by) * u;

@@ -17,7 +17,6 @@
 typedef struct overlay_view {
     int    w, h;
     double now;
-    int    picture;          /* PICTURE_*, told on the CHIP row */
     int    motion;          /* motion_level */
     int    degrade;         /* over the frame budget: draw the effects simpler and still */
     int    playing;

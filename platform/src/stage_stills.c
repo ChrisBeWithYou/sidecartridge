@@ -21,7 +21,6 @@ static const char *const chip_id[SC_ENGINE_COUNT] = { "chip", "fm", "wave", "sid
 
 static gfx g; /* large */
 static offline_band band;
-static int picture_kind; /* PICTURE_* */
 
 /* The styles asked for, by number. */
 static int styles_of(const char *which, int out[STYLES])
@@ -50,7 +49,6 @@ static void picture(int w, int h)
 {
     stage_view v;
     offline_band_view(&band, w, h, &v);
-    v.picture = picture_kind;
     gfx_begin(&g);
     stage_draw(&band.model, &g, &v, band.ms);
     hint_bar_draw(&g, w, h, CTX_STAGE, 1, 1);
@@ -125,11 +123,6 @@ int stage_stills(const char *dir, const char *which, int w, int h, int frames)
             to_a_hit();
             picture(w, h);
             bad += save(s, dir, style[i], e, "5-added");
-            for (picture_kind = PICTURE_GATE; picture_kind < PICTURES; ++picture_kind) {
-                picture(w, h);
-                bad += save(s, dir, style[i], e, picture_kind == PICTURE_GATE ? "7-gate" : "8-ledges");
-            }
-            picture_kind = PICTURE_FLOWER;
             offline_band_fill(&band);
             for (double end = band.ms + 8000.0; band.ms < end && band.model.fill_hits < 5u;)
                 offline_band_to(&band, band.ms + STEP, STEP);
@@ -149,13 +142,12 @@ static int later(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
-int stage_cost(const char *which, int w, int h, int as)
+int stage_cost(const char *which, int w, int h)
 {
     enum { FRAMES = 400 };
     static double ms[FRAMES], base[SC_ENGINE_COUNT];
     int style[STYLES + 1];
     const int n = styles_of(which, style + 1) + 1;
-    picture_kind = as;
     SDL_Window *win = SDL_CreateWindow("cost", 0, 0, w, h, SDL_WINDOW_HIDDEN);
     SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED) : NULL;
     SDL_Texture *to = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h) : NULL;

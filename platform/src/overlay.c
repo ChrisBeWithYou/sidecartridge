@@ -30,7 +30,6 @@
 #define CONTACTS_H  16
 
 static const char *const density_name[3] = { "SPARSE", "GROOVE", "FULL" };
-static const char *const picture_name[PICTURES] = { "FLOWER", "GATE", "LEDGES" };
 static const char *const row_name[ROW_COUNT] = { "SONG", "CHIP", "STYLE", "CHORDS", "PLAYERS", "EFFECTS" };
 
 /* ---- Words ------------------------------------------------------------------------- */
@@ -545,12 +544,6 @@ static void tall_chip(gfx *g, const picker *p, const overlay_view *v, const SDL_
     const int engines = SC_ENGINE_COUNT;
     snprintf(buf, sizeof buf, "%d OF %d", chip_place(p->cart.to) + 1, engines);
     heading(g, ROW_CHIP, q.x + q.w + 24, in->y + 9, in->x + in->w - 14, buf);
-    /* how the Stage shows the chord, and the button that changes it */
-    int x = q.x + q.w + 24;
-    const int y = in->y + in->h - CONTACTS_H - 30;
-    x += keys_draw(g, 1u << BTN_SOUTH, x, y, KEYS_S, theme_dark.focus, theme_dark.sec) + 8;
-    for (int i = 0; i < PICTURES; ++i)
-        x += gfx_text(g, FONT_UI_M, x, y, i == v->picture ? theme_dark.ink : SC_RGB(0x6E6A64), picture_name[i]) + 14;
 }
 
 /* What slides on a line is cut at the ends of its room (picker.h), x0 being where the line begins. While it
@@ -999,7 +992,6 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
             material_name(g, material_of(p->cart.to), 4, vx, cy - 14, th->ink, sc_engine_label((uint8_t)p->cart.to));
         snprintf(buf, sizeof buf, "%d OF %d", chip_place(p->cart.to) + 1, engines);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
-        gfx_text_right(g, FONT_UI_M, right - font_measure(FONT_UI_M, "9 OF 9") - 16, cy - 10, th->sec, picture_name[v->picture]);
         break;
     }
     case ROW_STYLE: {

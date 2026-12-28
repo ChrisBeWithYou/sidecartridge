@@ -861,12 +861,8 @@ static void test_bindings(void)
         CHECK(binding_find(c, BTN_LEFT, -1)->action == ACT_PREV);
         CHECK(binding_find(c, BTN_RIGHT, -1)->action == ACT_NEXT);
         CHECK(binding_find(c, BTN_EAST, -1)->action == ACT_PICKER);
-        CHECK(binding_find(c, BTN_SOUTH, -1) != NULL);
+        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c == CTX_CHIP));
     }
-    /* the chip's own two change how the Stage shows the chord, and only there */
-    CHECK(binding_find(CTX_CHIP, BTN_SOUTH, -1)->action == ACT_PICTURE_NEXT && binding_find(CTX_CHIP, BTN_NORTH, -1)->action == ACT_PICTURE_PREV);
-    for (int c = CTX_SONG; c <= CTX_EFFECTS; ++c)
-        CHECK(c == CTX_CHIP || (binding_find(c, BTN_SOUTH, -1)->action != ACT_PICTURE_NEXT));
     /* West is the next feel, and nothing at all where there is only one: no hint, no line on the help page */
     CHECK(binding_find(CTX_STYLE, BTN_WEST, -1)->action == ACT_FEEL && !binding_find(CTX_STYLE_ONE, BTN_WEST, -1));
     for (int with = -1; with <= PRESS_SPENT; ++with)

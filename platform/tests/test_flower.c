@@ -51,9 +51,9 @@ static void test_table(void)
 {
     const flower_look *k[64];
     const char *name[64];
-    static const char *const first[] = { "metal", "reggae", "classical", "disco", "bluegrass" };
-    CHECK(looks(k, name) == 6); /* a row whose style is misspelt would be missing */
-    for (int i = 0; i < 5; ++i) {
+    static const char *const first[] = { "metal", "classical", "disco", "bluegrass" };
+    CHECK(looks(k, name) == 5); /* a row whose style is misspelt would be missing */
+    for (int i = 0; i < 4; ++i) {
         int style = -1;
         for (int j = 0; j < sc_style_count(); ++j)
             if (!strcmp(sc_style_id(j), first[i]))

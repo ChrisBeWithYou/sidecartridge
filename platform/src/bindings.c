@@ -67,9 +67,6 @@ const ui_binding ui_bindings[] = {
     { SONG,   -1, BTN_SOUTH, ACT_SONG, B(BTN_SOUTH), 4, "do it", "Do what is chosen", 0, NULL },
     { CHIP,   -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "swap chip",
       "Swap the chip; sounds go along", 0, NULL },
-    { CHIP,   -1, BTN_SOUTH, ACT_PICTURE_NEXT, B(BTN_SOUTH) | B(BTN_NORTH), 4, "picture",
-      "Flower, gate or ledges", 0, NULL },
-    { CHIP,   -1, BTN_NORTH, ACT_PICTURE_PREV, SAME },
     { STYLE,  -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "style",
       "Flip styles and their sounds", 0, NULL },
     { STYLE,  -1, BTN_SOUTH, ACT_BUSIER, B(BTN_SOUTH) | B(BTN_NORTH), 4, "how busy", /* as the effects' */

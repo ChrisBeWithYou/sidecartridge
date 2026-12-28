@@ -20,14 +20,6 @@ static const struct { const char *style; flower_look look; } rows[] = {
         .open = OPEN_ALL, .fold = FOLD_SHATTER, .fill = FILL_STRAIN, .rest = REST_STILL,
         .place = PLACE_VOID, .far = SIGHT_PEAKS, .far_n = 7, .near = SIGHT_PEAKS, .near_n = 4, .weather = WEATHER_SPARKS,
         .night = 0xFF121014u, .accent_a = 0xFF4A505Au, .accent_b = 0xFFE8501Eu } },
-    /* a water lily: broad round petals over the water line, rocking late and wide */
-    { "reggae", { FLOWER_SOUL,
-        .outline = PETAL_ROUND, .length = 0.90f, .width = 1.25f, .arc = 200,
-        .added = ADDED_INSIDE, .empty = EMPTY_TIPS, .sepals = 1, .centre_r = 26.0f,
-        .note = NOTE_SWAY, .hold = 1.7f, .swell = 0.09f, .pulse = PULSE_HALF, .turn = 3.0f, .turn_how = TURN_ROCK,
-        .open = OPEN_RISE, .fold = FOLD_SHUT, .fill = FILL_FLUTTER,
-        .place = PLACE_WATER,
-        .night = 0xFF0A2A30u, .accent_a = 0xFF1F6E5Au, .accent_b = 0xFFE8A060u } },
     /* a hanging lily: long points and bone stamens under a hooked stem, in a hall of arches */
     { "classical", { FLOWER_SOUL,
         .outline = PETAL_LANCE, .length = 1.15f, .width = 0.80f, .arc = -170,
