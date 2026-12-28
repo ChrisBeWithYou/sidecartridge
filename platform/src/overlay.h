@@ -25,6 +25,7 @@ typedef struct overlay_view {
     const stage_model *model;
     /* what was picked, and what is heard until the next bar line */
     const sc_song *want, *heard;
+    int    melody, melody_heard;  /* chip of the melody's player where no lead sits, as in picker.h */
     int    engine, engine_heard;  /* of the band */
     uint32_t muted;               /* seats muted live */
     int    style, style_heard;    /* -1 = none */

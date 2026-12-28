@@ -19,7 +19,7 @@ typedef struct sheet { float *x; size_t n, cap; int calls, stop_at; } sheet;
 static bool take_in(void *user, const float *x, uint32_t frames)
 {
     sheet *s = user;
-    if (s->n + frames <= s->cap)
+    if (frames && s->n + frames <= s->cap) /* a call without frames may come before there is a sheet */
         memcpy(s->x + 2 * s->n, x, frames * 2 * sizeof(float));
     s->n += frames;
     return ++s->calls != s->stop_at;
@@ -345,12 +345,53 @@ static void check_player(uint8_t kind)
     CHECK(!same(&a, &b));
     free(b.x);
 
+    o = s; /* of two leads the one on the lead's own chair plays, as the melody does in the band */
+    o.seats[SC_SEAT_CHORDS].role = SC_SEAT_LEAD;
+    CHECK(sc_seat_set_voice(&o.seats[SC_SEAT_CHORDS], 1 + SC_SEAT_BASS));
+    b = print_of(&t, &o, kind, &q);
+    CHECK(same(&a, &b));
+    free(b.x);
+    o.seats[SC_SEAT_LEAD].enabled = 0; /* and without that one, the other */
+    b = print_of(&t, &o, kind, &q);
+    CHECK(!same(&a, &b));
+    free(b.x);
+
+    o = s; /* every chair taken and no lead: the melody is played on the chords' sound */
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        o.seats[i].enabled = 1;
+        if (o.seats[i].role == SC_SEAT_LEAD)
+            sc_seat_default(&o.seats[i], SC_SEAT_SECTION);
+    }
+    b = print_of(&t, &o, kind, &q);
+    CHECK(sc_seat_set_voice(&o.seats[SC_SEAT_CHORDS], 1 + SC_SEAT_BASS));
+    sheet other = print_of(&t, &o, kind, &q);
+    CHECK(!same(&b, &other));
+    free(b.x);
+    free(other.x);
+
     o = s; /* nobody anywhere: the engine's own lead */
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (o.seats[i].role == SC_SEAT_LEAD)
             sc_seat_default(&o.seats[i], SC_SEAT_SECTION);
     b = print_of(&t, &o, kind, &q);
     CHECK(b.n == a.n && fabsf(buf_peak_mono(b.x, b.n) - 0.6f) < 0.02f);
+    free(b.x);
+    free(a.x);
+
+    /* one chair free, and it is not the last: the lead takes that one, and the only chords seat, by whose
+     * engine tape and record are voiced, stays where it is */
+    effects(&o, true);
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        o.seats[i].role = i == SC_MAX_SEATS - 1 ? SC_SEAT_CHORDS : SC_SEAT_SECTION;
+        o.seats[i].enabled = i != SC_SEAT_LEAD;
+    }
+    o.seats[SC_MAX_SEATS - 1].patch.engine = SC_ENGINE_CHIP;
+    CHECK(sc_song_melody_seat(&o) == -1);
+    a = print_of(&t, &o, kind, &q);
+    sc_seat_default(&o.seats[SC_SEAT_LEAD], SC_SEAT_LEAD);
+    o.seats[SC_SEAT_LEAD].patch.engine = o.seats[0].patch.engine;
+    b = print_of(&t, &o, kind, &q);
+    CHECK(same(&a, &b));
     free(b.x);
     free(a.x);
 
