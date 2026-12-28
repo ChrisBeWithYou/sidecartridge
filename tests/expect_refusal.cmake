@@ -1,0 +1,27 @@
+# Runs a program that has to refuse what it is given: exit code 2 and a word about it, both. CTest alone looks at
+# the one or the other.
+#
+#   cmake -DSAYS=REGEX -P expect_refusal.cmake -- PROGRAM ARGUMENTS...
+set(run)
+set(past FALSE)
+math(EXPR last "${CMAKE_ARGC} - 1")
+foreach(i RANGE ${last})
+  if(past)
+    list(APPEND run "${CMAKE_ARGV${i}}")
+  elseif(CMAKE_ARGV${i} STREQUAL "--")
+    set(past TRUE)
+  endif()
+endforeach()
+if(NOT run OR NOT SAYS)
+  message(FATAL_ERROR "usage: cmake -DSAYS=REGEX -P expect_refusal.cmake -- PROGRAM ARGUMENTS...")
+endif()
+execute_process(COMMAND ${run} RESULT_VARIABLE code OUTPUT_VARIABLE out ERROR_VARIABLE err)
+if(NOT "${code}" STREQUAL "2")
+  message(FATAL_ERROR "exit code ${code}, not 2; it said: ${err}")
+endif()
+if(NOT "${err}" MATCHES "${SAYS}")
+  message(FATAL_ERROR "exit code 2, but it said: ${err}")
+endif()
+if(NOT "${out}" STREQUAL "")
+  message(FATAL_ERROR "it refused and printed values all the same")
+endif()

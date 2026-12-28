@@ -1,0 +1,8 @@
+# L1 held mutes: the bass (Down) and the drummer (Left) sit out. Taken after L1 is let go.
+# args: --screen stage --engine sid
+100 Start
+4000 L1+
+4500 Down
+4700 Left
+5000 L1-
+7760 shot mutes.bmp

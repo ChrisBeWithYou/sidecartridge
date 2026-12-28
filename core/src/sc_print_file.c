@@ -263,17 +263,25 @@ static int sparkle_notes(const sc_song *s, uint8_t pitch[13])
     return n;
 }
 
-/* A seat to play the kit or the single notes on: the song's drums or lead seat, or a default one with
- * the band's engine. */
-static int own_seat(sc_song *s, uint8_t role)
+/* A seat to play the kit or the single notes on: the song's drums seat or the melody's, or a default one
+ * with the band's engine on the last free chair. The last of all gives way only when every one is taken,
+ * which happens to the kit and to an effect sound: the melody then has a seat of the song, but one of
+ * another role, and an effect sound is played on a lead seat only. */
+static int own_seat(sc_song *s, uint8_t kind)
 {
-    int seat = role == SC_SEAT_LEAD ? sc_song_find_seat(s, role) : -1;
+    const uint8_t role = kind == SC_SHOTS_DRUMS ? SC_SEAT_DRUMS : SC_SEAT_LEAD;
+    int seat = role == SC_SEAT_LEAD ? sc_song_melody_seat(s) : -1;
+    if (effects(kind) && seat >= 0 && s->seats[seat].role != role)
+        seat = -1;
     for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
         if (s->seats[i].role == role)
             seat = i;
     if (seat < 0) {
         const uint8_t engine = s->seats[0].patch.engine;
-        seat = SC_MAX_SEATS - 1;
+        for (seat = SC_MAX_SEATS - 1; seat > 0 && s->seats[seat].enabled; --seat)
+            ;
+        if (s->seats[seat].enabled)
+            seat = SC_MAX_SEATS - 1;
         sc_seat_default(&s->seats[seat], role);
         s->seats[seat].patch.engine = engine;
     }
@@ -288,7 +296,7 @@ static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
 {
     *s = *song;
     const int seat = kind == SC_SHOTS_CHORDS ? sc_song_find_seat(s, SC_SEAT_CHORDS)
-                                             : own_seat(s, kind == SC_SHOTS_DRUMS ? SC_SEAT_DRUMS : SC_SEAT_LEAD);
+                                             : own_seat(s, kind);
     if (seat < 0)
         return -1;
     s->seats[seat].enabled = 1;
@@ -466,7 +474,8 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
      * has nothing to do: first by the width the hits are mixed with, then for what tape and vinyl did.
      * Not in hardware mode: a chord wired to one speaker is all side, and would be drawn back to the
      * centre where the band never had it. There the set is made quieter instead, by just what the louder
-     * channel needs, and nothing is narrowed. */
+     * channel needs, and nothing is narrowed. That holds for both gains: a limiter that narrows the hits on
+     * their way to tape and vinyl cannot be undone by the last one. */
     const bool wired = sc__hardware(&s, seat);
     sc_song *const play = &e->songs[e->play_slot];
     const uint8_t tape = play->tape, vinyl = play->vinyl;
@@ -477,7 +486,7 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     for (uint32_t pass = 0; pass < rounds * plan.slices; ++pass) {
         const bool measuring = pass < (rounds - 1u) * plan.slices;
         const uint32_t k = pass % plan.slices;
-        if (wired && !measuring && pass % plan.slices == 0)
+        if (wired && pass > 0 && k == 0)
             peak = fmaxf(peak, loud * (SHOT_PEAK / SHOT_CEILING)); /* the gain puts `loud` at the ceiling */
         if (pass == plan.slices) {
             if (peak > 0.0f) {

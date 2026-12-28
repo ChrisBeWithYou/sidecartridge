@@ -1,0 +1,51 @@
+# What slides sideways on the band page when it is changed, in the first frames of the slide, both ways: no text may
+# lie over another one, nor over the arrows. A picture in the frame of the press needs the button held (+), then let go.
+#   sidecartridge --screen stage --progression manouche_jazz_minor_long_form --script slide_pages.txt
+100 Start
+400 L1
+1000 Right+
+1000 shot slide-01-chip-right.bmp
+1040 shot slide-02-chip-right.bmp
+1060 Right-
+1500 Left+
+1500 shot slide-03-chip-left.bmp
+1560 Left-
+2000 Down
+2500 Right+
+2500 shot slide-04-style-right.bmp
+2540 shot slide-05-style-right.bmp
+2560 Right-
+5500 Down
+7500 Right
+10900 Left+
+10900 shot slide-06-chords-left.bmp
+10915 shot slide-07-chords-left.bmp
+10960 Left-
+14000 Left
+17500 Right+
+17500 shot slide-08-chords-right.bmp
+17515 shot slide-09-chords-right.bmp
+17560 Right-
+18000 shot slide-10-chords-still.bmp
+18200 Down
+18700 West+
+18700 shot slide-11-sound-next.bmp
+18760 West-
+19500 Select+
+19550 West+
+19550 shot slide-12-sound-back.bmp
+19600 West-
+19650 Select-
+20500 North+
+20500 shot slide-13-who-before.bmp
+20560 North-
+21500 South+
+21500 shot slide-14-who-next.bmp
+21560 South-
+22500 Down
+23000 South+
+23000 shot slide-15-effect-more.bmp
+23060 South-
+24000 North+
+24000 shot slide-16-effect-less.bmp
+24060 North-

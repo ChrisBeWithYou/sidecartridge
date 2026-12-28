@@ -73,6 +73,23 @@ void label_slide_go(label_slide *s, int to, int dir, double now_ms);
 int  label_slide_at(const label_slide *s, double now_ms, double span, double *old_dx,
                     double *new_dx);
 
+/* A value that slides beside things that stand still shows only in a room of its own, however far off it is:
+ * from the left end to a little before what stands at the right, `next`. It comes out from behind their edge.
+ * Standing still it is as wide as the room at most, so that nothing is cut then. */
+#define SLIDE_SPAN 40
+#define SLIDE_GAP  8
+typedef struct slide_room { int from, to; } slide_room;
+slide_room slide_room_make(int from, int next);
+/* What shows of something at x, `wide` wide, that is dx off its place: x0 to before x1. Returns 0 for nothing. */
+int        slide_shown(slide_room r, int x, int wide, int dx, int *x0, int *x1);
+/* The PLAYERS row's two lines, w wide: the value, with the buttons before it, and what stands after it: who
+ * comes next, or a dot for each of the family's sounds. */
+#define PLAYER_KEYS_X  86
+#define PLAYER_VALUE_X 126
+#define PLAYER_NEXT_W  208
+slide_room player_who_room(int w);
+slide_room player_sound_room(int w, int sounds);
+
 /* "13 OF 31" for the 12th from 0; nothing for one that has no place there: a song without a style. */
 void place_text(int at, int count, char *out, size_t cap);
 /* The style after or before this one, round. Without a style (-1): the first one, or the last. */
@@ -194,23 +211,26 @@ void sound_picks_join(sound_pick *p, int count);
 int         fx_step_of(int amount);  /* the nearest step; 0 only for 0 */
 int         fx_amount_of(int step);  /* 0..100 */
 const char *fx_word(int step);
-/* How many of those who sit in the band play a chip that hardware mode does something for. */
+/* How many of those one can hear play a chip that hardware mode does something for: who sits in the
+ * band, and the player of the melody. Where no lead sits, that one is only in the engine's copy of the
+ * song, so its chip is given beside the song: `melody`, FX_NO_MELODY when it is among the seats. */
+#define FX_NO_MELODY (-1)
 typedef enum { HARD_NONE = 0, HARD_SOME, HARD_ALL } hard_players;
-int         hard_who(const sc_song *song);
+int         hard_who(const sc_song *song, int melody);
 /* 1 when the mode is on and everybody plays that way. */
-int         hard_all(const sc_song *song);
+int         hard_all(const sc_song *song, int melody);
 /* Turns the switch, dir 1 on and -1 off. Returns 0 when it stands there or nobody has a use for it: it
  * then keeps what the song has, for when somebody does. */
 int         hard_change(int *hardware, int who, int dir);
 /* 1 when what is set for a stop of the row can be heard: no TONE in hardware mode, no switch
  * without an old chip. */
-int         fx_heard(const sc_song *song, int which);
+int         fx_heard(const sc_song *song, int melody, int which);
 /* What the row says of a stop, true for this song: what it is, and how it is set. `set`: by hand. */
 const char *fx_name(int which);
-const char *fx_about(const sc_song *song, int which);
-const char *fx_state(const sc_song *song, int which, int set, int style);
+const char *fx_about(const sc_song *song, int melody, int which);
+const char *fx_state(const sc_song *song, int melody, int which, int set, int style);
 /* Another state was picked than is heard. */
-int         fx_waits(const sc_song *want, const sc_song *heard, int which);
+int         fx_waits(const sc_song *want, int melody, const sc_song *heard, int melody_heard, int which);
 
 /* What a song has now, and what its style gives it: 0..100. */
 int         fx_now(const sc_song *song, int which);
