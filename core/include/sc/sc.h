@@ -869,6 +869,11 @@ const char *sc_engine_label(uint8_t engine);
 /* Index of the first enabled seat with this role, or -1. */
 int sc_song_find_seat(const sc_song *song, uint8_t role);
 
+/* The seat a melody is played on, by hand or in a print of single notes: seat SC_SEAT_LEAD if a lead sits
+ * there, else the first enabled lead. With no lead it is -1 while a chair is free (a player can be put
+ * there), and the first chords seat when all are taken, or seat SC_SEAT_LEAD without one of those. */
+int sc_song_melody_seat(const sc_song *song);
+
 /* True when an enabled, unmuted bass seat is playing. Frame consumers use it to
  * decide whether the chords may drop the root (the lift rule). */
 bool sc_song_bass_playing(const sc_song *song);
@@ -956,8 +961,8 @@ uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
  * without width both channels are that sum. If a channel would clip then, the set is made narrower, or
  * in hardware mode, where a chord is in one speaker, quieter. So it is rendered twice, the first time to measure
  * (three times with tape or vinyl).
- * The two kinds of single notes have the sound of the first enabled lead seat, muted or not. With none
- * enabled it is a lead seat that is switched off, and without one of those the engine's own lead. The
+ * The two kinds of single notes have the sound of sc_song_melody_seat, muted or not. Where that is
+ * -1 it is a lead seat that is switched off, and without one of those the engine's own lead. The
  * tonic, or the root of the chord, lies in the octave from SC_SHOTS_NOTE_LOW up. A note is held for two
  * beats and has the rest of its bar to die away. */
 #define SC_SHOTS_NOTE_LOW  55 /* so the second octave is where the melody layer puts its notes */

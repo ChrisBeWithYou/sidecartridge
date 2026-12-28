@@ -1,0 +1,24 @@
+# A live print somebody played in, stopped with Start, and South again and again from then on: before
+# the engine has stopped and while the take is saved. None of them may call the save off or begin
+# another print before it is done. The long buffer makes the engine slow to answer.
+#   sidecartridge --screen stage --script live_again_pages.txt --buffer 8192 --prints-dir DIR/prints
+# The log says "print: not now", then SAVED with two bars and their line, and never "NOTHING SAVED".
+# On a fast machine the last South may come after the save and begin a new print: Start ends it.
+100 Start
+1500 R1
+2000 Down
+2300 Left
+2600 South
+9000 R1+
+9100 South+
+9500 South-
+9600 R1-
+12000 Start
+12060 South
+12120 South
+12180 South
+12240 South
+12300 South
+12360 South
+12600 Start
+16500 East

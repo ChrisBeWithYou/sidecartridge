@@ -1,0 +1,33 @@
+name: Idea
+description: Suggest a feature, a sound, a style or a change.
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Every feature is held to one test: does it help make something worth sampling within a minute? The README lists what the app will not do, on purpose. Please do not name commercial products here.
+  - type: textarea
+    id: want
+    attributes:
+      label: What would you like to be able to do?
+      description: Describe the music or the moment, not the menu. "I want the bass to stay on one note under these chords" says more than "add a pedal option".
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: What do you do today instead?
+      description: A workaround in the app, another tool, or nothing.
+  - type: dropdown
+    id: use
+    attributes:
+      label: How do you use the app?
+      options:
+        - With a hardware sampler
+        - On its own, with headphones
+        - On a desktop
+        - I have not tried it yet
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
