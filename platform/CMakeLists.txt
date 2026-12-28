@@ -305,6 +305,18 @@ if(SC_BUILD_TESTS)
     add_test(NAME test_print_page COMMAND test_print_page)
   endif()
 
+  # The worker behind file prints. It has SDL's threads, so it is not run when built for another machine.
+  add_executable(test_printer tests/test_printer.c src/printer.c src/print_page.c src/font.c src/font_data.c)
+  target_include_directories(test_printer PRIVATE src)
+  target_compile_definitions(test_printer PRIVATE SDL_MAIN_HANDLED)
+  target_link_libraries(test_printer PRIVATE sc_print_file sc_core ${SC_SDL2_LIBS} sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_printer PRIVATE m)
+  endif()
+  if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME test_printer COMMAND test_printer)
+  endif()
+
   # Songs: when and where one is saved, the sheets, the band behind a song, and real files: saved,
   # opened and printed, by this code and by sc_render (not when that was built for another machine). No SDL.
   add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c src/chord_list.c

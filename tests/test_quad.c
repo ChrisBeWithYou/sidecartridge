@@ -680,14 +680,19 @@ static void test_instruments(void)
 /* ---- What the instruments from 124 on claim ---- */
 
 /* One note straight from the plug interface: 0.3, 0.25, 0, 0 but for `tone`. Held throughout. */
-static void own_note(float *x, uint32_t n, uint8_t id, uint8_t pitch, uint16_t vel, float tone)
+static void own_note_at(uint32_t rate, float *x, uint32_t n, uint8_t id, uint8_t pitch, uint16_t vel, float tone)
 {
     const float macros[SC_MACROS] = { tone, 0.25f, 0.0f, 0.0f };
     union { double align; void *p; uint8_t bytes[SC_VOICE_STATE_MAX]; } v;
     memset(x, 0, sizeof(float) * n);
-    sc_quad_engine.voice_init(v.bytes, RATE);
+    sc_quad_engine.voice_init(v.bytes, rate);
     sc_quad_engine.note_on(v.bytes, id, pitch, vel, macros);
     (void)sc_quad_engine.render(v.bytes, x, n);
+}
+
+static void own_note(float *x, uint32_t n, uint8_t id, uint8_t pitch, uint16_t vel, float tone)
+{
+    own_note_at(RATE, x, n, id, pitch, vel, tone);
 }
 
 /* As brightness(), of one channel. */
@@ -836,6 +841,27 @@ static void test_tuned_static(void)
     own_note(dull, RATE, SC_VOICE_TUNED_STATIC, 72, VEL, 0.0f);
     own_note(shrill, RATE, SC_VOICE_TUNED_STATIC, 72, VEL, 1.0f);
     CHECK(edge(shrill, 9600) > 2.0 * edge(dull, 9600));
+    /* Also high up, where the pitch alone rounds the edges more than Tone asks: 40 to 200 ms. */
+    static const uint32_t rates[3] = { RATE, 44100u, 32000u };
+    static const float tones[3] = { 0.3f, 0.0f, 1.0f };
+    double most = 0.0;
+    for (int k = 0; k < 3; ++k)
+        for (int pitch = 60; pitch <= 95; ++pitch) {
+            double level[3];
+            for (int t = 0; t < 3; ++t) {
+                own_note_at(rates[k], x, rates[k] / 5u, SC_VOICE_TUNED_STATIC, (uint8_t)pitch, 65535u, tones[t]);
+                level[t] = 1e-30;
+                for (uint32_t i = rates[k] / 25u; i < rates[k] / 5u; ++i)
+                    level[t] += (double)x[i] * x[i];
+            }
+            for (int t = 1; t < 3; ++t) {
+                const double db = 10.0 * log10(level[t] / level[0]);
+                most = fabs(db) > most ? fabs(db) : most;
+                CHECK_MSG(fabs(db) < 1.0, "tuned static, key %d at %u Hz: tone %.0f moves the level by %.1f dB", pitch,
+                          (unsigned)rates[k], (double)tones[t], db);
+            }
+        }
+    printf("tuned static: tone moves the level by %.2f dB at most\n", most);
 }
 
 int main(void)

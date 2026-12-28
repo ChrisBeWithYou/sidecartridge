@@ -508,11 +508,9 @@ static int button_down(ui_state *u, int button, int layer, int select, uint64_t 
         u->t_note = -1e9;
     }
     if (u->printing) { /* what the table has for it and no more: a tap means nothing afterwards */
-        const ui_binding *b = binding_find(CTX_PRINTING, button, layer >= 0 ? layer : select ? BTN_SELECT : -1);
         u->eaten |= 1u << button;
         u->select_armed = 0;
-        return u->print_over && layer < 0 ? ACT_PRINT_STOP : !b ? ACT_NONE
-             : u->print_over && b->action != ACT_PRINT_STOP ? ACT_NONE : do_action(u, b->action);
+        return do_action(u, binding_printing(button, layer >= 0 ? layer : select ? BTN_SELECT : -1, u->print_over));
     }
     if (u->help) {
         /* Any button closes the page and does nothing else, except a Select combination
@@ -597,7 +595,7 @@ static void style_label(int style, char *out, size_t cap)
 }
 
 void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density,
-                    int engine)
+                    int engine, int melody_chip)
 {
     ui_posted *p = &u->posted[serial % UI_POSTED];
     p->serial = serial;
@@ -605,6 +603,7 @@ void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style
     p->style_i = style;
     p->density = density;
     p->engine = engine;
+    p->melody = melody_chip;
     style_label(style, p->style, sizeof p->style);
 }
 
@@ -1314,6 +1313,8 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.engine_heard = v.engine;
     o.muted = band->muted;
     o.heard = song;
+    o.melody = band->melody_chip;
+    o.melody_heard = u->heard.serial ? u->heard.melody : band->melody_chip;
     o.style = band->style;
     o.style_heard = u->heard.serial ? u->heard.style_i : band->style;
     o.density = band->density;
@@ -1549,8 +1550,13 @@ static void stage_shots(ui_state *u, const layout *l, const ui_band *band)
             continue;
         char name[96];
         stage_chair chairs[STAGE_MAX_CHAIRS];
-        snprintf(name, sizeof name, "stage-%dx%d-%dch-%s.bmp", l->out_w, l->out_h,
-                 stage_seat_players(song, chairs), S[i].name);
+        /* Named by the size of the file, as shot() saves it, and by the scale when there is one:
+         * a picture of half the size drawn twice as large fills the same file as a whole one. */
+        char times[16] = "";
+        if (l->scale > 1)
+            snprintf(times, sizeof times, "-%dx", l->scale);
+        snprintf(name, sizeof name, "stage-%dx%d%s-%dch-%s.bmp", l->out_w * l->scale, l->out_h * l->scale,
+                 times, stage_seat_players(song, chairs), S[i].name);
         draw_stage(u, l, band, &S[i].pose);
         shot(u, l, name);
         u->stage_shots |= 1u << i;

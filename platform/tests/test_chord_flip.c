@@ -10,6 +10,7 @@
 #include "style_prog_notes.h"
 
 #include <stdio.h>
+#include <ctype.h>
 #include <string.h>
 
 static int checks, failures;
@@ -292,6 +293,15 @@ static void test_kept(void)
     CHECK(strstr(saved, "other-style = ") && f.guest == left && flip_place(&f, &e, funk) == 2);
     CHECK(go(funk, -1) && e.now.source == left && go(funk, -1) && same(&e.now, &own) && e.now.key_root == 7);
 
+    /* and saved on the player's own, the other style's is still there */
+    again(funk);
+    CHECK(flip_place(&f, &e, funk) == 0 && same(&e.now, &own) && f.guest == left);
+    CHECK(flip_stops(&f, funk) == sc_style_prog_count(funk) + 2);
+    CHECK(go(funk, 1) && e.now.source == left && go(funk, -1) && same(&e.now, &own));
+    e.now.count = 3; /* chords that are written now begin anew, as ever */
+    flip_look(&f, &e, funk);
+    CHECK(f.guest == -1 && f.has_own && flip_stops(&f, funk) == sc_style_prog_count(funk) + 1);
+
     /* a general progression is the player's stop, and is kept only as which one it is */
     on_style(soul, 0);
     chord_load(&e, chord_source_find("I-V-vi-IV"));
@@ -358,7 +368,7 @@ static void test_room(void)
 {
     static const int size[][2] = { { 640, 480 }, { 720, 480 }, { 720, 720 } };
     static flip_spots s;
-    int large = 0, all = 0;
+    int large = 0, all = 0, tight = 0, over = 0;
     for (size_t z = 0; z < sizeof size / sizeof size[0]; ++z) {
         picker p;
         picker_box box[ROW_COUNT];
@@ -375,6 +385,38 @@ static void test_room(void)
                 CHECK(notes <= FLIP_NOTE_LINES);
                 on_style(style, i);
                 CHECK(font_measure(FONT_UI_M, flip_name(&f, &e)) + 14 + font_measure(FONT_UI_M, "FROM THE NEXT BAR") <= w);
+                /* as a guest it says which style it is from: whole beside its bars, and never into the notice */
+                char from[40] = "from ";
+                const char *id = sc_style_label(style); /* as style_name() in overlay.c */
+                size_t c = 5;
+                for (; *id && *id != '/' && c < sizeof from - 1; ++id)
+                    from[c++] = (char)toupper((unsigned char)*id);
+                while (from[c - 1] == ' ')
+                    --c;
+                from[c] = '\0';
+                const int name = font_measure(FONT_UI_M, flip_name(&f, &e)), label = font_measure(FONT_UI_M, from);
+                for (int waits = 0; waits < 2; ++waits) {
+                    const int side = font_measure(FONT_UI_M, waits ? "FROM THE NEXT BAR" : "32 bars");
+                    const int room = flip_from_room(w, name, side), drawn = label < room ? label : room;
+                    CHECK(!drawn || name + drawn + side + 2 * FLIP_FROM_GAP <= w);
+                    /* while it slides, too: the end of the slide each way, half of it, and where it stands */
+                    const slide_room line = flip_name_room(w, side);
+                    for (int dx = -SLIDE_SPAN; dx <= SLIDE_SPAN; dx += SLIDE_SPAN / 2) {
+                        const int x[2] = { 0, name + FLIP_FROM_GAP }, wide[2] = { name, drawn };
+                        for (int k = 0; k < 2; ++k) {
+                            int x0, x1;
+                            if (!slide_shown(line, x[k], wide[k], dx, &x0, &x1))
+                                continue;
+                            CHECK(x0 >= 0 && x1 + SLIDE_GAP <= w - side);
+                            CHECK(dx || (x0 == x[k] && x1 == x[k] + wide[k])); /* nothing is cut at rest */
+                            over += x[k] + dx + wide[k] > w - side;
+                        }
+                    }
+                    if (!waits && drawn != label)
+                        printf("%d wide: %s %s: %d of %d\n", size[z][0], flip_name(&f, &e), from, drawn, label);
+                    CHECK(waits || drawn == label);
+                    tight += drawn < label;
+                }
                 for (int root = 0; root < 12; ++root) {
                     e.now.key_root = (uint8_t)root;
                     const int fits = flip_spots_make(&s, &e, w, flip_chords_h(h, notes));
@@ -389,7 +431,7 @@ static void test_room(void)
             }
     }
     printf("%d of %d in the large face\n", large, all);
-    CHECK(2 * large > all);
+    CHECK(2 * large > all && tight > 0 && over > 0); /* there are some that need the cut, at rest and sliding */
 }
 
 int main(void)

@@ -71,6 +71,8 @@ int font_line(int face, const char *s, int max_w)
 
 const char *font_line_take(int face, const char *s, int max_w, char *out, size_t cap)
 {
+    if (!cap)
+        return NULL; /* no room even for the end mark; without this n would be -1 below */
     int n = font_fit(face, s, max_w);
     if (n >= (int)cap)
         n = (int)cap - 1;

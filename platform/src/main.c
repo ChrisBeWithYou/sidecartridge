@@ -115,6 +115,7 @@ typedef struct app {
     const char   *midi_say;       /* for the Stage, once it is there */
     uint8_t       lead;           /* seat they play on */
     int           lead_hidden;    /* nobody sits there; the engine's copy has a silent player */
+    int           melody_chip;    /* of that player, which is heard too; FX_NO_MELODY without one */
 
     sc_stats      stats;
     audio_snapshot snap;
@@ -174,6 +175,7 @@ typedef struct app {
     printer       printer;
     uint32_t      prints_seen;             /* live prints that have ended, as far as was looked */
     uint32_t      print_cut;               /* one was stopped after so many 16ths, whole bars; 0 = none */
+    uint64_t      cut_us;                  /* since when that waits for the engine to stop */
     double        result_row, result_nudge;  /* the page as it was when a file was done */
 
     int           out_index;     /* -1 = system default, else index in SDL's output list */
@@ -222,21 +224,6 @@ static void post_played(app *a, uint8_t type, uint8_t seat, uint8_t pitch, uint6
     desk_note(&a->desk, type == SC_CMD_NOTE_ON, seat, pitch, (uint16_t)LIVE_VEL, t_us);
 }
 
-/* Finds the seat that plays the face buttons and the melody: the lead, the first of two as a print of
- * his notes has it, or a free seat for a player nobody sees, or the chords when every chair is taken. */
-static void lead_find(app *a)
-{
-    const sc_seat *s = a->edit.seats;
-    int i = sc_song_find_seat(&a->edit, SC_SEAT_LEAD);
-    a->lead_hidden = i < 0;
-    for (int k = 0; i < 0 && k < SC_MAX_SEATS; ++k) {
-        const int seat = ((int)LIVE_PART + k) % SC_MAX_SEATS;
-        if (!s[seat].enabled) i = seat;
-    }
-    if (i < 0) i = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
-    a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
-}
-
 /* The player of the melody when no lead sits on the Stage. It has the style's lead sound, or the
  * one picked for the lead's chair. */
 static void lead_make(const app *a, sc_seat *s)
@@ -246,6 +233,26 @@ static void lead_make(const app *a, sc_seat *s)
     s->print = 0;
     s->patch.macros[SC_MACRO_TONE] = LIVE_TONE;
     sound_pick_apply(&a->band.sounds[LIVE_PART], s, a->band.engine, a->band.style);
+}
+
+/* Finds the seat that plays the face buttons and the melody, by the rule the prints of single notes
+ * have too, or a free seat for a player nobody sees. */
+static void lead_find(app *a)
+{
+    const sc_seat *s = a->edit.seats;
+    int i = sc_song_melody_seat(&a->edit);
+    a->lead_hidden = i < 0 || s[i].role != SC_SEAT_LEAD;
+    for (int k = 0; i < 0 && k < SC_MAX_SEATS; ++k) {
+        const int seat = ((int)LIVE_PART + k) % SC_MAX_SEATS;
+        if (!s[seat].enabled) i = seat;
+    }
+    a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
+    a->melody_chip = FX_NO_MELODY;
+    if (a->lead_hidden && !s[a->lead].enabled) {
+        sc_seat player;
+        lead_make(a, &player);
+        a->melody_chip = player.patch.engine;
+    }
 }
 
 /* That player is only in the engine's copy of the song. */
@@ -357,7 +364,8 @@ static void song_service(app *a)
         a->song_dirty = 0;
         ++a->songs_posted;
         /* one song is posted at a time and each one is adopted, so the count is its serial */
-        ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier, a->band.engine);
+        ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier, a->band.engine,
+                       a->melody_chip);
         if (a->mutes_due) /* off as well as on */
             a->mutes_left = (1u << SC_MAX_SEATS) - 1u;
         a->mutes_due = 0;
@@ -394,7 +402,7 @@ static void band_apply(app *a)
         printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", i == FX_SPACE ? "space" : "tone",
                a->band.fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
                i == FX_SPACE ? a->edit.space : a->edit.tone);
-    printf("effects: hardware mode %s, %s\n", a->edit.hardware ? "on" : "off", fx_state(&a->edit, FX_HARD, 0, a->band.style));
+    printf("effects: hardware mode %s, %s\n", a->edit.hardware ? "on" : "off", fx_state(&a->edit, a->melody_chip, FX_HARD, 0, a->band.style));
 }
 
 static int step_wrap(int v, int d, int lo, int hi) /* lo..hi inclusive */
@@ -483,12 +491,12 @@ static void band_requests(app *a)
             continue;
         }
         case REQ_FX:
-            if (!fx_heard(&a->edit, r.seat)) {
+            if (!fx_heard(&a->edit, a->melody_chip, r.seat)) {
                 ui_say(&a->ui, r.seat == FX_HARD ? "NOBODY HERE PLAYS AN OLD CHIP" : "NOT HEARD WITH " FX_HARD_NAME " ON");
                 picker_effect_refused(&a->ui.pick);
                 continue;
             }
-            if (r.seat == FX_HARD && hard_change(&a->band.hardware, hard_who(&a->edit), r.dir))
+            if (r.seat == FX_HARD && hard_change(&a->band.hardware, hard_who(&a->edit, a->melody_chip), r.dir))
                 break;
             if (r.seat < FX_COUNT && fx_change(a->band.fx_pick, r.seat, r.dir, fx_home(&a->edit, r.seat)))
                 break;
@@ -1437,10 +1445,19 @@ static void print_go(app *a)
 {
     const print_page *p = &a->ui.print;
     print_summary sum;
-    if (a->printer.running) {
+    /* until print_keep() has them it needs that print's song, its job and the notes in the engine */
+    const int waiting = a->print_cut && clock_us() - a->cut_us < 1000000u;
+    switch (print_page_press(a->printer.running, a->printer.job.live, waiting)) {
+    case PRINT_PRESS_STOP:
         printer_stop(&a->printer);
         return;
+    case PRINT_PRESS_NOTHING:
+        printf("print: not now, %s\n", waiting ? "the stopped one is still to be saved" : "what was played is being saved");
+        return;
+    case PRINT_PRESS_START:
+        break;
     }
+    a->print_cut = 0; /* the sound output has gone: nothing will come of that one */
     print_page_summary(p, song_to_print(a), a->mute_want, sc_style_id(a->band.style),
                        (uint32_t)a->audio.have.freq, &sum);
     if (!sum.ok) return; /* the button says why */
@@ -1476,10 +1493,9 @@ static void print_live_end(app *a)
            a->live_print == LIVE_ASKED ? "waiting to start" :
            a->live_print == LIVE_RUNNING ? "running" : "off",
            print_phase_name(a->stats.print_phase));
-    const sc_print_plan *plan = &a->print.plan;
-    if (a->live_print == LIVE_RUNNING && a->stats.print_phase == SC_PRINT_LOOP && plan->loop_frames)
-        a->print_cut = (uint32_t)((a->stats.frames_rendered - a->stats.print_downbeat) * plan->loop_16ths /
-                                  plan->loop_frames / 16u * 16u);
+    if (a->live_print == LIVE_RUNNING)
+        a->print_cut = print_live_cut(a->audio.engine, &a->print.plan, &a->stats);
+    a->cut_us = clock_us();
     post_simple(a, SC_CMD_STOP);
     a->live_print = LIVE_OFF;
     a->song_dirty = 1; /* the engine still has the print's song */
@@ -1525,7 +1541,7 @@ static void print_service(app *a)
         if (post(a, &c)) {
             ++a->songs_posted;
             ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier,
-                           a->band.engine); /* without the melody's hidden player */
+                           a->band.engine, a->melody_chip); /* without the melody's hidden player */
             memset(&c, 0, sizeof c);
             c.type = SC_CMD_PRINT;
             c.u.print = a->print_req.p;
@@ -1560,12 +1576,15 @@ static void print_service(app *a)
     if (w->has_result && (a->result_row < p->t_row || a->result_nudge < p->t_nudge || !p->open))
         w->has_result = 0;
     a->print.saving = w->running;
+    a->print.keeping = w->running && w->job.live;
     a->print.saved = (double)SDL_AtomicGet(&w->permille) / 1000.0;
     a->print.result = w->has_result;
-    a->print.how = (int)w->job.result;
     a->print.name = w->job.name;
-    a->print.files = w->job.files;
-    a->print.line = w->job.live && w->job.line[0];
+    if (!w->running) { /* until then the worker writes them */
+        a->print.how = (int)w->job.result;
+        a->print.files = w->job.files;
+        a->print.line = w->job.live && w->job.line[0];
+    }
 }
 
 /* title_sound: the first chord's tones, one after another, when the cartridge sits. */
@@ -2561,6 +2580,7 @@ int main(int argc, char **argv)
         band.hand_lost = a.keys_lost;
         band.hand_alone = a.hear.n && a.hear.hand;
         band.hand = a.hand_now;
+        band.melody_chip = a.melody_chip;
         for (int i = 0; i < MELODY_SLOTS; ++i)
             band.melody |= (unsigned)(a.melody.on[i] != 0) << i;
         band.frozen = a.band.frozen;

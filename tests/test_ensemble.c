@@ -17,7 +17,8 @@ static bool collect(void *user, const float *s, uint32_t n)
         b->x = realloc(b->x, b->cap * 2 * sizeof(float));
         if (!b->x) exit(2);
     }
-    memcpy(b->x + 2 * b->n, s, (size_t)n * 2 * sizeof(float));
+    if (n) /* one-shots first call without frames, when there is no buffer yet */
+        memcpy(b->x + 2 * b->n, s, (size_t)n * 2 * sizeof(float));
     b->n += n;
     return true;
 }
