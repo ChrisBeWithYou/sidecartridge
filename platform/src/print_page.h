@@ -107,6 +107,17 @@ typedef struct live_print {
  * sc_stats; downbeat 0 = not known yet. */
 void print_live_at(const sc_print_plan *plan, int count_in, uint64_t downbeat, uint64_t end,
                    double heard, live_print *out);
+/* A live print is being stopped: its whole bars so far, in 16ths; 0 = not one, or it is not in its
+ * loops. Asks the engine where it is now, because `st` is from the last frame drawn and a bar may have
+ * ended since; `st` is brought up to date. */
+uint32_t print_live_cut(sc_engine *e, const sc_print_plan *plan, sc_stats *st);
+
+/* What South on the Print page comes to. `saving`: a worker is writing files; `take`: they are those of
+ * a live print somebody played in; `waiting`: such a print was stopped and is about to be saved. What was
+ * played cannot be played again, so nothing calls that off and no other print begins meanwhile: the press
+ * is dropped, not kept for later. */
+typedef enum { PRINT_PRESS_NOTHING = 0, PRINT_PRESS_START, PRINT_PRESS_STOP } print_press;
+print_press print_page_press(int saving, int take, int waiting);
 
 /* ---- Files ------------------------------------------------------------------------------ */
 

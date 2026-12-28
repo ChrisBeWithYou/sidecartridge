@@ -155,20 +155,21 @@ void sc__pcm_start(sc_pcm_voice *v, const sc_pcm_hit *hit, sc_pcm_way way, float
     v->value = value_at(v);
 }
 
-/* On to the value `part` has reached. False at the end of the table, whose last value stays. */
-static bool advance(sc_pcm_voice *v, uint32_t steps, uint32_t count)
+/* On to the value `part` has reached, over every one on the way: *x, the value before, becomes the mean of
+ * the frame, in which each counts for as long as it was there. At most STEP_MAX values a frame. False at the
+ * end of the table, whose last value stays. */
+static bool advance(sc_pcm_voice *v, uint32_t steps, uint32_t count, float *x)
 {
-    if (v->way != SC_PCM_DELTA) {
-        const bool more = steps < count - v->at;
-        v->at = more ? v->at + steps : count - 1u;
-        v->value = value_at(v);
-        return more;
-    }
-    for (; steps > 0u; --steps) {
+    while (steps > 0u) {
         if (v->at + 1u >= count)
             return false;
+        const float was = v->value;
         v->at++;
         v->value = value_at(v);
+        --steps;
+        /* from here to the end of the frame, as a share of it */
+        const float share = (float)((steps << 24) + v->part) * v->per_step;
+        *x += (v->value - was) * (share < 1.0f ? share : 1.0f);
     }
     return true;
 }
@@ -182,17 +183,13 @@ bool sc__pcm_render(sc_pcm_voice *v, float *buf, uint32_t frames, float *last)
     const uint32_t count = count_of(v);
     float out = 0.0f;
     for (uint32_t i = 0; i < frames; ++i) {
-        const float was = v->value;
-        float x = was;
+        float x = v->value;
         v->part += v->step;
         if (v->part >= ONE) {
             const uint32_t steps = v->part >> 24;
             v->part &= ONE - 1u;
-            if (!advance(v, steps, count) && v->left > FADE)
+            if (!advance(v, steps, count, &x) && v->left > FADE)
                 v->left = FADE; /* a bend got here early */
-            /* the new value has been there for this share of the frame */
-            const float share = (float)v->part * v->per_step;
-            x = was + (v->value - was) * (share < 1.0f ? share : 1.0f);
         }
         out = x * v->gain;
         if (v->left < FADE)

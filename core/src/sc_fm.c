@@ -409,7 +409,7 @@ static void apply_note(fm_voice *v)
         return;
     }
     /* As on the chip, where the feedback is taken behind the level of the operator. */
-    float fb = p->feedback * ((carriers & 1u) ? macro_scale(tone, p->tone_mid, 0.35f, tone_top)
+    float fb = p->feedback * ((carriers & 1u) ? macro_scale(tone, p->tone_mid, 0.35f, tone_top) * vel
                                               : v->gain[0] / p->op[0].level);
     set_feedback(v, fb < v->more->fb_max ? fb : v->more->fb_max);
 }

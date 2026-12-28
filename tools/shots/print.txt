@@ -1,0 +1,10 @@
+# The Print page: a loop, 16 chops, and one-shots (drum hits). SESSION lies between the last two.
+# args: --screen stage --engine fm
+100 Start
+2000 R1
+2900 shot print-loop.bmp
+3000 Right
+3900 shot print-chops.bmp
+4000 Right
+4500 Right
+5400 shot print-one-shots.bmp

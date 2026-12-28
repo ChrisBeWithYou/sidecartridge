@@ -1,0 +1,6 @@
+# Select held: the help page of the Stage.
+# args: --screen stage --engine wave
+100 Start
+6800 Select+
+7760 shot help.bmp
+7900 Select-

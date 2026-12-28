@@ -1,0 +1,10 @@
+# R1 held: the melody strip, with two of its notes held down.
+# args: --screen stage --engine chip
+100 Start
+6800 R1+
+7500 Up+
+7600 South+
+7760 shot melody.bmp
+7900 Up-
+7950 South-
+8000 R1-

@@ -252,7 +252,7 @@ const ui_binding ui_bindings[] = {
       "Plainer or richer chords", 0, NULL },
     { HUD | STAGE, BTN_SELECT, BTN_RIGHT, ACT_RICH_MORE, SAME },
     { HUD | STAGE, BTN_SELECT, BTN_UP,   ACT_DRUMS, B(BTN_UP), 0, "drums", "Drummer in or out", 0, NULL },
-    { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_FLIP, B(BTN_DOWN), 0, "flip", "Next chords of this style", 0, NULL },
+    { HUD | STAGE, BTN_SELECT, BTN_DOWN, ACT_FLIP, B(BTN_DOWN), 0, "flip", "The next on the CHORDS row", 0, NULL },
 
 
     { HUD | LIVE | PRINT, -1, TAP(BTN_SELECT), ACT_SCREEN, B(BTN_SELECT), 16, "screens",
@@ -295,6 +295,12 @@ const ui_binding *binding_find(int ctx, int key, int with)
             return b;
     }
     return NULL;
+}
+
+int binding_printing(int button, int with, int over)
+{
+    const ui_binding *b = binding_find(CTX_PRINTING, button, with);
+    return over ? ACT_PRINT_STOP : b ? b->action : ACT_NONE;
 }
 
 const ui_binding *binding_hint(int ctx, int n)
