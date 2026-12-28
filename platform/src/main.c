@@ -2737,7 +2737,7 @@ int main(int argc, char **argv)
     clock_init();
     if (a.opt.stills[0] || a.opt.stage_cost) {
         const int rc = a.opt.stills[0] ? stage_stills(a.opt.stills, a.opt.style, a.opt.win_w, a.opt.win_h, a.opt.still_frames)
-                                       : stage_cost(a.opt.style, a.opt.win_w, a.opt.win_h);
+                                       : stage_cost(a.opt.style, a.opt.win_w, a.opt.win_h, a.opt.picture);
         SDL_Quit();
         return rc;
     }

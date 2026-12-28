@@ -58,7 +58,10 @@ lead is there too, waiting for you.
 <img src="images/band-style.png" width="480" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring.">
 
 1. Tap L1 (`Q`). The band page opens and the band keeps playing.
-2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are six.
+2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are nine, each with a
+   place of its own behind the band. The lower face button changes how the Stage shows the chord: as a **flower**, as a
+   **gate** (the next chord comes towards you and is there exactly on the change) or as **ledges** (every note at its
+   height, the coming chords from the right).
 3. Press Down for the STYLE row, then Right. The next style plays from the next bar, with its own
    sounds, chords, key and tempo. There are 31; hold the direction to run through them.
 4. Still on STYLE, South (`K`) makes the band busier and North (`I`) calmer.

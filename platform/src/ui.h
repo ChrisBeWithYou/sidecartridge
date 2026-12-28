@@ -179,6 +179,7 @@ typedef struct ui_state {
     ui_posted  cart;                      /* what the start screen's cartridge plays, for the time before it
                                              is heard. serial: UINT32_MAX until it has been posted */
     int        cart_on;                   /* 0: no cartridge of the start screen's own is shown */
+    int        picture;                   /* PICTURE_* */
     int        motion;                    /* motion_level */
     int        chairs_from, chairs_to;    /* the row of players glides between counts */
     double     t_chairs;

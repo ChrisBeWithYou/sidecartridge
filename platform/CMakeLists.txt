@@ -99,6 +99,8 @@ add_executable(sidecartridge
   src/place_ridge.c
   src/frame_guard.c
   src/stage_model.c
+  src/picture_shape.c
+  src/stage_pictures.c
   src/stage.c
   src/stage_flower.c
   src/flower_look.c
@@ -252,6 +254,15 @@ if(SC_BUILD_TESTS)
   target_link_libraries(test_frame_guard PRIVATE sc_warnings)
   add_test(NAME test_frame_guard COMMAND test_frame_guard)
 
+  add_executable(test_picture tests/test_picture.c src/picture_shape.c src/stage_model.c src/motion.c)
+  target_include_directories(test_picture PRIVATE src)
+  target_link_libraries(test_picture PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_picture PRIVATE m)
+  endif()
+  add_test(NAME test_picture COMMAND test_picture)
+
+  # The places behind the flower. No SDL.
   add_executable(test_place tests/test_place.c src/place_shape.c)
   target_include_directories(test_place PRIVATE src)
   target_link_libraries(test_place PRIVATE sc_warnings)

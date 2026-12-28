@@ -43,6 +43,7 @@ typedef struct app_options {
     int    title_sound;                /* 1 = the cartridges of the start screen play */
     int    title_seed;                 /* which loops they draw; -1 = other ones every time */
     int    engine;                     /* the chip to start with (sc_engine_id) */
+    int    picture;                    /* how the Stage shows the chord (stage.h) */
     int    motion;                     /* 0 off, 1 calm, 2 full (motion_level) */
     char   progression[48];            /* chord progression id to start with, general or a style's; empty = as above */
     int    lineup;                     /* testing: players to fill the band to, 0 = as is */

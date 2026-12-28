@@ -77,6 +77,7 @@ static void usage(FILE *f)
         "                           Default: other ones every time, except in tests\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
         "  --motion full|calm|off   how much the Stage moves (default full)\n"
+        "  --picture flower|gate|ledges  how the Stage shows the chord (default flower)\n"
         "  --volume-readout, --no-volume-readout  show the volume for a moment when it changes, where\n"
         "                           the system's sound server tells it (default on)\n"
         "  --theme light|dark       colours of the demo screen (default light)\n"
@@ -103,7 +104,7 @@ static void usage(FILE *f)
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
         "sample_rate, buffer, size, cell, edge_margin, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
         "midi, midi_audio_devices,\n"
-        "screen, debug, title_sound, title_seed, theme, motion, volume_readout, capture_prints,\n"
+        "screen, debug, title_sound, title_seed, theme, motion, picture, volume_readout, capture_prints,\n"
         "bench, full_speed (read by the handheld's launch script, not by the app).\n");
 }
 
@@ -208,6 +209,12 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "theme")) {
         if (!strcmp(val, "light")) { o->dark = 0; return 0; }
         if (!strcmp(val, "dark"))  { o->dark = 1; return 0; }
+        return -1;
+    }
+    if (!strcmp(key, "picture")) {
+        static const char *const names[] = { "flower", "gate", "ledges" };
+        for (int i = 0; i < 3; ++i)
+            if (!strcmp(val, names[i])) { o->picture = i; return 0; }
         return -1;
     }
     if (!strcmp(key, "motion")) {
@@ -425,6 +432,8 @@ int options_parse(app_options *o, int argc, char **argv)
         } else if (!strcmp(a, "--style") && next) {
             bad = apply(o, "style", argv[++i]);
             o->fresh = 1;
+        } else if (!strcmp(a, "--picture") && next) {
+            bad = apply(o, "picture", argv[++i]);
         } else if (!strcmp(a, "--motion") && next) {
             bad = apply(o, "motion", argv[++i]);
         } else if (!strcmp(a, "--progression") && next) {

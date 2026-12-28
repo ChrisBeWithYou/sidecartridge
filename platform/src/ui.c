@@ -146,6 +146,7 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
     bloom_init(&u->bl, u->family);
     stage_init(&u->stage);
     u->motion = o->motion;
+    u->picture = o->picture;
     press_init(&u->press, o->tap_ms);
     chord_keys_init(&u->keys);
     picker_init(&u->pick);
@@ -456,6 +457,10 @@ static int do_action(ui_state *u, int action)
             print_page_move(&u->print, action == ACT_ROW_NEXT ? 1 : -1, t);
         else
             picker_move_row(&u->pick, action == ACT_ROW_NEXT ? 1 : -1, t);
+        break;
+    case ACT_PICTURE_PREV:
+    case ACT_PICTURE_NEXT:
+        u->picture = (u->picture + (action == ACT_PICTURE_NEXT ? 1 : PICTURES - 1)) % PICTURES;
         break;
     case ACT_PREV:      change_row(u, -1); break;
     case ACT_NEXT:      change_row(u, 1); break;
@@ -1340,6 +1345,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.density = heard ? heard->density : 1;
     v.selected = pose->selected;
     v.motion = pose->motion;
+    v.picture = u->picture;
     v.degrade = u->guard.reduced;
     v.mute_hint = !u->sheet.kind && press_layer_open(&u->press, BTN_L1, u->now_us);
     const int melody = !u->print_over && !u->sheet.kind && (u->printing || !u->print.open) && press_layer_open(&u->press, BTN_R1, u->now_us);
@@ -1393,6 +1399,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.h = v.h;
     o.now = tnow;
     o.motion = v.motion;
+    o.picture = v.picture;
     o.degrade = v.degrade;
     o.playing = v.playing;
     double bar = tick / (double)SC_TICKS_PER_BAR_44;
