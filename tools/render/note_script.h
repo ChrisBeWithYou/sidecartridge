@@ -1,11 +1,11 @@
 /* A file of played notes and held chords, for sc_render --notes. One event a line, a time in ms first;
- * # starts a comment. The bytes and "gone" are what the app's replay scripts take as well.
+ * a # at the start or between blanks starts a comment ("#4" is a chord). The bytes and "gone" are what the app's replay scripts take as well.
  *
  *   1500 90 3C 64          bytes of a MIDI keyboard in hex: note on and off, the sustain pedal (B0 40 7F),
  *                          let go of everything (B0 7B 00). Keys below 3C (middle C) are chord keys and
  *                          are left out with a warning: write a hold line for them
  *   2000 gone              the keyboard is unplugged: everything is let go
- *   1000 hold 5 seventh=dom7    the band holds this chord, written as in a song file
+ *   1000 hold 5 seventh=b7    the band holds this chord, written as in a song file
  *   3000 release           and lets it go
  *   3500 pedal down        the same as B0 40 7F; "pedal up" as B0 40 00
  *

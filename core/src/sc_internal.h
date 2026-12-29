@@ -224,6 +224,7 @@ typedef struct sc_hold {
     int64_t       at;        /* and that `next` begins at; SC_NEVER = nothing waits */
     sc_held_chord held;      /* the player's, while `down` */
     uint8_t       down;
+    uint8_t       again;     /* `next` is `now` once more, for the song that comes in at `at` */
     uint8_t       ids;       /* the last one given */
     sc_song       song[2];
     sc_band_plan  plan[2];

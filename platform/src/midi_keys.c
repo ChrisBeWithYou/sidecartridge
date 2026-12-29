@@ -106,7 +106,7 @@ static int let_go(midi_keys *k, midi_hand *h, int only_kept, midi_note *out)
     h->pedal = 0;
     h->kept = 0;
     if (!only_kept) { /* unlike a finger that lifts, this also takes back a chord that is still arriving */
-        k->struck &= ~h->down;
+        h->struck = 0;
         h->down = 0;
         if (!midi_keys_peek(k))
             k->waiting = 0;
@@ -133,9 +133,12 @@ int midi_keys_event(midi_keys *k, const midi_event *e, uint8_t seat, int octave,
         if (!low)
             return melody_on(k, e, seat, octave, out);
         const uint64_t bit = (uint64_t)1 << e->note;
-        k->struck = (k->waiting ? k->struck : 0u) | bit;
-        if (!k->waiting)
+        if (!k->waiting) {
+            for (int i = 0; i < MIDI_KEYBOARDS; ++i)
+                k->hand[i].struck = 0;
             k->first_us = e->t_us;
+        }
+        h->struck |= bit;
         k->newest_us = e->t_us;
         k->waiting = 1;
         h->down |= bit;
@@ -166,7 +169,10 @@ int midi_keys_event(midi_keys *k, const midi_event *e, uint8_t seat, int octave,
 
 uint64_t midi_keys_peek(const midi_keys *k)
 {
-    return midi_keys_down(k) | (k->waiting ? k->struck : 0u);
+    uint64_t m = midi_keys_down(k);
+    for (int i = 0; i < MIDI_KEYBOARDS && k->waiting; ++i)
+        m |= k->hand[i].struck;
+    return m;
 }
 
 uint64_t midi_keys_settles(const midi_keys *k)

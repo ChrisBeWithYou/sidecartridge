@@ -131,7 +131,7 @@ static void usage(void)
             "              ms first, counted from the first downbeat (also with --print live, the only print\n"
             "              kind it goes with):\n"
             "                1500 90 3C 64         MIDI bytes in hex, for the lead: keys from 3C (middle C) up\n"
-            "                1000 hold 5 seventh=dom7   a chord as in a song file; then: 3000 release\n"
+            "                1000 hold 5 seventh=b7   a chord as in a song file; then: 3000 release\n"
             "                3500 pedal down       or: pedal up; gone (unplugged); # is a comment\n"
             "  --late-ms N how long after a beat a chord still lands at once, 0 to 255 (default 90);\n"
             "              0 = it always waits for the next beat\n"

@@ -255,6 +255,20 @@ static void test_two_keyboards(void)
     key(40, 3, MIDI_ON, 48, 90);
     key(41, 3, MIDI_GONE, 0, 0);
     CHECK(!k.waiting && chord(200, &m) == MIDI_CHORD_SAME);
+    /* also when its keys were let go before that */
+    key(210, 3, MIDI_ON, 48, 90);
+    key(211, 3, MIDI_OFF, 48, 0);
+    key(212, 3, MIDI_GONE, 0, 0);
+    CHECK(!k.waiting && chord(280, &m) == MIDI_CHORD_SAME);
+    /* each takes only its own strikes along, also of the same key */
+    key(281, 6, MIDI_ON, 48, 90);
+    key(282, 7, MIDI_ON, 48, 90);
+    key(283, 7, MIDI_OFF, 48, 0);
+    key(284, 7, MIDI_ON, 52, 90);
+    key(285, 6, MIDI_GONE, 0, 0);
+    CHECK(chord(289, &m) == MIDI_CHORD_SAME && midi_keys_peek(&k) == (K(48) | K(52)));
+    key(290, 7, MIDI_LET_GO, 0, 0);
+    CHECK(!k.waiting);
     /* everybody lets go: keyboard 0 */
     key(300, 4, MIDI_ON, 48, 90);
     key(300, 5, MIDI_ON, 70, 90);
