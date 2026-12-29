@@ -111,9 +111,23 @@ int main(void)
     /* no room here either */
     fill(e);
     c = of(SC_CMD_NOTE_OFF, 60);
-    for (int i = 0; i < LATE_CMDS; ++i)
+    for (int i = 0; i < 3 * LATE_CMDS; ++i)
         CHECK(late_post(&l, e, &c));
+    CHECK(l.n == 1); /* one end is enough for a note */
+    for (int i = 0; i < LATE_CMDS; ++i) {
+        c = of(SC_CMD_NOTE_OFF, (uint8_t)i);
+        CHECK(late_post(&l, e, &c));
+    }
+    c.u.live.seat = SC_SEAT_ARP;
     CHECK(!late_post(&l, e, &c) && l.n == LATE_CMDS);
+    c = of(SC_CMD_HOLD_CHORD, 0); /* but there is for the chord */
+    CHECK(late_post(&l, e, &c));
+    c = of(SC_CMD_RELEASE_CHORD, 0);
+    CHECK(late_post(&l, e, &c) && l.n == LATE_CMDS + 1);
+    render(e, 1);
+    late_flush(&l, e);
+    render(e, 1);
+    CHECK(l.n == 0 && !st.chord_down);
 
     free(mem);
     printf("%d checks, %d failed\n", checks, failures);

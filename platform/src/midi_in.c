@@ -203,7 +203,7 @@ static int read_line(const char *line, double *ms, uint8_t bytes[MIDI_LINE_BYTES
 {
     char what[512];
     const int n = sscanf(line, " %lf %511[^\r\n]", ms, what) == 2 ? midi_line(what, bytes) : -1;
-    return *ms < 0.0 ? -1 : n;
+    return *ms >= 0.0 && *ms <= 1.0e9 ? n : -1; /* not a number is out as well */
 }
 
 int midi_in_scripted(const char *path)

@@ -142,6 +142,9 @@ kits. Each has its own instruments and drums, and most have their own look.
   <img src="docs/images/stage-4bit.png" width="270" alt="The Stage with the 4-bit wave chip: a flat pixel flower on black, in the look it shares with the 8-bit chip.">
 </p>
 
+Five styles have a flower and a world of their own on every chip: Metal, Reggae, Classical, Disco and
+Bluegrass. The petals are still the notes of the chord.
+
 New songs on the four older chips start in **hardware mode**, which places the band the way such
 chips did: chords hard left, pads and arps hard right, bass and drums in the middle. The echo is
 one bright repeat. Each chip also passes through what its output did to the sound: channels that press
@@ -318,7 +321,6 @@ Finished and in review, not in this version yet:
 
 - one-shots as separate files
 - house, the first of a batch of new styles, with fills of its own
-- a flower and scenery of their own for the first five styles
 
 ## How it is built
 

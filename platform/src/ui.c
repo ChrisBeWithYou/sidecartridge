@@ -1292,6 +1292,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         flower_spec f;
         double since = v.pos.since / per_ms;
         stage_flower_spec(v.song, v.pos.chord, v.density, &f);
+        f.style = 1 + (u->heard.serial ? u->heard.style_i : band->style);
         /* The change is dated back to when it was heard; one found late starts now. */
         stage_show_chord(model, shown, &f,
                          pose->stopped ? tnow - 1000.0
@@ -1379,6 +1380,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
             v.flower_cx = win.cx;
             v.flower_cy = win.cy;
             v.flower_scale = win.scale;
+            v.plain = pk->row == ROW_STYLE; /* the record there has the same flower for every style */
             if (win.clipped)
                 gfx_clip(&u->g, &win.clip);
             stage_draw(model, &u->g, &v, tnow);

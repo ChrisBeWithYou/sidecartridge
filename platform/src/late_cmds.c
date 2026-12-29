@@ -23,10 +23,15 @@ int late_post(late_cmds *l, sc_engine *e, const sc_cmd *c)
         return 1;
     if (!of_chord(c) && c->type != SC_CMD_NOTE_OFF)
         return 0;
-    for (int i = l->n - 1; i >= 0 && of_chord(c); --i)
-        if (of_chord(&l->cmd[i]))
-            take_out(l, i); /* only the last word on the chord counts */
-    if (l->n == LATE_CMDS)
+    int notes = 0;
+    for (int i = l->n - 1; i >= 0; --i) {
+        const sc_cmd *x = &l->cmd[i];
+        if (of_chord(c) ? of_chord(x) : !of_chord(x) && x->u.live.seat == c->u.live.seat && x->u.live.pitch == c->u.live.pitch)
+            take_out(l, i); /* only the last word on the chord, or on a note, counts */
+        else
+            notes += !of_chord(x);
+    }
+    if (!of_chord(c) && notes == LATE_CMDS)
         return 0;
     l->cmd[l->n++] = *c;
     return 1;

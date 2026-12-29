@@ -80,6 +80,7 @@ typedef struct flower_spec {
     uint8_t pc[SC_MAX_CHORD_NOTES];     /* pitch class of each inner petal */
     uint8_t add_pc[SC_MAX_CHORD_NOTES]; /* pitch class of each filled outer pair */
     int     root;                       /* inner petal that is the root, -1 if none */
+    int     style;                      /* whose flower it is (flower_look.h): 1 + the style's number, 0 = none */
 } flower_spec;
 
 /* The flower of chord slot i, from its compiled frame. */
@@ -98,6 +99,7 @@ typedef struct stage_position {
     int    chord, next;  /* slot sounding, slot after it; -1 when there are none */
     double since;        /* ticks since the slot started */
     double to_next;      /* ticks until the next slot starts */
+    double at, loop;     /* ticks since the loop began, and its length; 0 without chords */
 } stage_position;
 
 /* Position at `tick` (any non-negative value; the loop wraps). A chord with a push starts
@@ -113,6 +115,7 @@ void stage_split_symbol(const char *sym, char root[SC_SYMBOL_MAX], char rest[SC_
 
 #define STAGE_COPIES   32
 #define STAGE_COPY_MS  250.0
+#define STAGE_SHED     12
 #define STAGE_BUD_MS   250.0
 
 typedef enum { MOTION_OFF = 0, MOTION_CALM, MOTION_FULL } motion_level;
@@ -135,6 +138,8 @@ typedef struct stage_model {
     int        fill;                    /* the drummer is playing a fill */
     double     t_fill;                  /* when it began or ended */
     uint32_t   hits;                    /* drum hits heard, turns the star of a fill */
+    uint32_t   fill_hits;               /* those of the fill that goes on, or of the last one */
+    double     t_fill_hit[STAGE_SHED];  /* when: hit i at i % STAGE_SHED */
 
     flower_spec cur, old;
     int        chord;                   /* slot shown, -1 before the first */

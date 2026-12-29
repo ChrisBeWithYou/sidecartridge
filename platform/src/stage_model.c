@@ -173,7 +173,7 @@ double stage_open_length(int petals)
 void stage_position_at(const sc_song *song, double tick, stage_position *out)
 {
     out->chord = out->next = -1;
-    out->since = out->to_next = 0.0;
+    out->since = out->to_next = out->at = out->loop = 0.0;
     if (!song)
         return;
     /* The slots that sound: not one without a length, nor one that begins after the end of the longest
@@ -205,6 +205,8 @@ void stage_position_at(const sc_song *song, double tick, stage_position *out)
     if (tick < 0.0)
         tick = 0.0;
     tick -= (double)total * (double)(int64_t)(tick / (double)total);
+    out->at = tick;
+    out->loop = (double)total;
     if (tick >= (double)total + start[0]) /* the first chord, pushed over the loop seam */
         tick -= (double)total;
     int cur = 0;
@@ -264,8 +266,11 @@ void stage_event(stage_model *m, const sc_ui_event *ev, const sc_song *song, dou
         player_kind kind = stage_player_for_role(s->role);
         m->t_seat[ev->seat] = at;
         m->v_seat[ev->seat] = (float)ev->velocity / 65535.0f;
-        if (kind == PLAYER_DRUMS)
+        if (kind == PLAYER_DRUMS) {
             m->hits++;
+            if (m->fill)
+                m->t_fill_hit[m->fill_hits++ % STAGE_SHED] = at;
+        }
         if (kind == PLAYER_BASS)
             m->t_bass = at;
         else if (kind != PLAYER_DRUMS)
@@ -291,6 +296,8 @@ void stage_event(stage_model *m, const sc_ui_event *ev, const sc_song *song, dou
     case SC_UI_FILL:
         if (ev->flags & SC_UI_FLAG_REFUSED)
             break;
+        if (ev->pitch && !m->fill)
+            m->fill_hits = 0;
         m->fill = ev->pitch != 0;
         m->t_fill = at;
         break;

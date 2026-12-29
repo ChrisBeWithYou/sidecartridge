@@ -1,0 +1,19 @@
+# The flower of a style on the Stage, on the band page, and a change of style while the band plays.
+#   sidecartridge --screen stage --style metal --script flower_pages.txt
+100 Start
+3000 shot flower-stage.bmp
+3100 L1
+3700 shot flower-row-1.bmp
+3800 Down
+4400 shot flower-row-2.bmp
+4500 Down
+5100 shot flower-row-3.bmp
+5200 Up
+5800 shot flower-row-4.bmp
+5900 Right
+6100 Right
+8500 shot flower-row-new.bmp
+8600 L1
+9300 shot flower-stage-new.bmp
+9400 R1
+10000 shot flower-print.bmp
