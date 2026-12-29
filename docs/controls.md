@@ -203,7 +203,7 @@ unless `midi_audio_devices = 1` is set.
 | Row | Choices |
 |---|---|
 | WHAT | Loop, chops, session, drum hits, chord hits, effect hits, lead notes, chord notes |
-| AS | For one-shots: separate files in a folder, or one file of equal slices |
+| AS | For hits and lead notes: separate files in a folder, or one file of equal slices (two for effect hits: the short ones, then the riser and the fall) |
 | LOOPS | 1, 2, 4 or 8 |
 | SLICES | 4, 8, 16 or 32 |
 | TAKES | 2, 4, 8 or 16 |
