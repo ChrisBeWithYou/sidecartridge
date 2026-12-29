@@ -31,6 +31,7 @@
 #include "stage.h"
 #include "stage_model.h"
 #include "title_shape.h"
+#include "volume.h"
 #include "sc/sc.h"
 #include "sc/sc_events.h"
 
@@ -131,6 +132,9 @@ typedef struct ui_state {
     double     note_ms;                  /* how long it stays */
     int        tip;                      /* it goes with the first press */
 
+    volume_readout volume;   /* of the sound output */
+    int        volume_on;    /* 0: the readout is switched off; the Print page still says it */
+
     /* chords-part cartridge and its swap */
     int        family, from_family, swap_dir, swap_quick;
     double     swap_t0;      /* ms; negative = idle */
@@ -171,6 +175,9 @@ typedef struct ui_state {
     double     t_level;
     ui_posted  posted[UI_POSTED];
     ui_posted  heard;                     /* serial 0 until a song has been heard */
+    ui_posted  cart;                      /* what the start screen's cartridge plays, for the time before it
+                                             is heard. serial: UINT32_MAX until it has been posted */
+    int        cart_on;                   /* 0: no cartridge of the start screen's own is shown */
     int        motion;                    /* motion_level */
     int        chairs_from, chairs_to;    /* the row of players glides between counts */
     double     t_chairs;
@@ -208,12 +215,17 @@ int  ui_octave(const ui_state *u);
 void ui_say(ui_state *u, const char *text);
 /* The same for somebody who is new: it stays longer, and goes with the first press. */
 void ui_tip(ui_state *u, const char *text);
+/* The volume of the output, a number for which output that is, as the sound server says. */
+void ui_volume(ui_state *u, const volume_level *v, int output);
 /* Takes the next change the picker asks for. Returns 0 when there is none. Ask after every
  * button and once per frame. */
 int  ui_take_request(ui_state *u, picker_request *out);
 /* Feeds a button event. Returns the binding_action that is left for main.c to carry out
  * (ACT_FOR_MAIN and up), or ACT_NONE. held = input_state.mask after the event. */
 int  ui_button(ui_state *u, const input_event *e, uint32_t held);
+/* The steps of 1 BPM that a held tempo button has run on since it was asked last, down below 0. Ask once per
+ * frame; the press itself comes from ui_button(). */
+int  ui_tempo_run(ui_state *u, uint64_t now_us);
 /* Opens a song sheet, its list at the song or the progression that is there. */
 void ui_sheet(ui_state *u, int kind);
 /* What the CHORDS list points at. */
@@ -230,8 +242,11 @@ int  ui_title(const ui_state *u);
 /* Back to it: every page closes and the cartridge arrives as it does when the app starts. Then
  * title_chips and title_offer. */
 void ui_home(ui_state *u);
-/* The notes of the first chord it plays now, a bit each from the lowest (title_sound). */
-unsigned ui_title_notes(const ui_state *u);
+/* The start screen's next cartridge plays this (NULL: a song of the player's is plugged in, or a blank one). */
+void ui_cartridge(ui_state *u, const sc_song *song, int style, int density, int engine);
+/* The interface's clock, in ms, and the engine's frame that is heard at a time on it; 0 = not known yet. */
+double   ui_now(const ui_state *u);
+uint64_t ui_frame_heard_at(const ui_state *u, double ms);
 /* Runs every frame. Processes heard events, then draws the active screen.
  * Returns 0 when the debug HUD is the active screen (main.c draws it). */
 int  ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *st,

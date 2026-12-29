@@ -1,7 +1,7 @@
 # The CHORDS row of the band page: the style's progressions, your own among them, what comes in at the next
 # bar, the way back, the list of all, the Chords screen; busy on the STYLE row; the same round on the Stage.
 # With an empty folder of its own:
-#   sidecartridge --screen title --songs-dir songs-chords-row --script chords_row_pages.txt
+#   sidecartridge --screen title --style soul --songs-dir songs-chords-row --script chords_row_pages.txt
 1800 South
 3200 L1
 3500 Up

@@ -11,6 +11,7 @@ void band_init(band_state *b, int engine)
     b->engine = engine;
     b->tier = SC_TIER_GROOVE;
     b->drums = DRUMMER_FULL;
+    b->own_fills = 1;
     b->rich = -1; /* the style's own fullness until changed */
     b->tone = -1.0f;
     memset(b->fx_pick, FX_FOLLOW, sizeof b->fx_pick);
@@ -22,13 +23,58 @@ void band_init(band_state *b, int engine)
 void band_restyle(band_state *b, int style)
 {
     b->style = style;
-    b->feel = 0;
+    band_set_feel(b, 0);
     memset(b->chair_role, CHAIR_AS_STYLE, sizeof b->chair_role);
+}
+
+void band_set_feel(band_state *b, int feel)
+{
+    b->feel = feel;
+    if (sc_style_feel_drummer_waits(b->style, feel)) {
+        if (b->drums != DRUMMER_OUT) {
+            b->drums_after = b->drums;
+            b->drums = DRUMMER_OUT;
+        }
+    } else if (b->drums_after) {
+        b->drums = b->drums_after;
+        b->drums_after = 0;
+    }
+}
+
+int band_next_feel(band_state *b)
+{
+    const int count = sc_style_feel_count(b->style);
+    if (count < 2)
+        return 0;
+    band_set_feel(b, (b->feel + 1) % count);
+    return 1;
+}
+
+/* Not for the feel there is: that would send a drummer out again who was asked for. */
+static void feel_to(band_state *b, int feel)
+{
+    if (feel != b->feel)
+        band_set_feel(b, feel);
+}
+
+void band_chords_feel(band_state *b, chord_edit *chords)
+{
+    sc_style_prog p;
+    const int own = chord_edit_as_loaded(chords) && sc_style_prog_info(chords->now.source, &p) && p.style == b->style;
+    const int to = own ? p.feels[0] : b->feel;
+    chord_step_feel_mark(chords, b->style, b->feel, to);
+    feel_to(b, to);
+}
+
+void band_undo_feel(band_state *b, const chord_edit *chords, int redo)
+{
+    feel_to(b, chord_step_feel(chords, redo, b->style, b->feel));
 }
 
 void band_next_drummer(band_state *b)
 {
     const bool plain = sc_style_has_plain_drummer(b->style, b->feel);
+    b->drums_after = 0;
     b->drums = b->drums == DRUMMER_OUT ? DRUMMER_FULL
              : b->drums == DRUMMER_FULL && plain ? DRUMMER_PLAIN : DRUMMER_OUT;
 }
@@ -93,11 +139,13 @@ void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_so
     if (b->tone >= 0.0f)
         song->seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE] = b->tone;
     song->drums_next = (uint8_t)(b->drums_next != 0); /* read by what follows, like the feel */
+    song->own_fills = (uint8_t)(b->own_fills != 0);
     chord_edit_apply(chords, song);
     sc_song_compile(song);
     if (b->style >= 0) {
         sc_song_apply_style(song, b->style, b->feel, b->tier, false);
-        song->seats[SC_SEAT_ARP].enabled = 0; /* the arp has no band patterns yet */
+        if (!song->seats[SC_SEAT_ARP].feel.pattern) /* no second part in this style */
+            song->seats[SC_SEAT_ARP].enabled = 0;
     }
     song->tape = (uint8_t)b->tape;
     song->vinyl = (uint8_t)b->vinyl;
@@ -174,6 +222,7 @@ void band_to_doc(const band_state *b, const chord_edit *chords, const sc_song *s
     o->melody_frozen = (uint8_t)(b->frozen != 0);
     o->set_tone = amount(b->fx_pick[FX_TONE]);
     o->set_space = amount(b->fx_pick[FX_SPACE]);
+    o->set_pump = amount(b->fx_pick[FX_PUMP]);
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const sound_pick *p = &b->sounds[i];
         o->chair[i].seated = b->chair_role[i] == CHAIR_NOBODY ? (int8_t)SONG_SEATED_NOBODY
@@ -198,6 +247,7 @@ void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song
     b->take = (int)o->take;
     b->feel = d->song.feel;
     b->drums_next = d->song.drums_next;
+    b->own_fills = d->song.own_fills;
     b->tape = d->song.tape;
     b->vinyl = d->song.vinyl;
     b->hardware = d->song.hardware;
@@ -205,6 +255,7 @@ void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song
     b->frozen = o->melody_frozen;
     b->fx_pick[FX_TONE] = step(o->set_tone);
     b->fx_pick[FX_SPACE] = step(o->set_space);
+    b->fx_pick[FX_PUMP] = step(o->set_pump);
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const song_chair *c = &o->chair[i];
         b->chair_role[i] = c->seated == SONG_SEATED_NOBODY ? (int8_t)CHAIR_NOBODY
@@ -216,6 +267,8 @@ void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song
         b->sounds[i].voice = c->pick_voice == SONG_AS_STYLE ? (uint8_t)PICK_NONE : c->pick_voice;
         b->sounds[i].chip = c->pick_engine == SONG_AS_STYLE ? (uint8_t)PICK_NONE : c->pick_engine;
     }
+    if (b->drums == DRUMMER_OUT && sc_style_feel_drummer_waits(b->style, b->feel))
+        b->drums_after = DRUMMER_FULL; /* the file does not say who sent him out: this feel starts that way */
     *song = d->song;
     sc_song_compile(song);
     chord_edit_open(chords, song, o->progression);

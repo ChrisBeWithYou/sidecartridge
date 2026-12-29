@@ -4,10 +4,12 @@ sidecartridge is an open-source, chords-first music instrument with chip-style s
 engines, made to be recorded into a hardware sampler.
 
 This is an early build. A band plays your chords, or built-in progressions, in the style you
-pick, on the sound chip you pick. The app opens on a start screen: START plays a ready band,
+pick, on the sound chip you pick. The app opens on a start screen: START goes on with the band you hear,
 CONTINUE your last song as you left it, LOAD shows your saved songs, NEW is a blank song on the
-Chords screen, EXIT closes the app. TITLE on the SONG row brings you back here. The cartridge changes to the next chip every few seconds, or with L1 and R1, and then
-it stays; START and NEW play on the chip you see, a saved song on its own. The D-pad chooses, any
+Chords screen, EXIT closes the app. TITLE on the SONG row brings you back here. Every cartridge is a sound chip and plays a loop in a style it drew when the app started;
+the style's name is on it. After four bars the next one comes, or press L1 and R1, and then
+it stays. START keeps the style, chords, tempo and chip you hear, NEW takes the chip, a saved song has its own.
+For a silent start screen set `title_sound = 0` in `conf/sidecartridge.cfg`. The D-pad chooses, any
 other button goes. CONTINUE and LOAD are only there once
 there are songs. Hold Select on the Stage for a list of buttons.
 
@@ -67,8 +69,16 @@ With `capture_prints = 1` in the config file, every live print is also kept as a
 the `captures` folder: what was sent to the sound output, the silence before the downbeat
 included.
 
+When you change the volume, the app shows it for a moment, and says MAXIMUM at 100%. The Print page has
+it beside LIVE: below 100% a live print reaches your sampler quieter. `volume_readout = 0` in the config
+file switches the readout off.
+
 Optional settings go in `conf/sidecartridge.cfg`; copy `sidecartridge.cfg.example` there
 and edit it (audio output device, sample rate, buffer size, face-button swap).
+
+While the app runs, the launch script keeps the processor at full speed so that the sound does not
+crackle, and puts the firmware's own setting back when the app ends. That costs some battery;
+`full_speed = 0` in the config file turns it off.
 
 With `debug = 1` in the config file the app opens on a test readout of audio and button timing,
 and a Select tap switches between it and the Stage. The rows marked "test readout" below are
@@ -79,11 +89,11 @@ for that; without the setting no button leads there.
 | Button | Action |
 |--|--|
 | Start screen: D-pad | Choose START, CONTINUE, LOAD, NEW or EXIT |
-| Start screen: L1 / R1 | Plug in another chip; START and NEW play on the one shown |
+| Start screen: L1 / R1 | Plug in another chip and hear it; START goes on with it |
 | Start screen: any other button | Do it |
 | Start | Play / stop |
 | South, West, North, East | Play one note of the first chord while held |
-| D-pad Up / Down | Tempo up / down (takes effect at the next bar) |
+| D-pad Up / Down | Tempo up / down by 1 BPM; held, it runs on, faster and faster. The number moves at once, the band from the next bar |
 | D-pad Left / Right | How much the band plays; without a style, the tone of the chords part |
 | L1 / R1 (test readout) | Previous / next band style |
 | Select (tap, with `debug = 1`) | Switch between the test readout and the Stage |
@@ -92,7 +102,7 @@ for that; without the setting no button leads there.
 | Select + Start | New take: the band plays the same chords differently |
 | Select + Left / Right | Plainer / richer chords |
 | Select + Up | Drummer in or out |
-| Select + Down | Other chords: the built-in progressions one after another, and "empty" |
+| Select + Down | The next of the style's own progressions, with its feel |
 | Select + R1 | The Chords screen, to write your own; and back |
 | Select + L1 / R1 (test readout) | Test tone, silence or the band |
 | Select (hold) | Help: every button of the current screen |
@@ -102,7 +112,7 @@ a second on any screen after the start screen for a help page with every button 
 any button closes it. The start screen names its buttons along the bottom.
 
 On the Stage, tapping L1 opens the band: one page with six rows, SONG, CHIP, STYLE,
-BUSY, PLAYERS and EFFECTS. The music keeps playing and every change is heard from the next bar on. The page
+CHORDS, PLAYERS and EFFECTS. The music keeps playing and every change is heard from the next bar on. The page
 opens on the row used last.
 
 | Button | Action |
@@ -113,18 +123,26 @@ opens on the row used last.
 | R1 (hold) + D-pad or a face button | Play a melody: chord notes on the face buttons, the notes between on the D-pad |
 | R1 (hold) + L1 / L2 | The melody an octave up / down while held |
 | R1 (hold) + Select | Freeze the melody: the scale of the key in a row, D-pad then face buttons, the same over every chord. Again: back to the notes of each chord |
-| R2 | Drum fill to the next bar; keep holding for more |
+| R2 | On the Stage: drum fill to the next bar; keep holding for more |
 | Select + L1 | Everyone back in, no fill |
 | Band page: Up / Down | Go to another row |
 | SONG: Left / Right, then South | Choose what to do with the song, then do it (below) |
 | CHIP: Left / Right | Swap the chip for the whole band. From old to new: 6581 style, 8-bit, 4-bit wave, 16-bit FM, wavetable |
 | STYLE: Left / Right | Flip through the styles; hold to keep flipping |
-| BUSY: Left / Right | How much the band plays: sparse, groove, full |
+| STYLE: L2 / R2 | To the family of styles before / after |
+| STYLE: West | The style's next feel; chords and tempo stay |
+| STYLE: South / North | Busier / calmer: full, groove or sparse |
+| CHORDS: Left / Right | Your own chords, then the style's progressions, each with the feel it was written for |
+| CHORDS: South | The list of all chords |
+| CHORDS: North | The Chords screen, to write your own |
+| CHORDS: West | The chords and the feel from before you flipped |
 | PLAYERS: Left / Right | Pick a chair |
 | PLAYERS: South / North | Change who sits there, or leave it empty |
 | PLAYERS: West | Another sound for that player; hold to go through them |
-| EFFECTS: Left / Right | Pick an effect: SPACE or TONE |
-| EFFECTS: South / North | More / less of it |
+| PLAYERS: L2 (tap) / R2 | To the family of sounds before / after |
+| PLAYERS: L2 (hold) | Another chip, for that player alone |
+| EFFECTS: Left / Right | Pick an effect: SPACE, TONE or PUMP, or the RAW CHIP switch |
+| EFFECTS: South / North | More / less of it; RAW CHIP on / off |
 | EFFECTS: West | As much as the style has |
 | Band page: East | Close it |
 

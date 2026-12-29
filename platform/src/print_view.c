@@ -36,7 +36,8 @@ static void row(gfx *g, const print_page *p, const print_view *v, int i, int x, 
 {
     const theme *th = &theme_dark;
     const int on = i == p->row, applies = print_row_applies(p, i), ty = y + ROW_H / 2 - 10;
-    char value[24];
+    char value[24], loud[40];
+    const char *note = i == PROW_TO && !print_page_to_file(p) ? volume_print_note(v->volume, loud, sizeof loud) : NULL;
     gfx_rect(g, x, y, w, ROW_H, SC_ALPHA(DARK, on ? 244 : 226));
     if (on) {
         for (int k = 0; k < 2; ++k) {
@@ -53,8 +54,9 @@ static void row(gfx *g, const print_page *p, const print_view *v, int i, int x, 
     gfx_text(g, FONT_UI_M, x + TAB_W + 14, ty, on ? th->focus : applies ? th->ink : th->sec,
              print_row_name(p, i));
     gfx_text(g, FONT_UI_L, x + 148, y + ROW_H / 2 - 19, applies ? th->ink : th->sec, value);
-    gfx_text_right(g, FONT_UI_M, x + w - TAB_W - 14, ty, applies && on ? th->ink : th->sec,
-                   print_row_note(p, i));
+    const int turn_up = note && !volume_full(v->volume); /* a hint, so it stands out */
+    gfx_text_right(g, FONT_UI_M, x + w - TAB_W - 14, ty, (applies && on) || turn_up ? th->ink : th->sec,
+                   note ? note : print_row_note(p, i));
 }
 
 /* ---- What will come out ----------------------------------------------------------------- */
@@ -275,7 +277,7 @@ void print_live_draw(gfx *g, const print_view *v, const live_print *l)
     uint32_t edge = arming ? th->focus : l->phase == LIVE_DONE ? th->ink : SC_RGB(0xFF5A4A);
 
     /* a frame round everything: yellow to arm, red while it runs, white when it is over */
-    gfx_rect_outline(g, 0, 0, v->w, v->h, 10, edge);
+    gfx_rect_outline(g, 0, 0, v->w, v->h, PRINT_LIVE_EDGE, edge);
     gfx_rect(g, EDGE, EDGE, w, v->h - 2 * EDGE, SC_ALPHA(DARK, 222));
 
     if (arming) {

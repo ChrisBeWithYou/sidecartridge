@@ -144,13 +144,16 @@ static void test_styles(void)
                 CHECK(s.seats[i].level == was.seats[i].level && s.seats[i].role == was.seats[i].role &&
                       !memcmp(&s.seats[i].feel, &was.seats[i].feel, sizeof s.seats[i].feel));
             s.seats[SC_SEAT_ARP].enabled = 0;
+            for (int i = 0; i < SC_MAX_SEATS; ++i)
+                s.seats[i].level /= SC_OUTPUT_GAIN; /* the peak is asked for ahead of the gain and the limiter */
             const size_t L = (size_t)sc_song_loop_frames(&s, RATE);
             test_engine t = te_make(RATE, 512u);
             te_post_song(&t, &s);
             te_post(&t, SC_CMD_PLAY);
             float *b = te_render(&t, 3 * L, 512);
             CHECK_MSG(!memcmp(b + 2 * L, b + 4 * L, sizeof(float) * 2 * L), "%s does not repeat", sc_style_id(st));
-            CHECK_MSG(buf_peak(b, 6 * L) < 0.7079f, "%s peaks at %f", sc_style_id(st), (double)buf_peak(b, 6 * L));
+            /* -2.8 dBFS: an accent may come 0.7 dB over the written one (band/band_dynamics.h) */
+            CHECK_MSG(buf_peak(b, 6 * L) < 0.7244f, "%s peaks at %f", sc_style_id(st), (double)buf_peak(b, 6 * L));
             free(b);
             te_free(&t);
         }

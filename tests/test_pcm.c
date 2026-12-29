@@ -231,7 +231,7 @@ static void test_rest(void)
     CHECK(!sc__pcm_hit(FIRST, SC_BAND_DV_COUNT) && !sc__pcm_hit(SC_VOICE_KIT + SC_KIT_COUNT, 0) && !sc__pcm_hit(255, 0));
     for (uint8_t e = 0; e < SC_ENGINE_COUNT; ++e)
         for (int kit = 0; kit < KITS; ++kit)
-            for (uint8_t d = 0; d <= SC_BAND_DV_COUNT; ++d) {
+            for (uint8_t d = 0; d <= SC_BAND_DV_ALL; ++d) {
                 const uint8_t id = (uint8_t)(FIRST + kit), base = sc__pcm_base(id);
                 CHECK(base == SC_SEAT_DRUMS || (base >= SC_VOICE_KIT && base < FIRST));
                 hit(e, id, d, k_plain, RATE, -1, 512, a, RATE);

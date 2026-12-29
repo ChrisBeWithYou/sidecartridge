@@ -1,7 +1,7 @@
 # The progressions of the styles: START plays the soul band's own, another style brings its own along until
 # anything of the song is touched, and the list of all chords has those of the style above the general ones. With an
 # empty folder of its own:
-#   sidecartridge --screen title --songs-dir songs-styles --script style_prog_pages.txt
+#   sidecartridge --screen title --style soul --songs-dir songs-styles --script style_prog_pages.txt
 1800 shot sprog-01-start-screen.bmp
 2000 South
 5000 shot sprog-02-soul-stage.bmp
@@ -66,25 +66,18 @@
 35300 South
 35900 shot sprog-12-picked.bmp
 36000 East
-# back to blues, which has the longest names: twelve steps from soul, and the five
+# to blues, which has the longest names: the five back to soul first
 36300 Up
 36400 Left
 36500 Left
 36600 Left
 36700 Left
 36800 Left
-36900 Left
-37000 Left
-37100 Left
-37200 Left
-37300 Left
-37400 Left
-37500 Left
-37600 Left
-37700 Left
-37800 Left
-37900 Left
-38000 Left
+# blues begins the roots: four families before soul
+37000 L2
+37200 L2
+37400 L2
+37600 L2
 38500 shot sprog-13-blues-row.bmp
 38700 Down
 38900 South
@@ -97,12 +90,9 @@
 39700 Down
 40300 shot sprog-14-list-blues.bmp
 40400 East
-# jazz: four on, the last ones are 32 bars
+# jazz begins the next family; its last ones are 32 bars
 40700 Up
-40800 Right
-40900 Right
-41000 Right
-41100 Right
+40900 R2
 41400 Down
 41600 South
 41800 Right

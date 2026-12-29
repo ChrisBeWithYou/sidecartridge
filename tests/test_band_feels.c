@@ -43,7 +43,7 @@ static void band(sc_song *s, int style, int feel, int tier, int bars, bool next)
     CHECK(sc_style_feel_tempo(style, feel, next, bpm));
     s->tempo_bpm = (float)bpm[1];
     CHECK(sc_song_apply_style(s, style, feel, tier, false) && s->feel == feel);
-    s->seats[SC_SEAT_ARP].enabled = 0;
+    s->seats[SC_SEAT_ARP].enabled = s->seats[SC_SEAT_ARP].feel.pattern > 0; /* a second part */
     sc_song_compile(s);
     sc_band_plan_build(&g_plan, s);
 }
@@ -66,7 +66,12 @@ static void test_numbers(void)
         { "hiphop", "default lofi chop offgrid" }, { "trap", "default drill fast slow" },
         { "rnb", "default swingbeat dark pocket" }, { "chiptune", "default cave battle town" },
         { "film_score", "default suspense tender chase" }, { "ambient", "default heavy chill dark" },
-        { "boogie", "default broken slow machine" },
+        { "boogie", "default broken slow machine" }, { "uk_garage", "default four half bassline" },
+        { "jungle", "default liquid dark deep" }, { "electro", "default boom breaks rave" },
+        { "techno", "default dub acid hard" }, { "trance", "default progressive psychedelic breakdown" },
+        { "afropop", "default sway coast run" }, { "amapiano", "default log afro hymn" },
+        { "reggaeton", "default perreo half island" }, { "cumbia", "default psych slowed digital" },
+        { "salsa", "default verse son cha" },
         { "reggae", "default rockers steppers lilt dub" } };
     for (size_t i = 0; i < sizeof T / sizeof T[0]; ++i)
         for (int k = 0; k < sc_style_count(); ++k) {
@@ -166,6 +171,10 @@ static void test_swing(void)
                     collect(&s, seat, &g_a);
                     for (int i = 0; i < g_a.n; ++i) {
                         const int64_t at = g_a.v[i].tick;
+                        if (g_a.v[i].roll) { /* a hit inside a roll divides the way to the next one */
+                            CHECK(s.seats[seat].role == SC_SEAT_DRUMS);
+                            continue;
+                        }
                         bool ok = false;
                         for (int slot = 0; slot < 12 && !ok; ++slot) { /* 80 ticks each */
                             const int64_t w = at / SC_PPQ * SC_PPQ + slot * 80;

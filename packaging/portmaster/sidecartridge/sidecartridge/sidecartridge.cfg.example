@@ -16,6 +16,15 @@
 # screen show what was obtained.
 #buffer = 256
 
+# Shows the volume for a moment when you change it with the handheld's volume buttons, on firmwares whose
+# sound server tells it. 0 switches that off; the Print page still says it beside LIVE.
+#volume_readout = 1
+
+# While the app runs the processor is kept at full speed, because the firmware's own setting can slow
+# it down between two bits of sound, and then the sound may crackle. It costs some battery. The
+# firmware's setting comes back when the app ends. 0 leaves the processor alone.
+#full_speed = 1
+
 # 1 swaps South/East and West/North, for controller mappings that follow printed
 # labels instead of positions.
 #face_swap = 0
@@ -54,14 +63,19 @@
 
 # The chip the start screen shows first when there is no last song: sid (6581 style), chip (8-bit),
 # quad (4-bit waves), fm (16-bit FM) or wave (wavetable). It changes by itself and with L1 and
-# R1; START and NEW take the one you see.
+# R1; START goes on with the band you hear, NEW takes the chip you see.
 #engine = chip
 
-# The style a new song starts with, by its id: soul, funk, blues... Without one there is no style.
+# The style a new song starts with, by its id: soul, funk, blues... Without one there is no style, and
+# with one every cartridge of the start screen plays it.
 #style = soul
 
-# 1 lets the start screen play the first chord, one note after another, when it appears.
-#title_sound = 0
+# The cartridges of the start screen play, each a loop in a style it draws when the app starts. 0 keeps
+# the start screen silent: the band is first heard after START.
+#title_sound = 1
+
+# A number here makes them draw the same loops every time.
+#title_seed = 1
 
 # How much the picture moves: full, calm or off. With off the start screen stands still and the
 # Stage follows at once.

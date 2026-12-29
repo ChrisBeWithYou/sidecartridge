@@ -55,6 +55,9 @@ int press_feed(press_state *s, int button, int down, uint64_t t_us, press out[2]
         if (layer == PRESS_NO_LAYER) {
             s->repeat_button = (uint8_t)button;
             s->t_repeat = t_us + PRESS_REPEAT_FIRST_US;
+            s->t_run = t_us;
+            s->run_us = 0;
+            s->run_steps = 0;
         } else {
             s->repeat_button = PRESS_NO_LAYER;
         }
@@ -94,6 +97,34 @@ int press_repeat(press_state *s, uint32_t mask, uint64_t now_us)
         return -1;
     s->t_repeat = now_us + PRESS_REPEAT_NEXT_US; /* never catches up after a slow frame */
     return s->repeat_button;
+}
+
+int press_run_steps(uint64_t held_us)
+{
+    if (held_us < PRESS_RUN_FIRST_US)
+        return 0;
+    /* the pace grows evenly up to the full one and stays there; the steps are the area under it */
+    const double t = (double)(held_us - PRESS_RUN_FIRST_US) / 1e6;
+    const double full = (double)(PRESS_RUN_FULL_US - PRESS_RUN_FIRST_US) / 1e6;
+    const double up = t < full ? t : full;
+    return 1 + (int)(PRESS_RUN_SLOW * up + 0.5 * (PRESS_RUN_FAST - PRESS_RUN_SLOW) * up * up / full +
+                     PRESS_RUN_FAST * (t - up));
+}
+
+int press_run(press_state *s, uint32_t mask, uint64_t now_us, int *button)
+{
+    const uint32_t held = s->held & mask;
+    if (held & (held - 1u))
+        s->repeat_button = PRESS_NO_LAYER;
+    if (s->repeat_button >= BTN_COUNT || !(mask & BIT(s->repeat_button)) || now_us <= s->t_run)
+        return 0;
+    const uint64_t gone = now_us - s->t_run;
+    s->t_run = now_us;
+    s->run_us += gone < PRESS_RUN_STALL_US ? gone : PRESS_RUN_STALL_US;
+    const int steps = press_run_steps(s->run_us), due = steps - s->run_steps;
+    s->run_steps = steps;
+    *button = s->repeat_button;
+    return due;
 }
 
 int press_long(press_state *s, int button, uint64_t now_us)

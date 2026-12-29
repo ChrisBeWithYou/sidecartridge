@@ -4,9 +4,10 @@
     python -I tools/pack/gen_pack.py --render build/win/tools/render/Release/sc_render.exe
 
 Everything in it is played by sc_render from pack.song (120 BPM, C major, one bar of Csus2, no effect on), so
-the same source gives the same bytes. Per chip: two kits of twelve, eight instruments on C, eight effects.
-A kit keeps its balance and has one gain; notes and effects are each brought to the same peak. Standard
-library only, no network. See README.md beside this file.
+the same source gives the same bytes. Per chip: two kits of twelve and the eight hits of hand percussion that go
+with each, eight instruments on C, eight effects. A kit keeps its balance and has one gain, and so has its
+percussion; notes and effects are each brought to the same peak. Standard library only, no network. See
+README.md beside this file.
 """
 import argparse
 import os
@@ -23,6 +24,7 @@ RATE = 44100
 PEAK = round(0.6 * 8388608)  # -4.4 dBFS, as the prints have it
 C2, C4, C5 = 36, 60, 72
 KIT_SOUNDS = 12
+PERC_SOUNDS = 8
 SAMPLED, MACHINE = 68, 65  # sc_voices.h
 RECORDED = {"kick", "snare", "tom-low", "tom-mid", "tom-high", "tom-floor"}  # in the sampled kit (sc_pcm.c)
 
@@ -48,7 +50,7 @@ NOTE = {C2: "C2", C4: "C4", C5: "C5"}
 
 README = """SIDECARTRIDGE SOUNDS 1
 
-200 single sounds from the five sound engines of sidecartridge, an open-source
+280 single sounds from the five sound engines of sidecartridge, an open-source
 music instrument for handhelds. They are for the pads of your sampler.
 
   6581   6581 style: three oscillators and a filter
@@ -61,6 +63,12 @@ In each folder:
 
   kit-1, kit-2   12 drums each. The drums of a kit keep their balance, so the
                  kit sits together as it is.
+  percussion-1, percussion-2
+                 The hand percussion that goes with each kit, 8 hits: clap,
+                 shaker, tambourine, cowbell, clave, two congas and a conga
+                 slap. They keep their balance among themselves, so shaker and
+                 tambourine are quieter than the clap. Against the drums of
+                 the kit, set the level by ear.
   notes          8 instruments, one note each, held for one second. The note is
                  at the end of the name; C4 is middle C.
   fx             8 effects. Riser and fall last one bar at 120 BPM.
@@ -169,6 +177,10 @@ def make(tool, top):
                 recorded = kit == SAMPLED and word in RECORDED
                 put(chip, f"kit-{k}", f"{word}-{chip}-{k}", scaled(x, gain), word, "-",
                     "engine and a recording" if recorded else "engine")
+            hits = render(tool, ["--engine", engine, *voice, "--print", "perc-shots"])
+            gain = PEAK / max(peak(x) for _, x in hits)
+            for word, x in hits:  # the engine's own on every kit: the sampled one has no recording of these
+                put(chip, f"percussion-{k}", f"{word}-{chip}-{k}", scaled(x, gain), word, "-", "engine")
         for word, voice, note in instruments:
             (_, x), = render(tool, ["--engine", engine, "--voice", f"lead={voice}", "--print", "lead-notes",
                                     "--note", str(note)])
@@ -197,7 +209,7 @@ def make(tool, top):
 def check(top):
     """What the README promises, read back from the files. Returns how many sounds and bytes there are."""
     sounds = size = 0
-    seen = set()
+    seen, heard = set(), {}
     for folder, _, files in os.walk(top):
         waves = [f for f in files if f.endswith(".wav")]
         assert len(waves) <= 16, folder
@@ -207,16 +219,21 @@ def check(top):
             assert f.isascii() and len(f) <= 31 and f not in seen, f
             seen.add(f)
             x = read_wav(os.path.join(folder, f))
+            same = heard.setdefault(tuple(x), f)
+            assert same == f, f"{f} is {same} again"
             loud = peak(x)
             loudest = max(loudest, loud)
             assert x[-1] == 0 and abs(x[0]) < 0.2 * 8388608 and len(x) >= RATE // 50, f
-            assert "kit-" in folder or abs(loud - PEAK) <= 1, f
+            assert "kit-" in folder or "percussion-" in folder or abs(loud - PEAK) <= 1, f
             assert loud > PEAK // 40, f
+            if "percussion-" in folder:  # heard at once, and rung out: the last 10 ms are 60 dB down
+                assert peak(x[:RATE // 200]) > loud // 50 and peak(x[-RATE // 100:]) * 1000 <= loud, f
         assert not waves or abs(loudest - PEAK) <= 1, folder
         sounds += len(waves)
     for chip in CHIPS:
         have = {d: len(os.listdir(os.path.join(top, chip, d))) for d in os.listdir(os.path.join(top, chip))}
-        assert have == {"kit-1": 12, "kit-2": 12, "notes": 8, "fx": 8}, (chip, have)
+        assert have == {"kit-1": KIT_SOUNDS, "kit-2": KIT_SOUNDS, "percussion-1": PERC_SOUNDS,
+                        "percussion-2": PERC_SOUNDS, "notes": 8, "fx": 8}, (chip, have)
     return sounds, size
 
 

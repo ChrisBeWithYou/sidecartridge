@@ -102,9 +102,12 @@ static int put(const sc_band_bass_seg *s, int32_t at, int32_t until, int pitch, 
     if (end <= tick || n >= max)
         return n;
     out[n].tick = tick;
-    out[n].length = (uint16_t)(end - tick);
+    out[n].length = end - tick;
     out[n].pitch = (uint8_t)pitch;
     out[n].tier = (uint8_t)tier;
+    out[n].hold = 0;
+    out[n].slide = 0;
+    out[n].slide_len = out[n].joins = 0;
     return n + 1;
 }
 
@@ -143,7 +146,7 @@ int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_
             !step[(first_step + k - 1) % steps].flags) {
             at -= dur;
             if (n > 0 && out[n - 1].tick + out[n - 1].length > seg->grid + at) /* it rang on */
-                out[n - 1].length = (uint16_t)(seg->grid + at - out[n - 1].tick);
+                out[n - 1].length = seg->grid + at - out[n - 1].tick;
         }
         int32_t until = at + dur * 9 / 10;
         const uint8_t tenths = sc_band_bass_lens[fig->offset + (first_step + k) % steps];
@@ -160,7 +163,14 @@ int sc_band_bass_pattern(uint8_t figure, const sc_band_bass_seg *seg, int first_
             until = dur + shift; /* the second step has come closer */
         int tier = (st->flags & SC_BAND_B_ACCENT) ? ACCENT
                  : (st->flags & SC_BAND_B_GHOST) ? GHOST : NORMAL;
-        n = put(seg, at, until, root + st->iv, tier, out, n, max);
+        const int was = n;
+        n = put(seg, at, until, root + (st->flags & SC_BAND_B_PEDAL ? 0 : st->iv), tier, out, n, max);
+        const sc_band_bass_slide *sl = &sc_band_bass_slides[fig->offset + (first_step + k) % steps];
+        if (n > was) {
+            out[was].hold = st->flags & (SC_BAND_B_TIE | SC_BAND_B_PEDAL);
+            out[was].slide = sl->from;
+            out[was].slide_len = sl->len;
+        }
     }
     return n;
 }
@@ -240,9 +250,16 @@ static void walk_repair(const walk_pool *pool, int *note, int count)
     }
 }
 
-int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
-                      sc_band_bass_note *out, int max)
+/* The middle of a bar of the same chord is settled by its first note and its approach. */
+#define WALKED 12
+typedef struct walked { int first, appr, note[SC_BAND_BASS_MAX_BEATS]; } walked;
+
+/* `same`: as in sc_band_timeline. */
+static int walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng, sc_band_bass_note *out, int max,
+                bool same)
 {
+    walked known[WALKED];
+    int knows = 0;
     uint8_t land_iv[SC_BAND_BASS_MAX_SEGS] = { 0 };
     bool changed[SC_BAND_BASS_MAX_SEGS] = { false };
     if (count > SC_BAND_BASS_MAX_SEGS)
@@ -281,10 +298,24 @@ int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
             walk_pool pool = { (uint16_t)(s->iv_mask | 1u << 2), s->root_pc };
             if ((has(s->iv_mask, 4) || has(s->iv_mask, 10)) && !has(s->iv_mask, 6))
                 pool.mask = (uint16_t)(pool.mask | 1u << 9);
-            for (int b = 1; b <= beats - 2; ++b)
-                note[b] = walk_middle(&pool, note[0], appr, note[b - 1], b, beats);
-            note[beats - 1] = appr;
-            walk_repair(&pool, note, beats);
+            const bool whole = same && beats == SC_BAND_BASS_MAX_BEATS;
+            int k = 0;
+            while (k < knows && (known[k].first != note[0] || known[k].appr != appr))
+                ++k;
+            if (whole && k < knows) {
+                memcpy(note, known[k].note, sizeof note);
+            } else {
+                const int first = note[0];
+                for (int b = 1; b <= beats - 2; ++b)
+                    note[b] = walk_middle(&pool, note[0], appr, note[b - 1], b, beats);
+                note[beats - 1] = appr;
+                walk_repair(&pool, note, beats);
+                if (whole && knows < WALKED) {
+                    known[knows].first = first;
+                    known[knows].appr = appr;
+                    memcpy(known[knows++].note, note, sizeof note);
+                }
+            }
         }
         for (int b = 0; b < beats; ++b)
             n = put(s, b * BEAT, b * BEAT + BEAT * 9 / 10, note[b],
@@ -292,6 +323,12 @@ int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
         prev = note[beats - 1];
     }
     return n;
+}
+
+int sc_band_bass_walk(const sc_band_bass_seg *seg, int count, sc_band_rng *rng,
+                      sc_band_bass_note *out, int max)
+{
+    return walk(seg, count, rng, out, max, false);
 }
 
 /* ---- Counter-line ------------------------------------------------------------ */
@@ -355,14 +392,14 @@ void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl
     int max = SC_BAND_BASS_MAX_NOTES, n = 0;
     sc_band_rng rng;
     sc_band_rng_seed(&rng, seed);
-    memset(plan, 0, sizeof *plan);
+    plan->count = 0;
     if (figure >= SC_BAND_BASS_COUNT)
         return;
 
     const sc_band_bass_figure *fig = &sc_band_bass_figures[figure];
     switch (fig->generator) {
     case SC_BAND_GEN_WALKING:
-        n = sc_band_bass_walk(seg, segs, &rng, plan->note, max);
+        n = walk(seg, segs, &rng, plan->note, max, tl->same);
         break;
     case SC_BAND_GEN_COUNTERLINE:
         n = sc_band_bass_counterline(seg, segs, &rng, plan->note, max);
@@ -384,6 +421,61 @@ void sc_band_bass_plan_build(sc_band_bass_plan *plan, const sc_band_timeline *tl
         plan->note[n - 1] = early;
     }
     plan->count = n;
+}
+
+void sc_band_bass_tie(sc_band_bass_plan *plan, const sc_band_timeline *tl)
+{
+    const bool wrapped = tl->count > 0 && (tl->win[tl->count - 1].flags & SC_BAND_WIN_WRAPPED);
+    const int64_t early = wrapped ? tl->win[tl->count - 1].start : INT64_MAX; /* the first chord again */
+    int n = 0; /* notes kept */
+    while (n < plan->count && !(plan->note[n].hold & SC_BAND_B_TIE))
+        ++n; /* nothing changes before the first tied one, and most lines have none */
+    if (n == plan->count)
+        return;
+    for (int i = n; i < plan->count; ++i) {
+        const sc_band_bass_note b = plan->note[i];
+        sc_band_bass_note *last = n > 0 ? &plan->note[n - 1] : NULL;
+        if (last && (last->hold & SC_BAND_B_TIE)) {
+            last->length = b.tick - last->tick;
+            /* a glide from the same pitch is none, a scoop is a stroke; and the first chord is always
+             * struck, so that it is there after the loop end */
+            const bool scoops = b.slide_len && b.slide != SC_BAND_SLIDE_PREV;
+            if ((b.hold & SC_BAND_B_TIE) && b.pitch == last->pitch && !scoops && !(b.tick >= early && last->tick < early))
+                continue; /* rings on */
+        }
+        plan->note[n++] = b;
+    }
+    plan->count = n;
+    if (n == 0 || !(plan->note[n - 1].hold & SC_BAND_B_TIE))
+        return;
+    sc_band_bass_note *last = &plan->note[n - 1];
+    last->length = tl->total_ticks - last->tick;
+    /* A first chord that is pushed is struck before the loop end and lasts into the next pass. */
+    if (last->tick >= early)
+        last->length += plan->note[0].tick < tl->win[0].end ? plan->note[0].tick : tl->win[0].end;
+}
+
+void sc_band_bass_join(sc_band_bass_plan *plan, int32_t total_ticks)
+{
+    for (int i = 0; i < plan->count; ++i) {
+        sc_band_bass_note *b = &plan->note[i];
+        if (!b->slide_len || b->slide != SC_BAND_SLIDE_PREV)
+            continue;
+        sc_band_bass_note *was = &plan->note[i > 0 ? i - 1 : plan->count - 1];
+        const int32_t since = i > 0 ? b->tick - was->tick : b->tick - was->tick + total_ticks;
+        const int32_t gap = since - was->length;
+        b->slide = (int8_t)(was->pitch - b->pitch); /* the register is two octaves */
+        if (b->slide == 0 || gap > SC_PPQ) {
+            b->slide = 0;
+            b->slide_len = 0;
+            continue;
+        }
+        b->joins |= 1;
+        if (gap <= SC_TICKS_PER_16) {
+            was->length = since;
+            was->joins |= 2;
+        }
+    }
 }
 
 int sc_band_bass_plan_notes(const sc_band_bass_plan *plan, int64_t from, int64_t to,
@@ -409,7 +501,13 @@ int sc_band_bass_plan_notes(const sc_band_bass_plan *plan, int64_t from, int64_t
         nt->voice_count = 1;
         nt->accent = b->tier;
         nt->flags = (uint8_t)((b->tick == 0 ? SC_NOTE_ANCHOR : 0) |
-                              (b->tier == GHOST ? SC_NOTE_GHOST : 0));
+                              (b->tier == GHOST ? SC_NOTE_GHOST : 0) | (b->joins & 1 ? SC_NOTE_LEGATO : 0) |
+                              (b->hold & SC_BAND_B_TIE || b->joins & 2 ? SC_NOTE_FULL : 0));
+        if (b->slide_len) { /* never longer than the note */
+            const int ticks = b->slide_len * (SC_TICKS_PER_16 / 4);
+            nt->glide_semis = b->slide;
+            nt->glide_ticks = (uint16_t)(ticks < b->length ? ticks : b->length);
+        }
     }
     return n;
 }

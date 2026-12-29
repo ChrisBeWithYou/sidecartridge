@@ -4,6 +4,9 @@
  *  - 16-level stepped triangle for the bass role, each step band-limited.
  *  - 15-bit LFSR noise, selected through the Tone macro.
  *  - 4-bit volume envelope: start level from velocity, decay steps from Shape.
+ *  - How hard a pulse note is struck is heard in its duty too, where the chip has its brightness: a soft
+ *    one is a step rounder, a hard one starts a step thinner for two frames. Notes in between, and
+ *    triangles and noise, only differ in level.
  *  - Vibrato from Motion with a delayed onset. Space is reserved.
  *  - Level changes glide over a short linear ramp so note on, note off, stealing
  *    and envelope steps never jump.
@@ -11,6 +14,10 @@
  *    kit of one-shots; see "Drum kit" below.
  *  - Instruments (sc_voices.h) are small programs on a 60 Hz tick; see "Programs" below and
  *    sc_chip_bank.h. Ids 104 to 111 are the ones only this chip could play.
+ *  - A chord on one voice (sc_arp.h): the period is written anew at every step and nothing else
+ *    happens. The wave goes on from where it is and the envelope never hears of it, as on the chip.
+ *    The note begins at phase 0, also on a voice taken from another. In a program the chord takes the
+ *    place of a pitch list that loops; a list that is over after the attack stays.
  *  - Effect sounds (sc_fx.h) are drum layers tuned to the note, or programs; see "Effect sounds".
  *
  * Its native character is a gentle DC blocker with optional level quantisation.
@@ -18,7 +25,9 @@
 #include "sc_internal.h"
 #include "sc_chip.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
+#include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -62,6 +71,7 @@ typedef struct drum_layer {
     uint16_t lfsr;
     uint8_t  kind;         /* DRUM_* source */
     uint8_t  curve;        /* decay is (1 - t) to this power */
+    uint8_t  onset;        /* sc_onset the level starts with */
     float    per_hz;       /* DRUM_STEPPED: 1 / sample rate */
 } drum_layer;
 
@@ -77,6 +87,7 @@ typedef struct chip_voice {
     uint8_t  is_prog;      /* plays a bank patch */
     uint8_t  is_drum;      /* with is_prog: which member of the union below is in use */
     uint8_t  is_pcm;       /* a drum that is a sample */
+    uint8_t  arping;       /* the note is a whole chord */
     union {
         struct {
             float    phase;        /* 0..1 */
@@ -102,6 +113,13 @@ typedef struct chip_voice {
             uint8_t  wave;
             uint8_t  vol4;         /* 0..15 */
             uint8_t  released;
+            float    note_dt;      /* dt_base without the glide */
+            float    slide_by;     /* the glide as a ratio, as last written */
+            float    slide, slide_rate; /* semitones away from the note, see sc_glide.h */
+            int32_t  slide_left;   /* frames to its next step */
+            float    trim;         /* evens out what a soft strike does to the duty */
+            uint8_t  strike;       /* 0..15, as struck */
+            uint32_t bite;         /* frames of the thin start to come */
         };
         struct {
             drum_layer layers[DRUM_LAYERS];
@@ -132,6 +150,10 @@ typedef struct chip_voice {
             float    level;        /* evens out what Tone does to the loudness */
             float    clock, carry, x1, x2, hp; /* tuned short noise: place in its clock, filters */
             float    hit_clock, hit_dt, hit_amp, hit_target;
+            float    bend;         /* what the last write added to the note, as a ratio */
+            int16_t  note;         /* before the chord and the folds */
+            uint8_t  fallen;       /* whole semitones the sweep unit has taken off it */
+            int8_t   arp;          /* the step of the chord it stands on */
         } prog;
     };
 } chip_voice;
@@ -158,9 +180,19 @@ static float clamp01(float v)
     return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v);
 }
 
+/* A strike of up to SOFT_VEL4 is soft, from HARD_VEL4 on hard. What is played by hand and the
+ * placeholder parts are in between. */
+#define SOFT_VEL4   7
+#define HARD_VEL4   14
+#define BITE_S      (2.0f / 60.0f)
+
+/* RMS of a pulse of 12.5, 25 and 50 percent, against the last. */
+static const float k_duty_rms[3] = { 0.6614f, 0.8660f, 1.0f };
+
 static void apply_tone(chip_voice *v)
 {
     static const float duties[4] = { 0.125f, 0.25f, 0.5f, 0.75f };
+    v->trim = 1.0f;
     float tone = clamp01(v->macros[SC_MACRO_TONE]);
     if (tone >= 0.8f) {
         v->wave = WAVE_NOISE;
@@ -169,6 +201,13 @@ static void apply_tone(chip_voice *v)
     } else {
         int zone = (int)(tone * 5.0f);
         if (zone > 3) zone = 3;
+        const int as_set = zone == 3 ? 1 : zone; /* 75 sounds as 25 */
+        const int struck = v->strike <= SOFT_VEL4 && as_set < 2 ? as_set + 1 : v->bite > 0 && as_set > 0 ? as_set - 1 : as_set;
+        if (struck != as_set) {
+            zone = struck;
+            if (struck > as_set) /* a thin start is left as it is: evened out it would stand out of the mix */
+                v->trim = k_duty_rms[as_set] / k_duty_rms[struck];
+        }
         v->wave = WAVE_PULSE;
         v->duty = duties[zone];
     }
@@ -275,6 +314,9 @@ static float pulse_wave(float t, float dt, float duty)
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes:
  * the drummer ends its open hat notes at the next hat hit.
+ *
+ * Clap and hand percussion are in sc_chip_perc.h. Claps, shakers and tambourines begin with the strokes
+ * of sc_perc.c, on the same 240 Hz tick, and then decay as any other drum.
  *
  * The sampled kits take kick, snare and toms from sc_pcm.c, one bit a step as on this chip's sample
  * channel, and the rest from one of the kits here.
@@ -393,6 +435,7 @@ static uint16_t ms_to_ticks(float ms)
 }
 
 #include "sc_chip_bank.h"
+#include "sc_chip_perc.h"
 
 /* ---- Effect sounds ----------------------------------------------------------------
  *
@@ -434,14 +477,16 @@ static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velo
     const chip_fx *fx = fx_for(voice);
     const float note_hz = fx ? pitch_hz(id) : 1.0f;
     voice = sc__pcm_base(voice);
-    if (id > DRUM_UNKNOWN)
+    const bool perc = !fx && SC_IS_PERC_VOICE(id);
+    if (id > DRUM_UNKNOWN && !perc)
         id = DRUM_UNKNOWN;
-    const drum_layer_def *def = fx ? fx->layer : SC_VOICE_IS_KIT(voice) && id < SC_BAND_DV_COUNT
+    const int kit = sc__perc_kit(voice);
+    const drum_layer_def *def = fx ? fx->layer : perc ? k_perc[kit][id - SC_BAND_DV_COUNT] : SC_VOICE_IS_KIT(voice) && id < SC_BAND_DV_COUNT
                                     ? k_kits[voice - SC_VOICE_KIT][id] : k_kit[id];
     const float sr = v->sr;
     const float vel = (float)velocity * (1.0f / 65535.0f);
     /* Curved, so accent, normal and ghost are clearly apart (about +3 and -12 dB). */
-    const float level = 0.25f * vel + 0.75f * vel * vel;
+    const float level = (0.25f * vel + 0.75f * vel * vel) * (perc ? k_perc_level[kit][id - SC_BAND_DV_COUNT] : 1.0f);
     const float clock_mul = macro_scale(macros[SC_MACRO_TONE], 0.3f, 0.5f, 2.0f);
     const float hp_mul = macro_scale(macros[SC_MACRO_TONE], 0.3f, 0.5f, 1.2f);
     const float len_mul = macro_scale(macros[SC_MACRO_SHAPE], 0.25f, 1.5f, 0.4f) *
@@ -470,7 +515,7 @@ static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velo
             continue;
         const bool noise = d->kind >= DRUM_NOISE;
         const float dt_max = noise ? DRUM_NOISE_DT_MAX
-                             : fx && d->kind == DRUM_PULSE ? FX_TONE_DT_MAX : DRUM_TONE_DT_MAX;
+                             : (fx || perc) && d->kind == DRUM_PULSE ? FX_TONE_DT_MAX : DRUM_TONE_DT_MAX;
         const float hz = fx && ((fx->tuned >> i) & 1u) ? d->hz * note_hz : d->hz;
         float sweep = noise ? d->sweep + 0.8f * motion : d->sweep * (1.0f + 1.5f * motion);
         float tau_s = d->sweep_ms * 0.001f * (1.0f + 0.5f * motion);
@@ -500,6 +545,13 @@ static void drum_note_on(chip_voice *v, uint8_t voice, uint8_t id, uint16_t velo
         l->len_ticks = (uint16_t)(l->hold_ticks + ms_to_ticks((d->len_ms - d->hold_ms) * len_mul));
         if (l->len_ticks < l->hold_ticks + 2u)
             l->len_ticks = (uint16_t)(l->hold_ticks + 2u);
+        l->onset = perc && noise ? sc__onset_of(voice, id) : 0;
+        const sc_onset *o = sc__onset(l->onset);
+        if (o->count) {
+            l->hold_ticks = (uint16_t)(l->hold_ticks + o->count);
+            l->len_ticks = (uint16_t)(l->len_ticks + o->count);
+            l->amp_target = (float)o->level[0] * (1.0f / 15.0f);
+        }
     }
 }
 
@@ -522,7 +574,10 @@ static void drum_tick(drum_layer *l)
     if (l->tick >= l->len_ticks)
         return;
     l->tick++;
-    if (l->tick >= l->len_ticks) {
+    const sc_onset *o = sc__onset(l->onset);
+    if (o->count && l->tick <= o->count) {
+        l->amp_target = l->tick < o->count ? (float)o->level[l->tick] * (1.0f / 15.0f) : 1.0f;
+    } else if (l->tick >= l->len_ticks) {
         l->amp_target = 0.0f;
     } else if (l->tick > l->hold_ticks) {
         float y = 1.0f - (float)(l->tick - l->hold_ticks) / (float)(l->len_ticks - l->hold_ticks);
@@ -721,8 +776,7 @@ static bool declick_render(chip_voice *v, float *buf, uint32_t frames)
  *            longest period the channel is silent. Motion takes one or two off the shift: faster.
  *            Such a note is a one-shot and ignores note off
  *   echo     after note off the note comes back twice, quieter. Space makes the echo louder
- * The pitch list is copied into the voice at note on, so a chord can take its place once a note
- * brings one along.
+ * The pitch list is copied into the voice at note on; a chord takes its place (chip_set_arp).
  */
 static bool has_program(uint8_t voice)
 {
@@ -778,6 +832,8 @@ static void prog_note_on(chip_voice *v, uint8_t voice, uint8_t pitch, uint16_t v
     v->prog.tick_frames = (int32_t)(v->sr / DRUM_TICK_HZ);
     v->prog.phase = p->wave == WAVE_TRIANGLE ? 0.75f : 0.0f;
     prog_steps(v, p->arp, p->arps);
+    v->prog.note = pitch;
+    v->prog.bend = 1.0f;
     v->prog.lfsr = 1u; /* on the short register's cycle of 93 */
     v->prog.hit_lfsr = p->hit_short ? 1u : 0x2A5Du;
     v->prog.hit_dt = k_noise_hz[p->hit_rate & 15] / v->sr;
@@ -804,6 +860,23 @@ static void prog_echo(chip_voice *v)
 #define METAL_DC    (-61.0f / 93.0f) /* mean of the short register's cycle */
 #define GHOST_VEL4  7  /* half velocity and less: for a triangle, a ghost note */
 #define GHOST_TICKS 14 /* 58 ms */
+
+/* The note it plays now, inside what the generator can do. */
+static int prog_note(const chip_voice *v)
+{
+    int note = v->prog.note + v->prog.arp;
+    const int top = v->prog.p->wave == WAVE_METAL ? 96 : 115; /* bounds the register's work per sample */
+    while (note > top) note -= 12;
+    if (note < 0) note += 12;
+    return note;
+}
+
+#define LONGEST 33 /* the lowest note a period is long enough for */
+
+static void prog_write(chip_voice *v, int note)
+{
+    v->prog.dt = pitch_hz((uint8_t)note) / v->sr * v->prog.bend;
+}
 
 static void prog_tick(chip_voice *v)
 {
@@ -832,29 +905,37 @@ static void prog_tick(chip_voice *v)
             duty = 2;
         }
     }
-    v->prog.duty = (uint8_t)(duty < 0 ? 0 : duty > 2 ? 2 : duty);
+    duty = duty < 0 ? 0 : duty > 2 ? 2 : duty;
+    if (v->prog.source == WAVE_PULSE && p->wave == WAVE_PULSE && !SC_VOICE_IS_FX(v->role)) {
+        const int struck = v->prog.vel4 <= SOFT_VEL4 && duty < 2 ? duty + 1
+                         : v->prog.vel4 >= HARD_VEL4 && t < 2 && duty > 0 ? duty - 1 : duty;
+        if (struck > duty)
+            v->prog.level *= k_duty_rms[duty] / k_duty_rms[struck];
+        duty = struck;
+    }
+    v->prog.duty = (uint8_t)duty;
 
     k = t / p->arp_ticks;
     k = p->arp_loop ? k % v->prog.steps : k < v->prog.steps ? k : v->prog.steps - 1;
-    int note = v->pitch + v->prog.step[k];
-    const int top = p->wave == WAVE_METAL ? 96 : 115; /* bounds the register's work per sample */
-    while (note > top) note -= 12;
-    if (note < 0) note += 12;
+    v->prog.note = (int16_t)(v->pitch + (v->arping && p->arp_loop ? 0 : v->prog.step[k]));
+    int note = prog_note(v);
     float semi = v->prog.slide;
     if (p->dive_shift && t >= p->dive_wait) {
         static const float fall[8] = { 12.0f, 7.0196f, 3.8631f, 2.0391f, 1.0496f, 0.5327f, 0.2684f, 0.1347f };
         const int shift = p->dive_shift - (v->prog.motion >= 0.34f) - (v->prog.motion >= 0.67f);
         const int whole = (int)v->prog.dive;
         note -= whole;
+        v->prog.fallen = (uint8_t)(whole < 127 ? whole : 127);
         semi -= v->prog.dive - (float)whole;
-        if (note < 33) { /* past the longest period */
-            note = 33;
+        if (note < LONGEST) { /* past the longest period */
+            note = LONGEST;
             v->prog.vol = 0;
         }
         if (v->prog.tick & 1)
             v->prog.dive += fall[shift < 0 ? 0 : shift & 7];
     }
-    const float s = v->prog.slide * v->prog.slide_mul;
+    const float s = v->prog.slide_mul < 0.0f ? sc__glide_next(v->prog.slide, v->prog.slide_mul)
+                                            : v->prog.slide * v->prog.slide_mul;
     v->prog.slide = s > 0.01f || s < -0.01f ? s : 0.0f;
     const float depth = p->vib + p->vib_motion * v->prog.motion;
     const float into = (float)v->prog.tick * (1.0f / DRUM_TICK_HZ) - VIB_DELAY_S;
@@ -870,8 +951,11 @@ static void prog_tick(chip_voice *v)
     }
     const float lin = semi * 0.057762265f;
     const bool write = !p->frames || (v->prog.tick & 3) == 0;
-    if (write)
-        v->prog.dt = pitch_hz((uint8_t)note) / v->sr * (1.0f + lin + lin * lin * 0.5f);
+    if (write) {
+        v->prog.bend = v->prog.slide_mul < 0.0f ? sc__fx_exp2(semi * (1.0f / 12.0f)) /* a glide may be wide */
+                                                : 1.0f + lin + lin * lin * 0.5f;
+        prog_write(v, note);
+    }
     if (v->prog.dt > 0.45f) v->prog.dt = 0.45f;
 
     if (p->hit) {
@@ -1030,6 +1114,7 @@ static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
     chip_voice *v = (chip_voice *)vs;
     v->role = role;
     v->pitch = pitch;
+    v->arping = 0;
     if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role) || (SC_VOICE_IS_FX(role) && !has_program(role))) {
         if (v->is_prog) { /* the layers start clean; what sounded fades */
             const float tail = v->last_out;
@@ -1060,8 +1145,10 @@ static void chip_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
         v->macros[i] = macros[i];
 
     uint32_t vol = ((uint32_t)velocity * 15u + 32767u) / 65535u;
-    v->vol4 = (uint8_t)(vol < 1u ? 1u : vol);
+    v->vol4 = v->strike = (uint8_t)(vol < 1u ? 1u : vol);
+    v->bite = v->strike >= HARD_VEL4 ? (uint32_t)(BITE_S * v->sr) : 0u;
     v->released = 0;
+    v->slide_rate = 0.0f;
     v->age = 0;
     v->lfo_phase = 0.0f;
     v->decay_count = 0;
@@ -1124,6 +1211,95 @@ static void chip_set_span(void *vs, uint32_t frames)
     ((chip_voice *)vs)->fx_span = frames;
 }
 
+static void chip_set_glide(void *vs, float semis, uint32_t frames)
+{
+    chip_voice *v = (chip_voice *)vs;
+    const float ticks = (float)frames * DRUM_TICK_HZ / v->sr;
+    if (v->is_drum || SC_VOICE_IS_FX(v->role))
+        return;
+    if (v->is_prog) {
+        v->prog.slide = semis;
+        v->prog.slide_mul = sc__glide_rate(semis, ticks);
+        return;
+    }
+    v->note_dt = v->dt_base;
+    v->slide_by = 1.0f;
+    v->slide = semis;
+    v->slide_rate = sc__glide_rate(semis, ticks);
+    v->slide_left = 0;
+}
+
+static bool role_render(chip_voice *v, float *buf, uint32_t frames);
+
+static bool struck_render(chip_voice *v, float *buf, uint32_t frames)
+{
+    if (v->bite > 0) {
+        const uint32_t n = frames < v->bite ? frames : v->bite;
+        const bool sounding = role_render(v, buf, n);
+        v->bite -= n;
+        if (v->bite == 0)
+            apply_tone(v);
+        if (n == frames || !sounding)
+            return sounding;
+        buf += n;
+        frames -= n;
+    }
+    return role_render(v, buf, frames);
+}
+
+/* The driver writes the period again on every tick while the note glides. */
+static bool glide_render(chip_voice *v, float *buf, uint32_t frames)
+{
+    while (frames > 0 && v->slide_rate < 0.0f) {
+        if (v->slide_left <= 0) {
+            v->dt_base = v->note_dt;
+            v->slide_by = 1.0f;
+            if (v->slide == 0.0f) { /* there */
+                v->slide_rate = 0.0f;
+                break;
+            }
+            v->slide_by = sc__fx_exp2(v->slide * (1.0f / 12.0f));
+            v->dt_base *= v->slide_by;
+            v->slide = sc__glide_next(v->slide, v->slide_rate);
+            v->slide_left = (int32_t)(v->sr * (1.0f / DRUM_TICK_HZ));
+        }
+        const uint32_t n = frames < (uint32_t)v->slide_left ? frames : (uint32_t)v->slide_left;
+        if (!struck_render(v, buf, n))
+            return false;
+        v->slide_left -= (int32_t)n;
+        buf += n;
+        frames -= n;
+    }
+    return frames == 0 || struck_render(v, buf, frames);
+}
+
+static void chip_set_arp(void *vs, int8_t semi)
+{
+    chip_voice *v = (chip_voice *)vs;
+    if (v->is_drum)
+        return;
+    const bool first = !v->arping;
+    v->arping = 1;
+    if (v->is_prog) {
+        v->prog.arp = semi;
+        const int note = prog_note(v) - v->prog.fallen;
+        prog_write(v, note < LONGEST && v->prog.fallen ? LONGEST : note);
+        if (v->prog.dt > 0.45f) v->prog.dt = 0.45f;
+        return;
+    }
+    if (first) { /* a program begins like this anyway */
+        v->declick = v->last_out;
+        v->declick_step = (v->declick < 0.0f ? -v->declick : v->declick) / (DECLICK_S * v->sr);
+        v->phase = v->amp = v->noise_phase = v->noise_val = 0.0f;
+        v->lfsr = 1u;
+    }
+    const int note = v->pitch + semi;
+    const float hz = pitch_hz((uint8_t)(note < 0 ? 0 : note > 127 ? 127 : note));
+    v->note_dt = hz / v->sr;
+    v->dt_base = v->slide_rate < 0.0f ? v->note_dt * v->slide_by : v->note_dt; /* a glide goes on over the steps */
+    v->noise_dt = clamp01(hz * NOISE_CLOCK_MUL / v->sr);
+}
+
 static bool chip_render(void *vs, float *buf, uint32_t frames)
 {
     chip_voice *v = (chip_voice *)vs;
@@ -1138,6 +1314,11 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
         const bool faded = v->declick != 0.0f && declick_render(v, buf, frames);
         return sounding || faded;
     }
+    return v->slide_rate < 0.0f ? glide_render(v, buf, frames) : struck_render(v, buf, frames);
+}
+
+static bool role_render(chip_voice *v, float *buf, uint32_t frames)
+{
     const float step_up = v->attack_step;
     const float step_down = v->released ? v->release_step : v->attack_step;
 
@@ -1148,7 +1329,7 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
     const uint8_t  k_released = v->released, k_wave = v->wave;
     const int32_t  k_decay_period = v->decay_period;
     const float    k_dt_base = v->dt_base, k_vib_depth = v->vib_depth, k_lfo_inc = v->lfo_inc;
-    const float    k_noise_dt = v->noise_dt, k_duty = v->duty;
+    const float    k_noise_dt = v->noise_dt, k_duty = v->duty, k_pulse = PULSE_GAIN * v->trim;
     const uint32_t k_vib_delay = v->vib_delay, k_vib_fade = v->vib_fade;
     uint8_t  vol4 = v->vol4;
     int32_t  decay_count = v->decay_count;
@@ -1229,7 +1410,7 @@ static bool chip_render(void *vs, float *buf, uint32_t frames)
             float t2 = t - d;
             if (t2 < 0.0f) t2 += 1.0f;
             out = naive + blep(t, dt) - blep(t2, dt);
-            out = (out - (2.0f * d - 1.0f)) * PULSE_GAIN;
+            out = (out - (2.0f * d - 1.0f)) * k_pulse;
             break;
         }
         }
@@ -1269,7 +1450,9 @@ const sc_engine_api sc_chip_engine = {
     chip_set_macro,
     chip_render,
     NULL, /* set_hardware: its converters are the 15 levels and 16 steps it has anyway */
-    chip_set_span
+    chip_set_span,
+    chip_set_glide,
+    chip_set_arp
 };
 
 /* ---- Native character: gentle DC blocking, optional level quantisation ---- */

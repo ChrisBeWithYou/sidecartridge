@@ -1,6 +1,7 @@
 /* Chip engine on a drums seat: every drum voice sounds, ends in exact silence, is
  * deterministic, follows velocity, and sits in the right part of the spectrum. */
 #include "test_util.h"
+#include "sc_internal.h"
 #include "band_tables.h"
 
 #define RATE  48000u
@@ -28,12 +29,12 @@ static void drum_song(sc_song *s, float tone, float shape, float motion)
 {
     sc_song_demo(s);
     sc_seat_default(&s->seats[SEAT], SC_SEAT_DRUMS);
-    s->seats[SEAT].level = 1.0f;
+    s->seats[SEAT].level = 1.0f / SC_OUTPUT_GAIN; /* the sound itself, not the limiter */
     s->seats[SEAT].patch.character = SC_CHAR_CLEAN; /* no DC blocker: zeros stay zeros */
     s->seats[SEAT].patch.macros[SC_MACRO_TONE] = tone;
     s->seats[SEAT].patch.macros[SC_MACRO_SHAPE] = shape;
     s->seats[SEAT].patch.macros[SC_MACRO_MOTION] = motion;
-    s->seats[0].level = 1.0f;
+    s->seats[0].level = 1.0f / SC_OUTPUT_GAIN;
     s->seats[0].muted = 0;
     s->seats[0].patch.character = SC_CHAR_CLEAN;
 }
@@ -171,7 +172,7 @@ int main(void)
 
     /* Unknown ids: the same quiet hat, below the closed hat but audible. */
     {
-        const uint8_t unknown[4] = { SC_BAND_DV_COUNT, SC_BAND_DV_COUNT + 1, 60, 127 };
+        const uint8_t unknown[4] = { SC_BAND_DV_ALL, SC_BAND_DV_ALL + 1, 60, 127 };
         float *first = hit(&s, RATE, 512, unknown[0], V_NORMAL, LONG);
         float p = buf_peak(first, 2 * LONG);
         CHECK_MSG(p > 0.02f && p < 0.75f * peak[SC_BAND_DV_HH_CLOSED], "unknown peak %f", (double)p);

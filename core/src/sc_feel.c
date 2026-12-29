@@ -12,7 +12,7 @@ static const uint16_t k_accent_velocity[3] = {
     56000u  /* strong */
 };
 
-void sc_feel_dynamics(const sc_feel *feel, sc_note *notes, int count)
+void sc_feel_lengths(const sc_feel *feel, sc_note *notes, int count)
 {
     int pct = feel->length_pct;
     if (pct == 0)  pct = 100; /* unset field: full length */
@@ -20,13 +20,21 @@ void sc_feel_dynamics(const sc_feel *feel, sc_note *notes, int count)
     if (pct > 120) pct = 120;
     for (int i = 0; i < count; ++i) {
         sc_note *n = &notes[i];
+        int64_t len = n->flags & SC_NOTE_FULL ? n->length_ticks : ((int64_t)n->length_ticks * pct) / 100;
+        n->length_ticks = (int32_t)(len < 1 ? 1 : len);
+    }
+}
+
+void sc_feel_dynamics(const sc_feel *feel, sc_note *notes, int count)
+{
+    for (int i = 0; i < count; ++i) {
+        sc_note *n = &notes[i];
         uint8_t a = n->accent > 2 ? 2 : n->accent;
         n->velocity = n->velocity == 0
                           ? k_accent_velocity[a]
                           : (uint16_t)((uint32_t)n->velocity * k_accent_velocity[2] / 65535u);
-        int64_t len = ((int64_t)n->length_ticks * pct) / 100;
-        n->length_ticks = (int32_t)(len < 1 ? 1 : len);
     }
+    sc_feel_lengths(feel, notes, count);
 }
 
 void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, uint32_t take_seed,

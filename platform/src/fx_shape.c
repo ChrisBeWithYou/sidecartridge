@@ -85,6 +85,40 @@ int fx_tone_heights(int n, int lift, int out[FX_COLUMNS])
     return c + 2;
 }
 
+/* ---- PUMP ---------------------------------------------------------------------------- */
+
+#define KICK_AT    2  /* the column a kick begins on, */
+#define KICK_WIDE  (FX_KICK / 2)
+#define KICK_EVERY (FX_COLUMNS / FX_KICKS)
+
+static int pump_depth(int n)
+{
+    static const int depth[FX_STEPS + 1] = { 0, 3, 6, 8, 11, 14, 16 };
+    return depth[n < 0 ? 0 : n > FX_STEPS ? FX_STEPS : n];
+}
+
+void fx_pump_heights(int n, int out[FX_COLUMNS])
+{
+    static const int left[KICK_EVERY - KICK_WIDE] = { 78, 58, 40, 24, 11, 3, 0 }; /* percent of the dip */
+    const int depth = pump_depth(n);
+    for (int i = 0; i < FX_COLUMNS; ++i) {
+        const int past = (i + KICK_EVERY - KICK_AT) % KICK_EVERY - KICK_WIDE;
+        out[i] = FX_LEVEL - (past < 0 ? depth : (depth * left[past] + 50) / 100);
+    }
+}
+
+int fx_kick_x(int i)
+{
+    return 2 * (KICK_AT + i * KICK_EVERY);
+}
+
+int fx_kick_y(int n, double jump)
+{
+    const int up = 2 * (int)(3.0 * (1.0 - (jump < 0.0 ? 0.0 : jump > 1.0 ? 1.0 : jump)) + 0.5);
+    /* on the coarse grid, as the hill is drawn there */
+    return FX_UNITS - (FX_LEVEL - pump_depth(n) + 1) / 2 * 2 - FX_KICK - up;
+}
+
 /* ---- The switch ----------------------------------------------------------------------- */
 
 const fx_square fx_hard_shape[2][3] = {
@@ -102,6 +136,10 @@ static const char *const small_picture[FX_STOPS][FX_SMALL] = {
                   "......++......", ".....++++.....", ".....++++.....", "#########.....",
                   "##########....", "##########....", "###########...", "############..",
                   "############..", "##############" },
+    [FX_PUMP] = { "..............", "..............", "..............", "..............",
+                  "...++++.......", "...++++.......", "##.++++.....##", "##.++++....###",
+                  "##........####", "###......#####", "##############", "##############",
+                  "##############", "##############" },
     [FX_HARD] = { "..............", "..............", "..............", ".....####.....",
                   ".....####.....", "++++.####.++++", "++++.####.++++", "++++.####.++++",
                   "++++......++++", "..............", "##############", "##############",

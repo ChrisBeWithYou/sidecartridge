@@ -494,15 +494,13 @@ static void cell_space(gfx *g, const mat_effect *e)
 }
 
 /* The hill in cells of four units, banded like a raster bar from its top line down. */
-static void cell_tone(gfx *g, const mat_effect *e)
+static void cell_hill(gfx *g, const mat_effect *e, const int high[FX_COLUMNS])
 {
     static const uint8_t body[6][2] = { /* a colour and what is woven into it, from the level down */
         { CELL_SILVER, CELL_WHITE }, { CELL_SILVER, CELL_SILVER }, { CELL_LAVENDER, CELL_SILVER },
         { CELL_LAVENDER, CELL_LAVENDER }, { CELL_LAVENDER, CELL_NIGHT }, { CELL_NIGHT, CELL_NIGHT }
     };
-    int high[FX_COLUMNS];
     const int u = e->unit, foot = e->y + FX_UNITS * u;
-    const int gone = fx_tone_heights(e->n, (int)(e->lift + 0.5) * 2, high);
     for (int i = 0; i < FX_COLUMNS;) {
         const int h = (high[i] + 1) / 2 * 2, x = e->x + 2 * i * u;
         int run = 1;
@@ -525,14 +523,34 @@ static void cell_tone(gfx *g, const mat_effect *e)
         gfx_rect(g, x, foot - h * u, 2 * run * u, u, pal(CELL_WHITE));
         i += run;
     }
+}
+
+static void cell_tone(gfx *g, const mat_effect *e)
+{
+    int high[FX_COLUMNS];
+    const int u = e->unit, foot = e->y + FX_UNITS * u;
+    const int gone = fx_tone_heights(e->n, (int)(e->lift + 0.5) * 2, high);
+    cell_hill(g, e, high);
     for (int i = gone; i < FX_COLUMNS; i += 2)
         gfx_rect(g, e->x + 2 * i * u, foot - FX_LEVEL * u, 2 * u, u, pal(CELL_LAVENDER));
+}
+
+static void cell_pump(gfx *g, const mat_effect *e)
+{
+    int high[FX_COLUMNS];
+    fx_pump_heights(e->n, high);
+    cell_hill(g, e, high);
+    for (int i = 0; i < FX_KICKS; ++i)
+        cell_block(g, e->x + fx_kick_x(i) * e->unit, e->y + fx_kick_y(e->n, e->jump) * e->unit, FX_KICK, e->unit,
+                   cell_ramp(cell_palette[CELL_SKY]), e->light[0] > 0.6 ? 1.0 : 0.0, 0);
 }
 
 static void cell_effect(gfx *g, const mat_effect *e)
 {
     if (e->which == FX_SPACE)
         cell_space(g, e);
+    else if (e->which == FX_PUMP)
+        cell_pump(g, e);
     else
         cell_tone(g, e);
 }

@@ -18,6 +18,9 @@
  *  - Every note starts from the same state, phases included. A note that takes over a held one
  *    fades it out (declick) and, on bass and lead, glides from its pitch. Only that pitch is
  *    read, so a loop repeats exactly.
+ *  - A chord on one voice (sc_arp.h) is not this engine's own trick, but it can: the copies and the sub
+ *    step together, their phases and envelopes go on, and the tables are the ones for the step's pitch. The
+ *    filter stays where the lowest note puts it. There is no instrument for it here.
  *  - Mono, like every seat: the stack is wide in pitch, not in space.
  *  - Instruments and extra kits (sc_voices.h) are more patches of the same kind: sc_wave_bank.h.
  *
@@ -35,7 +38,9 @@
 #include "sc_wave.h"
 #include "sc_wave_tables.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
+#include "sc_perc.h"
 #include "band_tables.h"   /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -136,7 +141,10 @@ typedef struct wave_voice {
         float sub_fall;         /* drum kit: the sub's own decay */
         float scan;             /* notes: where the travel is, in ways or steps */
     };
-    float    sub_fall_mul;      /* drum kit */
+    union {
+        float  sub_fall_mul;    /* drum kit */
+        int8_t arp;             /* notes: semitones above pitch, the step of a chord on one voice */
+    };
     float    env_attack, env_fall, env_mul;
     float    cut;               /* octaves above 1 kHz before anything that moves */
     float    s1, s2;            /* filter integrators */
@@ -236,6 +244,9 @@ static const wave_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *   Space   length up to x1.8
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
+ *
+ * Clap and hand percussion are in sc_wave_perc.h. Claps, shakers and tambourines begin with the strokes of
+ * sc_perc.c: the noise waits at full level under them and decays after the last.
  */
 #define METAL(lvl)   .osc = { { ROW_CLASSIC, COPIES_A, lvl, 0.0f, 2.0f, 2.0f, 2.0f }, \
                               { 0, 0, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f } }
@@ -279,6 +290,7 @@ static const wave_patch k_kit[KIT_COUNT] = {
 };
 
 #include "sc_wave_bank.h"
+#include "sc_wave_perc.h"
 
 /* An effect sound: a one-shot that ignores note off. In a timed one `open` moves the filter. */
 typedef struct wave_fx {
@@ -389,6 +401,8 @@ static const wave_patch *patch_for(uint8_t voice)
 
 static const wave_patch *kit_for(uint8_t voice, uint8_t id)
 {
+    if (SC_IS_PERC_VOICE(id))
+        return &k_perc[sc__perc_kit(voice)][id - SC_BAND_DV_COUNT];
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
     voice = sc__pcm_base(voice); /* no samples here: the core asks for another kit before this */
@@ -426,7 +440,8 @@ static void apply_note(wave_voice *v)
     const wave_patch *p = v->p;
     const float vel = (float)v->velocity * (1.0f / 65535.0f);
     const float cents = p->detune + p->detune_motion * macro_get(v, SC_MACRO_MOTION);
-    const double hz = pitch_hz(v->pitch);
+    const int key = v->pitch + v->arp;
+    const double hz = pitch_hz((uint8_t)(key < 0 ? 0 : key));
 
     for (int o = 0; o < 2; ++o) {
         const wave_osc_def *d = &p->osc[o];
@@ -463,6 +478,8 @@ static void apply_hit(wave_voice *v)
     v->sub_inc = phase_inc((double)p->sub_hz, v->sr);
     /* The velocity curve of the other kits, so accents and ghosts sit the same. */
     v->level = 0.25f * vel + 0.75f * vel * vel;
+    if (SC_IS_PERC_VOICE(v->pitch))
+        v->level *= k_perc_level[sc__perc_kit(v->role)][v->pitch - SC_BAND_DV_COUNT];
     v->sub_level = v->level * p->sub;
     v->cut = p->cut + tone;
     v->fall_mul = fall_factor(p->decay_ms * 0.001f * length, v->sr);
@@ -546,6 +563,15 @@ static void wave_note_off(void *vs)
 static void wave_set_span(void *vs, uint32_t frames)
 {
     ((wave_voice *)vs)->span = frames;
+}
+
+static void wave_set_glide(void *vs, float semis, uint32_t frames)
+{
+    wave_voice *v = (wave_voice *)vs;
+    if (is_drum(v) || SC_VOICE_IS_FX(v->role))
+        return;
+    v->slide = semis;
+    v->slide_mul = sc__glide_rate(semis, (float)frames / (float)WAVE_TICK);
 }
 
 static void wave_set_macro(void *vs, uint8_t macro, float value)
@@ -635,6 +661,28 @@ static void move_filter(wave_voice *v, float oct)
     }
 }
 
+/* The band-limited copy of its waves each oscillator reads at its pitch, `bend` included. */
+static void pick_tables(wave_voice *v, float bend)
+{
+    for (int o = 0; o < 2; ++o) {
+        uint32_t top = 0;
+        for (int k = 0; k < v->p->osc[o].copies; ++k)
+            if (v->inc[o * COPIES_A + k] > top)
+                top = v->inc[o * COPIES_A + k];
+        v->table_level[o] = table_level(top, bend, v->sr);
+    }
+}
+
+static void wave_set_arp(void *vs, int8_t semi)
+{
+    wave_voice *v = (wave_voice *)vs;
+    if (is_drum(v))
+        return;
+    v->arp = semi;
+    apply_note(v);
+    pick_tables(v, v->bend);
+}
+
 /* One tick: where pitch, level, filter and table position go in the next WAVE_TICK samples. */
 static void wave_tick(wave_voice *v)
 {
@@ -648,7 +696,7 @@ static void wave_tick(wave_voice *v)
     v->bend = 1.0f;
     if (v->slide != 0.0f) {
         v->bend = wave_exp2(v->slide * (1.0f / 12.0f));
-        const float s = v->slide * v->slide_mul;
+        const float s = v->slide_mul < 0.0f ? sc__glide_next(v->slide, v->slide_mul) : v->slide * v->slide_mul;
         v->slide = s > 0.01f || s < -0.01f ? s : 0.0f;
     }
     const bool timed = SC_FX_TIMED(v->role);
@@ -659,13 +707,7 @@ static void wave_tick(wave_voice *v)
         v->bend = wave_exp2(now.semi * (1.0f / 12.0f));
     }
     if (v->age == 0 || v->bend != 1.0f)
-        for (int o = 0; o < 2; ++o) {
-            uint32_t top = 0;
-            for (int k = 0; k < p->osc[o].copies; ++k)
-                if (v->inc[o * COPIES_A + k] > top)
-                    top = v->inc[o * COPIES_A + k];
-            v->table_level[o] = table_level(top, is_drum(v) ? 1.0f : v->bend, v->sr);
-        }
+        pick_tables(v, is_drum(v) ? 1.0f : v->bend);
     const float motion = macro_get(v, SC_MACRO_MOTION);
     float lfo = 0.0f;
     if (p->lfo_hz > 0.0f) {
@@ -682,7 +724,17 @@ static void wave_tick(wave_voice *v)
     }
 
     /* Envelopes. */
-    if (v->attack >= 1.0f) {
+    bool striking = false; /* the strokes of a clap: nothing decays under them */
+    float stroke = 1.0f;
+    if (is_drum(v) && SC_IS_PERC_VOICE(v->pitch)) {
+        const sc_onset *o = sc__onset(sc__onset_of(v->role, v->pitch));
+        striking = v->age * WAVE_TICK < sc__onset_frames(o, (uint32_t)v->sr);
+        if (striking)
+            stroke = sc__onset_at(o, (v->age + 1u) * WAVE_TICK, (uint32_t)v->sr);
+    }
+    if (striking) {
+        /* stays at the top */
+    } else if (v->attack >= 1.0f) {
         v->fall *= v->fall_mul;
         if (v->fall < 1.0e-6f) v->fall = 0.0f;
     } else if (!v->released) {
@@ -690,7 +742,7 @@ static void wave_tick(wave_voice *v)
         const float a = need > (float)WAVE_TICK ? v->attack + (float)WAVE_TICK / need : 1.0f;
         v->attack = a < 1.0f ? a : 1.0f;
     }
-    const bool falling = v->released || v->attack >= 1.0f;
+    const bool falling = !striking && (v->released || v->attack >= 1.0f);
     if (falling) {
         v->slow *= v->slow_mul;
         if (v->slow < 1.0e-6f) v->slow = 0.0f;
@@ -705,7 +757,7 @@ static void wave_tick(wave_voice *v)
     }
     const float env = v->env_attack < 1.0f ? v->env_attack : v->env_fall;
     const float amp = v->attack * (p->sustain + (1.0f - p->sustain) * v->fall) * v->slow;
-    float to = amp * v->level, sub_to = amp * v->sub_level;
+    float to = amp * stroke * v->level, sub_to = amp * v->sub_level;
     if (is_drum(v)) {
         v->sub_fall *= v->sub_fall_mul;
         if (v->sub_fall < 1.0e-6f) v->sub_fall = 0.0f;
@@ -924,5 +976,7 @@ const sc_engine_api sc_wave_engine = {
     wave_set_macro,
     wave_render,
     NULL, /* set_hardware */
-    wave_set_span
+    wave_set_span,
+    wave_set_glide,
+    wave_set_arp
 };

@@ -59,6 +59,8 @@ add_executable(sidecartridge
   src/layout.c
   src/audio.c
   src/route.c
+  src/route_watch.c
+  src/volume.c
   src/input.c
   src/hud.c
   src/gfx.c
@@ -90,6 +92,7 @@ add_executable(sidecartridge
   src/keys_shape.c
   src/picker.c
   src/chip_order.c
+  src/style_order.c
   src/chord_list.c
   src/fx_shape.c
   src/fx_art.c
@@ -100,6 +103,7 @@ add_executable(sidecartridge
   src/chords_shape.c
   src/chords_view.c
   src/band_state.c
+  src/feel_tempo.c
   src/follow.c
   src/from_top.c
   src/song_session.c
@@ -114,6 +118,7 @@ add_executable(sidecartridge
   src/hear_fx.c
   src/overlay.c
   src/title_shape.c
+  src/title_loops.c
   src/title.c
   src/ui.c
   src/midi_event.c
@@ -217,9 +222,25 @@ if(SC_BUILD_TESTS)
   endif()
   add_test(NAME test_title COMMAND test_title)
 
+  # What the start screen's cartridges play: the draw, the turns on the downbeat, and what START takes over. No SDL.
+  add_executable(test_title_loops tests/test_title_loops.c src/title_loops.c src/title_shape.c src/follow.c
+    src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c src/font.c
+    src/font_data.c)
+  target_include_directories(test_title_loops PRIVATE src)
+  target_link_libraries(test_title_loops PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_title_loops PRIVATE m)
+  endif()
+  add_test(NAME test_title_loops COMMAND test_title_loops)
+  if(NOT CMAKE_CROSSCOMPILING) # the same in the whole app, with no screen and no sound
+    add_test(NAME title_loops COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DDIR=${CMAKE_CURRENT_BINARY_DIR}/title_loops -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/title_loops.cmake)
+    set_tests_properties(title_loops PROPERTIES TIMEOUT 150)
+  endif()
+
   # The press grammar (tap or hold), the band picker's state, the binding table behind the
   # hints and the help page, and which sound output is put back at exit. No SDL.
-  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/chip_order.c src/bindings.c src/keys_shape.c
+  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/chip_order.c src/style_order.c src/bindings.c src/keys_shape.c
     src/route.c src/stage_model.c src/motion.c src/font.c src/font_data.c)
   target_include_directories(test_picker PRIVATE src)
   target_link_libraries(test_picker PRIVATE sc_core sc_warnings)
@@ -227,6 +248,20 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_picker PRIVATE m)
   endif()
   add_test(NAME test_picker COMMAND test_picker)
+
+  # The volume: the sound server's answers, when the readout shows and what it says. No SDL.
+  add_executable(test_volume tests/test_volume.c src/volume.c src/font.c src/font_data.c)
+  target_include_directories(test_volume PRIVATE src)
+  target_link_libraries(test_volume PRIVATE sc_core sc_warnings)
+  add_test(NAME test_volume COMMAND test_volume)
+  # The thread that asks for it, with a made-up sound server that changes, restarts and hangs.
+  if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(test_route_watch tests/test_route_watch.c src/route_watch.c src/route.c src/volume.c)
+    target_include_directories(test_route_watch PRIVATE src)
+    target_link_libraries(test_route_watch PRIVATE ${SC_SDL2_LIBS} sc_warnings)
+    add_test(NAME test_route_watch COMMAND test_route_watch)
+    set_tests_properties(test_route_watch PROPERTIES TIMEOUT 60)
+  endif()
 
   # Which notes the melody buttons play. No SDL.
   add_executable(test_melody tests/test_melody.c src/melody.c)
@@ -294,6 +329,35 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_follow PRIVATE m)
   endif()
   add_test(NAME test_follow COMMAND test_follow)
+
+  # The band of a feel with a second chords part, and of one that starts without the drummer, on the style
+  # that only the tests have (tests/parts_tables.h). No SDL.
+  add_executable(test_band_parts tests/test_band_parts.c src/band_state.c src/chord_edit.c src/picker.c
+    src/chip_order.c src/stage_model.c src/motion.c src/font.c src/font_data.c ../tools/song/song_text.c)
+  target_include_directories(test_band_parts PRIVATE src ${PROJECT_SOURCE_DIR}/tests
+    ${PROJECT_SOURCE_DIR}/tools/song)
+  target_link_libraries(test_band_parts PRIVATE sc_core_parts sc_warnings)
+  add_test(NAME test_band_parts COMMAND test_band_parts)
+
+  # The feel button and PUMP over every feel of every style, saved and opened too. No SDL.
+  add_executable(test_feels tests/test_feels.c src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c
+    src/stage_model.c src/motion.c src/font.c src/font_data.c)
+  target_include_directories(test_feels PRIVATE src ${PROJECT_SOURCE_DIR}/tests)
+  target_link_libraries(test_feels PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_feels PRIVATE m)
+  endif()
+  add_test(NAME test_feels COMMAND test_feels)
+
+  # When the tempo moves with the feel, and what brings it back. No SDL.
+  add_executable(test_feel_tempo tests/test_feel_tempo.c src/feel_tempo.c src/follow.c src/band_state.c
+    src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c src/font.c src/font_data.c)
+  target_include_directories(test_feel_tempo PRIVATE src ${PROJECT_SOURCE_DIR}/tests)
+  target_link_libraries(test_feel_tempo PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_feel_tempo PRIVATE m)
+  endif()
+  add_test(NAME test_feel_tempo COMMAND test_feel_tempo)
 
   # Which changes make the band start the loop from its first chord. No SDL.
   add_executable(test_from_top_flag tests/test_from_top_flag.c src/from_top.c src/follow.c src/chord_edit.c)

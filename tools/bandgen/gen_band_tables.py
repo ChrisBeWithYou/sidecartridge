@@ -43,7 +43,8 @@ import sys
 from pathlib import Path
 
 import drum_feels
-from new_styles import NewStyles, StyleError
+import written_fills
+from new_styles import ARP_TARGET, NewStyles, StyleError
 
 ROOT = Path(__file__).resolve().parent.parent.parent
 OUT_C = ROOT / "core" / "src" / "band_tables.c"
@@ -55,8 +56,9 @@ PPQ = 960
 # ---- enums shared with the header -------------------------------------------------
 
 COMP_TARGETS = ["rest", "chord", "shell", "root5", "pedal", "top", "drone",
-                "deg_root", "deg_third", "deg_fifth", "low", "mid"]
-ARTICS = ["stab", "chug", "sus", "ring", "chuck"]
+                "deg_root", "deg_third", "deg_fifth", "low", "mid", "low2", "pair"]
+ARTICS = ["stab", "chug", "sus", "ring", "chuck", "cut", "long"]
+OWN_ARTIC_PCT = {"cut": 100, "long": 250}  # of a step; not in the private table
 CATEGORIES = ["keys_or_synth", "placement_only", "drop"]
 BASS_KINDS = {"pattern": 0}
 BASS_GENERATORS = {"walking": 1, "soul_counterline": 2}
@@ -69,7 +71,8 @@ TIERS = ["sparse", "groove", "full"]
 LANE_KINDS = ["lane2", "stab"]
 ENERGIES = ["chill", "groove", "drive"]
 DRUM_VOICES = ["kick", "snare", "snare_xstick", "hh_closed", "hh_open", "hh_pedal",
-               "ride", "crash", "tom_low", "tom_mid", "tom_hi", "tom_floor"]
+               "ride", "crash", "tom_low", "tom_mid", "tom_hi", "tom_floor",
+               "clap", "shaker", "cowbell", "conga_hi", "conga_low", "conga_slap", "clave", "tambourine"]
 DRUM_HITS = ".angx"
 DRUM_FILLS = [None, "rock_tom", "funk_snare", "jazz_tom"]
 NOTE_PC = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
@@ -275,7 +278,7 @@ def comp_step(x) -> int:
         t = {"R": "deg_root", "3": "deg_third", "5": "deg_fifth"}.get(d)
         if t is None:
             fail(f"unknown degree target {x!r}")
-    tgt = index_of(COMP_TARGETS, t, "comp target")
+    tgt = ARP_TARGET if t == "arp" else index_of(COMP_TARGETS, t, "comp target")
     art = index_of(ARTICS, x["a"], "articulation")
     acc = 1 if x.get("acc") else 0
     return tgt | (art << 4) | (acc << 7)
@@ -294,6 +297,10 @@ def bass_step(x) -> tuple[int, int]:
         flags |= 4
     if x.get("hold"):
         flags |= 8
+    if x.get("tie"):
+        flags |= 16
+    if x.get("pedal"):
+        flags |= {"tonic": 32, "fifth": 64}[x["pedal"]]
     return (iv, flags)
 
 
@@ -360,6 +367,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
         feels_dir = folder
     if feels_dir is not None:
         stage2, o.report = drum_feels.load(feels_dir, comp, bass, drums, arr, list(styles), o.new)
+        o.fills = written_fills.build(stage2, stage2.fill_pool, o.report)
         if o.report.errors:
             return o
         comp = {**comp, **stage2.comp}
@@ -408,8 +416,9 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
             flags |= 2
         if v.get("line"):
             flags |= 8
+        flags |= 16 * bool(v.get("parallel")) | 32 * bool(v.get("constant"))
         rows.append((k, label_of(v, k), len(pool), int(v["div"]), int(v["bars"]), steps,
-                     len(grids) - 1, cat, flags))
+                     len(grids) - 1, cat, flags, int(v.get("octave", 0))))
         for g in grids:
             pool.extend(comp_step(x) for x in g)
         H.append(f"    {enum_name('SC_BAND_COMP_', k)},")
@@ -421,9 +430,9 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
     C.append("};")
     C.append("")
     C.append("const sc_band_comp_pattern sc_band_comp_patterns[SC_BAND_COMP_COUNT] = {")
-    for (k, label, off, div, bars, steps, nvar, cat, flags) in rows:
+    for (k, label, off, div, bars, steps, nvar, cat, flags, octave) in rows:
         C.append(f"    {{ {c_str(k)}, {c_str(label)}, {off}, {div}, {bars}, {steps}, {nvar}, "
-                 f"{cat}, 0x{flags:02X} }},")
+                 f"{cat}, 0x{flags:02X}, {octave} }},")
     C.append("};")
     C.append("")
     o.table("comp patterns", len(rows), 0)
@@ -556,6 +565,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
 
     # -- drum grooves
     dpool: list[int] = []
+    drolls: dict[int, int] = {}                        # step in the pool -> roll byte
     dlanes: list[tuple[int, int, int, int, int]] = []  # offset, voice, div, steps, vel
     dover: list[tuple[int, int]] = []                  # lane offset, lane count
     drows = []
@@ -590,6 +600,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
             dlanes.append((len(dpool), index_of(DRUM_VOICES, L.voice, "drum voice"), L.div,
                            L.steps, L.vel))
             dtiers.extend([0] * (len(dlanes) - 1 - len(dtiers)) + [L.tiers])
+            drolls.update({len(dpool) + i: r for i, r in enumerate(L.roll) if r})
             dpool.extend(L.bytes())
         return first, len(dlanes) - first
 
@@ -604,7 +615,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
             lo, ln = add_split(g)
             if v is None:
                 v = {"div": g.div, "bars": g.bars, "preSwung": g.pre_swung, "fillFamily": g.family,
-                     "fillEveryBars": (g.fill_every[1] or g.fill_every[2]) if g.family else 0}
+                     "fillEveryBars": g.general_every if g.family else 0}
         bars = int(v.get("bars", 1))
         if not stage2:
             lo, ln = add_lanes(k, v["lanes"], bars)
@@ -751,7 +762,7 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
         elif a == "ring":
             lens.append("SC_BAND_LEN_TO_END")
         else:
-            lens.append(str(round(lf[a] * 100)))
+            lens.append(str(OWN_ARTIC_PCT[a] if a in OWN_ARTIC_PCT else round(lf[a] * 100)))
     vt = artic["velocity_tiers"]
     C.append("const uint8_t sc_band_artic_len_pct[SC_BAND_ARTIC_COUNT] = { " + ", ".join(lens) + " };")
     C.append("const uint8_t sc_band_vel_tier_pct[3] = { "
@@ -791,7 +802,23 @@ def generate(folder: Path, feels_dir: Path | None = None, styles_dir: Path | Non
     }
     if stage2:
         emit_stage2(o, stage2, style_ids, drum_ids, feels, dtiers, comp_ids, bass, bass_ids)
+        lines, counts, size = written_fills.tables(o.fills, drum_ids, DRUM_VOICES, wrap_numbers)
+        C.extend(lines)
+        o.counts.update(counts)
+        o.table("written fills", len(o.fills.defs), size)
+    C.append("const uint8_t sc_band_drum_rolls[SC_BAND_DRUM_POOL] = {")
+    C.extend(wrap_numbers([f"[{k}] = {v}" for k, v in sorted(drolls.items())] or ["0"]))
+    C.append("};")
+    o.table("drum rolls", len(drolls), 0)
     return o
+
+
+def feel_parts(f: dict, comp_ids: list) -> str:
+    second, drag = f.get("second", {}), f.get("drag", {})
+    comp = [comp_ids.index(x) if x else 255 for x in second.get("comp", [None] * 3)]
+    row = [comp, second.get("level", 0), drag.get("chords", [0, 0]), drag.get("bass", [0, 0]),
+           [None, "tonic", "fifth"].index(f.get("drone")), int(f.get("drummer") == "out")]
+    return "{ " + ", ".join(f"{{ {', '.join(map(str, x))} }}" if isinstance(x, list) else str(x) for x in row) + " }"
 
 
 def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers: list,
@@ -817,7 +844,7 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
     for k in drum_ids:
         g = s.grooves[k]
         fl = [n for n, on in (("TIERED", g.marked), ("FLOW", g.flow),
-                              ("CLAVE", g.timeline == "hand"), ("BELL", g.timeline == "time"),
+                              ("CLAVE", g.timeline in ("hand", "clave")), ("BELL", g.timeline == "time"),
                               ("COMPOUND", g.compound), ("BRUSH", g.brush),
                               ("TWO_KICKS", g.double), ("PLAIN", g.plain)) if on]
         bank = f"SC_BAND_BANK_{c_ident(g.bank)}" if g.bank else "SC_BAND_NONE"
@@ -832,10 +859,16 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
     C.extend(wrap_numbers([str(x) for x in lens]))
     C.append("};")
     o.table("bass lengths", len(lens), len(lens))
+    slides = [x for k in bass_ids if bass[k]["kind"] != "gen"
+              for x in bass[k].get("slides", [(0, 0)] * len(bass[k]["grid"]))]
+    C.append("const sc_band_bass_slide sc_band_bass_slides[SC_BAND_BASS_POOL] = {")
+    C.extend(wrap_numbers([f"{{ {a}, {b} }}" for a, b in slides]))
+    C.append("};")
+    o.table("bass slides", len(slides), 2 * len(slides))
     touch = lambda f, x: (f"{{ {', '.join(map(str, f.get('loose' + x, f.get('loose', [255] * 4))))} }}, "
                           f"{f.get('strum' + x, f.get('strum', 255))}")
     some = lambda ids, names: ", ".join(str(ids.index(x)) for x in names) if names else "255, 255, 255"
-    rows, nexts = [], []
+    rows, nexts, parts = [], [], []
     for st in style_ids:
         for f in s.feels.get(st, []):
             at = 255
@@ -852,7 +885,8 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
             rows.append(f"    {{ {c_str(f['name'])}, {style_ids.index(st)}, {feels.index(f['id'])}, "
                         f"{{ {', '.join(map(str, f['bpm']))} }}, {f['swing']}, {f['grid']}, "
                         f"{{ {', '.join(map(str, f['lean']))} }}, "
-                        f"{round(f.get('kitLevel', 1) * 100)}, {touch(f, '')}, {at} }},")
+                        f"{round(f.get('kitLevel', 1) * 100)}, {touch(f, '')}, {at}, {f.get('arp', 0)} }},")
+            parts.append(feel_parts(f, comp_ids))
     n = len(rows)
     C.append("const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT] = {")
     C.extend(rows)
@@ -866,6 +900,9 @@ def emit_stage2(o: Out, s, style_ids: list, drum_ids: list, feels: list, dtiers:
     C.append("};")
     C.append("const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2] = {")
     C.extend(wrap_numbers([f"{{ {', '.join(map(str, s.first.get(st, [0, 0])))} }}" for st in style_ids]))
+    C.append("};")
+    C.append("const sc_band_feel_parts sc_band_style_feel_parts[SC_BAND_STYLE_FEEL_COUNT] = {")
+    C.extend(wrap_numbers(parts))
     C.append("};")
     C.append("")
     o.counts["SC_BAND_FEEL_NEXT_COUNT"] = len(nexts)
@@ -891,20 +928,26 @@ static inline uint8_t sc_band_drum_step_lock(uint8_t s) { return (uint8_t)(s >> 
 enum {
     SC_BAND_INFO_TIERED    = 1 << 0, /* density changes the notes, not only the loudness */
     SC_BAND_INFO_FLOW      = 1 << 1, /* a continuous figure */
-    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand carries a timeline: never edited or leaned */
+    SC_BAND_INFO_CLAVE     = 1 << 2, /* the snare hand, or the clave, carries a timeline: never edited or leaned */
     SC_BAND_INFO_BELL      = 1 << 3, /* the same for the hat or ride hand */
     SC_BAND_INFO_COMPOUND  = 1 << 4, /* 12/8: all three triplets count */
     SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
     SC_BAND_INFO_TWO_KICKS = 1 << 6, /* two kick pedals */
     SC_BAND_INFO_PLAIN     = 1 << 7  /* the plain drummer's: the same bar all the way, no fills */
 };
-/* Two more comp targets, one note of the seat's voicing: its lowest, and the one at count / 2. */
-enum { SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LAST = SC_BAND_T_MID };
+/* More comp targets, notes of the seat's voicing: its lowest, the one at count / 2, the second from
+ * below, and the top with the nearest note a minor third or more under it. */
+enum {
+    SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LOW2, SC_BAND_T_PAIR,
+    SC_BAND_T_LAST = SC_BAND_T_PAIR
+};
+/* And the last there can be, for the fast chip arpeggio: the whole voicing on one voice (sc_arp.h). */
+enum { SC_BAND_T_ARP = 15 };
 
 /* What a groove has beside its lanes. The arrays are per tier. */
 typedef struct sc_band_drum_info {
-    uint8_t fill_every[3]; /* bars from fill to fill, 0 = none; not read yet */
-    uint8_t turn_beats[3]; /* length of a phrase's end, 0 = a pickup; not read yet */
+    uint8_t fill_every[3]; /* bars from fill to fill, 0 = none; read where the groove has written fills */
+    uint8_t turn_beats[3]; /* length of a phrase's end, 0 = a pickup; the same */
     uint8_t bank;          /* sc_band_fill_bank or SC_BAND_NONE; not read yet */
     uint8_t moves;         /* sc_band_move_set or SC_BAND_NONE; not read yet */
     uint8_t flags;         /* SC_BAND_INFO_* */
@@ -923,6 +966,7 @@ typedef struct sc_band_style_feel {
     uint8_t loose_ms[4];  /* chords, bass, section, drums; SC_BAND_NONE: as every style has it */
     uint8_t strum_ms;     /* the same for the chords' strum */
     uint8_t next;         /* into sc_band_feel_nexts, SC_BAND_NONE if it has nothing newer */
+    uint8_t arp_hz;       /* how fast its SC_BAND_T_ARP chords go round (sc_feel.arp_rate), 0 = as the chip */
 } sc_band_style_feel;
 
 /* What a feel becomes with sc_song.drums_next: the same fields, and the parts that differ. */
@@ -937,16 +981,73 @@ typedef struct sc_band_feel_next {
 } sc_band_feel_next;
 
 extern const uint8_t sc_band_drum_lane_tiers[SC_BAND_DRUM_LANE_COUNT]; /* bit per sc_band_tier */
+
+/* A roll: one written hit split into even ones. Bits 0-2 the kind, bits 3-4 the ramp; 0 = a single
+ * hit. Beside sc_band_drum_steps, and above the hit in the edits of a take. */
+typedef enum {
+    SC_BAND_ROLL_NONE = 0, SC_BAND_ROLL_2, SC_BAND_ROLL_3, SC_BAND_ROLL_4, SC_BAND_ROLL_6,
+    SC_BAND_ROLL_3_OVER_2, SC_BAND_ROLL_6_OVER_2, /* over two steps */
+    SC_BAND_ROLL_FLAM, /* a soft stroke just before the hit, by the clock and not on the grid; no ramp */
+    SC_BAND_ROLL_COUNT
+} sc_band_roll;
+enum { SC_BAND_RAMP_FLAT = 0, SC_BAND_RAMP_UP, SC_BAND_RAMP_DOWN };
+extern const uint8_t sc_band_drum_rolls[SC_BAND_DRUM_POOL];
+static inline int sc_band_roll_hits(uint8_t r)
+{
+    static const uint8_t hits[8] = { 1, 2, 3, 4, 6, 3, 6, 2 };
+    return hits[r & 7u];
+}
+static inline int sc_band_roll_steps(uint8_t r) { return (r & 7u) == 5u || (r & 7u) == 6u ? 2 : 1; }
+static inline int sc_band_roll_ramp(uint8_t r)  { return r >> 3 & 3; }
 extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
+
+/* A fill written for the grooves of a style: `beats` long, up to where it lands. What is not in its
+ * lanes is silent, but for the voices in `keeps` and the hand percussion, which play on. */
+enum { SC_BAND_FILL_AUTO = 1, SC_BAND_FILL_TURN = 2, SC_BAND_FILL_PRESS = 4 };
+enum { SC_BAND_GROOVE_FILLS_MAX = 6, SC_BAND_FILL_HITS_MAX = 40 }; /* rolls counted as their hits */
+typedef struct sc_band_fill_def {
+    uint16_t lane_offset; /* into sc_band_fill_lanes */
+    uint16_t keeps;       /* a bit per sc_band_drum_voice */
+    uint8_t  lane_count;  /* 0: silence */
+    uint8_t  beats;       /* 1, 2 or 4 */
+    uint8_t  use;         /* SC_BAND_FILL_* */
+    uint8_t  low;         /* few notes, or a hole */
+    uint8_t  crash;       /* played by himself it lands on one */
+} sc_band_fill_def;
+extern const sc_band_fill_def sc_band_fill_defs[SC_BAND_FILL_DEF_COUNT + 1];
+/* Lanes as those of a groove, `steps` over the fill. A step: bits 0-2 the hit, above them its roll. */
+extern const sc_band_drum_lane sc_band_fill_lanes[SC_BAND_FILL_LANE_COUNT + 1];
+extern const uint8_t sc_band_fill_steps[SC_BAND_FILL_POOL + 1];
+/* The fills of a groove, the preferred one first: `count` numbers from `offset` in sc_band_fill_ids. */
+typedef struct sc_band_groove_fill_list { uint16_t offset; uint8_t count; } sc_band_groove_fill_list;
+extern const sc_band_groove_fill_list sc_band_groove_fills[SC_BAND_DRUM_COUNT];
+extern const uint8_t sc_band_fill_ids[SC_BAND_FILL_ID_COUNT + 1];
+
 /* Length of a bass step's note in tenths of a step; 0 = nine tenths, or to the next note if held.
  * Beside sc_band_bass_steps. */
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
+/* How a bass step's note begins: `len` quarters of a 16th from `from` semitones off its pitch, or from the
+ * pitch of the note before. len 0: on its pitch. Beside sc_band_bass_steps. */
+#define SC_BAND_SLIDE_PREV 127
+typedef struct sc_band_bass_slide { int8_t from; uint8_t len; } sc_band_bass_slide;
+extern const sc_band_bass_slide sc_band_bass_slides[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
 extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
 /* The groove of a style's plain drummer (sc_band_drum_id), SC_BAND_NONE if it has none. */
 extern const uint8_t sc_band_style_plain[SC_BAND_STYLE_COUNT];
 /* The feel a style starts with, by its own number: now, and with sc_song.drums_next. */
 extern const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2];
+
+/* What else a feel brings, beside sc_band_style_feels. */
+typedef struct sc_band_feel_parts {
+    uint8_t second[3];      /* chords pattern of the second part per tier; SC_BAND_NONE: it sits out */
+    uint8_t second_pct;     /* its loudness, percent of the chords' */
+    uint8_t chords_drag[2]; /* how late a bar is played, least and most in ms; 0, 0: the lean counts */
+    uint8_t bass_drag[2];
+    uint8_t drone;          /* the section holds a note too: 0 none, 1 the tonic, 2 the fifth */
+    uint8_t drummer_out;    /* the drummer waits until he is asked for */
+} sc_band_feel_parts;
+extern const sc_band_feel_parts sc_band_style_feel_parts[SC_BAND_STYLE_FEEL_COUNT];
 """
 
 
@@ -970,6 +1071,8 @@ typedef enum {
 } sc_band_target;
 typedef enum {
     SC_BAND_A_STAB = 0, SC_BAND_A_CHUG, SC_BAND_A_SUS, SC_BAND_A_RING, SC_BAND_A_CHUCK,
+    SC_BAND_A_CUT,  /* one step */
+    SC_BAND_A_LONG, /* two and a half, or to the next hit */
     SC_BAND_ARTIC_COUNT
 } sc_band_artic;
 static inline uint8_t sc_band_step_target(uint8_t s) { return (uint8_t)(s & 15u); }
@@ -985,7 +1088,9 @@ enum {
     SC_BAND_PAT_NO_SWING = 1 << 0, /* played straight even in a swung song */
     SC_BAND_PAT_RETARGET = 1 << 1, /* keep the rhythm, re-voice for keys or synth */
     SC_BAND_PAT_DROP     = 1 << 2, /* not meant for keys or synth as written */
-    SC_BAND_PAT_LINE     = 1 << 3  /* a tune of single notes: another take leaves the voicings alone */
+    SC_BAND_PAT_LINE     = 1 << 3, /* a tune of single notes: another take leaves the voicings alone */
+    SC_BAND_PAT_PARALLEL = 1 << 4, /* one shape moved as a block (sc_band_voice_block), no voice leading */
+    SC_BAND_PAT_CONSTANT = 1 << 5  /* and that of the first chord on every root, whatever chord it is */
 };
 
 typedef struct sc_band_comp_pattern {
@@ -997,10 +1102,17 @@ typedef struct sc_band_comp_pattern {
     uint8_t  variants; /* extra grids of `steps` after the main one */
     uint8_t  category; /* sc_band_category */
     uint8_t  flags;    /* SC_BAND_PAT_* */
+    int8_t   octave;   /* played this many octaves from the seat's voicing, as far as its engine goes */
 } sc_band_comp_pattern;
 
 /* Bass step: flags 0 = rest. */
-enum { SC_BAND_B_ON = 1, SC_BAND_B_ACCENT = 2, SC_BAND_B_GHOST = 4, SC_BAND_B_HOLD = 8 };
+enum {
+    SC_BAND_B_ON = 1, SC_BAND_B_ACCENT = 2, SC_BAND_B_GHOST = 4, SC_BAND_B_HOLD = 8,
+    SC_BAND_B_TIE   = 16, /* held, and not struck again while the next note is the same one, tied too */
+    SC_BAND_B_TONIC = 32, /* a pedal: the tonic of the key under any chord; iv is not read */
+    SC_BAND_B_FIFTH = 64, /* a pedal on the fifth of the key */
+    SC_BAND_B_PEDAL = SC_BAND_B_TONIC | SC_BAND_B_FIFTH
+};
 typedef struct sc_band_bass_step { int8_t iv; uint8_t flags; } sc_band_bass_step;
 typedef enum { SC_BAND_GEN_PATTERN = 0, SC_BAND_GEN_WALKING, SC_BAND_GEN_COUNTERLINE } sc_band_bass_gen;
 typedef struct sc_band_bass_figure {
@@ -1084,8 +1196,14 @@ typedef enum {
     SC_BAND_DV_KICK = 0, SC_BAND_DV_SNARE, SC_BAND_DV_XSTICK, SC_BAND_DV_HH_CLOSED,
     SC_BAND_DV_HH_OPEN, SC_BAND_DV_HH_PEDAL, SC_BAND_DV_RIDE, SC_BAND_DV_CRASH,
     SC_BAND_DV_TOM_LOW, SC_BAND_DV_TOM_MID, SC_BAND_DV_TOM_HI, SC_BAND_DV_TOM_FLOOR, /* fills */
-    SC_BAND_DV_COUNT
+    SC_BAND_DV_COUNT, /* the drum set ends here */
+    SC_BAND_DV_CLAP = SC_BAND_DV_COUNT, /* the drummer's own hand */
+    SC_BAND_DV_SHAKER, SC_BAND_DV_COWBELL, SC_BAND_DV_CONGA_HI, SC_BAND_DV_CONGA_LOW,
+    SC_BAND_DV_CONGA_SLAP, SC_BAND_DV_CLAVE, SC_BAND_DV_TAMBOURINE, /* a second player's */
+    SC_BAND_DV_ALL
 } sc_band_drum_voice;
+/* Hand percussion: played by somebody else than the drummer, so it goes on through his fills. */
+#define SC_BAND_IS_PERC(v) ((v) > SC_BAND_DV_CLAP && (v) < SC_BAND_DV_ALL)
 typedef enum {
     SC_BAND_HIT_REST = 0, SC_BAND_HIT_ACCENT, SC_BAND_HIT_NORMAL, SC_BAND_HIT_GHOST,
     SC_BAND_HIT_FEATHER, SC_BAND_HIT_COUNT
@@ -1227,7 +1345,9 @@ def main() -> int:
                         ("STYLE", n["styles"]), ("RECIPE", n["arrangement recipes"]),
                         ("FEEL", n["arrangement feel variants"]), ("DRUM", n["drum grooves"]),
                         ("DRUM_LANES", n["drum lanes"]), ("DRUM_POOL", k["SC_BAND_DRUM_POOL"]),
-                        ("STYLE_FEELS", n["style feels"])):
+                        ("STYLE_FEELS", n["style feels"]), ("FILL", k["SC_BAND_FILL_DEF_COUNT"]),
+                        ("FILL_LANES", k["SC_BAND_FILL_LANE_COUNT"]), ("FILL_POOL", k["SC_BAND_FILL_POOL"]),
+                        ("FILL_IDS", k["SC_BAND_FILL_ID_COUNT"])):
             print(f"#define EXPECT_{name} {v}")
     print(f"wrote {OUT_C.relative_to(ROOT)} and {OUT_H.relative_to(ROOT)}"
           if not args.check else "check only: nothing written")

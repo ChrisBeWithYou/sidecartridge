@@ -14,7 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define STYLES 40
+#define STYLES 64 /* room for more than there are */
 #define STEP   16.0 /* ms: as often as a screen would look */
 
 static const char *const chip_id[SC_ENGINE_COUNT] = { "chip", "fm", "wave", "sid", "quad" };

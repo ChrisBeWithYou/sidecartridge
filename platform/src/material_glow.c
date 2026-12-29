@@ -393,6 +393,22 @@ static void lit_room(gfx *g, const mat_effect *e, const fx_square *q)
     rim_strip(g, pts, 4, -1.5f, 0.0f, off, line);
 }
 
+static void glow_ball(gfx *g, const mat_effect *e, float cx, float cy, float r, uint32_t c, double hit)
+{
+    float pts[32];
+    mat_shape s;
+    circle(cx, cy, r, 16, pts);
+    memset(&s, 0, sizeof s);
+    s.pts = pts;
+    s.n = 16;
+    s.colour = c;
+    s.ground = e->ground;
+    s.hit = hit;
+    s.phase = 1.0;
+    s.keyline = 1;
+    glow_fill(g, &s);
+}
+
 static void glow_space(gfx *g, const mat_effect *e)
 {
     const float u = (float)e->unit;
@@ -407,28 +423,15 @@ static void glow_space(gfx *g, const mat_effect *e)
             glow_dot(g, cx, cy, 0.8f * r, c);
             continue;
         }
-        float pts[32];
-        circle(cx, cy, k ? r : r + 1.0f, 16, pts);
-        mat_shape s;
-        memset(&s, 0, sizeof s);
-        s.pts = pts;
-        s.n = 16;
-        s.colour = c;
-        s.ground = e->ground;
-        s.hit = 0.7 * e->light[k];
-        s.phase = 1.0;
-        s.keyline = 1;
-        glow_fill(g, &s);
+        glow_ball(g, e, cx, cy, k ? r : r + 1.0f, c, 0.7 * e->light[k]);
     }
 }
 
 /* The hill as light that falls off towards its foot, with one bright line along the top. */
-static void glow_tone(gfx *g, const mat_effect *e)
+static void glow_hill(gfx *g, const mat_effect *e, const int high[FX_COLUMNS])
 {
-    int high[FX_COLUMNS];
     table_line l;
     const float u = (float)e->unit, foot = (float)(e->y + FX_UNITS * e->unit);
-    const int gone = fx_tone_heights(e->n, 0, high);
     const uint32_t white = material_mix(e->accent, WHITE, 0.6);
     float low[2 * (FX_COLUMNS + 2)];
     l.n = FX_COLUMNS + 2;
@@ -444,8 +447,27 @@ static void glow_tone(gfx *g, const mat_effect *e)
     line_strip(g, &l, 1.0f, 7.0f, faded(e->accent, 90), faded(e->accent, 0));
     line_strip(g, &l, 1.0f, 2.0f, white, faded(e->accent, 0));
     line_strip(g, &l, -1.0f, 1.0f, white, white);
+}
+
+static void glow_tone(gfx *g, const mat_effect *e)
+{
+    int high[FX_COLUMNS];
+    const float u = (float)e->unit, foot = (float)(e->y + FX_UNITS * e->unit);
+    const int gone = fx_tone_heights(e->n, 0, high);
+    glow_hill(g, e, high);
     for (int i = gone; i < FX_COLUMNS; i += 2)
         glow_dot(g, (float)e->x + (2.0f * (float)i + 1.0f) * u, foot - (float)FX_LEVEL * u, 1.0f, theme_dark.sec);
+}
+
+static void glow_pump(gfx *g, const mat_effect *e)
+{
+    int high[FX_COLUMNS];
+    const float u = (float)e->unit, r = 0.5f * (float)FX_KICK * u;
+    fx_pump_heights(e->n, high);
+    glow_hill(g, e, high);
+    for (int i = 0; i < FX_KICKS; ++i)
+        glow_ball(g, e, (float)e->x + (float)fx_kick_x(i) * u + r, (float)e->y + (float)fx_kick_y(e->n, e->jump) * u + r,
+                  r, e->accent, 0.7 * e->light[0]);
 }
 
 /* Drawn and not baked: this look has no textures. */
@@ -461,6 +483,26 @@ static void glow_effect_small(gfx *g, int which, int on, int x, int y)
         } else {
             gfx_ring(g, fx + 6.5f, fy + 21.0f, 4.5f, 6.5f, 20, body);
         }
+        return;
+    }
+    if (which == FX_PUMP) {
+        static const float dip[7][2] = { { 0, 13 }, { 4, 13 }, { 6, 20 }, { 15, 20 }, { 19, 16 }, { 23, 13 }, { 28, 13 } };
+        float up[14], low[14];
+        for (int i = 0; i < 7; ++i) {
+            up[2 * i] = low[2 * i] = fx + dip[i][0];
+            up[2 * i + 1] = fy + dip[i][1];
+            low[2 * i + 1] = fy + 28.0f;
+        }
+        if (on) {
+            gfx_shade(g, up, low, 7, 0, body, faded(body, 120));
+            gfx_disc(g, fx + 10.5f, fy + 13.5f, 4.5f, 16, tint);
+            return;
+        }
+        for (int i = 0; i < 6; ++i)
+            gfx_line(g, up[2 * i], up[2 * i + 1], up[2 * i + 2], up[2 * i + 3], 2.0f, body);
+        gfx_line(g, fx + 27.0f, fy + 13.0f, fx + 27.0f, fy + 27.0f, 2.0f, body);
+        gfx_line(g, fx + 27.0f, fy + 27.0f, fx + 1.0f, fy + 27.0f, 2.0f, body);
+        gfx_line(g, fx + 1.0f, fy + 27.0f, fx + 1.0f, fy + 13.0f, 2.0f, body);
         return;
     }
     static const float top[7][2] = { { 0, 14 }, { 9, 14 }, { 14, 6 }, { 18, 14 }, { 22, 20 }, { 28, 25 }, { 28, 28 } };
@@ -485,6 +527,8 @@ static void glow_effect(gfx *g, const mat_effect *e)
 {
     if (e->which == FX_SPACE)
         glow_space(g, e);
+    else if (e->which == FX_PUMP)
+        glow_pump(g, e);
     else
         glow_tone(g, e);
 }

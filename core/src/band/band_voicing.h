@@ -56,6 +56,12 @@ void sc_band_voice_lead(int root_pc, const uint8_t *iv, int n, sc_band_template_
 void sc_band_voice_keys(int root_pc, const uint8_t *iv, int n, int bar,
                         sc_band_voicing *out);
 
+/* One shape moved as a block, as if a sampled chord were played up and down the keys: `iv` from the root
+ * up as it is, not folded into an octave, so the same intervals give the same shape on every root. The
+ * root is the one nearest the tonic, which lies from note 52 to 63; a block that reaches past its top comes down
+ * an octave as a whole. */
+void sc_band_voice_block(int root_pc, int tonic_pc, const uint8_t *iv, int n, sc_band_voicing *out);
+
 /* Rootless sustained pad, up to three notes placed just above the comp voicing.
  * `comp` may be NULL or empty. May return no notes if the comp already has them. */
 void sc_band_voice_pad(int root_pc, const uint8_t *iv, int n, const sc_band_voicing *comp,

@@ -10,17 +10,23 @@
  *
  * Threads: the main thread owns SDL events and rendering; the SDL audio thread owns
  * sc_engine_render. MIDI keyboards are read and played on a thread of their own (midi_in.h). It and the
- * main thread both post to the engine, one at a time, through the desk (desk.h).
+ * main thread both post to the engine, one at a time, through the desk (desk.h). The firmware's sound server
+ * is asked about outputs and volume by one more thread (route_watch.h): no program is started from this one.
  */
+#if defined(__linux__)
+#define _POSIX_C_SOURCE 200809L /* clock_gettime, for the benchmark */
+#endif
 #define SDL_MAIN_HANDLED
 #include "app.h"
 #include "chip_order.h"
+#include "style_order.h"
 #include "audio.h"
 #include "band_state.h"
 #include "bindings.h"
 #include "chord_edit.h"
 #include "chord_flip.h"
 #include "desk.h"
+#include "feel_tempo.h"
 #include "follow.h"
 #include "from_top.h"
 #include "sc_bench.h"
@@ -31,10 +37,11 @@
 #include "motion.h"
 #include "hear_fx.h"
 #include "printer.h"
-#include "route.h"
+#include "route_watch.h"
 #include "song_view.h"
 #include "song_worker.h"
 #include "stage_stills.h"
+#include "title_loops.h"
 #include "ui.h"
 #include "sc/sc.h"
 
@@ -43,6 +50,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #ifndef SC_APP_VERSION
 #define SC_APP_VERSION "0.0.0"
@@ -56,9 +64,6 @@
 #define C_WARN  0xFF6B6Bu
 #define C_HOT   0xFFB347u
 
-#define TEMPO_STEP   5.0f
-#define TEMPO_MIN    40.0f
-#define TEMPO_MAX    240.0f
 #define TONE_STEP    0.05f
 #define LIVE_VEL     52000u
 
@@ -71,6 +76,16 @@ typedef struct audition {
     int      by_itself; /* the band plays: it waits for the beat and ends on its own */
     uint64_t until_us;  /* and at least until then */
 } audition;
+
+/* The start screen's cartridges (title_loops.h). Nothing of this is the song the app has: that one lies
+ * under the start screen until START puts the cartridge's band in its place. */
+typedef struct title_play {
+    int        on;                   /* they are heard: there is a sound output, and the setting says so */
+    title_loop loop[SC_ENGINE_COUNT];
+    title_band now;                  /* the band of the one plugged in, or about to be */
+    int        made;                 /* its chip, -1 = none */
+    int        posted;               /* the chip whose band the engine has, -1 = none */
+} title_play;
 
 typedef struct app {
     app_options   opt;
@@ -144,6 +159,7 @@ typedef struct app {
     chord_flip    flip;                      /* the player's own among the chords one can flip through */
     from_top      top;                       /* whether the next song starts from its first chord */
     follow        follow;                    /* whether that and the tempo go along with the style */
+    feel_tempo    feel_tempo;                /* the tempo moved with the feel and is not heard yet */
     float         tempo_next, tempo_played;  /* of the song posted last, and of the one the engine has */
     audition      hear;
     uint32_t      mute_want;                 /* seats asked to be muted live, a bit each. The
@@ -151,10 +167,9 @@ typedef struct app {
     int           fill_held, fill_asked;     /* the fill button is down; a further bar is ordered */
     int           fill_bars;                 /* ordered since it went down */
     uint64_t      fill_us;
-    unsigned      title_on;                  /* chord notes the start screen holds, a bit each */
+    title_play    carts;
     uint32_t      mutes_left;                /* seats whose mute the engine has not taken yet */
     int           mutes_due;                 /* another song: its mutes go to the engine with it */
-    int           last_open;                 /* the last song was opened at the start */
     int           play_due;                  /* the band starts once that song is posted */
     int           hush;                      /* the engine falls silent: nothing is posted before it has */
     uint64_t      hush_us;
@@ -181,13 +196,9 @@ typedef struct app {
 
     int           out_index;     /* -1 = system default, else index in SDL's output list */
     uint64_t      audio_started_us;
-    /* Output routing through the firmware's sound server (see route.h). */
-    int           route_ok;
-    int           route_tries;       /* remaining attempts to move to a USB output */
-    uint64_t      route_next_us;     /* when to try or refresh next */
-    char          route_name[ROUTE_NAME_MAX];
-    char          route_home[ROUTE_NAME_MAX]; /* the default output when the app started */
-    int           route_volume;
+    /* Output routing through the firmware's sound server, and its volume (see route_watch.h). */
+    route_watch   watch;
+    route_state   route;         /* as last heard from it; in a script, what the script says */
 } app;
 
 typedef enum { LIVE_OFF = 0, LIVE_ASKED, LIVE_RUNNING } live_state;
@@ -233,25 +244,37 @@ static void post_played(app *a, uint8_t type, uint8_t seat, uint8_t pitch, uint6
 
 /* Finds the seat that plays the face buttons and the melody, by the rule the prints of single notes
  * have too, or a free seat for a player nobody sees. */
-static void lead_find(app *a)
+static uint8_t lead_seat(const sc_song *song, int *hidden)
 {
-    const sc_seat *s = a->edit.seats;
-    int i = sc_song_melody_seat(&a->edit);
-    a->lead_hidden = i < 0 || s[i].role != SC_SEAT_LEAD;
+    const sc_seat *s = song->seats;
+    int i = sc_song_melody_seat(song);
+    *hidden = i < 0 || s[i].role != SC_SEAT_LEAD;
     for (int k = 0; i < 0 && k < SC_MAX_SEATS; ++k) {
         const int seat = ((int)LIVE_PART + k) % SC_MAX_SEATS;
         if (!s[seat].enabled) i = seat;
     }
-    a->lead = (uint8_t)(i < 0 ? LIVE_PART : i);
-    a->melody_chip = FX_NO_MELODY;
-    if (a->lead_hidden && !s[a->lead].enabled) {
-        sc_seat player;
-        band_lead_make(&a->band, &a->edit, &player);
-        a->melody_chip = player.patch.engine;
-    }
+    return (uint8_t)(i < 0 ? LIVE_PART : i);
 }
 
-/* That player is only in the engine's copy of the song. */
+/* The chip of the melody's player where it is not among the seats, FX_NO_MELODY where it is. */
+static int melody_chip_of(const band_state *b, const sc_song *song)
+{
+    int hidden;
+    const uint8_t seat = lead_seat(song, &hidden);
+    if (!hidden || song->seats[seat].enabled)
+        return FX_NO_MELODY;
+    sc_seat player = song->seats[seat];
+    band_lead_make(b, song, &player);
+    return player.patch.engine;
+}
+
+static void lead_find(app *a)
+{
+    a->lead = lead_seat(&a->edit, &a->lead_hidden);
+    a->melody_chip = melody_chip_of(&a->band, &a->edit);
+}
+
+/* The player of the melody when no lead sits on the Stage is only in the engine's copy of the song. */
 static void lead_hide(const app *a, sc_song *song)
 {
     sc_seat *s = &song->seats[a->lead];
@@ -278,6 +301,16 @@ static const char *lead_sound(const app *a)
         band_lead_make(&a->band, &a->edit, &s);
     const char *name = sc_voice_name(s.patch.engine, sc_seat_voice(&s));
     return name ? name : "";
+}
+
+/* By hand, so many BPM up or down. */
+static void tempo_step(app *a, int steps)
+{
+    const float t = tempo_by_hand(a->edit.tempo_bpm, steps);
+    if (!tempo_differs(t, a->edit.tempo_bpm))
+        return;
+    a->edit.tempo_bpm = t;
+    a->song_dirty = 1;
 }
 
 /* The tempo the band is playing at now: another one waits for the bar line like everything else. */
@@ -325,6 +358,17 @@ static int mute_with_song(void *to, int seat, int on)
     return send_mute(a, seat, on, a->stats.playing ? SC_QUANT_BAR : SC_QUANT_NOW);
 }
 
+/* The engine has taken a slot that was filled for it. */
+static void song_posted(app *a, const sc_song *shown, const band_state *b, float tempo)
+{
+    a->song_pending = 1;
+    a->tempo_next = tempo;
+    a->serial_at_post = a->stats.song_serial;
+    ++a->songs_posted;
+    /* one song is posted at a time and each one is adopted, so the count is its serial */
+    ui_song_posted(&a->ui, shown, a->songs_posted, b->style, b->tier, b->engine, melody_chip_of(b, shown));
+}
+
 /* Posts the edit copy when the previous post has taken effect. */
 static void song_service(app *a)
 {
@@ -335,11 +379,14 @@ static void song_service(app *a)
     if (a->song_pending && a->stats.song_serial != a->serial_at_post) {
         a->song_pending = 0;
         a->tempo_played = a->tempo_next;
+        if (!a->song_dirty)
+            feel_tempo_settled(&a->feel_tempo);
         if (a->stats.playing) /* within a frame of its bar line */
             printf("song: %u is in, the loop is at bar %u beat %u\n", (unsigned)a->stats.song_serial,
                    (unsigned)a->stats.bar + 1u, (unsigned)a->stats.beat + 1u);
         a->next_slot ^= 1; /* the slot before the one now playing is free */
     }
+    if (a->carts.on && ui_title(&a->ui)) return; /* the cartridges have the engine */
     if (!a->song_dirty || a->song_pending || a->live_print || a->hush || !post_now(a)) return;
     sc_song *slot = &a->slots[a->next_slot];
     *slot = a->edit;
@@ -355,14 +402,9 @@ static void song_service(app *a)
             printf("song: %u posted at bar %u beat %u, %s\n", (unsigned)a->songs_posted + 1u, (unsigned)a->stats.bar + 1u,
                    (unsigned)a->stats.beat + 1u, c.from_top ? "from the top" : "the loop keeps its place");
         from_top_posted(&a->top, &a->chords);
-        a->song_pending = 1;
-        a->tempo_next = slot->tempo_bpm;
-        a->serial_at_post = a->stats.song_serial;
         a->song_dirty = 0;
-        ++a->songs_posted;
-        /* one song is posted at a time and each one is adopted, so the count is its serial */
-        ui_song_posted(&a->ui, &a->edit, a->songs_posted, a->band.style, a->band.tier, a->band.engine,
-                       a->melody_chip);
+        a->dirty_us = clock_us(); /* a tempo that is still running is dirty again before the next look */
+        song_posted(a, &a->edit, &a->band, slot->tempo_bpm);
         if (a->mutes_due) /* off as well as on */
             a->mutes_left = (1u << SC_MAX_SEATS) - 1u;
         a->mutes_due = 0;
@@ -392,13 +434,15 @@ static void band_apply(app *a)
     lead_find(a);
     chord_notes_from_demo(a);
     a->song_dirty = 1;
-    printf("band: %s, style %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
-           sc_engine_label((uint8_t)a->band.engine), a->band.style >= 0 ? sc_style_id(a->band.style) : "(demo)", a->band.tier,
+    const char *feel = sc_style_feel_id(a->band.style, a->band.feel);
+    printf("band: %s, style %s, feel %s, tier %d, richness %d, drums %s, take %d, progression %s\n",
+           sc_engine_label((uint8_t)a->band.engine), a->band.style >= 0 ? sc_style_id(a->band.style) : "(demo)",
+           feel ? feel : "-", a->band.tier,
            a->band.rich, drummer_word(&a->band), a->band.take, chord_source_name(a->chords.now.source));
     for (int i = 0; i < FX_COUNT; ++i)
-        printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", i == FX_SPACE ? "space" : "tone",
+        printf("effects: %s %s %d of 100, the style's own %d, song value %d\n", fx_name(i),
                a->band.fx_pick[i] == FX_FOLLOW ? "goes along at" : "set to", fx_now(&a->edit, i), fx_home(&a->edit, i),
-               i == FX_SPACE ? a->edit.space : a->edit.tone);
+               fx_value(&a->edit, i));
     printf("effects: hardware mode %s, %s\n", a->edit.hardware ? "on" : "off", fx_state(&a->edit, a->melody_chip, FX_HARD, 0, a->band.style));
 }
 
@@ -431,6 +475,25 @@ static void band_set_style(app *a, int style)
     band_apply(a);
 }
 
+/* The feel has changed and the tempo was `was`: says so when that moved with it, and nothing when not. */
+static void tempo_say(app *a, float was, int back)
+{
+    const float now = a->edit.tempo_bpm;
+    const char *feel = sc_style_feel_id(a->band.style, a->band.feel);
+    char line[sizeof a->ui.note];
+    const int moved = now < was || now > was;
+    printf("feel: %s, tempo %.0f%s%.0f\n", feel ? feel : "-", (double)was, moved ? " > " : " stays ", (double)now);
+    if (!moved)
+        return;
+    if (back)
+        snprintf(line, sizeof line, "TEMPO BACK TO %.0f", (double)now);
+    else if (!(now < a->feel_tempo.from) && !(now > a->feel_tempo.from)) /* a feel in between was never heard */
+        snprintf(line, sizeof line, "TEMPO STAYS AT %.0f", (double)now);
+    else
+        snprintf(line, sizeof line, "TEMPO GOES TO %.0f TO SUIT THE FEEL", (double)now);
+    ui_say(&a->ui, line);
+}
+
 /* The next chords or the ones before: the row and the Stage's shortcut go the same round. Returns 0 when
  * there are no others. */
 static int chords_flip(app *a, int dir)
@@ -439,6 +502,9 @@ static int chords_flip(app *a, int dir)
         ui_say(&a->ui, a->band.style < 0 ? "PICK A STYLE: IT BRINGS CHORDS" : "THIS STYLE HAS NO OTHER CHORDS");
         return 0;
     }
+    const float was = a->edit.tempo_bpm;
+    feel_tempo_chords(&a->feel_tempo, &a->band, &a->chords, &a->edit.tempo_bpm);
+    tempo_say(a, was, 0);
     follow_mine(&a->follow);
     from_top_new(&a->top);
     band_apply(a);
@@ -462,6 +528,14 @@ static void band_requests(app *a)
                 continue;
             a->band.tier += r.dir;
             break;
+        case REQ_FEEL: { /* the chords stay, and so does who sits where; the tempo if the feel allows it */
+            const float was = a->edit.tempo_bpm;
+            if (!feel_tempo_next(&a->feel_tempo, &a->band, &a->edit.tempo_bpm))
+                continue;
+            follow_tempo(&a->follow, a->edit.tempo_bpm);
+            tempo_say(a, was, 0);
+            break;
+        }
         case REQ_CHORDS:
             if (!chords_flip(a, r.dir))
                 label_slide_reset(&a->ui.pick.chords, 0); /* the name stays put */
@@ -476,8 +550,12 @@ static void band_requests(app *a)
         case REQ_STYLE:
             band_set_style(a, style_step(a->band.style, r.dir));
             continue;
+        case REQ_STYLE_FAMILY:
+            band_set_style(a, style_jump(a->band.style, r.dir));
+            continue;
         case REQ_SOUND:
         case REQ_FAMILY:
+        case REQ_FAMILY_PREV:
         case REQ_CHIP:
         case REQ_STYLE_SOUND: {
             const sc_seat *s = &a->edit.seats[r.seat % SC_MAX_SEATS];
@@ -523,18 +601,8 @@ static int face_index(int b)
 static void output_step(app *a, int dir)
 {
     if (!a->audio_ok) return;
-    if (a->route_ok) {
-        char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX];
-        int cnt = route_list(names), cur = -1;
-        for (int k = 0; k < cnt; ++k)
-            if (!strcmp(names[k], a->route_name)) cur = k;
-        if (cnt > 0) {
-            int nx = ((cur < 0 ? 0 : cur) + (dir > 0 ? 1 : cnt - 1)) % cnt;
-            printf("route: manual step to %s (%s)\n", names[nx],
-                   route_set_default(names[nx]) == 0 ? "ok" : "failed");
-            a->route_tries = 0;
-            a->route_next_us = 0;
-        }
+    if (a->route.available) {
+        route_watch_step(&a->watch, dir);
         return;
     }
     int n = SDL_GetNumAudioDevices(0);
@@ -768,6 +836,33 @@ static void hear_service(app *a)
         hear_end(a);
 }
 
+/* What an edit did to a form, when that is news. */
+static int form_say(app *a, const char *fault_before)
+{
+    char fault[40];
+    chord_form_fault(&a->chords, fault, sizeof fault);
+    const int news = fault[0] && strcmp(fault, fault_before) != 0;
+    if (news)
+        ui_say(&a->ui, fault);
+    return news;
+}
+
+/* Why nothing was done, for what needs no more than a sentence. */
+static const char *refusal(chord_result r)
+{
+    switch (r) {
+    case CHORD_MANY:     return "32 CHORDS IS THE MOST";
+    case CHORD_NOT_BARS: return "A FORM NEEDS WHOLE BARS";
+    case CHORD_SHORT:    return "PARTS NEED 2 BARS OR MORE";
+    case CHORD_OFF_BAR:  return "A PART STARTS ON A BAR LINE";
+    case CHORD_PARTS:    return "8 PARTS IS THE MOST";
+    case CHORD_NO_FORM:  return "NO PARTS YET: SEE FORM OR PART";
+    case CHORD_ONLY:     return "NO OTHER PART HAS THIS LETTER";
+    case CHORD_ALIKE:    return "THEY ARE ALIKE ALREADY";
+    default:             return NULL;
+    }
+}
+
 /* A press on the Chords screen; ui.gesture says which button it was and what was held with it. */
 static void chords_button(app *a, int act, int button)
 {
@@ -775,11 +870,14 @@ static void chords_button(app *a, int act, int button)
     const chord_press *p = &a->ui.gesture;
     const int key = KEY_BUTTON(p->key), up = key == BTN_UP ? 1 : -1;
     chord_result r = CHORD_NOTHING;
-    const int whole = act == ACT_VALUE && e->on_key && e->column == KEY_BARS;
-    char line[sizeof a->ui.note], was[24], is[24];
+    const int change = act == ACT_VALUE || act == ACT_AUTO;
+    const int whole = change && e->on_key && e->column == KEY_BARS, form = change && e->on_key && e->column == KEY_FORM;
+    const int part = change && !e->on_key && e->column == COL_PART;
+    char line[sizeof a->ui.note], was[24], is[24], fault[40];
     sc_chord heard;
     memset(&heard, 0, sizeof heard);
     bars_text(chord_edit_bars16(e), was, sizeof was);
+    chord_form_fault(e, fault, sizeof fault);
 
     switch (act) {
     case ACT_PLACE:
@@ -792,6 +890,7 @@ static void chords_button(app *a, int act, int button)
             ui_say(&a->ui, r == CHORD_LONG ? "32 BARS IS THE MOST" : "LOOP FULL: MOVE THE CURSOR TO REPLACE");
         else
             band_apply(a);
+        form_say(a, fault);
         hear_chord(a, &heard, key); /* the face button, also when a late direction coloured it */
         return;
     case ACT_SLOT:     chord_move(e, key); return;
@@ -802,10 +901,14 @@ static void chords_button(app *a, int act, int button)
     case ACT_UNDO:
     case ACT_REDO: {
         const int swap = chord_step_whole(e, act == ACT_REDO);
+        const float tempo = a->edit.tempo_bpm;
+        feel_tempo_undo(&a->feel_tempo, &a->band, e, act == ACT_REDO, &a->edit.tempo_bpm);
         if (act == ACT_UNDO ? chord_undo(e) : chord_redo(e)) {
             from_top_back(&a->top, e, swap, a->ui.sheet.kind != SHEET_CHORDS); /* the list, or writing */
             hear_end(a);
+            tempo_say(a, tempo, act == ACT_UNDO);
             band_apply(a);
+            form_say(a, fault);
         } else {
             ui_say(&a->ui, act == ACT_UNDO ? "NOTHING TO UNDO" : "NOTHING TO REDO");
         }
@@ -816,6 +919,7 @@ static void chords_button(app *a, int act, int button)
         if (r == CHORD_DONE) {
             hear_end(a);
             band_apply(a);
+            form_say(a, fault);
             return;
         }
         break;
@@ -824,6 +928,7 @@ static void chords_button(app *a, int act, int button)
     case ACT_HALF:  r = chord_detail_half(e, up); break;
     case ACT_AUTO:  r = chord_detail_reset(e); break;
     case ACT_COPY:  r = chord_detail_copy(e); break;
+    case ACT_COPY_PART: r = chord_part_copy(e); break;
     default: return;
     }
     if (r == CHORD_NO_SLOT)
@@ -836,9 +941,26 @@ static void chords_button(app *a, int act, int button)
         snprintf(line, sizeof line, "CHORD %d CAN'T BE HALVED", chord_edit_odd(e) + 1);
         ui_say(&a->ui, line);
     }
+    if (refusal(r))
+        ui_say(&a->ui, refusal(r));
     if (r != CHORD_DONE)
         return;
     band_apply(a);
+    if (form_say(a, fault) && (whole || part)) /* the marks are kept, the band plays without a form */
+        return;
+    if (act == ACT_COPY_PART) {
+        snprintf(line, sizeof line, "ALL %c LIKE THIS NOW", 'A' + chord_part_letter(e) - 1);
+        ui_say(&a->ui, line);
+        return;
+    }
+    if (part)
+        return;
+    if (form) { /* the new length with it: a loop may have grown */
+        form_text(e->now.chord, e->now.count, 0, line, sizeof line);
+        text_caps(line);
+        ui_say(&a->ui, line);
+        return;
+    }
     if (whole) { /* the same chords: nothing new to hear */
         bars_text(chord_edit_bars16(e), is, sizeof is);
         snprintf(line, sizeof line, "%s > %s", was, is);
@@ -899,6 +1021,7 @@ static void song_take_over(app *a, const song_doc *d)
 {
     hear_end(a);
     band_from_doc(d, &a->band, &a->chords, &a->edit, &a->mute_want);
+    feel_tempo_settled(&a->feel_tempo);
     follow_mine(&a->follow);
     flip_from_doc(&a->flip, &a->chords, d);
     flip_look(&a->flip, &a->chords, a->band.style);
@@ -955,7 +1078,7 @@ static void song_begin(app *a, begin_kind kind, int engine)
     a->band.style = style;
     if (styled) { /* as it was written: its key, a feel it suits, its tempo */
         if (style == own.style)
-            a->band.feel = own.feels[0];
+            band_set_feel(&a->band, own.feels[0]);
         chord_load_with_style(&a->chords, prog, own.key_root);
         tempo = (float)(style == own.style ? sc_style_prog_tempo(prog, a->band.feel, false) : own.tempo_bpm);
     } else if (prog >= 0) {
@@ -967,6 +1090,7 @@ static void song_begin(app *a, begin_kind kind, int engine)
     }
     a->chords.undos = 0; /* that is how it begins */
     a->edit.tempo_bpm = tempo;
+    feel_tempo_settled(&a->feel_tempo);
     a->mute_want = 0;
     a->mutes_due = 1;
     session_adopt(&a->songs, "", "", 0);
@@ -1079,8 +1203,7 @@ static void songs_job_fill(app *a, const song_order *o)
 static void songs_begin(app *a, last_song last, int fresh, int title)
 {
     const song_job *j = &a->worker.job;
-    a->last_open = last == LAST_FOUND && !fresh;
-    if (a->last_open) {
+    if (last == LAST_FOUND && !fresh) {
         session_adopt(&a->songs, j->info.file, j->info.name, j->report.warnings > 0);
         song_take_over(a, &j->doc);
     } else {
@@ -1095,6 +1218,8 @@ static void songs_begin(app *a, last_song last, int fresh, int title)
 static void title_begin(app *a, last_song last, int saved, int chip)
 {
     title_chips(&a->ui.title, chip, a->band.engine);
+    a->ui.title.music = a->carts.on;
+    a->carts.made = a->carts.posted = -1;
     title_offer(&a->ui.title, a->songs.file[0] != 0, saved);
     if (last == LAST_BROKEN)
         ui_say(&a->ui, "YOUR LAST SONG CANNOT BE READ");
@@ -1150,6 +1275,7 @@ static void songs_done(app *a)
         song_take_over(a, &j->doc);
         ui_show(&a->ui, SCREEN_STAGE);
         if (ui_title(&a->ui)) { /* picked over the start screen: go */
+            ui_cartridge(&a->ui, NULL, -1, 0, 0);
             title_leave(&a->ui.title, (double)(clock_us() - a->ui.t0_us) / 1000.0,
                         a->band.engine); /* its own cartridge comes in */
             play_begin(a);
@@ -1267,6 +1393,9 @@ static void sheet_choose(app *a)
         } else {
             chord_load(&a->chords, l.source);
         }
+        const float was = a->edit.tempo_bpm;
+        feel_tempo_chords(&a->feel_tempo, &a->band, &a->chords, &a->edit.tempo_bpm);
+        tempo_say(a, was, 0);
         follow_mine(&a->follow);
         from_top_new(&a->top);
         band_apply(a);
@@ -1318,8 +1447,8 @@ static void print_log_asked(const app *a)
            (double)plan->tempo_bpm, (unsigned long long)plan->preroll_frames,
            (unsigned long long)plan->loop_frames, (unsigned)plan->loops, (unsigned)plan->seats,
            (unsigned)a->mute_want, (unsigned)a->stats.live_mutes);
-    printf("print:   space %d (song value %d), tone %d (song value %d)\n", fx_now(&a->print_song, FX_SPACE),
-           a->print_song.space, fx_now(&a->print_song, FX_TONE), a->print_song.tone);
+    for (int i = 0; i < FX_COUNT; ++i)
+        printf("print:   %s %d (song value %d)\n", fx_name(i), fx_now(&a->print_song, i), fx_value(&a->print_song, i));
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const sc_seat *s = &a->print_song.seats[i];
         if (s->enabled || s->print)
@@ -1594,15 +1723,156 @@ static void print_service(app *a)
     }
 }
 
-/* title_sound: the first chord's tones, one after another, when the cartridge sits. */
-static void title_sound(app *a)
+/* ---- The start screen's cartridges ------------------------------------------------ */
+
+#define CART_AHEAD_MS 60.0 /* a band is posted this long before its cartridge sits, for the frame it sits on.
+                              Less than SC_CMD_AHEAD_MS, more than a frame and a buffer */
+
+/* Once, when the app starts. A style or a progression that was asked for is on every chip. */
+static void carts_draw(app *a)
 {
-    const unsigned want = a->opt.title_sound ? ui_title_notes(&a->ui) : 0u;
-    const int seat = sc_song_find_seat(&a->edit, SC_SEAT_CHORDS);
-    for (int i = 0; i < 4 && want != a->title_on && seat >= 0; ++i)
-        if (((want ^ a->title_on) >> i) & 1u)
-            post_live(a, (want >> i) & 1u ? SC_CMD_NOTE_ON : SC_CMD_NOTE_OFF, (uint8_t)seat, a->chord_notes[i]);
-    a->title_on = want;
+    title_play *c = &a->carts;
+    const app_options *o = &a->opt;
+    const uint32_t seed = o->title_seed >= 0 ? (uint32_t)o->title_seed
+                                             : (uint32_t)time(NULL) ^ (uint32_t)SDL_GetPerformanceCounter();
+    int lines;
+    const title_line *line = title_lines(&lines);
+    const uint64_t t = clock_us();
+    title_loops_draw(line, lines, seed, c->loop);
+    printf("title: drawn with seed %u in %.2f ms\n", (unsigned)seed, (double)(clock_us() - t) / 1000.0);
+    const int style = o->style[0] ? style_find(o->style) : -1, prog = o->progression[0] ? chord_source_find(o->progression) : -1;
+    sc_style_prog own = { 0 };
+    const int styled = prog >= 0 && sc_style_prog_info(prog, &own);
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e) {
+        title_loop *l = &c->loop[e];
+        if (style >= 0 || prog >= 0) {
+            l->style = style >= 0 ? style : styled ? own.style : style_find(READY_STYLE);
+            l->feel = styled && own.style == l->style ? own.feels[0] : 0;
+            l->prog = prog >= 0 ? prog : sc_style_prog_opening(l->style, 0);
+            l->tempo = prog >= 0 && !styled ? 0.0f : styled && own.style != l->style ? (float)own.tempo_bpm
+                                                   : (float)sc_style_prog_tempo(l->prog, l->feel, false);
+        }
+        printf("title: %s has %s, feel %s, %s, %.0f bpm\n", sc_engine_label((uint8_t)e), sc_style_id(l->style),
+               sc_style_feel_id(l->style, l->feel), chord_source_name(l->prog), (double)l->tempo);
+    }
+    c->made = c->posted = -1;
+}
+
+static void cart_make(app *a, int chip)
+{
+    title_play *c = &a->carts;
+    const uint64_t t = clock_us();
+    title_band_make(&c->loop[chip], chip, a->opt.lineup, &c->now);
+    if (a->opt.progression[0])
+        follow_mine(&c->now.follow); /* somebody picked it */
+    c->made = chip;
+    ui_cartridge(&a->ui, &c->now.song, c->now.band.style, c->now.band.tier, chip);
+    printf("title: the band of %s is made, %.2f ms\n", sc_engine_label((uint8_t)chip), (double)(clock_us() - t) / 1000.0);
+}
+
+/* The band goes to the engine: from the next bar line on, or from `frame` on, whatever plays there. */
+static void cart_post(app *a, int at_bar, uint64_t frame)
+{
+    title_play *c = &a->carts;
+    sc_song *slot = &a->slots[a->next_slot];
+    sc_seat *s;
+    sc_cmd cmd;
+    int hidden;
+    *slot = c->now.song;
+    s = &slot->seats[lead_seat(slot, &hidden)];
+    if (hidden && !s->enabled) /* as lead_hide(): the engine's song is START's to the last byte */
+        band_lead_make(&c->now.band, slot, s);
+    sc_song_compile(slot);
+    memset(&cmd, 0, sizeof cmd);
+    cmd.type = SC_CMD_SONG;
+    cmd.from_top = 1;
+    cmd.frame = frame;
+    cmd.u.song = slot;
+    if (!post(a, &cmd))
+        return; /* again next frame */
+    if (!at_bar) {
+        memset(&cmd, 0, sizeof cmd);
+        cmd.type = SC_CMD_PLAY;
+        cmd.frame = frame;
+        post(a, &cmd);
+    }
+    song_posted(a, &c->now.song, &c->now.band, slot->tempo_bpm);
+    a->ui.cart.serial = a->songs_posted;
+    c->posted = c->made;
+    printf("title: %u posted, %s on %s, %s\n", (unsigned)a->songs_posted, sc_style_id(c->now.band.style),
+           sc_engine_label((uint8_t)c->made), at_bar ? "for the bar line" : "for when it sits");
+}
+
+/* The cartridges fall silent: the notes end, and an echo rings out. */
+static void carts_stop(app *a)
+{
+    if (a->carts.posted < 0)
+        return;
+    post_simple(a, SC_CMD_STOP);
+    a->carts.posted = -1;
+    title_silent(&a->ui.title, ui_now(&a->ui));
+}
+
+/* Keeps the band of the cartridge that is plugged in playing. */
+static void carts_service(app *a)
+{
+    title_play *c = &a->carts;
+    const title_state *t = &a->ui.title;
+    const double now = ui_now(&a->ui), seat = title_seat(t);
+    if (!ui_title(&a->ui))
+        return;
+    const int chip = title_wants(t, now);
+    if (c->made != chip)
+        cart_make(a, chip);
+    if (!c->on || a->hush || a->song_pending || a->ui.sheet.kind || c->posted == chip)
+        return;
+    if (c->posted >= 0 && !t->stopped) {
+        cart_post(a, 1, 0);
+    } else if (seat >= 0.0 && now >= seat - CART_AHEAD_MS) {
+        const uint64_t frame = ui_frame_heard_at(&a->ui, seat);
+        cart_post(a, 0, seat > now && frame > a->stats.frames_rendered ? frame : 0);
+    }
+}
+
+/* START: what the cartridge plays is the song now, and it is still the app's. If it is heard already, it
+ * simply goes on. */
+static void cart_take(app *a)
+{
+    title_play *c = &a->carts;
+    const int chip = a->ui.title.chip, plays = c->on && c->posted == chip;
+    if (c->made != chip)
+        cart_make(a, chip);
+    hear_end(a);
+    a->band = c->now.band;
+    a->chords = c->now.chords;
+    a->follow = c->now.follow;
+    a->edit = c->now.song;
+    flip_new(&a->flip);
+    flip_look(&a->flip, &a->chords, a->band.style);
+    feel_tempo_settled(&a->feel_tempo);
+    a->mute_want = a->mutes_left = 0;
+    a->mutes_due = !plays;
+    session_adopt(&a->songs, "", "", 0);
+    session_loose(&a->songs); /* to play with; SAVE makes a song of it */
+    lead_find(a);
+    chord_notes_from_demo(a);
+    printf("title: START takes %s on %s, feel %s, %s, %.0f bpm, %s at bar %u beat %u\n", sc_style_id(a->band.style),
+           sc_engine_label((uint8_t)a->band.engine), sc_style_feel_id(a->band.style, a->band.feel),
+           chord_source_name(a->chords.now.source), (double)a->edit.tempo_bpm, plays ? "which plays on" : "which begins",
+           (unsigned)a->stats.bar + 1u, (unsigned)a->stats.beat + 1u);
+    if (plays) {
+        from_top_posted(&a->top, &a->chords);
+        a->song_dirty = a->play_due = 0;
+        a->transport_playing = 1;
+        a->ui.title.heard = 1;
+        c->posted = -1;
+        return;
+    }
+    carts_stop(a);
+    a->ui.cart.serial = a->songs_posted + 1u;
+    from_top_new(&a->top);
+    a->song_dirty = 1;
+    play_begin(a);
 }
 
 /* Where the chords are written, said once after the first START: a hint bar is easily overlooked. */
@@ -1693,10 +1963,15 @@ static void button_act(app *a, const input_event *e)
         post_simple(a, a->transport_playing ? SC_CMD_PLAY : SC_CMD_STOP);
         break;
     case ACT_BEGIN: /* any button of the start screen */
-        title_sound(a); /* its notes end first */
         if (a->guide_held && e->button == BTN_START) {
             a->running = 0;
             break;
+        }
+        if (a->ui.title.choice != TITLE_START && a->ui.title.choice != TITLE_EXIT) {
+            carts_stop(a);
+            a->song_dirty = 1; /* the engine has a cartridge's song */
+            if (a->ui.title.choice != TITLE_LOAD)
+                ui_cartridge(&a->ui, NULL, -1, 0, 0);
         }
         switch (a->ui.title.choice) {
         case TITLE_LOAD:
@@ -1709,10 +1984,7 @@ static void button_act(app *a, const input_event *e)
             song_begin_blank(a, a->ui.title.chip);
             break;
         case TITLE_START:
-            /* the last song lies under the start screen; it stays as it is */
-            if (a->last_open || a->ui.title.chip != a->band.engine)
-                song_begin(a, BEGIN_READY, a->ui.title.chip);
-            play_begin(a);
+            cart_take(a); /* the last song lay under the start screen; its file stays as it is */
             write_tip(a);
             break;
         default:
@@ -1729,14 +2001,12 @@ static void button_act(app *a, const input_event *e)
             songs_ask(a, ASK_RESTORE, NULL);
         break;
     case ACT_TEMPO_UP:
-    case ACT_TEMPO_DOWN: {
-        float t = a->edit.tempo_bpm + (act == ACT_TEMPO_UP ? TEMPO_STEP : -TEMPO_STEP);
-        if (t < TEMPO_MIN) t = TEMPO_MIN;
-        if (t > TEMPO_MAX) t = TEMPO_MAX;
-        a->edit.tempo_bpm = t;
-        a->song_dirty = 1;
+    case ACT_TEMPO_DOWN: /* held on, it runs: ui_tempo_run() */
+        if ((a->input.mask >> BTN_UP) & (a->input.mask >> BTN_DOWN) & 1u)
+            break;
+        tempo_step(a, act == ACT_TEMPO_UP ? 1 : -1);
+        feel_tempo_settled(&a->feel_tempo); /* by hand */
         break;
-    }
     case ACT_LESS:
     case ACT_MORE: {
         if (a->band.style >= 0) { /* with a band: density tier */
@@ -1753,10 +2023,11 @@ static void button_act(app *a, const input_event *e)
         break;
     }
     case ACT_STYLE_PREV:
-    case ACT_STYLE_NEXT:
-        band_set_style(a, step_wrap(a->band.style, act == ACT_STYLE_NEXT ? 1 : -1, -1,
-                                    sc_style_count() - 1));
+    case ACT_STYLE_NEXT: { /* with one stop more: no style */
+        const int to = step_wrap(style_place(a->band.style), act == ACT_STYLE_NEXT ? 1 : -1, -1, sc_style_count() - 1);
+        band_set_style(a, to < 0 ? -1 : style_at(to));
         break;
+    }
     case ACT_OUT_PREV: output_step(a, -1); break;
     case ACT_OUT_NEXT: output_step(a, 1); break;
     case ACT_TAKE: /* lands at the next bar */
@@ -1777,22 +2048,32 @@ static void button_act(app *a, const input_event *e)
         ui_say(&a->ui, a->band.drums == DRUMMER_OUT ? "DRUMMER OUT"
                        : a->band.drums == DRUMMER_PLAIN ? "PLAIN DRUMMER: NO FILLS" : "DRUMMER IN");
         break;
-    case ACT_FLIP:
+    case ACT_FLIP: {
+        const float was = a->edit.tempo_bpm;
         if (chords_flip(a, 1)) { /* until it is heard the Stage says NEXT before it */
-            char line[48];
-            snprintf(line, sizeof line, "%.40s", flip_name(&a->flip, &a->chords));
+            const float now = a->edit.tempo_bpm;
+            char line[sizeof a->ui.note];
+            int n = snprintf(line, sizeof line, "%.40s", flip_name(&a->flip, &a->chords));
+            if (now < was || now > was)
+                snprintf(line + n, sizeof line - (size_t)n, ", TEMPO %.0f", (double)now);
             ui_say(&a->ui, line);
         }
         break;
-    case ACT_FLIP_BACK:
+    }
+    case ACT_FLIP_BACK: {
+        const float was = a->edit.tempo_bpm;
+        if (chord_flipped(&a->chords))
+            feel_tempo_undo(&a->feel_tempo, &a->band, &a->chords, 0, &a->edit.tempo_bpm);
         if (!chord_flip_back(&a->chords)) {
             ui_say(&a->ui, "NOTHING FLIPPED");
             break;
         }
+        tempo_say(a, was, 1);
         from_top_back(&a->top, &a->chords, 1, 0);
         follow_mine(&a->follow);
         band_apply(a);
         break;
+    }
     case ACT_LIST:     list_open(a, SHEET_CHORDS); break;
     case ACT_TEST_PREV:
     case ACT_TEST_NEXT:
@@ -1941,40 +2222,12 @@ static int video_open(app *a)
     return 0;
 }
 
-/* Moves to a USB output when one shows up, and keeps the readout's output line fresh. */
-static void route_service(app *a, uint64_t now)
+/* What the sound server's thread has found out. */
+static void route_service(app *a)
 {
-    if (!a->route_ok) return;
-    if (ui_title(&a->ui) && a->route_tries == 0) {
-        /* Asking the sound server takes a while: not while the title shows, and not on the frame that
-         * leaves it either, so the next look is a full interval after its last frame. */
-        a->route_next_us = now + 2000000u;
-        return;
-    }
-    if (now < a->route_next_us) return;
-    a->route_next_us = now + (a->route_tries > 0 ? 700000u : 2000000u);
-    if (a->route_tries > 0) {
-        char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
-        int cnt = route_list(names);
-        route_get_default(cur, sizeof cur);
-        --a->route_tries;
-        for (int k = 0; k < cnt; ++k) {
-            if (!route_is_usb(names[k])) continue;
-            if (strcmp(names[k], cur) != 0)
-                printf("route: USB output %s found, making it the default (%s)\n", names[k],
-                       route_set_default(names[k]) == 0 ? "ok" : "failed");
-            else
-                printf("route: USB output %s is already the default\n", names[k]);
-            a->route_tries = 0;
-            break;
-        }
-    }
-    char cur[ROUTE_NAME_MAX];
-    if (route_get_default(cur, sizeof cur) == 0) {
-        if (strcmp(cur, a->route_name) != 0) printf("route: output is now %s\n", cur);
-        strcpy(a->route_name, cur);
-    }
-    a->route_volume = route_default_volume();
+    route_state *r = &a->route;
+    if (route_watch_take(&a->watch, r))
+        ui_volume(&a->ui, &r->volume, r->output);
 }
 
 /* The buttons of this screen, as many as fit in the rows from r down. */
@@ -2027,13 +2280,14 @@ static void draw_hud(app *a)
         double per_ms = au->period_us / 1000.0;
         uint32_t ov = a->snap.overruns, late = a->snap.late;
         hud_text(h, 0, r++, C_LABEL, "audio %s: %s", au->driver, au->device_name);
-        if (a->route_ok) {
-            const char *nm = a->route_name;
+        if (a->route.available) {
+            const volume_level *vol = &a->route.volume;
+            const char *nm = a->route.name;
             if (!strncmp(nm, "alsa_output.", 12)) nm += 12;
             size_t len = strlen(nm);
             if (len > 26) nm += len - 26; /* the end of the name tells outputs apart */
-            hud_text(h, 0, r++, a->route_volume >= 0 && a->route_volume < 100 ? C_WARN : C_VALUE,
-                     "out %s %d%%", nm, a->route_volume);
+            hud_text(h, 0, r++, vol->known && !volume_full(vol) ? C_WARN : C_VALUE,
+                     "out %s %d%%%s", nm, vol->known ? vol->high : -1, vol->muted ? " muted" : "");
         }
         hud_text(h, 0, r++, C_VALUE, "%dHz buf %d = %.2fms (x2 %.2f)", au->have.freq,
                  au->have.samples, per_ms, per_ms * 2.0);
@@ -2049,8 +2303,8 @@ static void draw_hud(app *a)
     ++r;
     static const char *modes[] = { "off", "1kHz -12dBFS", "silence" };
     if (st->playing)
-        hud_text(h, 0, r++, C_GOOD, "PLAYING bar %u beat %u  %.0f bpm", st->bar + 1, st->beat + 1,
-                 (double)a->edit.tempo_bpm);
+        hud_text(h, 0, r++, C_GOOD, "PLAYING bar %u beat %u  %.0f bpm%s", st->bar + 1, st->beat + 1,
+                 (double)a->edit.tempo_bpm, tempo_differs(a->edit.tempo_bpm, tempo_now(a)) ? " from the next bar" : "");
     else
         hud_text(h, 0, r++, C_VALUE, "STOPPED  %.0f bpm", (double)a->edit.tempo_bpm);
     {
@@ -2208,6 +2462,10 @@ static int script_service(app *a, script_run *s, double ms)
         uint8_t bytes[MIDI_LINE_BYTES];
         if (midi_line(s->what, bytes) >= 0)
             continue; /* midi_in_play() reads the script too */
+        if (volume_script(s->what, &a->route.volume, &a->route.output)) {
+            ui_volume(&a->ui, &a->route.volume, a->route.output);
+            continue;
+        }
         int w, h;
         if (sscanf(s->what, "size %dx%d", &w, &h) == 2)
             SDL_SetWindowSize(a->win, w, h);
@@ -2278,35 +2536,6 @@ static int self_test_report(app *a)
     return ok ? 0 : 1;
 }
 
-/* Puts the default output back to what it was at the start, if that output still exists. */
-static void route_go_home(const char *home)
-{
-    char names[ROUTE_MAX_OUTPUTS][ROUTE_NAME_MAX], cur[ROUTE_NAME_MAX] = "";
-    int cnt = route_list(names);
-    if (route_get_default(cur, sizeof cur) != 0) cur[0] = '\0';
-    const char *now = *cur ? cur : "unknown";
-    route_home_plan plan = route_plan_home(home, cur, names, cnt);
-    /* The list can be empty or incomplete: it holds a fixed number of names, and listing
-     * can fail. An output missing from it may still exist, so ask for it by name. */
-    if (plan == ROUTE_HOME_GONE && route_exists(home))
-        plan = ROUTE_HOME_SET;
-    switch (plan) {
-    case ROUTE_HOME_SET:
-        printf("route: at exit: default output %s restored to %s\n",
-               route_set_default(home) == 0 ? "was" : "could NOT be", home);
-        break;
-    case ROUTE_HOME_ALREADY:
-        printf("route: at exit: default output is still %s, nothing to restore\n", home);
-        break;
-    case ROUTE_HOME_GONE:
-        printf("route: at exit: %s is not there any more, the sound server keeps %s\n", home, now);
-        break;
-    default:
-        printf("route: at exit: the output at the start was not known, left at %s\n", now);
-        break;
-    }
-}
-
 /* ---- Main ---------------------------------------------------------------------- */
 
 static void print_env(void)
@@ -2339,9 +2568,8 @@ static void pump_events(app *a_)
             printf("audio: output device appeared: %s%s\n", nm ? nm : "(unnamed)",
                    startup ? " (present at start)" : "");
             /* A device plugged in while running takes over the output. */
-            if (a.route_ok && !startup) {
-                a.route_tries = 8; /* the sound server may list it a moment later */
-                a.route_next_us = 0;
+            if (a.route.available && !startup) {
+                route_watch_usb(&a.watch, 8); /* the sound server may list it a moment later */
             } else if (a.audio_ok && !startup && nm) {
                 a.out_index = (int)ev.adevice.which;
                 audio_switch(&a.audio, nm);
@@ -2424,6 +2652,42 @@ static int bench_run(const app_options *o)
     return rc;
 }
 
+/* The processor time this thread has had: without what the system gave to others meanwhile. */
+#if defined(__linux__) && defined(CLOCK_THREAD_CPUTIME_ID)
+static double bench_own_us(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
+    return (double)t.tv_sec * 1.0e6 + (double)t.tv_nsec * 1.0e-3;
+}
+#else
+#define bench_own_us NULL
+#endif
+
+/* --bench-detail: what is in the slowest blocks of it. */
+static int bench_detail_run(const app_options *o)
+{
+    const uint32_t rate = (uint32_t)(o->sample_rate > 0 ? o->sample_rate : 48000);
+    const uint32_t block = (uint32_t)(o->buffer_frames > 0 ? o->buffer_frames : 256);
+    int found = 0;
+    for (int v = 0; v < SC_BENCH_VARIANTS; ++v) {
+        if (strcmp(o->bench_detail, "all") && strcmp(o->bench_detail, sc_bench_name((sc_bench_variant)v)))
+            continue;
+        found = 1;
+        if (!sc_bench_detail((sc_bench_variant)v, rate, block, 20.0, bench_now_us, bench_own_us, stdout)) {
+            fprintf(stderr, "bench: out of memory\n");
+            return 1;
+        }
+    }
+    if (found)
+        return 0;
+    fprintf(stderr, "bench: no band is called that. There are: all");
+    for (int v = 0; v < SC_BENCH_VARIANTS; ++v)
+        fprintf(stderr, ", %s", sc_bench_name((sc_bench_variant)v));
+    fprintf(stderr, "\n");
+    return 2;
+}
+
 int main(int argc, char **argv)
 {
     static app a; /* large; keep it off the stack */
@@ -2445,6 +2709,8 @@ int main(int argc, char **argv)
 
     if (a.opt.bench)
         return bench_run(&a.opt);
+    if (a.opt.bench_detail[0])
+        return bench_detail_run(&a.opt);
     if (a.opt.list_audio) {
         if (SDL_Init(0) != 0) return 1;
         audio_list(a.opt.audio_driver);
@@ -2506,10 +2772,12 @@ int main(int argc, char **argv)
     a.ui.flip = &a.flip;
     a.ui.following = &a.follow.on;
     a.ui.songs_dir = a.opt.songs_dir;
-    title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */
-
     desk_init(&a.desk, &a.melody);
     a.audio_ok = audio_open(&a.audio, &a.opt) == 0;
+    a.carts.on = a.audio_ok && a.opt.title_sound && ui_title(&a.ui);
+    if (ui_title(&a.ui))
+        carts_draw(&a);
+    title_begin(&a, last, saved > 0, a.band.engine); /* the last song's chip, or the setting's */
     if (a.audio_ok) {
         a.desk.audio = &a.audio;
         a.audio.hear = &a.effects;
@@ -2527,12 +2795,8 @@ int main(int argc, char **argv)
         SDL_PauseAudioDevice(a.audio.dev, 0);
         a.audio_started_us = clock_us();
         a.out_index = -1;
-        a.route_ok = !a.opt.self_test && route_available();
-        a.route_tries = a.route_ok ? 1 : 0; /* prefer a USB output already present */
-        a.route_volume = -1;
-        printf("route: sound-server routing %s\n", a.route_ok ? "available" : "not available");
-        if (a.route_ok && route_get_default(a.route_home, sizeof a.route_home) != 0)
-            a.route_home[0] = '\0';
+        if (a.opt.self_test || !route_watch_start(&a.watch))
+            printf("route: sound-server routing not available\n");
     } else {
         fprintf(stderr, "audio: running without sound\n");
     }
@@ -2577,15 +2841,16 @@ int main(int argc, char **argv)
         midi_service(&a);
 
         stats_update(&a, now);
-        route_service(&a, now);
+        route_service(&a);
         band_requests(&a); /* from a direction held on a page */
+        tempo_step(&a, ui_tempo_run(&a.ui, clock_us()));
         hush_service(&a);
         songs_service(&a);
         song_service(&a);
+        carts_service(&a);
         play_service(&a);
         fill_service(&a);
         hear_service(&a);
-        title_sound(&a);
         print_service(&a);
         ui_band band;
         memset(&band, 0, sizeof band);
@@ -2666,8 +2931,7 @@ int main(int argc, char **argv)
     printf("shutting down\n");
     /* The app moves the system's default output (USB audio, the manual step). Put it
      * back, or the firmware stays on that output after the app has gone. */
-    if (a.route_ok)
-        route_go_home(a.route_home);
+    route_watch_stop(&a.watch);
     if (a.audio_ok) {
         desk_lock(&a.desk);
         a.desk.audio = NULL;

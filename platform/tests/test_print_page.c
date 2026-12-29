@@ -124,7 +124,7 @@ static void test_rows(void)
     /* one-shots have AS there: hits start with a file each, notes in one, and each kind keeps its choice */
     for (int turn = 0; turn < 3; ++turn)
         for (p.what = WHAT_DRUM_SHOTS; p.what < WHAT_COUNT; ++p.what) {
-            const int starts = p.what == WHAT_DRUM_SHOTS || p.what == WHAT_EFFECTS;
+            const int starts = p.what == WHAT_DRUM_SHOTS || p.what == WHAT_PERC_SHOTS || p.what == WHAT_EFFECTS;
             const int apart = p.what != WHAT_CHORD_NOTES && (starts != (turn == 1));
             CHECK(!strcmp(print_row_name(&p, PROW_AMOUNT), "AS") && print_page_apart(&p) == apart);
             print_row_value(&p, PROW_AMOUNT, v, sizeof v);
@@ -165,7 +165,7 @@ static void test_summary(void)
     CHECK(!m.ok && m.why[0]);
     for (p.what = WHAT_DRUM_SHOTS; p.what < WHAT_COUNT; ++p.what) { /* one-shots are made all the same */
         print_page_summary(&p, &s, 0xFFu, "soul", 48000, &m);
-        CHECK(m.ok && m.seat[p.what == WHAT_DRUM_SHOTS ? DRUMMER : p.what == WHAT_CHORD_SHOTS ? SC_SEAT_CHORDS
+        CHECK(m.ok && m.seat[p.what == WHAT_DRUM_SHOTS || p.what == WHAT_PERC_SHOTS ? DRUMMER : p.what == WHAT_CHORD_SHOTS ? SC_SEAT_CHORDS
                              : SC_SEAT_LEAD] == IN_PRINT);
     }
 
@@ -595,6 +595,7 @@ static void test_notes(void)
     static const struct { int what; const char *end; } k[] = {
         { WHAT_LOOP, " | 8 bars | 2 loops" }, { WHAT_CHOPS, " | 4 bars | 1 loop | 16 slices" },
         { WHAT_SESSION, " | 32 bars | 8 takes" }, { WHAT_DRUM_SHOTS, " | 16 slices, drum hits" },
+        { WHAT_PERC_SHOTS, " | 8 slices, percussion hits" },
         { WHAT_CHORD_SHOTS, " slices, chord hits" }, { WHAT_LEAD_NOTES, " | 16 slices, lead notes" },
         { WHAT_CHORD_NOTES, " | 8 slices, notes for Fadd9, chord 2" }, { WHAT_EFFECTS, " | 4 slices, riser and fall" },
     };
@@ -850,6 +851,7 @@ static void test_same_as_render(const char *render)
         { WHAT_CHORD_SHOTS, 0, SC_ENGINE_FM, "--print chord-shots --engine fm" },
         { WHAT_CHORD_SHOTS, 1, SC_ENGINE_WAVE, "--print chord-shots --engine wave --space 1" }, /* 1: SPACE up */
         { WHAT_DRUM_SHOTS, 1, SC_ENGINE_FM, "--print drum-shots --engine fm --space 1" },
+        { WHAT_PERC_SHOTS, 0, SC_ENGINE_SID, "--print perc-shots --engine sid" },
         { WHAT_LEAD_NOTES, 0, SC_ENGINE_SID, "--print lead-notes --engine sid" },
         { WHAT_LEAD_NOTES, 1, SC_ENGINE_QUAD, "--print lead-notes --engine quad --space 1" },
         { WHAT_EFFECTS, 0, SC_ENGINE_SID, "--print effect-shots --engine sid" }, /* two files */
@@ -936,6 +938,7 @@ static void test_apart(const char *render)
 {
     static const struct { int what, engine, all, files; const char *folder, *first, *args; } k[] = {
         { WHAT_DRUM_SHOTS, SC_ENGINE_CHIP, 0, 16, "soul_112_Cmaj_drum", "01-kick_112_Cmaj", "--print drum-shots" },
+        { WHAT_PERC_SHOTS, SC_ENGINE_CHIP, 0, 8, "soul_112_Cmaj_perc", "01-clap_112_Cmaj", "--print perc-shots" },
         { WHAT_CHORD_SHOTS, SC_ENGINE_FM, 0, 8, "soul_112_Cmaj_chrd", "01-Am_112_Cmaj", "--print chord-shots --engine fm" },
         { WHAT_LEAD_NOTES, SC_ENGINE_SID, 0, 16, "soul_112_Cmaj_lead", "01-C3_112_Cmaj", "--print lead-notes --engine sid" },
         { WHAT_EFFECTS, SC_ENGINE_CHIP, 0, 8, "soul_112_Cmaj_fx", "01-zap_112_Cmaj", "--print effect-shots" },
@@ -1397,7 +1400,7 @@ static void test_hush(void)
     free(mem);
 }
 
-/* SPACE and TONE as the band page sets them are in the song a print gets, and the file is the one
+/* SPACE, TONE and PUMP as the band page sets them are in the song a print gets, and the file is the one
  * sc_render makes when it is told the same amounts. */
 static void test_effects_printed(const char *render)
 {
@@ -1405,8 +1408,11 @@ static void test_effects_printed(const char *render)
     static save_job a;
     char pa[PRINT_PATH_MAX], cmd[1024];
     uint32_t dry = 0;
-    for (int k = 0; k < 3; ++k) {
-        static const uint8_t picks[3][FX_COUNT] = { { FX_FOLLOW, FX_FOLLOW }, { 5, 2 }, { 0, 6 } };
+    for (int k = 0; k < 4; ++k) {
+        static const uint8_t picks[4][FX_COUNT] = {
+            { FX_FOLLOW, FX_FOLLOW, FX_FOLLOW }, { 5, 2, 3 }, { 0, 6, FX_FOLLOW }, { FX_FOLLOW, FX_FOLLOW, 6 }
+        };
+        static const char *const option[FX_COUNT] = { "space", "song-tone", "pump" };
         print_page p;
         band(&s, "synthwave", SC_ENGINE_FM);
         fx_apply(picks[k], &s);
@@ -1417,7 +1423,9 @@ static void test_effects_printed(const char *render)
         save_job_set(&a, &p, &s, 0, "synthwave", DIR_OUT);
         print_page_song(&s, 0, &live);
         CHECK(a.song.space == s.space && a.song.tone == s.tone && live.space == s.space && live.tone == s.tone);
-        CHECK((s.space != 0 && s.tone != 0) == (k > 0));
+        CHECK(a.song.pump == s.pump && live.pump == s.pump);
+        for (int e = 0; e < FX_COUNT; ++e)
+            CHECK((fx_value(&s, e) != 0) == (picks[k][e] != FX_FOLLOW));
         CHECK(save_job_run(&a) == SAVE_OK);
         path_of(&a, pa, sizeof pa);
         if (k == 0)
@@ -1426,9 +1434,9 @@ static void test_effects_printed(const char *render)
             CHECK(sum_of(pa) != dry);
         int n = snprintf(cmd, sizeof cmd, "\"%s\" --style synthwave --print loop --loops 1 --drums --engine fm -o %s/other.wav",
                          render, DIR_OUT);
-        if (k)
-            snprintf(cmd + n, sizeof cmd - (size_t)n, " --space %.2f --song-tone %.2f",
-                     fx_amount_of(picks[k][FX_SPACE]) / 100.0, fx_amount_of(picks[k][FX_TONE]) / 100.0);
+        for (int e = 0; e < FX_COUNT; ++e)
+            if (picks[k][e] != FX_FOLLOW)
+                n += snprintf(cmd + n, sizeof cmd - (size_t)n, " --%s %.2f", option[e], fx_amount_of(picks[k][e]) / 100.0);
         CHECK(system(cmd) == 0);
         CHECK(same_file(pa, DIR_OUT "/other.wav"));
         remove(pa);

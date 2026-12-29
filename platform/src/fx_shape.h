@@ -5,7 +5,7 @@
 #define SC_FX_SHAPE_H
 
 /* The effects there are, in their order on the page. The row has room for FX_PLACES. */
-typedef enum { FX_SPACE = 0, FX_TONE, FX_COUNT } fx_id;
+typedef enum { FX_SPACE = 0, FX_TONE, FX_PUMP, FX_COUNT } fx_id;
 /* After them on the row, a switch and no amount: hardware mode (sc_hardware.c). It has no pick and no
  * style's own. Its name for the screen is written here and nowhere else, in capitals. */
 #define FX_HARD      FX_COUNT
@@ -55,6 +55,16 @@ double fx_space_since(double step, int k);
  * gets teeth: that is the dirt. Returns the first column beyond the slope's shoulder, from which
  * a dashed line shows what was taken. */
 int    fx_tone_heights(int n, int lift, int out[FX_COLUMNS]);
+
+/* ---- PUMP: the same hill, pressed down wherever a kick lands on it ------------------------- */
+
+#define FX_KICKS 2 /* in the picture: two beats of it */
+#define FX_KICK  8 /* units each way */
+/* Column heights at step n: level, at once down under each kick, and up again before the next. */
+void   fx_pump_heights(int n, int out[FX_COLUMNS]);
+/* Where kick i is. On the beat, `jump` 1, it stands in the dip, and it hangs above it until the next. */
+int    fx_kick_x(int i);
+int    fx_kick_y(int n, double jump);
 
 /* ---- The switch: three players on their floor, close together or as far apart as it goes ---- */
 

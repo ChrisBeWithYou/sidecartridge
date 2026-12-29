@@ -1,10 +1,13 @@
 /* The band plan and its per-step reader. See band_plan.h. */
 #include "band_plan.h"
 
+#include "../sc_arp.h"
 #include "../sc_internal.h"
 #include "band_feel.h"
 #include "band_theory.h"
+#include "sc_chord_model.h"
 
+#include <stddef.h>
 #include <string.h>
 
 #define PIN_LO 60 /* a pinned top note is folded into this range */
@@ -17,6 +20,13 @@
 #define BASS_HI     43 /* top of the bass register in the spec (section 10) */
 #define BASS_LEAP   9  /* widest leap a fold may leave in a walking line */
 #define MIN_HIT_S   0.06
+#define SECOND_LO   60 /* the second part: where it plays when nobody has the chords */
+#define SECOND_HI   86 /* its top, before an octave of its own */
+#define SECOND_FLOOR 48 /* and its lowest place under the chords, clear of the bass */
+#define SECOND_GAP  2  /* semitones between it and the first part */
+#define SECOND_MAX  3  /* notes */
+#define SECOND_MADE 8  /* of its voicings remembered */
+#define DRONE_LO    40 /* the octave of a drone */
 
 enum { STREAM_TURN_KIND = 0x70 };
 
@@ -55,6 +65,11 @@ static int own_fifth(const sc_harmony_frame *f)
 }
 
 /* ---- Voicings -------------------------------------------------------------------- */
+
+static bool same_voicing(const sc_band_voicing *a, const sc_band_voicing *b)
+{
+    return a->count == b->count && !memcmp(a->midi, b->midi, a->count);
+}
 
 static bool insert(sc_band_voicing *v, int note)
 {
@@ -129,6 +144,58 @@ static void pin_top(sc_band_voicing *v, int top, bool rooted, bool lift)
 /* sc_feel.voicing: 0 = default, 1.. = a template, then the keys voicing. */
 #define VOICING_KEYS (SC_BAND_VT_COUNT + 1)
 
+/* What a block is made of: the chord as it is stated in close position, its tensions and what the player
+ * adds an octave higher. */
+static int block_tones(const sc_harmony_frame *f, int richness, uint8_t iv[SC_BAND_MAX_TONES])
+{
+    uint16_t allowed;
+    const int n = chord_tones(f, richness, iv, &allowed);
+    for (int i = 0; i < n; ++i) {
+        bool close = iv[i] >= 10 && !(f->stated_mask & (1u << iv[i])); /* an added seventh */
+        for (int k = 0; k < f->tone_count && k < SC_MAX_CHORD_NOTES; ++k)
+            close = close || (f->tone_iv[k] == iv[i] && f->tone_role[k] != SC_ROLE_TENSION);
+        if (!close)
+            iv[i] = (uint8_t)(iv[i] + 12);
+    }
+    return n;
+}
+
+/* The pattern's shape moves in parallel. A voicing the user picked for the seat comes first. */
+static bool in_blocks(const sc_song *song, int seat)
+{
+    const sc_feel *feel = &song->seats[seat].feel;
+    return (feel->voicing == 0 || feel->voicing > VOICING_KEYS) && feel->pattern >= 1 &&
+           feel->pattern <= SC_BAND_COMP_COUNT &&
+           (sc_band_comp_patterns[feel->pattern - 1].flags & SC_BAND_PAT_PARALLEL);
+}
+
+/* Every chord by itself: nothing leads, so nothing depends on where the loop came from. With
+ * SC_BAND_PAT_CONSTANT all of them have the quality of the first. */
+static void build_blocks(sc_band_plan *plan, const sc_song *song, int seat)
+{
+    const bool constant = sc_band_comp_patterns[song->seats[seat].feel.pattern - 1].flags & SC_BAND_PAT_CONSTANT;
+    const int richness = sc_seat_richness(song, seat);
+    for (int i = 0; i < plan->tl.count; ++i) {
+        const sc_band_window *w = &plan->tl.win[i];
+        const sc_harmony_frame *f = &song->frames[w->slot];
+        sc_band_voicing *v = &plan->seat[seat].voicing[w->slot];
+        if (plan->tl.same && i > 0) {
+            *v = plan->seat[seat].voicing[0];
+            continue;
+        }
+        uint8_t iv[SC_BAND_MAX_TONES];
+        const int n = block_tones(constant ? &song->frames[0] : f, richness, iv);
+        sc_band_voice_block(f->root_pc, song->key_root % 12, iv, n, v);
+        const int top = constant ? -1 : pinned_note(&song->chords[w->slot], f);
+        if (top >= 0) /* one the user pinned is worth more than the shape */
+            pin_top(v, top, true, plan->lift != 0);
+    }
+}
+
+/* With one chord all through, what a bar came to from the voicing before it. One for the even bars and one
+ * for the odd: the keys voicing has two forms. */
+typedef struct led_bar { bool known; sc_band_voicing from, lead, out; } led_bar;
+
 /* One pass over the chords in loop order. `lead` is the voicing before the first chord
  * (count 0: none) and comes back as the last one. */
 static void lead_pass(sc_band_plan *plan, const sc_song *song, int seat, sc_band_voicing *lead)
@@ -142,11 +209,19 @@ static void lead_pass(sc_band_plan *plan, const sc_song *song, int seat, sc_band
                                   : (sc_band_template_id)(choice - 1);
     bool keys = choice == VOICING_KEYS, lift = plan->lift != 0;
     int richness = sc_seat_richness(song, seat);
+    led_bar led[2] = { { .known = false } };
 
     for (int i = 0; i < plan->tl.count; ++i) {
         const sc_band_window *w = &plan->tl.win[i];
         if (w->flags & SC_BAND_WIN_WRAPPED)
             continue;
+        led_bar *const seen = &led[w->slot & 1u];
+        if (plan->tl.same && seen->known && same_voicing(&seen->from, lead)) {
+            *lead = seen->lead;
+            sp->voicing[w->slot] = seen->out;
+            continue;
+        }
+        seen->from = *lead;
         const sc_harmony_frame *f = &song->frames[w->slot];
         uint8_t iv[SC_BAND_MAX_TONES];
         uint16_t allowed;
@@ -169,17 +244,124 @@ static void lead_pass(sc_band_plan *plan, const sc_song *song, int seat, sc_band
         if (choice == 0 && lift && f->bass_iv == 0 && f->family != SC_FAM_POWER)
             filter(&v, f->root_pc, 0xFFEu, top, 3);
         sp->voicing[w->slot] = v;
+        seen->known = true;
+        seen->lead = *lead;
+        seen->out = v;
     }
 }
 
 static void build_voicings(sc_band_plan *plan, const sc_song *song, int seat)
 {
     sc_band_voicing lead = { 0, { 0 } };
+    if (in_blocks(song, seat)) {
+        build_blocks(plan, song, seat);
+        return;
+    }
     lead_pass(plan, song, seat, &lead);
     /* The loop goes round: lead the first chord from the last one, unless the line has
      * drifted away from its register, in which case the top of the form starts afresh. */
     if (lead.count >= 2 && iabs(lead.midi[1] - ANCHOR_CENTER) <= ANCHOR_DRIFT)
         lead_pass(plan, song, seat, &lead);
+}
+
+/* ---- Registers -------------------------------------------------------------------- */
+
+/* Highest note an octave shift may bring a hit to. Over it the pulses of the old chips are thin and
+ * their pitch steps are wide. */
+static int engine_top(uint8_t engine)
+{
+    return engine == SC_ENGINE_CHIP || engine == SC_ENGINE_QUAD ? 91 : engine == SC_ENGINE_FM ? 98 : 96;
+}
+
+static void hit_notes(const sc_band_plan *plan, const sc_band_seat_plan *sp, const sc_harmony_frame *f,
+                      int richness, uint8_t target, uint8_t artic, int slot, sc_band_voicing *out);
+
+/* The step bytes of a comp seat without their accents, each once: what its hits can be. */
+static int kinds_of_hit(const sc_band_seat_plan *sp, uint8_t kind[128])
+{
+    const sc_band_comp_pattern *p = &sc_band_comp_patterns[sp->index];
+    bool seen[128] = { false };
+    int n = 0;
+    for (int i = 0; i < p->steps * (1 + p->variants); ++i)
+        seen[sc_band_comp_steps[p->offset + i] & 0x7Fu] = true;
+    for (int bar = 0; bar < SC_MAX_LOOP_BARS; ++bar)
+        for (int i = 0; i < SC_BAND_COMP_EDITS; ++i)
+            if (sp->take.comp.bar[bar][i].at)
+                seen[sp->take.comp.bar[bar][i].step & 0x7Fu] = true;
+    for (int k = 0; k < 128; ++k)
+        if (seen[k] && sc_band_step_target((uint8_t)k) != SC_BAND_T_REST)
+            kind[n++] = (uint8_t)k;
+    return n;
+}
+
+typedef struct span { int lo, hi; } span; /* lo > hi: nothing */
+
+static void widen(span *s, const sc_band_voicing *v)
+{
+    for (int i = 0; i < v->count; ++i) {
+        s->lo = v->midi[i] < s->lo ? v->midi[i] : s->lo;
+        s->hi = v->midi[i] > s->hi ? v->midi[i] : s->hi;
+    }
+}
+
+static span comp_span(const sc_band_plan *plan, const sc_song *song, int seat, int slot,
+                      const uint8_t *kind, int kinds)
+{
+    span s = { 127, 0 };
+    const sc_band_seat_plan *sp = &plan->seat[seat];
+    for (int k = 0; k < kinds; ++k) {
+        sc_band_voicing v;
+        hit_notes(plan, sp, &song->frames[slot], sc_seat_richness(song, seat),
+                  sc_band_step_target(kind[k]), sc_band_step_artic(kind[k]), slot, &v);
+        widen(&s, &v);
+    }
+    return s;
+}
+
+/* With one chord all through: the first slot in which the hits of a comp seat have the notes they have in
+ * this one. The voicing and whether shells are turned over are all that differs from bar to bar. */
+static int slot_like(const sc_band_plan *plan, int seat, int slot)
+{
+    const sc_band_seat_plan *sp = &plan->seat[seat];
+    int i = plan->tl.same ? 0 : slot;
+    while (i < slot && (!same_voicing(&sp->voicing[i], &sp->voicing[slot]) ||
+                        ((sp->turned >> i ^ sp->turned >> slot) & 1u)))
+        ++i;
+    return i;
+}
+
+/* The octaves a pattern asks for, one amount for the whole loop so that a line keeps its shape, and
+ * fewer where the engine ends or the bass begins. */
+static void build_shift(sc_band_plan *plan, const sc_song *song, int seat)
+{
+    sc_band_seat_plan *sp = &plan->seat[seat];
+    int want = 12 * sc_band_comp_patterns[sp->index].octave;
+    if (want == 0)
+        return;
+    uint8_t kind[128];
+    const int kinds = kinds_of_hit(sp, kind);
+    span all = { 127, 0 };
+    for (int i = 0; i < plan->tl.count; ++i) {
+        const int slot = plan->tl.win[i].slot;
+        if (slot_like(plan, seat, slot) != slot)
+            continue; /* in it already */
+        const span s = comp_span(plan, song, seat, slot, kind, kinds);
+        all.lo = s.lo < all.lo ? s.lo : all.lo;
+        all.hi = s.hi > all.hi ? s.hi : all.hi;
+    }
+    const int top = engine_top(song->seats[seat].patch.engine), floor = plan->lift ? BASS_HI + 1 : 28;
+    while (want > 0 && all.hi + want > top)
+        want -= 12;
+    while (want < 0 && (sp->second || all.lo + want < floor))
+        want += 12;
+    sp->shift = (int8_t)want;
+}
+
+void sc_band_seat_voicing(const sc_band_plan *plan, int seat, int slot, sc_band_voicing *out)
+{
+    *out = plan->seat[seat].voicing[slot];
+    for (int i = 0; i < out->count; ++i)
+        out->midi[i] = (uint8_t)(out->midi[i] + plan->seat[seat].shift);
 }
 
 /* Chord notes the pad has to stay clear of: what the first chords seat plays. */
@@ -190,7 +372,7 @@ static bool chords_voicing(const sc_band_plan *plan, int chords_seat, int slot,
         return false;
     const uint8_t play = plan->seat[chords_seat].play;
     if (play == SC_BAND_PLAY_COMP || play == SC_BAND_PLAY_HOLD) {
-        *out = plan->seat[chords_seat].voicing[slot];
+        sc_band_seat_voicing(plan, chords_seat, slot, out);
     } else {
         memset(out, 0, sizeof *out);
         out->count = plan->placeholder.voice_count[slot];
@@ -199,8 +381,12 @@ static bool chords_voicing(const sc_band_plan *plan, int chords_seat, int slot,
     return out->count > 0;
 }
 
+#define PAD_MADE 4 /* pads remembered, with one chord all through */
+
 static void build_pad(sc_band_plan *plan, const sc_song *song, int seat)
 {
+    struct { sc_band_voicing comp, pad; } made[PAD_MADE];
+    int mades = 0;
     int chords_seat = sc_song_find_seat(song, SC_SEAT_CHORDS);
     int richness = sc_seat_richness(song, seat);
     for (int i = 0; i < plan->tl.count; ++i) {
@@ -208,11 +394,21 @@ static void build_pad(sc_band_plan *plan, const sc_song *song, int seat)
         if (w->flags & SC_BAND_WIN_WRAPPED)
             continue;
         const sc_harmony_frame *f = &song->frames[w->slot];
+        sc_band_voicing comp, pad;
+        bool has_comp = chords_voicing(plan, chords_seat, w->slot, &comp);
+        if (!has_comp)
+            comp.count = 0;
+        const sc_band_voicing clear_of = comp;
+        int k_made = 0;
+        while (k_made < mades && !same_voicing(&made[k_made].comp, &comp))
+            ++k_made;
+        if (k_made < mades) { /* the chords are all that could make a difference */
+            plan->seat[seat].voicing[w->slot] = made[k_made].pad;
+            continue;
+        }
         uint8_t iv[SC_BAND_MAX_TONES];
         uint16_t allowed;
         int n = chord_tones(f, richness, iv, &allowed);
-        sc_band_voicing comp, pad;
-        bool has_comp = chords_voicing(plan, chords_seat, w->slot, &comp);
         sc_band_voice_pad(f->root_pc, iv, n, has_comp ? &comp : NULL, &pad);
         if (pad.count == 0) { /* the comp has them all: its voices above the lowest */
             if (!has_comp)
@@ -233,6 +429,10 @@ static void build_pad(sc_band_plan *plan, const sc_song *song, int seat)
             pad = r;
         }
         plan->seat[seat].voicing[w->slot] = pad;
+        if (plan->tl.same && mades < PAD_MADE) {
+            made[mades].comp = clear_of;
+            made[mades++].pad = pad;
+        }
     }
 }
 
@@ -245,7 +445,7 @@ static void turn_voicings(sc_band_plan *plan, const sc_song *song, int seat)
     const uint32_t seed = song->seats[seat].take_seed;
     const int slots = sc__song_chord_count(song);
     const bool pad = sp->play == SC_BAND_PLAY_PAD;
-    if (!pad && song->seats[seat].feel.voicing != 0)
+    if (!pad && (song->seats[seat].feel.voicing != 0 || in_blocks(song, seat)))
         return;
     const uint32_t turns = sc_band_take_turns(seed, (uint8_t)seat, slots);
     for (int i = 0; i < slots; ++i) {
@@ -268,7 +468,140 @@ static void turn_voicings(sc_band_plan *plan, const sc_song *song, int seat)
     sp->turned = pad ? 0 : turns;
 }
 
+/* ---- The second part ------------------------------------------------------------------ */
+
+/* Up to three tones, by what they tell: with more, the root and then the fifth stay with the others. */
+static int second_tones(const uint8_t *iv, int n, uint8_t out[SC_BAND_MAX_TONES])
+{
+    int k = 0;
+    for (int i = 0; i < n; ++i)
+        if (!(n > SECOND_MAX && iv[i] == 0) && !(n > SECOND_MAX + 1 && iv[i] == 7))
+            out[k++] = iv[i];
+    k = k < SECOND_MAX ? k : SECOND_MAX;
+    for (int i = 1; i < k; ++i) /* low to high */
+        for (int j = i; j > 0 && out[j - 1] > out[j]; --j) {
+            const uint8_t t = out[j];
+            out[j] = out[j - 1];
+            out[j - 1] = t;
+        }
+    return k;
+}
+
+/* The tones in close position from tone `from` up, the first at or above `floor`; those over `ceil` are
+ * left out. */
+static void stack(int root, const uint8_t *iv, int n, int from, int floor, int ceil, sc_band_voicing *v)
+{
+    v->count = 0;
+    for (int k = 0; k < n; ++k) {
+        floor = sc_band_pc_at_or_above(root + iv[(from + k) % n], floor);
+        if (floor > ceil)
+            return;
+        v->midi[v->count++] = (uint8_t)floor++;
+    }
+}
+
+/* Keeps out of the first part's way by rule: on every chord all of its notes are above everything the
+ * first part plays on it, or, where that leaves no room under SECOND_HI, all below. Where neither has
+ * room it rests. Inside that it moves as little as it can from chord to chord, the loop end included.
+ * The first part never looks here, so it is the same with and without it. */
+static void build_second(sc_band_plan *plan, const sc_song *song, int seat)
+{
+    const int first = sc_song_find_seat(song, SC_SEAT_CHORDS), richness = sc_seat_richness(song, seat);
+    const bool comp = first >= 0 && plan->seat[first].play == SC_BAND_PLAY_COMP;
+    uint8_t kind[128];
+    const int kinds = comp ? kinds_of_hit(&plan->seat[first], kind) : 0;
+    int last = -1;
+    span spans[SC_MAX_CHORDS]; /* of the first part, by slot */
+    struct { span s; int last; sc_band_voicing best; } made[SECOND_MADE]; /* with one chord all through */
+    int mades = 0;
+    for (int pass = 0; pass < 2; ++pass)
+        for (int i = 0; i < plan->tl.count; ++i) {
+            const sc_band_window *w = &plan->tl.win[i];
+            if (w->flags & SC_BAND_WIN_WRAPPED)
+                continue;
+            span s = { 127, 0 };
+            sc_band_voicing v, best = { 0, { 0 } };
+            if (comp) {
+                const int like = slot_like(plan, first, w->slot);
+                if (pass == 0 && like == w->slot)
+                    spans[like] = comp_span(plan, song, first, like, kind, kinds);
+                s = spans[like];
+            } else if (first >= 0 && chords_voicing(plan, first, w->slot, &v))
+                widen(&s, &v);
+            int k_made = 0;
+            while (k_made < mades && (made[k_made].last != last || made[k_made].s.lo != s.lo ||
+                                      made[k_made].s.hi != s.hi))
+                ++k_made;
+            if (k_made < mades) {
+                best = made[k_made].best;
+                last = best.count ? best.midi[0] : last;
+                plan->seat[seat].voicing[w->slot] = best;
+                continue;
+            }
+            const sc_harmony_frame *f = &song->frames[w->slot];
+            uint8_t all[SC_BAND_MAX_TONES], iv[SC_BAND_MAX_TONES];
+            uint16_t allowed;
+            const int n = second_tones(all, chord_tones(f, richness, all, &allowed), iv);
+            const bool alone = s.lo > s.hi;
+            const int over = alone ? SECOND_LO : s.hi + SECOND_GAP, under = s.lo - SECOND_GAP;
+            int cost = 0;
+            for (int k = 0; k < n; ++k) {
+                stack(f->root_pc, iv, n, k, over, SECOND_HI, &v);
+                const int c = v.count == 0 ? 0 : 1000 * (SECOND_MAX - v.count) +
+                                                 (last < 0 ? v.midi[0] : iabs(v.midi[0] - last));
+                if (v.count && (!best.count || c < cost)) {
+                    best = v;
+                    cost = c;
+                }
+            }
+            for (int low = under; !alone && !best.count && low >= SECOND_FLOOR; --low)
+                for (int k = 0; k < n; ++k) { /* the fullest shape, as high as it goes */
+                    stack(f->root_pc, iv, n, k, low, under, &v);
+                    if (v.count > best.count)
+                        best = v;
+                    if (best.count == n)
+                        low = 0;
+                }
+            if (plan->tl.same && mades < SECOND_MADE) {
+                made[mades].s = s;
+                made[mades].last = last;
+                made[mades++].best = best;
+            }
+            if (best.count)
+                last = best.midi[0];
+            plan->seat[seat].voicing[w->slot] = best;
+        }
+}
+
 /* ---- Bass --------------------------------------------------------------------------- */
+
+static bool pedal_figure(uint8_t figure)
+{
+    const sc_band_bass_figure *f = &sc_band_bass_figures[figure];
+    for (int i = 0; i < f->steps; ++i)
+        if (sc_band_bass_steps[f->offset + i].flags)
+            return (sc_band_bass_steps[f->offset + i].flags & SC_BAND_B_PEDAL) != 0;
+    return false;
+}
+
+/* A figure of tied notes alone: one note a chord or fewer, so there is nothing to thin out. */
+static bool drone_figure(uint8_t figure)
+{
+    const sc_band_bass_figure *f = &sc_band_bass_figures[figure];
+    for (int i = 0; i < f->steps; ++i) {
+        const uint8_t fl = sc_band_bass_steps[f->offset + i].flags;
+        if (fl && !(fl & SC_BAND_B_TIE))
+            return false;
+    }
+    return f->steps > 0;
+}
+
+/* The tonic of the key or its fifth, as the mode has it. */
+static int key_note(const sc_song *song, bool fifth)
+{
+    const uint8_t mode = song->key_mode < SC_MODE_COUNT ? song->key_mode : (uint8_t)SC_MODE_MAJOR;
+    return (song->key_root + (fifth ? sc__scale[mode][4] : 0)) % 12;
+}
 
 static int tone_with_role(const sc_harmony_frame *f, uint8_t role)
 {
@@ -439,10 +772,13 @@ static void fold_walk(sc_band_bass_plan *line)
  * every strike when it is no chord tone (B6). The figures are tables of semitones written
  * for one chord quality: each step is read as a chord role and played as this chord has
  * it. Notes a generator picked already follow the chord and only get what B4 and B7 ask;
- * the counter-line's fixed intervals are fitted like a figure's, but not its approach. */
+ * the counter-line's fixed intervals are fitted like a figure's, but not its approach.
+ * `like`: as sc_band_take_bass_same() left it, or NULL. A figure's note is fitted by its own bar alone, so
+ * those of a bar like an earlier one are copied. */
 static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan *line,
-                     uint8_t figure)
+                     uint8_t figure, const uint8_t *like)
 {
+    int start[SC_MAX_LOOP_BARS] = { 0 }, bar = -1;
     bool struck[SC_MAX_CHORDS] = { false };
     const sc_band_timeline *tl = &plan->tl;
     const uint8_t gen = sc_band_bass_figures[figure].generator;
@@ -454,6 +790,18 @@ static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan 
     for (int k = 0; k < line->count; ++k) {
         int at = (first + k) % line->count;
         sc_band_bass_note *b = &line->note[at];
+        if (like) {
+            for (const int here = b->tick / SC_TICKS_PER_BAR; bar < here;)
+                start[++bar] = k;
+            if (like[bar] != bar) { /* the whole bar at once; `first` is 0 here */
+                const int32_t end = (bar + 1) * SC_TICKS_PER_BAR;
+                const sc_band_bass_note *from = &line->note[start[like[bar]]];
+                for (; k < line->count && line->note[k].tick < end; ++k)
+                    line->note[k].pitch = (from++)->pitch;
+                --k;
+                continue;
+            }
+        }
         const sc_band_bass_note *next = &line->note[(at + 1) % line->count];
         int i = sc_band_window_at(tl, b->tick);
         if (i < 0)
@@ -465,6 +813,11 @@ static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan 
 
         int root = sc_band_bass_root(f->root_pc, 0); /* where every figure puts its root */
         int iv = b->pitch - root;
+        if (b->hold & SC_BAND_B_PEDAL) { /* the bass a chord states is the stronger word */
+            const int pc = f->bass_iv ? f->bass_pc : key_note(song, (b->hold & SC_BAND_B_FIFTH) != 0);
+            b->pitch = (uint8_t)(sc_band_bass_root(pc, 0) + (iv >= 0 && iv <= 12 ? iv : 0));
+            continue;
+        }
         if (f->bass_iv != 0 && (strike || (f->flags & SC_HF_BASS_NONCHORD))) {
             if (gen == SC_BAND_GEN_PATTERN) { /* a pedal keeps the figure's octave jumps */
                 b->pitch = (uint8_t)(sc_band_bass_root(f->bass_pc, 0) + (iv == 12 ? 12 : 0));
@@ -487,13 +840,14 @@ static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan 
                 b->pitch = (uint8_t)sc_band_bass_nearest((f->root_pc + fit) % 12, b->pitch);
         }
     }
-    for (int k = 0; k < line->count; ++k) { /* reads the next note, so all must be fitted */
+    const bool passes = !tl->same || song->frames[0].family == SC_FAM_MINMAJ;
+    for (int k = 0; passes && k < line->count; ++k) { /* reads the next note, so all must be fitted */
         const sc_band_bass_note *b = &line->note[k];
         int i = sc_band_window_at(tl, b->tick);
         if (i < 0)
             continue;
         const sc_harmony_frame *f = &song->frames[tl->win[i].slot];
-        if (f->bass_iv == 0)
+        if (f->bass_iv == 0 && !(b->hold & SC_BAND_B_PEDAL))
             fit_minmaj(tl, song, line, k, f,
                        b->tick % (2 * SC_PPQ) == 0 || b->tick == tl->win[i].start);
     }
@@ -501,14 +855,17 @@ static void fit_bass(sc_band_plan *plan, const sc_song *song, sc_band_bass_plan 
         fold_walk(line);
 }
 
-static void build_drummer(sc_band_drummer *d, const sc_seat *st, int seat, int32_t loop_ticks)
+static void build_drummer(sc_band_drummer *d, const sc_song *song, int seat, int32_t loop_ticks)
 {
+    const sc_seat *st = &song->seats[seat];
     d->loop_ticks = loop_ticks;
     d->seed = st->take_seed;
     d->groove = (uint8_t)(st->feel.pattern - 1);
     d->seat = (uint8_t)seat;
     d->human_pct = (uint8_t)(st->feel.loose_ms >= 8 ? 100 : st->feel.loose_ms * 100 / 8);
     d->flags = SC_BAND_DRUMS_CRASH_WRAP; /* the loop is circular */
+    if (song->own_fills)
+        d->flags |= SC_BAND_DRUMS_OWN_FILLS;
     d->density = (uint8_t)(1 + sc_band_tier_of_busy(st->feel.busy));
 }
 
@@ -529,28 +886,45 @@ static uint8_t bass_line(sc_band_plan *plan, const sc_song *song, uint8_t figure
     plan->bass_bare[i] = bare;
     const bool walk_again = sc_band_bass_figures[figure].generator == SC_BAND_GEN_WALKING &&
                             !sc_band_is_home_take(seed);
-    sc_band_bass_plan_build(&plan->bass[i], &plan->tl, song->frames, figure,
-                            walk_again ? SC_BAND_HOME_SEED + SC_SEAT_BASS : seed);
-    sc_band_take_bass(&plan->bass[i], &plan->tl, song->frames, figure, seed);
-    fit_bass(plan, song, &plan->bass[i], figure);
+    if (plan->tl.same && sc_band_bass_figures[figure].generator == SC_BAND_GEN_PATTERN) {
+        uint8_t like[SC_MAX_LOOP_BARS];
+        sc_band_take_bass_same(&plan->bass[i], &plan->tl, song->frames, figure, seed, like);
+        fit_bass(plan, song, &plan->bass[i], figure, like);
+    } else {
+        sc_band_bass_plan_build(&plan->bass[i], &plan->tl, song->frames, figure,
+                                walk_again ? SC_BAND_HOME_SEED + SC_SEAT_BASS : seed);
+        sc_band_take_bass(&plan->bass[i], &plan->tl, song->frames, figure, seed);
+        fit_bass(plan, song, &plan->bass[i], figure, NULL);
+    }
     if (walk_again) {
-        sc_band_bass_plan again; /* 4 KB of stack */
+        sc_band_bass_plan again; /* 6 KB of stack */
         sc_band_bass_plan_build(&again, &plan->tl, song->frames, figure, seed);
-        fit_bass(plan, song, &again, figure);
+        fit_bass(plan, song, &again, figure, NULL);
         sc_band_take_walk(&plan->bass[i], &again, &plan->tl, song->frames, seed);
     }
-    if (bare) {
+    sc_band_bass_tie(&plan->bass[i], &plan->tl);
+    if (bare && !drone_figure(figure)) {
         const int seat = sc_song_find_seat(song, SC_SEAT_DRUMS);
         sc_band_bare_drums kit;
         sc_band_drummer d;
         memset(&d, 0, sizeof d);
         d.groove = SC_BAND_NONE;
         if (seat >= 0 && song->seats[seat].enabled && song->seats[seat].feel.pattern > 0)
-            build_drummer(&d, &song->seats[seat], seat, plan->tl.total_ticks);
+            build_drummer(&d, song, seat, plan->tl.total_ticks);
         sc_band_bare_drums_build(&kit, &d);
         sc_band_bare_bass(&plan->bass[i], &plan->tl, song->frames, &kit);
     }
+    sc_band_bass_join(&plan->bass[i], plan->tl.total_ticks);
     return i;
+}
+
+static void drop_note(sc_band_voicing *v, int note)
+{
+    int n = 0;
+    for (int i = 0; i < v->count; ++i)
+        if (v->midi[i] != note)
+            v->midi[n++] = v->midi[i];
+    v->count = (uint8_t)n;
 }
 
 /* ---- Build ---------------------------------------------------------------------------- */
@@ -587,11 +961,26 @@ static int64_t played_tick(const sc_song *song, int swing, bool triplets, int64_
          : eases(song) ? sc_band_triplet_tick(tick, swing) : tick;
 }
 
-void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
+/* Somebody in a held chord's plan plays the placeholder, or the pads look there for the chords. */
+static bool wants_placeholder(const sc_band_plan *plan, const sc_song *song, int keys)
 {
-    memset(plan, 0, sizeof *plan);
-    sc_harmony_plan_build(&plan->placeholder, song);
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        const uint8_t role = song->seats[p].role;
+        if (plan->seat[p].play == SC_BAND_PLAY_PLACEHOLDER &&
+            (p == keys || (song->seats[p].enabled && role != SC_SEAT_DRUMS && role != SC_SEAT_LEAD)))
+            return true;
+    }
+    return false;
+}
+
+static void plan_build(sc_band_plan *plan, const sc_song *song, bool same)
+{
+    memset(plan, 0, offsetof(sc_band_plan, bass));
+    memset(plan->bass_seed, 0, sizeof *plan - offsetof(sc_band_plan, bass_seed));
+    if (!same)
+        sc_harmony_plan_build(&plan->placeholder, song);
     sc_band_timeline_build(&plan->tl, song);
+    plan->tl.same = same;
     plan->lift = sc_song_bass_playing(song) ? 1u : 0u;
     plan->swing = song_swing(song);
     plan->min_length = (int32_t)(MIN_HIT_S * sc__song_bpm(song) / 60.0 * SC_PPQ + 0.5);
@@ -604,6 +993,8 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
         sc_band_seat_plan *sp = &plan->seat[p];
         int entry = st->feel.pattern - 1;
         const bool bare = st->feel.busy == SC_BUSY_BARE;
+        if (same && (st->role == SC_SEAT_DRUMS || st->role == SC_SEAT_LEAD))
+            continue;
         if (bare_band && p != keys && (st->role == SC_SEAT_CHORDS || st->role == SC_SEAT_ARP)) {
             sp->play = SC_BAND_PLAY_REST;
             continue;
@@ -613,12 +1004,21 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
         sp->varied = !sc_band_is_home_take(st->take_seed);
         sp->vel_pct = tier_vel_pct(st);
         sc_band_touch_build(&sp->touch, song, p);
-        if (st->role == SC_SEAT_CHORDS && entry < SC_BAND_COMP_COUNT) {
+        if (st->role != SC_SEAT_DRUMS)
+            sc_band_dynamics_build(&sp->dynamics, song, &plan->tl, p);
+        if ((st->role == SC_SEAT_CHORDS || st->role == SC_SEAT_ARP) && entry < SC_BAND_COMP_COUNT) {
             sp->play = SC_BAND_PLAY_COMP;
             sp->index = (uint8_t)entry;
-            sp->keys = st->feel.voicing == VOICING_KEYS;
+            sp->second = st->role == SC_SEAT_ARP;
+            sp->keys = !sp->second && (st->feel.voicing == VOICING_KEYS || in_blocks(song, p));
+            sp->arps = sc_band_comp_arps(sp->index);
+            if (bare && sp->second) {
+                sp->play = SC_BAND_PLAY_REST;
+                continue;
+            }
             if (bare) {
                 sp->play = SC_BAND_PLAY_HOLD;
+                sc_band_dynamics_held(&sp->dynamics);
                 build_voicings(plan, song, p);
                 continue;
             }
@@ -628,18 +1028,26 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
             for (int bar = 0; bar < bars && bar < SC_MAX_LOOP_BARS; ++bar)
                 sp->variant[bar] = sp->variant[sc_band_form_like(bar, bars)];
             sc_band_take_comp(&sp->take.comp, sp->index, st->take_seed, (uint8_t)p, &plan->tl);
+            sc_band_dynamics_comp(&sp->dynamics, sp->index, sp->vel_pct);
+            if (sp->second)
+                continue; /* its notes wait for the first part's */
             build_voicings(plan, song, p);
             /* a pattern with variants changes enough from bar to bar already, and a picked line is a tune:
              * turning its chords over would change all of it, so it has its moves alone */
             if (sp->varied && !sc_band_comp_patterns[sp->index].variants &&
                 !(sc_band_comp_patterns[sp->index].flags & SC_BAND_PAT_LINE))
                 turn_voicings(plan, song, p);
+            build_shift(plan, song, p);
         } else if (st->role == SC_SEAT_BASS && entry < SC_BAND_BASS_COUNT) {
             sp->play = SC_BAND_PLAY_BASS;
             sp->index = bass_line(plan, song, (uint8_t)entry, st->take_seed, bare);
+            if (bare)
+                sc_band_dynamics_line(&sp->dynamics, &plan->bass[sp->index], sp->vel_pct);
+            else
+                sc_band_dynamics_bass(&sp->dynamics, (uint8_t)entry, sp->vel_pct);
         } else if (st->role == SC_SEAT_DRUMS && entry < SC_BAND_DRUM_COUNT) {
             sp->play = SC_BAND_PLAY_DRUMS;
-            build_drummer(&sp->drummer, st, p, plan->tl.total_ticks);
+            build_drummer(&sp->drummer, song, p, plan->tl.total_ticks);
             if (bare) {
                 sp->play = SC_BAND_PLAY_BARE_DRUMS;
                 sc_band_bare_drums_build(&sp->take.bare, &sp->drummer);
@@ -648,15 +1056,30 @@ void sc_band_plan_build(sc_band_plan *plan, const sc_song *song)
             sc_band_take_drums(&sp->take.drums, &sp->drummer);
         } else if (st->role == SC_SEAT_SECTION) {
             sp->play = SC_BAND_PLAY_PAD;
+            sc_band_dynamics_held(&sp->dynamics);
+            if (entry == 1 || entry == 2)
+                sp->drone = (uint8_t)sc_band_pc_at_or_above(key_note(song, entry == 2), DRONE_LO);
         }
     }
+    if (same && wants_placeholder(plan, song, keys))
+        sc_harmony_plan_build_same(&plan->placeholder, song);
+    for (int p = 0; p < SC_MAX_SEATS; ++p)
+        if (plan->seat[p].play == SC_BAND_PLAY_COMP && plan->seat[p].second) {
+            build_second(plan, song, p);
+            build_shift(plan, song, p);
+        }
     for (int p = 0; p < SC_MAX_SEATS; ++p) /* pads sit above the chords, so they come last */
         if (plan->seat[p].play == SC_BAND_PLAY_PAD) {
             build_pad(plan, song, p);
             if (plan->seat[p].varied && song->seats[p].feel.busy != SC_BUSY_BARE)
                 turn_voicings(plan, song, p);
+            for (int i = 0; plan->seat[p].drone && i < SC_MAX_CHORDS; ++i) /* one voice for one pitch */
+                drop_note(&plan->seat[p].voicing[i], plan->seat[p].drone);
         }
 }
+
+void sc_band_plan_build(sc_band_plan *plan, const sc_song *song) { plan_build(plan, song, false); }
+void sc_band_plan_build_same(sc_band_plan *plan, const sc_song *song) { plan_build(plan, song, true); }
 
 /* ---- Per step ---------------------------------------------------------------------------- */
 
@@ -685,6 +1108,26 @@ static int put_chord(const sc_band_voicing *v, int32_t tick, int32_t length, uin
     return n;
 }
 
+static void full_length(sc_note *notes, int n)
+{
+    for (int i = 0; i < n; ++i)
+        notes[i].flags |= SC_NOTE_FULL;
+}
+
+/* The whole chord on one voice. */
+static int put_arp(const sc_band_voicing *v, uint8_t rate, int32_t tick, int32_t length, uint16_t vel,
+                   uint8_t accent, sc_note *out, int n, int max)
+{
+    sc_arp arp;
+    const int low = sc__arp_fold(&arp, v->midi, v->count, rate);
+    if (low < 0 || n >= max)
+        return n;
+    const sc_band_voicing one = { 1, { (uint8_t)low } };
+    n = put_chord(&one, tick, length, vel, accent, out, n, max);
+    out[n - 1].arp = arp;
+    return n;
+}
+
 /* A chord without a third or a seventh plays its whole voicing for a shell. */
 static bool chord_has_shell(const uint8_t *iv, int n)
 {
@@ -696,19 +1139,39 @@ static bool chord_has_shell(const uint8_t *iv, int n)
     return third && seventh;
 }
 
-/* The notes of one comp hit. */
-static void hit_notes(const sc_band_plan *plan, const sc_band_seat_plan *sp,
-                      const sc_harmony_frame *f, int richness, const sc_band_comp_hit *h,
-                      sc_band_voicing *out)
+/* The notes of one comp hit, before its octave. */
+static void target_notes(const sc_band_plan *plan, const sc_band_seat_plan *sp,
+                         const sc_harmony_frame *f, int richness, uint8_t target, uint8_t artic,
+                         int slot, sc_band_voicing *out)
 {
-    const sc_band_voicing *v = &sp->voicing[h->slot];
-    uint8_t target = h->target;
+    const sc_band_voicing *v = &sp->voicing[slot];
+    const int n_v = v->count;
+    if (sp->second && (target == SC_BAND_T_SHELL || target == SC_BAND_T_ROOT5))
+        target = SC_BAND_T_CHORD; /* those have places of their own, in the first part's way */
+    if (sp->second && target == SC_BAND_T_PEDAL)
+        target = SC_BAND_T_LOW;
+    if (target == SC_BAND_T_LOW2 || target == SC_BAND_T_PAIR) {
+        out->count = 0;
+        if (n_v == 0)
+            return;
+        if (target == SC_BAND_T_LOW2) {
+            insert(out, v->midi[n_v > 1 ? 1 : 0]);
+            return;
+        }
+        int k = n_v - 2;
+        while (k > 0 && v->midi[n_v - 1] - v->midi[k] < 3)
+            --k;
+        insert(out, v->midi[n_v - 1]);
+        if (k >= 0)
+            insert(out, v->midi[k]);
+        return;
+    }
     /* Patterns written for a strummed instrument keep their rhythm; their low power-chord
      * strums play the seat's voicing. */
     if ((sc_band_comp_patterns[sp->index].flags & SC_BAND_PAT_RETARGET) &&
-        target == SC_BAND_T_ROOT5 && (h->artic == SC_BAND_A_STAB || h->artic == SC_BAND_A_CHUG))
+        target == SC_BAND_T_ROOT5 && (artic == SC_BAND_A_STAB || artic == SC_BAND_A_CHUG))
         target = SC_BAND_T_CHORD;
-    if (target == SC_BAND_T_CHORD || (target == SC_BAND_T_SHELL && sp->keys)) {
+    if (target == SC_BAND_T_CHORD || target == SC_BAND_T_ARP || (target == SC_BAND_T_SHELL && sp->keys)) {
         *out = *v;
         return;
     }
@@ -718,10 +1181,18 @@ static void hit_notes(const sc_band_plan *plan, const sc_band_seat_plan *sp,
     sc_band_comp_target(target, v, f->root_pc, iv, n, plan->lift != 0, out);
     if (target == SC_BAND_T_SHELL) /* a shell always brings a ninth, stated or not */
         filter(out, f->root_pc, (uint16_t)(allowed | 1u), -1, 2);
-    if (target == SC_BAND_T_SHELL && (sp->turned & (1u << h->slot)) && chord_has_shell(iv, n))
+    if (target == SC_BAND_T_SHELL && (sp->turned & (1u << slot)) && chord_has_shell(iv, n))
         sc_band_turn_voicing(out, 0, 52, 76, 0);
     if (target == SC_BAND_T_ROOT5 && out->count == 2)
         out->midi[1] = (uint8_t)(out->midi[0] + own_fifth(f));
+}
+
+static void hit_notes(const sc_band_plan *plan, const sc_band_seat_plan *sp, const sc_harmony_frame *f,
+                      int richness, uint8_t target, uint8_t artic, int slot, sc_band_voicing *out)
+{
+    target_notes(plan, sp, f, richness, target, artic, slot, out);
+    for (int i = 0; sp->shift && i < out->count; ++i)
+        out->midi[i] = (uint8_t)(out->midi[i] + sp->shift);
 }
 
 static int comp_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from,
@@ -737,31 +1208,52 @@ static int comp_notes(const sc_band_plan *plan, const sc_song *song, int seat, i
     for (int i = 0; i < hits; ++i) {
         const sc_band_comp_hit *h = &hit[i];
         sc_band_voicing v;
-        hit_notes(plan, sp, &song->frames[h->slot], richness, h, &v);
+        hit_notes(plan, sp, &song->frames[h->slot], richness, h->target, h->artic, h->slot, &v);
         int pct = h->vel_pct;
         uint8_t accent = h->accent;
         if (retarget && h->artic == SC_BAND_A_CHUCK) { /* a muted strum: a soft short stab */
             pct = sc_band_vel_tier_pct[accent == 2 ? 1 : 0];
             accent = accent == 2 ? 1 : 0;
         }
-        n = put_chord(&v, h->tick, h->length, velocity(pct, sp->vel_pct), accent, out, n, max);
+        const int first = n;
+        const uint16_t vel = velocity(pct, sp->vel_pct);
+        n = h->target == SC_BAND_T_ARP
+                ? put_arp(&v, song->seats[seat].feel.arp_rate, h->tick, h->length, vel, accent, out, n, max)
+                : put_chord(&v, h->tick, h->length, vel, accent, out, n, max);
+        if (h->artic == SC_BAND_A_CUT || h->artic == SC_BAND_A_LONG)
+            full_length(out + first, n - first);
     }
     return n;
 }
 
-static int pad_notes(const sc_band_plan *plan, int seat, int64_t from, int64_t to, sc_note *out,
+/* The drone of a pad from `tick` to the loop end: struck once a loop, at its start. */
+static int put_drone(const sc_band_plan *plan, const sc_band_seat_plan *sp, int32_t tick, sc_note *out,
+                     int n, int max)
+{
+    const sc_band_voicing v = { 1, { sp->drone } };
+    const int first = n;
+    n = put_chord(&v, tick, plan->tl.total_ticks - tick, velocity(PAD_VEL_PCT, sp->vel_pct), 1, out, n, max);
+    full_length(out + first, n - first);
+    return n;
+}
+
+static int pad_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from, int64_t to, sc_note *out,
                      int max)
 {
     const sc_band_seat_plan *sp = &plan->seat[seat];
     const sc_band_timeline *tl = &plan->tl;
     int n = 0;
+    if (sp->drone && from <= 0 && to > 0)
+        n = put_drone(plan, sp, 0, out, n, max);
     for (int i = 0; i < tl->count; ++i) {
         const sc_band_window *w = &tl->win[i];
         if (w->start < from || w->start >= to || (w->flags & SC_BAND_WIN_CONTINUES))
             continue;
         int32_t end = w->flags & SC_BAND_WIN_WRAPPED ? tl->total_ticks + tl->win[0].end : w->end;
-        n = put_chord(&sp->voicing[w->slot], w->start, end - w->start,
-                      velocity(PAD_VEL_PCT, sp->vel_pct), 1, out, n, max);
+        const uint16_t vel = velocity(PAD_VEL_PCT, sp->vel_pct);
+        n = sp->arps ? put_arp(&sp->voicing[w->slot], song->seats[seat].feel.arp_rate, w->start,
+                               end - w->start, vel, 1, out, n, max)
+                     : put_chord(&sp->voicing[w->slot], w->start, end - w->start, vel, 1, out, n, max);
     }
     return n;
 }
@@ -817,11 +1309,27 @@ static void scale_velocity(sc_note *notes, int n, uint8_t pct)
     }
 }
 
+/* Velocities of a pitched seat, from what is written to what is played. Ticks as written. */
+static void play_velocities(const sc_band_plan *plan, int seat, sc_note *notes, int n)
+{
+    const sc_band_dynamics *d = &plan->seat[seat].dynamics;
+    if (sc_band_dynamics_on(d))
+        sc_band_dynamics_apply(d, &plan->tl, notes, n);
+}
+
+static void finish_feel(const sc_band_plan *plan, const sc_song *song, int seat, sc_note *notes, int n)
+{
+    const sc_feel *feel = &song->seats[seat].feel;
+    if (sc_band_dynamics_on(&plan->seat[seat].dynamics))
+        sc_feel_lengths(feel, notes, n);
+    else
+        sc_feel_dynamics(feel, notes, n);
+}
+
 int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from,
                        int64_t to, uint32_t sample_rate, sc_note *out, int max)
 {
     const sc_band_seat_plan *sp = &plan->seat[seat];
-    const sc_seat *st = &song->seats[seat];
     bool swings = true, triplets = false;
     int n = 0;
 
@@ -833,7 +1341,7 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         sc_band_touch_drums(&sp->touch, &sp->drummer, &sp->take.drums, false, out, n, sample_rate);
         scale_velocity(out, n, sp->vel_pct);
         swing_notes(plan, song, !sc_band_drums_swings(sp->drummer.groove), NULL, out, n);
-        return n;
+        return sc_band_drums_unroll(out, n, sample_rate, max);
     case SC_BAND_PLAY_BARE_DRUMS:
         n = sc_band_bare_drums_notes(&sp->take.bare, &sp->drummer, from, to, out, max);
         sc_band_touch_accents(&sp->touch, out, n);
@@ -855,18 +1363,80 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
         break;
     case SC_BAND_PLAY_PAD:
     case SC_BAND_PLAY_HOLD:
-        n = pad_notes(plan, seat, from, to, out, max);
+        n = pad_notes(plan, song, seat, from, to, out, max);
         break;
     default:
         return 0;
     }
 
+    play_velocities(plan, seat, out, n);
     sc_band_touch_notes(&sp->touch, out, n, sample_rate); /* reads ticks as written */
     if (swings || triplets)
         swing_notes(plan, song, triplets, &plan->tl, out, n);
     for (int i = 0; i < n; ++i)
         out[i].seat = (uint8_t)seat;
-    sc_feel_dynamics(&st->feel, out, n);
+    finish_feel(plan, song, seat, out, n);
+    return n;
+}
+
+bool sc_band_bass_is_pedal(const sc_band_plan *plan, int seat)
+{
+    const sc_band_seat_plan *sp = &plan->seat[seat];
+    return sp->play == SC_BAND_PLAY_BASS && pedal_figure(plan->bass_figure[sp->index]);
+}
+
+bool sc_band_holds(const sc_band_plan *plan, int seat)
+{
+    const sc_band_seat_plan *sp = &plan->seat[seat];
+    if (sp->play != SC_BAND_PLAY_BASS)
+        return sp->play == SC_BAND_PLAY_PAD && sp->drone;
+    const sc_band_bass_figure *f = &sc_band_bass_figures[plan->bass_figure[sp->index]];
+    for (int i = 0; i < f->steps; ++i)
+        if (sc_band_bass_steps[f->offset + i].flags & SC_BAND_B_TIE)
+            return true;
+    return false;
+}
+
+/* The note of a line that was struck before `tick` and sounds at it, or NULL. */
+static const sc_band_bass_note *ringing(const sc_band_bass_plan *line, int64_t tick)
+{
+    for (int i = 0; i < line->count && line->note[i].tick < tick; ++i)
+        if (line->note[i].tick + line->note[i].length > tick)
+            return &line->note[i];
+    return NULL;
+}
+
+int sc_band_held_over(const sc_band_plan *plan, const sc_song *song, int seat, int64_t tick,
+                      sc_note *out, int max)
+{
+    const sc_band_seat_plan *sp = &plan->seat[seat];
+    const int64_t total = plan->tl.total_ticks;
+    int n = 0;
+    if (tick <= 0 || tick >= total)
+        return 0;
+    if (sp->play == SC_BAND_PLAY_BASS) {
+        const sc_band_bass_note *b = ringing(&plan->bass[sp->index], tick);
+        if (b) {
+            const int64_t end = b->tick + b->length < total ? b->tick + b->length : total;
+            const sc_band_voicing v = { 1, { b->pitch } };
+            n = put_chord(&v, (int32_t)tick, (int32_t)(end - tick),
+                          velocity(sc_band_vel_tier_pct[b->tier], sp->vel_pct), b->tier, out, n, max);
+            if (b->hold & SC_BAND_B_TIE)
+                full_length(out, n);
+        }
+    } else if (sp->play == SC_BAND_PLAY_PAD) {
+        const int w = sc_band_window_at(&plan->tl, tick);
+        if (sp->drone)
+            n = put_drone(plan, sp, (int32_t)tick, out, n, max);
+        if (w >= 0 && plan->tl.win[w].start < tick)
+            n = put_chord(&sp->voicing[plan->tl.win[w].slot], (int32_t)tick,
+                          (int32_t)(plan->tl.win[w].end - tick), velocity(PAD_VEL_PCT, sp->vel_pct), 1,
+                          out, n, max);
+    }
+    for (int i = 0; i < n; ++i)
+        out[i].seat = (uint8_t)seat;
+    play_velocities(plan, seat, out, n);
+    finish_feel(plan, song, seat, out, n);
     return n;
 }
 
@@ -892,17 +1462,34 @@ int sc_band_strike(const sc_band_plan *plan, const sc_song *song, int seat, int6
         return 0;
     const int slot = plan->tl.win[w].slot;
     int64_t end = plan->tl.win[w].end;
+    bool tied = false;
     sc_band_voicing v = { 0, { 0 } };
     const bool own = sp->play == SC_BAND_PLAY_PLACEHOLDER;
     if (st->role == SC_SEAT_BASS) {
         v.count = 1;
         v.midi[0] = (uint8_t)(own ? plan->placeholder.bass_root[slot]
                                   : sc_band_bass_root(song->frames[slot].bass_pc, 0));
+        const sc_band_bass_note *held = !own && sc_band_holds(plan, seat)
+                                            ? ringing(&plan->bass[sp->index], tick) : NULL;
+        if (held) { /* it has been struck long ago and is due for longer than this chord */
+            v.midi[0] = held->pitch;
+            tied = (held->hold & SC_BAND_B_TIE) != 0;
+            end = held->tick + held->length < plan->tl.total_ticks ? held->tick + held->length
+                                                                  : plan->tl.total_ticks;
+        } else if (sc_band_bass_is_pedal(plan, seat) && !song->frames[slot].bass_iv) {
+            const uint8_t figure = plan->bass_figure[sp->index];
+            bool fifth = false;
+            for (int i = sc_band_bass_figures[figure].steps - 1; i >= 0; --i) {
+                const uint8_t fl = sc_band_bass_steps[sc_band_bass_figures[figure].offset + i].flags;
+                fifth = fl ? (fl & SC_BAND_B_FIFTH) != 0 : fifth; /* as its first note */
+            }
+            v.midi[0] = (uint8_t)sc_band_bass_root(key_note(song, fifth), 0);
+        }
     } else if (own && st->role == SC_SEAT_CHORDS) {
         v.count = plan->placeholder.voice_count[slot];
         memcpy(v.midi, plan->placeholder.voicing[slot], sizeof v.midi);
     } else if (!own) {
-        v = sp->voicing[slot];
+        sc_band_seat_voicing(plan, seat, slot, &v);
     }
     if (own) { /* it plays by halves and bars, counted from its chord */
         const int64_t every = st->role == SC_SEAT_BASS ? 2 * SC_PPQ : SC_TICKS_PER_BAR;
@@ -916,15 +1503,27 @@ int sc_band_strike(const sc_band_plan *plan, const sc_song *song, int seat, int6
     }
     end = next_note(plan, song, seat, tick, end, sample_rate);
     const int pct = st->role == SC_SEAT_SECTION ? PAD_VEL_PCT : sc_band_vel_tier_pct[1];
-    const int n = put_chord(&v, (int32_t)tick, (int32_t)(end - tick), velocity(pct, sp->vel_pct), 1, out, 0, max);
+    const uint16_t vel = velocity(pct, sp->vel_pct);
+    int n = sp->arps ? put_arp(&v, st->feel.arp_rate, (int32_t)tick, (int32_t)(end - tick), vel, 1, out, 0, max)
+                           : put_chord(&v, (int32_t)tick, (int32_t)(end - tick), vel, 1, out, 0, max);
+    if (tied)
+        full_length(out, n);
+    if (sp->play == SC_BAND_PLAY_PAD && sp->drone)
+        n = put_drone(plan, sp, (int32_t)tick, out, n, max);
+    play_velocities(plan, seat, out, n);
     sc_band_touch_notes(&sp->touch, out, n, sample_rate);
     for (int i = 0; i < n; ++i)
         out[i].seat = (uint8_t)seat;
-    sc_feel_dynamics(&st->feel, out, n);
+    finish_feel(plan, song, seat, out, n);
     return n;
 }
 
 /* ---- Fills on demand ------------------------------------------------------------------- */
+
+int64_t sc_band_song_tick(const sc_song *song, int64_t tick)
+{
+    return played_tick(song, song_swing(song), false, tick);
+}
 
 int64_t sc_band_live_tick(const sc_song *song, int seat, int64_t tick)
 {
@@ -940,13 +1539,39 @@ int sc_band_live_fill(const sc_song *song, int seat, int64_t from, int64_t first
     memset(&d, 0, sizeof d);
     if (max < 2)
         return 0;
-    build_drummer(&d, &song->seats[seat], seat, (int32_t)sc__song_total_ticks(song));
+    const int64_t total = sc__song_total_ticks(song);
+    build_drummer(&d, song, seat, (int32_t)total);
     int n = sc_band_drums_live_fill(&d, from, first, end, energy, out, max - 2);
     sc_band_touch_build(&touch, song, seat);
     sc_band_touch_drums(&touch, &d, NULL, true, out, n, sample_rate);
-    for (int i = 0; i < n; ++i)
+    bool rolls = false;
+    for (int i = 0; i < n; ++i) {
+        const int64_t stop = out[i].tick + out[i].length_ticks;
         out[i].tick = sc_band_live_tick(song, seat, out[i].tick);
+        if (!out[i].roll)
+            continue;
+        rolls = true; /* its hits share the time from where it starts to where it ends as played */
+        out[i].length_ticks = (int32_t)((stop < total ? sc_band_live_tick(song, seat, stop) : total) - out[i].tick);
+    }
+    if (rolls) { /* only an own fill has some, and it has room for all its hits */
+        sc_note written[SC_BAND_FILL_HITS_MAX + 4]; /* a kick on every beat may be added */
+        const int count = n < (int)(sizeof written / sizeof written[0]) ? n : (int)(sizeof written / sizeof written[0]);
+        memcpy(written, out, (size_t)count * sizeof written[0]);
+        n = 0;
+        for (int i = 0; i < count && n < max - 2; ++i) {
+            out[n] = written[i];
+            n += sc_band_drums_unroll(out + n, 1, sample_rate, max - 2 - n);
+        }
+    }
     n += sc_band_drums_landing(&d, end, bar_line, energy, out + n);
     scale_velocity(out, n, tier_vel_pct(&song->seats[seat]));
     return n;
+}
+
+sc_band_press sc_band_live_press(const sc_song *song, int seat, int64_t first, int64_t end, int energy)
+{
+    sc_band_drummer d;
+    memset(&d, 0, sizeof d);
+    build_drummer(&d, song, seat, (int32_t)sc__song_total_ticks(song));
+    return sc_band_drums_press(&d, first, end, energy);
 }

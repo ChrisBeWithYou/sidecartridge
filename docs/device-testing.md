@@ -50,8 +50,8 @@ The installed files end up in `roms/ports/sidecartridge/`, next to a script call
 
 ## 3. Run it
 
-Select **sidecartridge** in Ports. The app opens on the start screen. Press any button: the
-band starts and the window opens up to the Stage. Start stops and starts the band from there.
+Select **sidecartridge** in Ports. The app opens on the start screen, and the
+cartridge plays. Press any button: the band goes on and the window opens up to the Stage. Start stops and starts the band from there.
 
 Several checks below read the test readout: audio driver, buffer size and timing, output levels
 and button timing. It is hidden in normal use. To see it, put `debug = 1` in
@@ -91,9 +91,45 @@ system default output, so whatever output Knulli has selected is what you hear.
   `audio:   0:`, `audio:   1:` and so on). To pick one, copy
   `sidecartridge/sidecartridge.cfg.example` to `conf/sidecartridge.cfg` in the port
   folder and set `audio_device =` to the device's number or part of its name.
-- Volume comes from the handheld's own volume buttons.
+- Volume comes from the handheld's own volume buttons. The app shows it for a moment when it
+  changes, and says MAXIMUM at 100%. Set `volume_readout = 0` to switch that off.
 
-## 6. Hardware checklist
+## 6. Full speed
+
+Most firmwares let the processor slow down when it has little to do. The app makes its sound in short
+bursts with pauses between them, so the processor slows down in the pauses and the next burst can take too
+long. On an H700-based handheld running Knulli, the built-in benchmark showed blocks of sound that took up
+to 142% of the time they have, which can be heard as a crackle. At full speed no block in 32 rows went
+over, and the slowest took 56%.
+
+So the launch script switches the processor to full speed when the app starts and puts the firmware's own
+setting back when it ends, also after a crash. There is nothing to set in the firmware's menus. It costs some
+battery; how much has not been measured. For the longest battery life put `full_speed = 0` in
+`conf/sidecartridge.cfg`.
+
+To check it, look for the lines in `log.txt` that start with `speed:`, one at the start and one at the end:
+
+```
+speed: policy0 was schedutil, is performance while the app runs (1512 MHz)
+speed: policy0 restored to schedutil (1008 MHz)
+```
+
+The number is the speed at that moment, so the second one varies. A handheld with two kinds of cores has
+two lines each way. Other lines say why nothing was changed: it is switched off in the config file, the
+firmware does not offer `performance`, it was at `performance` already, or the change was refused. The app
+starts in every case.
+
+Over SSH, once while the app runs and once after quitting:
+
+```sh
+grep . /sys/devices/system/cpu/cpufreq/policy*/scaling_governor /sys/devices/system/cpu/cpufreq/policy*/scaling_cur_freq
+```
+
+It should say `performance` while the app runs, and afterwards what it said before the app was started.
+If the launch script itself is killed the hard way (`kill -9`), nothing is left to put the setting back:
+restart the handheld, and the firmware sets its own again.
+
+## 7. Hardware checklist
 
 Fill in one line per item. "Not tested" is a fine answer. Send the filled list with
 the `log.txt` and `input-log.csv` files.
@@ -105,12 +141,14 @@ Exit shortcut that worked (Menu + Start, Select + Start, other): _______________
 Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
 
 0. **Start screen.** Without `debug`, start the app. Does the cartridge drop in smoothly, and
-   can you read the choices along the bottom? Press a button once it stands still, and in another run while it still falls: does the band start
-   at once, and does the window open without a stutter? The log line starting `title:` says how
-   long the first note took, the one starting `gfx: run total TITLE` what the frames cost.
-   Leave it alone for half a minute: do all five cartridges come round smoothly, at a good pace?
-   Then tap R1 in a rhythm: does each tap change the cartridge at once, and does it stay when you
-   stop? With the D-pad go to START and press Start: does the band play on that chip? (CONTINUE would bring
+   can you read the choices along the bottom? Press a button once it stands still, and in another run while it still falls: does the window open without a
+   stutter, and does the band go on without a gap or a new start? The log lines starting `title:` say what
+   each cartridge drew and when it was heard, the one starting `gfx: run total TITLE` what the frames cost.
+   Leave it alone for a minute: does every cartridge play four bars, and does the next one land on the beat
+   its band begins with? Any click, or a note that hangs?
+   Then tap R1 in a rhythm: does each tap change the cartridge at once, does its band begin as it sits, and
+   does it stay when you stop? Go back to one you heard: is it the same loop? With the D-pad go to START and
+   press Start: is it the same style and chip, still playing? (CONTINUE would bring
    your last song's own chip.) Quit, start again, go to another chip and
    choose CONTINUE: does the song's own cartridge going in look intended?
    Choose START again and flip through a few styles on the band page (L1): each brings its own chords,
@@ -146,6 +184,14 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
    listen or record: is there hiss, hum or whine with the signal silent? Press L1 twice
    to get back to `off`.
    Result: clean volume step ____, noise ____________________
+
+   **Volume readout.** Press the volume buttons on the start screen, the Stage, the Chords screen, the
+   band page and the Print page, once and held. Does the number follow without a delay you notice, does it
+   agree with the firmware's own display, and is it gone soon after? Go up to the top: does it say MAXIMUM? Open the
+   Print page and press Down until TO: the volume stands beside LIVE. Plug a USB sound device in: its volume
+   shows once. The log says `route: volume N%, asked in N ms` for every change, and at the end
+   how often the sound server was asked and how long that took.
+   Result: delay ____, at the top it says ____ %, average ____ ms, worst ____ ms
 
 6. **USB sound device as the output.** Plug a USB sound device into the handheld's USB
    host port, select it in Audio Output (section 5) and start the app. Does it play? Is
@@ -213,6 +259,11 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     see a direction stuck as held, or a diagonal you did not mean?
     Result: ____________________
 
+10a. **Full speed.** Do both `speed:` lines of section 6 stand in `log.txt` after quitting, and does the
+    second name the setting the first one started from? Quit once with Menu + Start and once with EXIT on
+    the start screen. Put the handheld to sleep and wake it while the app runs: is it still at `performance`?
+    Result: ____________________
+
 11. **Exit.** Quit with the shortcut. Does the sound stop cleanly, without a click,
     and does the handheld return to the menu?
     Result: ____________________
@@ -234,6 +285,14 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     the next one until you hear it? Save the song, flip to another stop, wait until the SONG row says SAVED,
     quit and open it again: is YOUR OWN still there? On the STYLE row South makes the band busier and North calmer, as South
     is more on the EFFECTS row: does that feel the right way round?
+    Go through the styles there with Left and Right, then with L2 and R2, which go from family to family (the name
+    is at the top right): do the neighbours sound related, and is each style in the family you would look in?
+    Press West there on BLUES, HOUSE and REGGAE: does each feel (its name is below the style's) sound like its
+    name from the next bar, with the same chords? Then flip on the CHORDS row: the feel beside the style's name
+    changes with the chords. The tempo moves only when the new feel is not meant for the one that is playing, and
+    a line at the bottom says so: on BLUES at 112, West to SLOW 12/8 goes to 62. Does it come in together with the
+    feel, and is it a good tempo to start at? After a flip to a slow one, does West bring the old tempo back?
+    On the PLAYERS row L2 and R2 do the same with a player's sounds: does one press each way feel the same?
     Result: ____________________
 
 12b. **Back to the start screen.** While the band plays with some SPACE on, tap L1, go to the SONG row
@@ -247,6 +306,8 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     band plays, turn the switch off (North) and on (South): is the difference clear from the next bar
     line, in headphones and over the speaker, and without a click? Which one would you rather sample?
     Does the name say what you hear? On the wavetable chip the switch must say NOT HERE.
+    One step further left is PUMP: turn it up to MAX while the band plays. Does the band dip with the kick, and
+    still do it with the drums muted (hold L1, Left)? Is MAX too much, and does the name say what it does?
     Result: ____________________
 
 12d. **Effect hits and separate files.** While the band plays, tap R1, press Right until WHAT says EFFECT

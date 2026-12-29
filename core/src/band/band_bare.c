@@ -65,10 +65,13 @@ static void thin(uint64_t m[2], int bars)
 
 void sc_band_bare_drums_build(sc_band_bare_drums *b, const sc_band_drummer *d)
 {
-    /* who keeps the time: cymbals before the pedal and the hands, the snare last */
+    /* who keeps the time: cymbals before the pedal and the hands, the snare last, and the hand
+     * percussion where the drummer has nothing to keep it with. A clave with a timeline comes first. */
     static const uint8_t order[] = { SC_BAND_DV_HH_CLOSED, SC_BAND_DV_RIDE, SC_BAND_DV_HH_OPEN,
                                      SC_BAND_DV_HH_PEDAL, SC_BAND_DV_XSTICK, SC_BAND_DV_TOM_FLOOR,
-                                     SC_BAND_DV_TOM_LOW, SC_BAND_DV_SNARE };
+                                     SC_BAND_DV_TOM_LOW, SC_BAND_DV_SNARE, SC_BAND_DV_SHAKER,
+                                     SC_BAND_DV_COWBELL, SC_BAND_DV_TAMBOURINE, SC_BAND_DV_CLAVE,
+                                     SC_BAND_DV_CONGA_LOW, SC_BAND_DV_CLAP };
     memset(b, 0, sizeof *b);
     b->pickup = -1;
     b->time_voice = SC_BAND_NONE;
@@ -88,7 +91,8 @@ void sc_band_bare_drums_build(sc_band_bare_drums *b, const sc_band_drummer *d)
     uint64_t m[2];
     int most = 0;
     for (size_t i = 0; i < sizeof order; ++i) {
-        const bool line = (flags & SC_BAND_INFO_CLAVE) && order[i] == SC_BAND_DV_XSTICK;
+        const bool line = (flags & SC_BAND_INFO_CLAVE) &&
+                          (order[i] == SC_BAND_DV_XSTICK || order[i] == SC_BAND_DV_CLAVE);
         slots_of(g, order[i], 0, m, &b->time_pct);
         const int n = bits(m[0]) + bits(m[1]);
         /* the first in the list that plays; between hat and ride the one with more to do */
@@ -101,15 +105,15 @@ void sc_band_bare_drums_build(sc_band_bare_drums *b, const sc_band_drummer *d)
     }
     if (b->time_voice != SC_BAND_NONE) {
         slots_of(g, b->time_voice, 0, m, &b->time_pct); /* for its level */
-        const bool line = b->time_voice == SC_BAND_DV_XSTICK ? (flags & SC_BAND_INFO_CLAVE) != 0
-                                                             : (flags & SC_BAND_INFO_BELL) != 0;
+        const bool hand = b->time_voice == SC_BAND_DV_XSTICK || b->time_voice == SC_BAND_DV_CLAVE;
+        const bool line = (flags & (hand ? SC_BAND_INFO_CLAVE : SC_BAND_INFO_BELL)) != 0;
         if (!line) /* a timeline is what it is: all of it */
             thin(b->time, b->bars);
     }
 
     /* A sparse groove with nothing to leave out keeps the first kick of each bar. */
     int sparse = 0;
-    for (uint8_t v = 0; v < SC_BAND_DV_COUNT; ++v) {
+    for (uint8_t v = 0; v < SC_BAND_DV_ALL; ++v) {
         uint8_t unused;
         slots_of(g, v, 0, m, &unused);
         sparse += bits(m[0]) + bits(m[1]);
@@ -177,13 +181,21 @@ static bool plays_at(const sc_band_bass_plan *line, int32_t tick)
     return false;
 }
 
+/* The first slot after `t` where the line plays. `at` goes along the line. */
+static int32_t next_played(const sc_band_bass_plan *line, int *at, int32_t t)
+{
+    while (*at < line->count && (line->note[*at].tick <= t || line->note[*at].tick % SLOT))
+        ++*at;
+    return *at < line->count ? line->note[*at].tick : INT32_MAX;
+}
+
 /* Strikes at every chord, and inside it on the slots of `anchor` where the line plays too. Returns
  * the count; writes the notes to `out` unless it is NULL. */
 static int strikes(const sc_band_bass_plan *line, const sc_band_timeline *tl,
                    const sc_harmony_frame *frames, const uint64_t anchor[2], int bars,
                    sc_band_bass_note *out)
 {
-    int n = 0;
+    int n = 0, at = 0;
     for (int i = 0; i < tl->count; ++i) {
         const sc_band_window *w = &tl->win[i];
         const sc_harmony_frame *f = &frames[w->slot];
@@ -191,14 +203,16 @@ static int strikes(const sc_band_bass_plan *line, const sc_band_timeline *tl,
         const uint8_t pitch = (uint8_t)sc_band_bass_root(f->bass_iv ? f->bass_pc : f->root_pc, 0);
         const int first = n;
         /* a pushed chord is held over its beat, so its anchors start after the slot does */
-        for (int32_t t = (w->start + SLOT - 1) / SLOT * SLOT; t < w->end; t += SLOT) {
+        for (int32_t t = (w->start + SLOT - 1) / SLOT * SLOT; t < w->end;
+             t = tl->same ? next_played(line, &at, t) : t + SLOT) {
             const bool chord = t == w->start && !(w->flags & SC_BAND_WIN_CONTINUES);
             const bool on = !wrapped && t > w->slot_start && t > w->start &&
-                            (anchor[t / BAR % bars] >> (t % BAR / SLOT) & 1) && plays_at(line, t);
+                            (anchor[t / BAR % bars] >> (t % BAR / SLOT) & 1) &&
+                            (tl->same || plays_at(line, t));
             if ((!chord && !on) || n >= SC_BAND_BASS_MAX_NOTES)
                 continue;
             if (out)
-                out[n] = (sc_band_bass_note){ t, 0, pitch, 1 };
+                out[n] = (sc_band_bass_note){ .tick = t, .pitch = pitch, .tier = 1 };
             ++n;
         }
         /* each to the next; the last one to the end of the chord */
@@ -209,8 +223,7 @@ static int strikes(const sc_band_bass_plan *line, const sc_band_timeline *tl,
                 if (out[0].tick < tl->win[0].end)
                     end = tl->total_ticks + out[0].tick;
             }
-            const int32_t len = end - out[k].tick;
-            out[k].length = (uint16_t)(len > 65535 ? 65535 : len);
+            out[k].length = end - out[k].tick;
         }
     }
     return n;
@@ -231,7 +244,7 @@ void sc_band_bare_bass(sc_band_bass_plan *line, const sc_band_timeline *tl,
     }
     if (pick == 3) /* a line of one note a chord stays one */
         pick = 2;
-    sc_band_bass_plan bare; /* 4 KB of stack */
+    sc_band_bass_plan bare; /* 6 KB of stack */
     bare.count = strikes(line, tl, frames, sets[pick], pick == 0 && with ? drums->bars : 2,
                          bare.note);
     *line = bare;

@@ -16,7 +16,8 @@
 #define STAGE   B(CTX_STAGE)
 #define SONG    B(CTX_SONG)
 #define CHIP    B(CTX_CHIP)
-#define STYLE   B(CTX_STYLE)
+#define FEELS   B(CTX_STYLE)
+#define STYLE   (FEELS | B(CTX_STYLE_ONE))
 #define FLIP    B(CTX_FLIP) /* the band page's CHORDS row */
 #define PLAYERS B(CTX_PLAYERS)
 #define AMOUNT  B(CTX_EFFECTS)
@@ -71,11 +72,14 @@ const ui_binding ui_bindings[] = {
     { STYLE,  -1, BTN_SOUTH, ACT_BUSIER, B(BTN_SOUTH) | B(BTN_NORTH), 4, "how busy", /* as the effects' */
       "Busier (lower), calmer (upper)", 0, NULL },
     { STYLE,  -1, BTN_NORTH, ACT_CALMER, SAME },
+    { FEELS,  -1, BTN_WEST, ACT_FEEL, B(BTN_WEST), 6, "feel", "Next feel, same chords", 0, NULL },
+    { STYLE,  -1, BTN_L2, ACT_STYLES_PREV, B(BTN_L2) | B(BTN_R2), 5, "family", "Another family of styles", 0, NULL },
+    { STYLE,  -1, BTN_R2, ACT_STYLES_NEXT, SAME },
     { FLIP,   -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "flip",
-      "Your chords, then the style's", 0, NULL },
+      "Flip chords; the feel follows", 0, NULL },
     { FLIP,   -1, BTN_SOUTH, ACT_LIST, B(BTN_SOUTH), 4, "all chords", "The list of all chords", 0, NULL },
     { FLIP,   -1, BTN_NORTH, ACT_WRITE, B(BTN_NORTH), 5, "write", "Write your own chords", 0, NULL },
-    { FLIP,   -1, BTN_WEST,  ACT_FLIP_BACK, B(BTN_WEST), 6, "back", "Chords from before flipping", 0, NULL },
+    { FLIP,   -1, BTN_WEST,  ACT_FLIP_BACK, B(BTN_WEST), 6, "back", "Chords and feel from before", 0, NULL },
     { PLAYERS, -1, BTN_LEFT, ACT_PREV, SIDES, 3, "chair", "Pick a chair", 0, NULL },
     { EFFECTS, -1, BTN_LEFT, ACT_PREV, SIDES, 3, "effect", "Pick an effect", 0, NULL },
     { PRINT,  -1, BTN_LEFT,  ACT_PREV, SIDES, 3, "change", "Change this row", 0, NULL },
@@ -85,8 +89,10 @@ const ui_binding ui_bindings[] = {
     { PLAYERS, -1, BTN_NORTH, ACT_SIT_PREV, SAME },
     { PLAYERS, -1, BTN_WEST, ACT_SOUND, B(BTN_WEST), 5, "sound",
       "Next sound; hold to go on", 0, NULL },
-    { PLAYERS, -1, TAP(BTN_L2), ACT_FAMILY, B(BTN_L2), 6, "family", "Next family of sounds", 0, NULL },
-    { PLAYERS, -1, LONG(BTN_L2), ACT_CHIP, B(BTN_L2), 9, "chip",
+    /* L2 may be about to be held for the chip, so it steps when it is let go; R2 has nothing to wait for */
+    { PLAYERS, -1, TAP(BTN_L2), ACT_FAMILY_PREV, B(BTN_L2) | B(BTN_R2), 6, "family", "Another family of sounds", 0, NULL },
+    { PLAYERS, -1, BTN_R2, ACT_FAMILY_NEXT, SAME },
+    { PLAYERS, -1, LONG(BTN_L2), ACT_CHIP, B(BTN_L2), 13, "chip",
       "Another chip for this player", 0, NULL },
     { PLAYERS, BTN_SELECT, BTN_WEST, ACT_STYLE_SOUND, B(BTN_WEST), 0, "back",
       "Style's sound, band's chip", 0, NULL },
@@ -105,7 +111,9 @@ const ui_binding ui_bindings[] = {
     { PRINTING, -1, BTN_START, ACT_PRINT_STOP, B(BTN_START), 1, "stop", "Stop the print", 0, NULL },
     { PRINTING, BTN_R1, BTN_START, ACT_PRINT_STOP, SAME },
     { PRINTING, BTN_L1, BTN_START, ACT_PRINT_STOP, SAME },
-    { PICKER, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 7, "close", "Close this page", 0, NULL },
+    { PICKER & ~(PLAYERS | STYLE), -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 7, "close", "Close this page", 0, NULL },
+    /* these rows have most to say: at 640 there is room for one of the two, and help tells the way out */
+    { PLAYERS | STYLE, -1, TAP(BTN_L1), ACT_PICKER, B(BTN_L1), 9, "close", "Close this page", 0, NULL },
     { PICKER, BTN_SELECT, BTN_R1, ACT_WRITE, B(BTN_R1), 0, "chords", "Write your own chords", 0, NULL },
     { PRINT,  -1, BTN_EAST, ACT_PRINT, B(BTN_EAST), 0, "close", "Close this page", 0, NULL },
     { PICKER, -1, BTN_EAST, ACT_PICKER, B(BTN_EAST), 0, "close", "Close this page", 0, NULL },
@@ -172,7 +180,9 @@ const ui_binding ui_bindings[] = {
     { DETAIL, BTN_WEST, BTN_DOWN, ACT_HALF, SAME },
     { DETAIL, -1, BTN_EAST,  ACT_AUTO, B(BTN_EAST), 5, "auto", "Back to automatic", 0, NULL },
     { DETAIL, -1, BTN_NORTH, ACT_COPY, B(BTN_NORTH), 8, "copy", "Double this chord", 0, NULL },
-    { DETAIL, -1, TAP(BTN_L2), ACT_KEY_LINE, B(BTN_L2), 3, "key", "Key, mode, bars; and back", 0, NULL },
+    { DETAIL, BTN_SELECT, BTN_NORTH, ACT_COPY_PART, B(BTN_NORTH), 0, "all alike", "Every A like this one (or B, C)",
+      ALT_PART, NULL }, /* "all A": the letter is the cursor's */
+    { DETAIL, -1, TAP(BTN_L2), ACT_KEY_LINE, B(BTN_L2), 3, "key", "Key, mode, bars and form", 0, NULL },
 
     { WRITE, -1, BTN_R2, ACT_UNDO, B(BTN_R2), 7, "undo", "Undo", 0, NULL },
     { WRITE, BTN_SELECT, BTN_R2, ACT_REDO, B(BTN_R2), 0, "redo", "Redo", 0, NULL },
@@ -180,7 +190,7 @@ const ui_binding ui_bindings[] = {
     { CHORDS, -1, TAP(BTN_SELECT), ACT_DETAIL, B(BTN_SELECT), 8, "detail", "Every part; key and mode", 0, NULL },
     { DETAIL, -1, TAP(BTN_SELECT), ACT_DETAIL, B(BTN_SELECT), 6, "back", "Back to the chords", 0, NULL },
 
-    /* the same on the Stage and on the band page: who is heard, the melody, the fill. At 640 the Stage's
+    /* the same on the Stage and on the band page: who is heard, and the melody. At 640 the Stage's
      * bar has no room for these two beside the chords; the band page's names mute, and both are on the help page. */
     { PLAYED & ~STAGE, BTN_L1, BTN_UP, ACT_MUTE, DPAD | FACES, 10, "mute",
       "Mute a player", 0, NULL },
@@ -193,7 +203,7 @@ const ui_binding ui_bindings[] = {
     { PLAYED, BTN_L1, BTN_SOUTH, ACT_MUTE, SAME },
     { PLAYED, BTN_L1, BTN_WEST,  ACT_MUTE, SAME },
     { PLAYED, BTN_L1, BTN_START, ACT_PLAY, SAME },
-    { LIVE, BTN_L1, BTN_R2,    ACT_FILL, SAME },
+    { STAGE, BTN_L1, BTN_R2, ACT_FILL, SAME },
     { PLAYED, -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 11, "print",
       "Print page: record the loop", 0, NULL },
     { PLAYED | PRINTING, BTN_R1, BTN_DOWN,  ACT_MELODY, DPAD | FACES, 12, "melody",
@@ -206,13 +216,14 @@ const ui_binding ui_bindings[] = {
     { PLAYED | PRINTING, BTN_R1, BTN_NORTH, ACT_MELODY, SAME },
     { PLAYED | PRINTING, BTN_R1, BTN_EAST,  ACT_MELODY, SAME },
     { PLAYED, BTN_R1, BTN_START, ACT_PLAY, SAME },
-    { PLAYED, BTN_R1, BTN_R2,    ACT_FILL, SAME },
+    { STAGE | WRITE, BTN_R1, BTN_R2, ACT_FILL, SAME },
     { PLAYED | PRINTING, BTN_R1, BTN_L2, ACT_OCTAVE, B(BTN_L1) | B(BTN_L2), 0, "octave",
       "Melody up (L1) or down (L2)", 0, NULL },
     { PLAYED | PRINTING, BTN_R1, BTN_L1, ACT_OCTAVE, SAME },
     { PLAYED | PRINTING, BTN_R1, BTN_SELECT, ACT_FREEZE, B(BTN_SELECT), 0, "freeze scale",
       "Freeze melody to the key", ALT_FROZEN, "follow chord" },
-    { PICKER, -1, BTN_R2, ACT_FILL, B(BTN_R2), 13, "fill", "Drum fill; hold for more", 0, NULL },
+    /* the fill is the Stage's; the band page has none, whatever is held. Where chords are written R2 has
+     * something else to do, so there it is under the shoulders */
     { STAGE, -1, BTN_R2, ACT_FILL, B(BTN_R2), 14, "fill", "Drum fill; hold for more", 0, NULL },
     { WRITE, BTN_L1, BTN_R2, ACT_FILL, B(BTN_R2), 0, "fill", "Drum fill; hold for more", 0, NULL },
 
@@ -227,7 +238,7 @@ const ui_binding ui_bindings[] = {
     { HUD | ART | STAGE, -1, BTN_WEST,  ACT_NOTE, SAME },
     { HUD | ART | STAGE, -1, BTN_NORTH, ACT_NOTE, SAME },
     { HUD | ART | STAGE, -1, BTN_EAST,  ACT_NOTE, SAME },
-    { HUD | BLOOM | STAGE, -1, BTN_UP,   ACT_TEMPO_UP, UPDOWN, 0, "tempo", "Faster or slower", 0, NULL },
+    { HUD | BLOOM | STAGE, -1, BTN_UP,   ACT_TEMPO_UP, UPDOWN, 0, "tempo", "Tempo by 1; hold to run", 0, NULL },
     { HUD | BLOOM | STAGE, -1, BTN_DOWN, ACT_TEMPO_DOWN, SAME },
     { HUD | BLOOM | STAGE, -1, BTN_LEFT,  ACT_LESS, SIDES, 0, "tone",
       "How busy (or the tone)", ALT_BAND, "how busy" },
@@ -343,6 +354,9 @@ const ui_binding *binding_shown(int ctx, int n)
 
 const char *binding_label(const ui_binding *b, int playing, int band)
 {
+    static const char *const all[4] = { NULL, "all A", "all B", "all C" };
+    if (b->alt == ALT_PART && all[(band >> 3) & 3])
+        return all[(band >> 3) & 3];
     if ((b->alt == ALT_PLAYING && playing) || (b->alt == ALT_BAND && (band & 1)) ||
         (b->alt == ALT_FROZEN && (band & 2)) || (b->alt == ALT_HEARING && (band & 4)))
         return b->alt_label;
@@ -404,6 +418,7 @@ const char *binding_place(int ctx)
         "CHORDS", "CHORD DETAIL",
         "SAVED SONGS", "ALL CHORDS", "DELETE A SONG", "NAME OF THE SONG",
         "BAND, EFFECTS ROW",
+        "BAND, STYLE ROW",
         "PRINT",
         "A LIVE PRINT",
         "START"

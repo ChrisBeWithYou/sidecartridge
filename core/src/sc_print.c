@@ -33,7 +33,7 @@
 #define TAIL_STEP      256   /* voices are looked at on this grid, whatever the block size */
 #define RELEASE_MS     1000  /* what a let-go note may still give to the room */
 #define CLICK_MS       30
-#define CLICK_LEVEL    0.2f
+#define CLICK_LEVEL    (0.2f * SC_OUTPUT_GAIN) /* it goes with the band */
 #define NO_CLICK       INT64_MIN
 #define NO_SLOT        0xFFu
 

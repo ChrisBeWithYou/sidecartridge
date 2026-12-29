@@ -62,4 +62,8 @@ int sc_band_comp_hits_edited(const sc_band_timeline *tl, uint8_t pattern,
                              const sc_band_comp_edits *edits, int32_t min_length, int64_t from,
                              int64_t to, sc_band_comp_hit *out, int max);
 
+/* True if a step of the pattern is a chord for the fast chip arpeggio (SC_BAND_T_ARP): its chords come
+ * from one voice, also where the band holds or strikes one by itself. False for a pattern that is not there. */
+bool sc_band_comp_arps(int pattern);
+
 #endif /* SC_BAND_COMP_H */

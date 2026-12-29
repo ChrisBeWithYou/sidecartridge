@@ -1,7 +1,9 @@
 /* Interface screens: Stage, graphics demo, BLOOM, bindings, audio clock, timing log and
  * screenshots. See ui.h. */
 #include "ui.h"
+#include "chords_shape.h"
 #include "chords_view.h"
+#include "feel_tempo.h"
 #include "fx_art.h"
 #include "keys.h"
 #include "material.h"
@@ -53,6 +55,8 @@ static int context(const ui_state *u)
         return u->screen;
     if (u->print.open)
         return print_page_effects(&u->print) ? CTX_PRINT_FX : CTX_PRINT;
+    if (u->pick.open && u->pick.row == ROW_STYLE)
+        return sc_style_feel_count(u->pick.crate.to) > 1 ? CTX_STYLE : CTX_STYLE_ONE;
     if (u->pick.open)
         return u->pick.row == ROW_EFFECTS && u->pick.fx == FX_HARD ? CTX_SWITCH : CTX_SONG + u->pick.row;
     return u->screen == SCREEN_STAGE ? CTX_STAGE : u->chords->detail ? CTX_DETAIL : CTX_CHORDS;
@@ -70,9 +74,15 @@ int ui_title(const ui_state *u)
     return u->title.phase == TITLE_SHOWN;
 }
 
-unsigned ui_title_notes(const ui_state *u)
+double ui_now(const ui_state *u)
 {
-    return title_notes(&u->title, now_ms(u));
+    return now_ms(u);
+}
+
+uint64_t ui_frame_heard_at(const ui_state *u, double ms)
+{
+    const double f = u->clock_off + ms / 1000.0 * (double)u->sample_rate - u->latency_frames;
+    return u->clock_valid && f > 0.0 ? (uint64_t)f : 0;
 }
 
 /* ---- Chords: names and position, from the song through the public API ---------- */
@@ -140,6 +150,8 @@ int ui_init(ui_state *u, SDL_Renderer *ren, const app_options *o, int refresh_hz
     chord_keys_init(&u->keys);
     picker_init(&u->pick);
     print_page_init(&u->print);
+    volume_init(&u->volume);
+    u->volume_on = o->volume_readout;
     u->t_note = -1e9;
     u->log_notes = o->log_input[0] || o->script[0];
     u->heard.style_i = -1;
@@ -261,6 +273,11 @@ void ui_tip(ui_state *u, const char *text)
     ui_say(u, text);
     u->note_ms = TIP_MS;
     u->tip = 1;
+}
+
+void ui_volume(ui_state *u, const volume_level *v, int output)
+{
+    volume_heard(&u->volume, v, output, now_ms(u));
 }
 
 /* One page at a time: opening one closes the other. */
@@ -448,11 +465,12 @@ static int do_action(ui_state *u, int action)
             request(u, &r);
         break;
     case ACT_SOUND:
-    case ACT_FAMILY:
+    case ACT_FAMILY_PREV:
+    case ACT_FAMILY_NEXT:
     case ACT_CHIP:
     case ACT_STYLE_SOUND:
-        what = action == ACT_SOUND ? REQ_SOUND : action == ACT_FAMILY ? REQ_FAMILY
-             : action == ACT_CHIP ? REQ_CHIP : REQ_STYLE_SOUND;
+        what = action == ACT_SOUND ? REQ_SOUND : action == ACT_FAMILY_NEXT ? REQ_FAMILY
+             : action == ACT_FAMILY_PREV ? REQ_FAMILY_PREV : action == ACT_CHIP ? REQ_CHIP : REQ_STYLE_SOUND;
         if (picker_sound(&u->pick, what, t, &r))
             request(u, &r);
         break;
@@ -470,6 +488,17 @@ static int do_action(ui_state *u, int action)
     case ACT_CALMER:
         if (picker_busy(&u->pick, action == ACT_BUSIER ? 1 : -1, &r))
             request(u, &r);
+        break;
+    case ACT_FEEL:
+        if (picker_feel(&u->pick, &r))
+            request(u, &r);
+        break;
+    case ACT_STYLES_PREV:
+    case ACT_STYLES_NEXT:
+        if (picker_jump(&u->pick, action == ACT_STYLES_NEXT ? 1 : -1, t, &r)) {
+            u->style_dir = r.dir;
+            request(u, &r);
+        }
         break;
     case ACT_FX_LESS:
     case ACT_FX_MORE:
@@ -581,6 +610,16 @@ int ui_button(ui_state *u, const input_event *e, uint32_t held)
     return button_down(u, e->button, layer, (int)((held >> BTN_SELECT) & 1u), e->t_us);
 }
 
+int ui_tempo_run(ui_state *u, uint64_t now_us)
+{
+    int button = -1;
+    const int n = u->ok ? press_run(&u->press, 1u << BTN_UP | 1u << BTN_DOWN, now_us, &button) : 0;
+    if (!n || u->help || ((u->eaten >> button) & 1u) || ((u->press.held >> BTN_SELECT) & 1u))
+        return 0;
+    const ui_binding *b = binding_find(context(u), button, -1);
+    return !b ? 0 : b->action == ACT_TEMPO_UP ? n : b->action == ACT_TEMPO_DOWN ? -n : 0;
+}
+
 /* ---- Audio clock and heard events ---------------------------------------------- */
 
 /* As the STYLE row has it; empty without a style. */
@@ -602,6 +641,20 @@ void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style
     p->density = density;
     p->engine = engine;
     p->melody = melody_chip;
+    style_label(style, p->style, sizeof p->style);
+}
+
+void ui_cartridge(ui_state *u, const sc_song *song, int style, int density, int engine)
+{
+    ui_posted *p = &u->cart;
+    u->cart_on = song != NULL;
+    if (!song)
+        return;
+    p->serial = UINT32_MAX;
+    p->song = *song;
+    p->style_i = style;
+    p->density = density;
+    p->engine = engine;
     style_label(style, p->style, sizeof p->style);
 }
 
@@ -629,8 +682,18 @@ static void song_heard(ui_state *u, uint32_t serial, double at)
         u->walk_later = 1;
     else if (walk)
         stage_walk_on(&u->stage, walk & seats_on(&p->song), at);
-    if (!first && was != p->engine)
+    if (!first && was != p->engine && u->title.phase == TITLE_GONE) /* a cartridge brings its own wave */
         stage_reskin(&u->stage, at);
+    if (u->cart_on && serial == u->cart.serial && u->title.phase == TITLE_SHOWN) {
+        const double turn = u->title.turn_at;
+        const double late = at - (turn >= 0.0 && !u->title.stopped ? turn : title_seat(&u->title));
+        if (u->motion == MOTION_FULL && late < 500.0) /* else it sat before, or nothing moves */
+            printf("title: %s is heard %.1f ms after its cartridge sits\n", p->style, late);
+        else
+            printf("title: %s is heard\n", p->style);
+    }
+    if (u->cart_on && serial == u->cart.serial)
+        title_heard(&u->title, p->engine, at, 4.0 * motion_beat_ms(p->song.tempo_bpm));
 }
 
 static void hand_chord(const sc_held_chord *h, sc_chord *c, sc_harmony_frame *f)
@@ -1090,6 +1153,7 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     style_label(band->style, style, sizeof style);
     v.style = style;
     v.chords = chords_words(u->flip, u->chords, band->style)->name;
+    v.volume = &u->volume.now;
     if (u->printing) {
         live_print at;
         v.strip = !u->print_over && press_layer_open(&u->press, BTN_R1, u->now_us);
@@ -1108,6 +1172,13 @@ static void draw_print(ui_state *u, const layout *l, const ui_band *band, const 
     print_page_summary(&u->print, band->print_song, band->muted, sc_style_id(band->style),
                        (uint32_t)u->sample_rate, &u->sum);
     print_page_draw(&u->g, &u->print, &v);
+}
+
+/* The tempo that was asked for is not the one that is heard yet: it comes at the bar line. */
+static int tempo_waits(const ui_state *u, const ui_band *band)
+{
+    return u->heard_playing && u->heard.serial && u->title.phase == TITLE_GONE &&
+           tempo_differs(band->song->tempo_bpm, u->heard.song.tempo_bpm);
 }
 
 /* The name of the progression the chords are, NULL when they are nobody's but the player's. Worked out when
@@ -1140,11 +1211,24 @@ static void draw_chords(ui_state *u, const ui_band *band, const stage_view *sv, 
     v.moves = chord_keys_moves(&u->keys, (uint32_t)(u->now_us / CHORD_POLL_US));
     v.modifier = u->help ? -1 : chord_keys_modifier(&u->keys);
     v.title = chords_title(u->chords);
+    v.tempo_waits = tempo_waits(u, band);
     chords_draw(&u->g, &v);
 }
 
-/* What the Stage shows under the title, and the cartridge's own part of the picture. */
-static void title_under(ui_state *u, stage_view *v, double now, title_layout *tl, title_pose *q, int *look)
+/* The start screen shows a cartridge whose band is not heard yet: its song is what is in the window. */
+static int cart_waits(const ui_state *u, const layout *l, double now)
+{
+    title_layout tl;
+    title_pose q;
+    if (u->title.phase == TITLE_GONE || !u->cart_on || (u->heard.serial && u->heard.serial >= u->cart.serial))
+        return 0;
+    title_layout_compute(&tl, l->out_w, l->out_h);
+    title_pose_at(&u->title, &tl, now, &q);
+    return (q.chip >= 0 ? q.chip : u->title.home) == u->cart.engine;
+}
+
+/* What the Stage shows under the title, and the cartridge's own part of the picture. waits: as above. */
+static void title_under(ui_state *u, stage_view *v, double now, int waits, title_layout *tl, title_pose *q, int *look)
 {
     int looks[TITLE_LOOKS];
     stage_layout sl;
@@ -1158,8 +1242,11 @@ static void title_under(ui_state *u, stage_view *v, double now, title_layout *tl
         v->show = STAGE_SHOW_FLOWER | STAGE_SHOW_WAVES;
     if (!q->flower)
         v->show &= ~STAGE_SHOW_FLOWER;
-    u->stage.old.petals = 0;
-    u->stage.t_change = u->title.flower_at;
+    const double seat = title_seat(&u->title), opens = seat > u->title.flower_at ? seat : u->title.flower_at;
+    if (waits || !v->playing || u->stage.t_change < u->title.flower_at) { /* then it opens anew for every chord */
+        u->stage.old.petals = 0;
+        u->stage.t_change = waits && !u->title.early ? opens : u->title.flower_at;
+    }
     if (q->wave_at >= 0.0)
         u->stage.t_skin = q->wave_at;
     if (q->grow < 1.0f) {
@@ -1235,22 +1322,26 @@ static void hand_view(ui_state *u, const sc_song *song, double tick, double per_
 
 static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const stage_pose *pose)
 {
-    const sc_song *edit = band->song, *song = u->heard.serial ? &u->heard.song : edit;
+    double tnow = now_ms(u);
+    const int waits = cart_waits(u, l, tnow);
+    const ui_posted *heard = waits ? &u->cart : u->heard.serial ? &u->heard : NULL;
+    const sc_song *edit = band->song, *song = heard ? &heard->song : edit;
     if (!song)
         return;
-    double tnow = now_ms(u);
     char cur[SC_SYMBOL_MAX] = "", nxt[SC_SYMBOL_MAX] = "";
     stage_view v;
     memset(&v, 0, sizeof v);
     v.w = l->out_w;
     v.h = l->out_h;
     v.song = song;
-    v.engine = u->heard.serial ? u->heard.engine : band->engine;
+    v.engine = heard ? heard->engine : band->engine;
     v.muted = u->heard_mutes;
-    v.playing = u->heard_playing && !pose->stopped;
+    v.playing = u->heard_playing && !pose->stopped && !waits;
     v.beat_ms = motion_beat_ms(song->tempo_bpm);
-    v.style = u->heard.serial ? u->heard.style : "";
-    v.density = u->heard.serial ? u->heard.density : 1;
+    v.style = heard ? heard->style : "";
+    v.tempo = u->title.phase == TITLE_GONE ? edit->tempo_bpm : song->tempo_bpm; /* under the title, the cartridge's */
+    v.tempo_waits = v.playing && tempo_waits(u, band);
+    v.density = heard ? heard->density : 1;
     v.selected = pose->selected;
     v.motion = pose->motion;
     v.degrade = u->degrade;
@@ -1259,8 +1350,9 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     v.lead_seat = melody && !band->lead_hidden ? band->lead : -1;
     pending_seats(u, band, song, &v.want_muted, &v.waiting);
 
-    double per_ms = ticks_per_ms(song), tick = pose->stopped ? 0.0 : heard_tick(u, song);
+    double per_ms = ticks_per_ms(song), tick = pose->stopped || waits ? 0.0 : heard_tick(u, song);
     stage_position_at(song, tick, &v.pos);
+    stage_form_at(song, tick, &v.form);
     v.next_ms = v.pos.to_next / per_ms;
     const int sounding = v.playing ? chord_edit_sounding(u->chords, song, v.pos.chord) : -1;
     int shown = v.pos.chord; /* what the flower opens anew for */
@@ -1290,7 +1382,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         flower_spec f;
         double since = v.pos.since / per_ms;
         stage_flower_spec(v.song, v.pos.chord, v.density, &f);
-        f.style = 1 + (u->heard.serial ? u->heard.style_i : band->style);
+        f.style = 1 + (heard ? heard->style_i : band->style);
         /* The change is dated back to when it was heard; one found late starts now. */
         stage_show_chord(model, shown, &f,
                          pose->stopped ? tnow - 1000.0
@@ -1321,7 +1413,7 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     o.melody = band->melody_chip;
     o.melody_heard = u->heard.serial ? u->heard.melody : band->melody_chip;
     o.style = band->style;
-    o.style_heard = u->heard.serial ? u->heard.style_i : band->style;
+    o.style_heard = heard ? heard->style_i : band->style;
     o.density = band->density;
     o.density_heard = v.density;
     o.fx_set = band->fx_set;
@@ -1363,13 +1455,14 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
     int look = 0;
     const int chords = writing(u) && !u->printing && !pose->stopped;
     if (title)
-        title_under(u, &v, tnow, &tl, &tq, &look);
+        title_under(u, &v, tnow, waits, &tl, &tq, &look);
     if (chords)
         draw_chords(u, band, &v, tick, sounding);
     else
         stage_draw(model, &u->g, &v, tnow);
     if (title)
-        title_draw(&u->g, &tl, &tq, look, sc_engine_label((uint8_t)(tq.chip >= 0 ? tq.chip : u->title.home)), u->title.slow || u->degrade);
+        title_draw(&u->g, &tl, &tq, look, sc_engine_label((uint8_t)(tq.chip >= 0 ? tq.chip : u->title.home)),
+                   u->cart_on ? v.style : "", u->title.slow || u->degrade);
     if (!chords && overlay_visible(pk, &o)) {
         overlay_window win;
         overlay_draw_back(&u->g, pk, &o);
@@ -1402,7 +1495,9 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
         stage_layout sl; /* other chords come at the bar line */
         char line[64];
         stage_layout_compute(&sl, v.w, v.h, v.chairs);
-        snprintf(line, sizeof line, "NEXT: %.40s", o.words->name);
+        const int bpm = (int)(edit->tempo_bpm + 0.5f), n = snprintf(line, sizeof line, "NEXT: %.40s", o.words->name);
+        if (bpm != (int)(u->heard.song.tempo_bpm + 0.5f)) /* it comes with them */
+            snprintf(line + n, sizeof line - (size_t)n, ", TEMPO %d", bpm);
         note_draw(&u->g, v.w / 2, sl.feet_y - sl.hit - 36, line);
     } else if (note_shows(u, tnow) && !u->printing && !ui_title(u) && !u->sheet.kind && !pk->open) {
         /* the band page's rows fill the screen: there the hint bar makes room for it */
@@ -1430,7 +1525,7 @@ static const char *title_about(const ui_state *u, char *out, size_t cap)
     if (u->note[0])
         return u->note;
     switch (u->title.choice) {
-    case TITLE_START: return "a ready band, to play with at once";
+    case TITLE_START: return "go on with this band";
     case TITLE_NEW:   return "a blank song, for your own chords";
     case TITLE_EXIT:  return "close the app";
     case TITLE_LOAD:
@@ -1501,11 +1596,51 @@ static void draw_screen(ui_state *u, int screen, const layout *l, const ui_band 
     else if (with_band(screen) && (u->printing || !u->print.open) && !u->sheet.kind && press_layer_open(&u->press, BTN_R1, u->now_us))
         hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_R1, u->heard_playing,
                         (band->style >= 0) | (band->frozen ? 2 : 0));
+    else if (ctx == CTX_DETAIL && chord_keys_modifier(&u->keys) == BTN_SELECT)
+        hint_layer_draw(&u->g, l->out_w, l->out_h, ctx, BTN_SELECT, u->heard_playing,
+                        (band->style >= 0) | BAND_PART(chord_part_letter(u->chords)));
     else if (with_band(screen) && (u->pick.open || (u->print.open && !u->printing)) && !u->sheet.kind && note_shows(u, now_ms(u)))
         note_bar_draw(&u->g, l->out_w, l->out_h, u->note);
     else
         hint_bar_draw(&u->g, l->out_w, l->out_h, ctx, u->heard_playing,
                       (band->style >= 0) | (band->print->hearing ? 4 : 0));
+}
+
+/* The volume, for a moment after it has changed, over whatever is there: at the left edge, in the same place
+ * on every screen (volume.h). */
+static void draw_volume(ui_state *u, const layout *l)
+{
+    const theme *th = &theme_dark;
+    const volume_level *v = &u->volume.last;
+    if (!u->volume_on || !volume_shows(&u->volume, now_ms(u)))
+        return;
+    volume_meter m;
+    volume_meter_place(&m, l->cell, l->origin_x, l->origin_y);
+    if (writing(u) && !u->printing && !u->chords->detail && !u->help) { /* there it would hide the chord's name */
+        chords_places p;
+        chords_places_make(&p, l->out_w, l->out_h);
+        volume_meter_to(&m, chords_volume_y(&p, m.h));
+    }
+    const int full = volume_full(v), fill = volume_bar(v, m.bar_h);
+    const uint32_t c = v->high > 100 && !v->muted ? SC_RGB(0xFF7A66) : full ? th->focus : th->ink;
+    char word[16], value[16];
+    volume_words(v, word, value);
+    gfx_rect(&u->g, m.x, m.y, m.w, m.h, SC_RGB(0x08090C));
+    if (value[0]) { /* the sign is a size smaller, on the same line */
+        const font_face *big = &font_faces[m.number_face], *small = &font_faces[m.sign_face];
+        const int base = m.number_cy + big->cap / 2;
+        int x = m.number_cx - (font_measure(m.number_face, value) + font_measure(m.sign_face, "%")) / 2;
+        x += gfx_text(&u->g, m.number_face, x, base - big->baseline, c, value);
+        gfx_text(&u->g, m.sign_face, x, base - small->baseline, c, "%");
+    }
+    gfx_rect(&u->g, m.bar_x, m.bar_y, m.bar_w, m.bar_h, SC_ALPHA(th->ink, 50));
+    gfx_rect(&u->g, m.bar_x, m.bar_y + m.bar_h - fill, m.bar_w, fill, c);
+    const font_face *f = &font_faces[m.word_face];
+    int y = m.word_y + (m.word_h - (int)strlen(word) * m.pitch + m.pitch + f->cap) / 2 - f->baseline;
+    for (const char *s = word; *s; ++s, y += m.pitch) {
+        const char letter[2] = { *s, '\0' };
+        gfx_text_center(&u->g, m.word_face, m.word_cx, y, full || v->muted ? c : th->sec, letter);
+    }
 }
 
 /* ---- Screenshots --------------------------------------------------------------- */
@@ -1701,6 +1836,7 @@ int ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *
     }
     const int title = u->title.phase != TITLE_GONE && u->screen == SCREEN_STAGE;
     draw_screen(u, u->screen, l, band, u->dark, -1.0);
+    draw_volume(u, l);
     gfx_end(&u->g);
 
     uint64_t t_end = clock_us();

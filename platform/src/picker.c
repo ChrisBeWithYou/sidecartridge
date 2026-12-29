@@ -70,12 +70,6 @@ void place_text(int at, int count, char *out, size_t cap)
         snprintf(out, cap, "%d OF %d", at + 1, count);
 }
 
-int style_step(int style, int dir)
-{
-    const int n = sc_style_count(), to = style + (dir < 0 ? -1 : 1);
-    return to < 0 ? n - 1 : to >= n ? 0 : to;
-}
-
 void picker_init(picker *p)
 {
     memset(p, 0, sizeof *p);
@@ -144,11 +138,29 @@ int picker_change(picker *p, int dir, double now, picker_request *out)
     return 1;
 }
 
+int picker_jump(picker *p, int dir, double now, picker_request *out)
+{
+    if (p->row != ROW_STYLE)
+        return 0;
+    ask(out, REQ_STYLE_FAMILY, dir, 0);
+    p->nudge = out->dir;
+    p->t_nudge = now;
+    return 1;
+}
+
 int picker_busy(picker *p, int dir, picker_request *out)
 {
     if (p->row != ROW_STYLE)
         return 0;
     ask(out, REQ_DENSITY, dir, 0);
+    return 1;
+}
+
+int picker_feel(const picker *p, picker_request *out)
+{
+    if (p->row != ROW_STYLE)
+        return 0;
+    ask(out, REQ_FEEL, 1, 0);
     return 1;
 }
 
@@ -165,7 +177,7 @@ int picker_sit(picker *p, int dir, double now, picker_request *out)
 
 int picker_sound(picker *p, int type, double now, picker_request *out)
 {
-    const int dir = type == REQ_STYLE_SOUND ? -1 : 1;
+    const int dir = type == REQ_STYLE_SOUND || type == REQ_FAMILY_PREV ? -1 : 1;
     if (p->row != ROW_PLAYERS)
         return 0;
     ask(out, type, dir, stage_chair_seat(p->chair));
@@ -387,9 +399,9 @@ int shelf_next(const shelf *s, int at)
     return at + 1 < s->start[f + 1] ? at + 1 : s->start[f];
 }
 
-int shelf_next_family(const shelf *s, int at)
+int shelf_step_family(const shelf *s, int at, int dir)
 {
-    return s->start[(shelf_family(s, at) + 1) % s->families];
+    return s->start[(shelf_family(s, at) + (dir < 0 ? s->families - 1 : 1)) % s->families];
 }
 
 const char *shelf_family_name(int family)
@@ -445,9 +457,9 @@ int sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style,
     }
     shelf_make(&s, seat->patch.engine, seat->role, style, feel);
     const int now = shelf_find(&s, sc_seat_voice(seat));
-    const int at = type == REQ_SOUND ? shelf_next(&s, now) : shelf_next_family(&s, now);
+    const int at = type == REQ_SOUND ? shelf_next(&s, now) : shelf_step_family(&s, now, type == REQ_FAMILY_PREV ? -1 : 1);
     const int voice = s.voice[at];
-    if (type == REQ_FAMILY && s.families < 2)
+    if (type != REQ_SOUND && s.families < 2)
         return 0;
     if (at == 0 && !stray) { /* the style's own: from here on it follows the style again */
         p->role = PICK_NONE;
@@ -509,12 +521,17 @@ const char *fx_word(int step)
 
 int fx_home(const sc_song *song, int which)
 {
-    return which == FX_SPACE ? sc_song_space_home(song) : sc_song_tone_home(song);
+    return which == FX_SPACE ? sc_song_space_home(song) : which == FX_TONE ? sc_song_tone_home(song) : sc_song_pump_home(song);
+}
+
+int fx_value(const sc_song *song, int which)
+{
+    return which == FX_SPACE ? song->space : which == FX_TONE ? song->tone : song->pump;
 }
 
 int fx_now(const sc_song *song, int which)
 {
-    const int home = fx_home(song, which), by = which == FX_SPACE ? song->space : song->tone;
+    const int home = fx_home(song, which), by = fx_value(song, which);
     return by < 0 ? (home * (100 + by) + 50) / 100 : home + ((100 - home) * by + 50) / 100;
 }
 
@@ -566,8 +583,19 @@ int fx_heard(const sc_song *song, int melody, int which)
 
 const char *fx_name(int which)
 {
-    static const char *const name[FX_STOPS] = { "SPACE", "TONE", FX_HARD_NAME };
+    static const char *const name[FX_STOPS] = { "SPACE", "TONE", "PUMP", FX_HARD_NAME };
     return which >= 0 && which < FX_STOPS ? name[which] : "";
+}
+
+/* Where the dips of PUMP are (sc_shape.c): on the kicks the drummer's part has, whether he is in the band or
+ * not; on every beat when the style wants that or there is no such part. */
+static int pump_on_beats(const sc_song *song)
+{
+    int seat = sc_song_find_seat(song, SC_SEAT_DRUMS);
+    for (int i = 0; seat < 0 && i < SC_MAX_SEATS; ++i)
+        if (song->seats[i].role == SC_SEAT_DRUMS)
+            seat = i;
+    return song->pump_four || seat < 0 || !song->seats[seat].feel.pattern;
 }
 
 const char *fx_about(const sc_song *song, int melody, int which)
@@ -578,6 +606,8 @@ const char *fx_about(const sc_song *song, int melody, int which)
     if (which == FX_TONE)
         return mode == HARD_ALL ? "not heard with " FX_HARD_NAME " on"
                                 : mode == HARD_SOME ? "filter and drive for some" : "filter and drive";
+    if (which == FX_PUMP)
+        return pump_on_beats(song) ? "dips on every beat, drums in or out" : "dips with the kick, drums in or out";
     if (who == HARD_NONE)
         return song->hardware ? "ON again with an old chip" : "OFF with an old chip too";
     return who == HARD_SOME ? "for those on an old chip" : "as the old chips sounded";
@@ -606,6 +636,8 @@ void fx_apply(const uint8_t pick[FX_COUNT], sc_song *song)
         sc_song_set_space(song, (uint8_t)fx_amount_of(pick[FX_SPACE]));
     if (pick[FX_TONE] != FX_FOLLOW)
         sc_song_set_tone(song, (uint8_t)fx_amount_of(pick[FX_TONE]));
+    if (pick[FX_PUMP] != FX_FOLLOW)
+        sc_song_set_pump(song, (uint8_t)fx_amount_of(pick[FX_PUMP]));
 }
 
 int picker_fill_more(int *asked, double held_ms, double since_bar_ms, double to_bar_ms)

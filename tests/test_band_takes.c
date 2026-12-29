@@ -2,6 +2,7 @@
  * performance of the same part from the chords, the bass and the drummer, and the same seed
  * has to give the same notes. Run with an argument to print the full table. */
 #include "test_util.h"
+#include "pedal_rule.h"
 #include "sc_internal.h"
 
 #include "band_plan.h"
@@ -110,6 +111,19 @@ static bool bass_overlaps(const sc_band_bass_plan *p, int32_t total)
     return false;
 }
 
+/* Without the shaker: he plays on under every take, and his strokes only thin out what the rest changes. So does
+ * the scraper of cumbia, which is an open and two closed strokes of the hand kit's hats on every beat. */
+static const notes *no_shaker(int style, const notes *from, notes *to)
+{
+    to->n = 0;
+    for (int i = 0; i < from->n; ++i)
+        if (from->v[i].pitch != SC_BAND_DV_SHAKER &&
+            (style != SC_BAND_STYLE_cumbia ||
+             (from->v[i].pitch != SC_BAND_DV_HH_OPEN && from->v[i].pitch != SC_BAND_DV_HH_CLOSED)))
+            to->v[to->n++] = from->v[i];
+    return to;
+}
+
 static void test_styles(void)
 {
     /* least share for six takes of eight, and the most any take may reach, against take 0. A move
@@ -123,6 +137,7 @@ static void test_styles(void)
                 g_mean[k][tier][r] = 0.0;
                 for (int which = 0; which < SONGS; ++which) {
                     int seat = -1, lo = 127, hi = 0;
+                    bool still = false, blocks = false;
                     for (uint32_t t = 0; t < TAKES; ++t) {
                         sc_song s;
                         make_song(&s, which);
@@ -131,6 +146,9 @@ static void test_styles(void)
                         seat = sc_song_find_seat(&s, k_roles[r]);
                         if (seat < 0)
                             break;
+                        still = r == 1 && only_tied(s.seats[seat].feel.pattern - 1); /* in every take */
+                        blocks = r == 0 && (sc_band_comp_patterns[s.seats[seat].feel.pattern - 1].flags &
+                                            SC_BAND_PAT_PARALLEL);
                         sc_band_plan_build(&g_plan, &s);
                         collect(&s, seat, &g_take[t]);
                         sc_song other;
@@ -146,7 +164,9 @@ static void test_styles(void)
                                 lo = m < lo ? m : lo;
                                 hi = m > hi ? m : hi;
                             } else if (r == 0) {
-                                CHECK_MSG(m >= (lo < 48 ? lo : 48) && m <= (hi > 76 ? hi : 76),
+                                /* one move of the cold stab puts in the root and the fifth alone, which sit lower */
+                                const int floor = s.seats[seat].feel.pattern - 1 == SC_BAND_COMP_electro_cold ? 40 : 48;
+                                CHECK_MSG(m >= (lo < floor ? lo : floor) && m <= (hi > 76 ? hi : 76),
                                           "%s: chord note %d", sc_style_id(k), m);
                             } else if (r == 1) {
                                 CHECK_MSG(m >= 28 && m <= 51, "%s: bass note %d", sc_style_id(k), m);
@@ -160,14 +180,17 @@ static void test_styles(void)
                     int varied = 0;
                     for (int t = 1; t < TAKES; ++t) {
                         double d = differ(&g_take[0], &g_take[t]);
-                        varied += d >= least[r];
+                        static notes a, b;
+                        /* chords moved as one block are never turned over: their moves are all that varies */
+                        varied += (r == 2 ? differ(no_shaker(k, &g_take[0], &a), no_shaker(k, &g_take[t], &b)) : d) >=
+                                  (blocks ? 0.025 : least[r]);
                         if (d < g_least[r]) g_least[r] = d;
                         if (d > g_most[r])  g_most[r] = d;
                         CHECK_MSG(d <= most[r], "%s tier %d song %d take %d: %s "
                                   "differ by %.0f%%", sc_style_id(k), tier, which, t, k_role[r],
                                   100.0 * d);
                     }
-                    CHECK_MSG(varied >= 6, "%s tier %d song %d: the %s vary in %d takes of 8",
+                    CHECK_MSG(varied >= 6 || still, "%s tier %d song %d: the %s vary in %d takes of 8",
                               sc_style_id(k), tier, which, k_role[r], varied);
                     double sum = 0.0;
                     int pairs = 0;
@@ -220,7 +243,8 @@ static void test_bass(void)
                         const sc_band_bass_note *n = &line->note[i];
                         int w = sc_band_window_at(tl, n->tick);
                         const sc_harmony_frame *f = &s.frames[tl->win[w].slot];
-                        out += !in_scale(f, (n->pitch + 120 - f->root_pc) % 12);
+                        out += (n->hold & SC_BAND_B_PEDAL) ? !pedal_rule(&s, f, n, n->tick == tl->win[w].start)
+                                                           : !in_scale(f, (n->pitch + 120 - f->root_pc) % 12);
                         range += n->pitch < 28 || n->pitch > 51;
                     }
                     for (int w = 0; w < tl->count; ++w) {
@@ -229,6 +253,10 @@ static void test_bass(void)
                             if (line->note[i].tick == tl->win[w].start) a = &line->note[i];
                         for (int i = 0; i < home.count; ++i)
                             if (home.note[i].tick == tl->win[w].start) b = &home.note[i];
+                        if (!a != !b && ((a ? a : b)->hold & SC_BAND_B_TIE)) { /* one rings on: the same note */
+                            a = sounding(line, tl->win[w].start);
+                            b = sounding(&home, tl->win[w].start);
+                        }
                         strikes += !a != !b || (a && a->pitch != b->pitch);
                     }
                 }
@@ -330,6 +358,8 @@ static void test_bass_chord_types(void)
                     if (f->family == SC_FAM_MINMAJ && iv == 11)
                         ok = ok && n->tick % (2 * SC_PPQ) != 0 &&
                              (nx->pitch % 12 == f->root_pc || nx->pitch % 12 == nr);
+                    if (n->hold & SC_BAND_B_PEDAL)
+                        ok = n->pitch >= 28 && n->pitch <= 51 && pedal_rule(&s, f, n, false);
                     CHECK_MSG(ok, "%s, triad %d seventh %d, take %u: interval %d at %d",
                               sc_band_bass_figures[g].id, type[k][0], type[k][1], (unsigned)t, iv,
                               (int)n->tick);
@@ -395,8 +425,8 @@ static void test_voicings(void)
     CHECK(turned > 0);
 }
 
-/* Through the engine: nothing dropped, two engines agree, loop 3 equals loop 2, the limiter
- * rests and no more voices are stolen than by patterns that ring anyway. */
+/* Through the engine: nothing dropped, two engines agree, loop 3 equals loop 2, nothing passes
+ * the ceiling and no more voices are stolen than by patterns that ring anyway. */
 static void test_engine_takes(void)
 {
     static const uint32_t block[2] = { 256u, 331u };
@@ -407,7 +437,7 @@ static void test_engine_takes(void)
                 sc_song s;
                 make_song(&s, 0);
                 CHECK(sc_song_apply_style(&s, k, 0, tier, false));
-                s.seats[SC_SEAT_ARP].enabled = 0;
+                s.seats[SC_SEAT_ARP].enabled = s.seats[SC_SEAT_ARP].feel.pattern > 0; /* a second part */
                 retake(&s, t);
                 const size_t L = (size_t)sc_song_loop_frames(&s, RATE);
                 float *b[2];
@@ -419,7 +449,7 @@ static void test_engine_takes(void)
                     sc_stats st;
                     sc_engine_stats(te.e, &st);
                     CHECK(te.e->queue.dropped == 0);
-                    CHECK_MSG(te.e->lim_env <= 0.95f, "%s tier %d", sc_style_id(k), tier);
+                    CHECK_MSG(te.e->lim_env < 0.7943f * SC_OUTPUT_GAIN, "%s tier %d", sc_style_id(k), tier);
                     stolen[t > 0] = st.voices_stolen > stolen[t > 0] ? st.voices_stolen
                                                                      : stolen[t > 0];
                     te_free(&te);
@@ -430,7 +460,7 @@ static void test_engine_takes(void)
                           "%s tier %d take %u: loop 3 differs from loop 2", sc_style_id(k), tier,
                           (unsigned)t);
                 float peak = buf_peak(b[0], 6 * L);
-                CHECK_MSG(peak > 0.01f && peak < 0.7943f, "%s tier %d take %u peaks at %.3f",
+                CHECK_MSG(peak > 0.01f && peak <= 0.95f, "%s tier %d take %u peaks at %.3f",
                           sc_style_id(k), tier, (unsigned)t, (double)peak);
                 free(b[0]);
                 free(b[1]);
@@ -494,6 +524,7 @@ static void print_cost(void)
 
 int main(int argc, char **argv)
 {
+    CHECK_MSG(sc_band_moves_in_order(), "the rows of a moves table are not sorted by pattern");
     (void)argv;
     test_styles();
     test_bass();

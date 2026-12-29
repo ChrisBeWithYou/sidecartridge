@@ -461,8 +461,47 @@ static void check_changes(void)
     free(b);
 }
 
+/* A song without one of the seats and then one that has it again: where that seat's filter, and what its chip has
+ * at the way out, stand when it comes back does not depend on the block. `away`: the chip of the song without it. */
+static void test_seat_leaves(uint8_t engine, uint8_t away, uint8_t hardware, uint8_t tone)
+{
+    sc_song s[3];
+    band(&s[0], 0, engine, tone, tone ? 4 : 0);
+    band(&s[1], 0, away, tone ? 80 : 0, tone ? 2 : 0);
+    s[0].hardware = s[1].hardware = hardware;
+    s[1].seats[4].enabled = 0;
+    s[2] = s[0];
+    const size_t two_bars = loop_of(&s[0], RATE);
+    static const uint32_t blocks[] = { 256, 64, 37, 1024 };
+    float *a[4];
+    for (int b = 0; b < 4; ++b) {
+        test_engine t = te_make(RATE, 1024u);
+        a[b] = malloc(8 * two_bars * sizeof(float));
+        if (!a[b]) exit(2);
+        te_post_song(&t, &s[0]);
+        te_post(&t, SC_CMD_PLAY);
+        for (int k = 0; k < 4; ++k) {
+            float *part = te_render(&t, two_bars, blocks[b]);
+            memcpy(a[b] + 2 * two_bars * (size_t)k, part, 2 * two_bars * sizeof(float));
+            free(part);
+            if (k == 1 && !tone) /* and it does come to rest */
+                CHECK_MSG(t.e->mix[4].at_rest, "chip %d, hardware %d", engine, hardware);
+            if (k < 2)
+                te_post_song(&t, &s[k + 1]);
+        }
+        te_free(&t);
+        CHECK_MSG(same(a[0], a[b], 4 * two_bars), "chip %d, then %d, hardware %d, tone %d: blocks of %u", engine, away,
+                  hardware, tone, blocks[b]);
+    }
+    for (int b = 0; b < 4; ++b) free(a[b]);
+}
+
 int main(void)
 {
+    test_seat_leaves(SC_ENGINE_CHIP, SC_ENGINE_FM, 0, 60);
+    for (uint8_t e = 0; e < SC_ENGINE_COUNT; ++e)
+        for (uint8_t hardware = 0; hardware < 2; ++hardware)
+            test_seat_leaves(e, e, hardware, 0);
     check_amounts();
     check_sweep();
     check_changes();

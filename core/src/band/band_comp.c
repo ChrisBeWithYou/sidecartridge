@@ -18,6 +18,17 @@ int sc_band_comp_vel_pct(uint8_t step, int k, int div, int beats_per_bar)
     return v < 20 ? 20 : v > 97 ? 97 : v;
 }
 
+bool sc_band_comp_arps(int pattern)
+{
+    if (pattern < 0 || pattern >= SC_BAND_COMP_COUNT)
+        return false;
+    const sc_band_comp_pattern *p = &sc_band_comp_patterns[pattern];
+    for (int i = 0; i < p->steps * (1 + p->variants); ++i)
+        if (sc_band_step_target(sc_band_comp_steps[p->offset + i]) == SC_BAND_T_ARP)
+            return true;
+    return false;
+}
+
 void sc_band_comp_variants(uint8_t pattern, uint32_t seed, uint8_t seat, int32_t total_ticks,
                            uint8_t out[SC_MAX_LOOP_BARS])
 {
@@ -85,22 +96,28 @@ static uint8_t step_at(const grid *g, int32_t t)
     return steps[sc__pattern_bar(t, p->bars) * p->div * 4 + at];
 }
 
+/* The hit after the one at `t`, or `stop`. At most a few bars: no pattern rests that long. */
+static int32_t next_hit(const grid *g, int32_t t, int32_t stop)
+{
+    int32_t n = snap(g, t + 1);
+    while (n < stop && step_at(g, n) == 0)
+        n = snap(g, n + 1);
+    return n < stop ? n : stop;
+}
+
 /* Where a hit at `t` ends. */
 static int32_t hit_end(const grid *g, int32_t t, uint8_t artic, int32_t min_length)
 {
     int pct = artic < SC_BAND_ARTIC_COUNT ? sc_band_artic_len_pct[artic] : 100;
     if (pct == SC_BAND_LEN_TO_END)
         return g->end;
-    if (pct == SC_BAND_LEN_TO_NEXT) {
-        int32_t n = snap(g, t + 1); /* at most a few bars: no pattern rests that long */
-        while (n < g->end && step_at(g, n) == 0)
-            n = snap(g, n + 1);
-        return n < g->end ? n : g->end;
-    }
+    if (pct == SC_BAND_LEN_TO_NEXT)
+        return next_hit(g, t, g->end);
     int32_t len = (g->dur * pct + 50) / 100;
     if (len < min_length)
         len = min_length;
-    return t + len < g->end ? t + len : g->end;
+    const int32_t end = t + len < g->end ? t + len : g->end;
+    return pct > 100 ? next_hit(g, t, end) : end; /* longer than a step: the next hit cuts it */
 }
 
 /* Appends the hit at grid position `t`, sounding from `sound` (<= t), reported at `tick`. */

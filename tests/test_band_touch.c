@@ -84,12 +84,22 @@ static void test_limits(void)
                         }
                         moved += us != 0;
                         int lo, hi, limb;
-                        if (st->role == SC_SEAT_BASS) {
+                        if (st->feel.drag_hi_ms) { /* late by its drag, never early and never near the next 16th */
+                            const int far = (int)(6750000.0f / s.tempo_bpm);
+                            limb = st->role == SC_SEAT_BASS ? SC_BAND_LIMB_BASS : SC_BAND_LIMB_CHORDS;
+                            lo = st->feel.drag_lo_ms * 1000 - loose * 13 / 10;
+                            hi = st->feel.drag_hi_ms * 1000 + loose * 13 / 10;
+                            hi = hi < far ? hi : far;
+                            hi = hi < 60000 ? hi : 60000;
+                            lo = lo < 0 ? 0 : lo < hi ? lo : hi;
+                            if (e != SC_ENGINE_CHIP && st->role != SC_SEAT_BASS)
+                                hi += st->feel.strum_ms * 1000;
+                        } else if (st->role == SC_SEAT_BASS) {
                             limb = SC_BAND_LIMB_BASS;
                             hi = n->tick % BAR == 0 ? 4000 : 8000;
                             lo = -hi;
                             CHECK(abs(us) <= lean + loose * share / 100 + ROUND_US);
-                        } else if (st->role == SC_SEAT_CHORDS) {
+                        } else if (st->role == SC_SEAT_CHORDS || st->role == SC_SEAT_ARP) { /* or the second part */
                             limb = SC_BAND_LIMB_CHORDS;
                             lo = -8000;
                             hi = 25000;
@@ -103,7 +113,8 @@ static void test_limits(void)
                             limb = SC_BAND_LIMB_KICK;
                             hi = 1500 * share / 100;
                             lo = -hi;
-                        } else if (n->pitch == SC_BAND_DV_SNARE || n->pitch == SC_BAND_DV_XSTICK) {
+                        } else if (n->pitch == SC_BAND_DV_SNARE || n->pitch == SC_BAND_DV_XSTICK ||
+                                   n->pitch == SC_BAND_DV_CLAP) {
                             const bool ghost = n->accent == 0;
                             limb = ghost ? SC_BAND_LIMB_GHOST : SC_BAND_LIMB_BACKBEAT;
                             lo = ghost ? -12000 : -5000;
@@ -500,7 +511,7 @@ static void test_feels(void)
     CHECK(sc_song_apply_style(&s, SC_BAND_STYLE_soul, 1, 1, false));
     CHECK(!strcmp(sc_style_feel_id(SC_BAND_STYLE_soul, 1), "ballad"));
     const int drums = sc_song_find_seat(&s, SC_SEAT_DRUMS);
-    CHECK(drums >= 0 && s.seats[drums].feel.pattern == SC_BAND_DRUM_soul_12_8 + 1);
+    CHECK(drums >= 0 && s.seats[drums].feel.pattern == SC_BAND_DRUM_soul_ballad_12_8 + 1);
     CHECK(s.swing_pct == 67);
 }
 

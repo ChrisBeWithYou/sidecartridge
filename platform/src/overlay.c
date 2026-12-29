@@ -1,6 +1,7 @@
 /* The picker over the Stage. See overlay.h. */
 #include "overlay.h"
 #include "chip_order.h"
+#include "style_order.h"
 #include "bindings.h"
 #include "fx_art.h"
 #include "chord_edit.h"
@@ -89,6 +90,12 @@ static const char *role_name(int role)
     static const char *const name[SC_SEAT_ROLE_COUNT] = { "KEYS", "BASS", "ARP", "LEAD", "PAD",
                                                           "DRUMS" };
     return role >= 0 && role < SC_SEAT_ROLE_COUNT ? name[role] : "NOBODY";
+}
+
+/* The arp's chair has the second chords part of a style that brings one (sc_style_second_part). */
+static const char *player_name(int role, bool second)
+{
+    return role == SC_SEAT_ARP && second ? "KEYS 2" : role_name(role);
 }
 
 static int sits(const sc_song *s, int seat)
@@ -212,6 +219,20 @@ static const sleeve_colours *sleeve_of(int style)
     return &sleeve_colour[(style < 0 ? THEME_SLEEVES - 1 : style) % THEME_SLEEVES];
 }
 
+/* The feel of the style that is picked, for the row; nothing where the style has only one. */
+static void feel_text(const overlay_view *v, char *out, size_t cap)
+{
+    const char *name = sc_style_feel_count(v->style) > 1 ? sc_style_feel_name(v->style, v->want->feel, v->want->drums_next != 0) : NULL;
+    snprintf(out, cap, "%s", name ? name : "");
+    text_caps(out);
+}
+
+/* The style is heard already, in another feel. */
+static int feel_waits(const overlay_view *v)
+{
+    return v->style >= 0 && v->style == v->style_heard && v->want->feel != v->heard->feel;
+}
+
 /* The record: dark, with the rhythm pressed into it and a hole in the middle. */
 static void record(gfx *g, const overlay_view *v, int style, float cx, float cy, float R, int small)
 {
@@ -219,10 +240,12 @@ static void record(gfx *g, const overlay_view *v, int style, float cx, float cy,
     static const float reach[4] = { 0.02f, 0.05f, 0.09f, 0.125f };
     const sleeve_colours *pal = sleeve_of(style);
     const uint32_t row_c[SC_RHYTHM_ROWS] = { theme_dark.ink, pal->mid, pal->high };
+    const int feel = style == v->style ? v->want->feel : 0;
+    const bool next = style == v->style && v->want->drums_next;
     sc_rhythm beat;
     gfx_disc(g, cx, cy, R, small ? 24 : 64, material_mix(pal->card, SC_RGB(0x08090C), 0.62));
     if (small) { /* in a strip: the low row alone */
-        if (sc_style_rhythm(style, v->density, &beat))
+        if (sc_style_feel_rhythm(style, feel, next, v->density, &beat))
             for (int i = 0; i < SC_RHYTHM_STEPS; i += 2)
                 if (beat.hit[SC_RHYTHM_LOW][i] || beat.hit[SC_RHYTHM_MID][i])
                     spoke(g, cx, cy, i, 0.45f * R, 0.9f * R,
@@ -230,8 +253,8 @@ static void record(gfx *g, const overlay_view *v, int style, float cx, float cy,
         gfx_disc(g, cx, cy, 0.25f * R, 12, pal->mid);
         return;
     }
-    sc_style_rhythm(style, v->density, &beat);
-    int now = style == v->style_heard && v->playing ? (int)v->step & 15 : -1;
+    sc_style_feel_rhythm(style, feel, next, v->density, &beat);
+    int now = style == v->style_heard && !feel_waits(v) && v->playing ? (int)v->step & 15 : -1;
     for (int row = 0; row < SC_RHYTHM_ROWS; ++row)
         for (int i = 0; i < SC_RHYTHM_STEPS; ++i) {
             int hit = beat.hit[row][i] & 3;
@@ -552,6 +575,7 @@ static int card_key(gfx *g, int button, const char *word, int x, int y, int lit)
     return k + gfx_text(g, FONT_UI_M, x + k, y, lit ? th->ink : th->sec, word);
 }
 
+#define FEEL_LINE 24
 static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in, int front)
 {
     const theme *th = &theme_dark;
@@ -567,11 +591,21 @@ static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL
     for (int k = moving ? 0 : 1; k < 2; ++k) {
         int style = k ? p->crate.to : p->crate.from;
         style_name(style, name, sizeof name);
-        big_name(g, x + (k ? b : a), cy - 44, right - x, landed(th->ink, style == v->style_heard, v->playing), name);
+        const int up = sc_style_feel_count(style) > 1 ? FEEL_LINE : 0; /* room for the feel below it */
+        big_name(g, x + (k ? b : a), cy - 44 - up, right - x, landed(th->ink, style == v->style_heard, v->playing), name);
     }
-    place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
+    style_family_text(p->crate.to, buf, sizeof buf);
     heading(g, ROW_STYLE, x, in->y + 9, right, buf);
-    if (v->playing && p->crate.to != v->style_heard) {
+    feel_text(v, name, sizeof name);
+    if (name[0] && p->crate.to == v->style) { /* its button, its name, which of how many */
+        const int feels = sc_style_feel_count(v->style), y = cy + 14;
+        int pen = x + b;
+        pen += keys_draw(g, 1u << BTN_WEST, pen, y, KEYS_S, th->focus, th->sec) + 5;
+        pen += gfx_text(g, FONT_UI_M, pen, y, landed(th->ink, v->style == v->style_heard && !feel_waits(v), v->playing), name) + 14;
+        place_text(v->want->feel, feels, buf, sizeof buf);
+        gfx_text(g, FONT_UI_M, pen, y, SC_ALPHA(th->ink, 180), buf);
+    }
+    if (v->playing && (p->crate.to != v->style_heard || feel_waits(v))) {
         gfx_text(g, FONT_UI_M, x, cy + 44, th->focus, "FROM THE NEXT BAR");
     } else if (p->crate.to < 0) { /* nothing is pressed into the record */
         snprintf(buf, sizeof buf, "%d styles to pick from", sc_style_count());
@@ -609,7 +643,7 @@ static void tall_chords(gfx *g, const picker *p, const overlay_view *v, const SD
     (void)slide(&p->chords, v, SLIDE_SPAN, &a, &b);
 
     if (v->chords->now.count) {
-        bars_text(chord_edit_bars16(v->chords), bars, sizeof bars);
+        form_text(v->chords->now.chord, v->chords->now.count, 0, bars, sizeof bars);
         gfx_text_right(g, FONT_UI_M, right, in->y + FLIP_NAME_Y, wait ? th->focus : th->ink, wait ? "FROM THE NEXT BAR" : bars);
     }
     const int right_w = wait || bars[0] ? font_measure(FONT_UI_M, wait ? "FROM THE NEXT BAR" : bars) : 0;
@@ -691,7 +725,7 @@ static void player_line(gfx *g, const overlay_view *v, const SDL_Rect *r, const 
 }
 
 /* The sound: its name and the family as dots, the style's own with a frame; below, which family
- * this is with the button for the next one, and how to get back to the style's sound. A player on
+ * this is with the buttons for the one before and the next, and how to get back to the style's sound. A player on
  * another chip than the band has the chip's name before the family. */
 static void player_sound(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *r,
                          const sc_seat *s, int waiting)
@@ -708,9 +742,9 @@ static void player_sound(gfx *g, const picker *p, const overlay_view *v, const S
                 landed(th->ink, !waiting, v->playing));
 
     int x = r->x + VALUE_AT;
-    if (sh.families > 1)
-        x += keys_draw(g, 1u << BTN_L2, x, low, KEYS_S, th->focus, th->sec) + 5;
     const int stray = s->patch.engine != v->engine;
+    if (sh.families > 1 && !stray) /* beside a chip's name there is no room: the hint bar has them */
+        x += keys_draw(g, (1u << BTN_L2) | (1u << BTN_R2), x, low, KEYS_S, th->focus, th->sec) + 5;
     if (stray) { /* the dots alone say which one it is: there is no room for both */
         x += gfx_text(g, FONT_UI_M, x, low, th->focus, sc_engine_label(s->patch.engine)) + 5;
         snprintf(buf, sizeof buf, "%s", shelf_family_name(sh.family[f]));
@@ -788,9 +822,10 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
 
     /* who: the one before and the one after beside it, with the button that brings them */
     player_line(g, v, &who, "WHO", (1u << BTN_NORTH) | (1u << BTN_SOUTH), &p->who, player_who_room(who.w),
-                role_name(role), 10, landed(th->ink, role == sits(v->heard, seat), v->playing));
+                player_name(role, s->feel.pattern > 0), 10, landed(th->ink, role == sits(v->heard, seat), v->playing));
     for (int k = -1; k <= 1; k += 2) {
-        const char *name = role_name(picker_next_role(role, home, k));
+        const char *name = player_name(picker_next_role(role, home, k),
+                                       sc_style_second_part(v->style, v->want->feel, SC_TIER_GROOVE) > 0);
         int cx = who.x + who.w - (k < 0 ? PLAYER_NEXT_W : 100), cy = who.y + 21;
         keys_draw(g, 1u << (k < 0 ? BTN_NORTH : BTN_SOUTH), cx, cy - 1, KEYS_S, th->focus, th->sec);
         gfx_text(g, FONT_UI_M, cx + KEYS_S + 5, cy - 1, th->sec, name);
@@ -959,17 +994,27 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         break;
     }
-    case ROW_STYLE:
+    case ROW_STYLE: {
+        char feel[24];
+        const int end = right - 150; /* clear of the busy marks */
         record(g, v, p->crate.to, (float)ax, (float)cy, 17.0f, 1);
         style_name(p->crate.to, buf, sizeof buf);
-        if (vx + font_measure(FONT_UI_L, buf) <= right - 154) /* clear of the busy marks */
-            gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
+        feel_text(v, feel, sizeof feel);
+        const int beside = feel[0] ? 8 + font_measure(FONT_UI_M, feel) : 0;
+        int pen = vx;
+        char *second = strstr(buf, " / "); /* of a double name the first half, where the feel needs the room */
+        if (second && vx + font_measure(FONT_UI_M, buf) + beside > end)
+            *second = '\0';
+        if (vx + font_measure(FONT_UI_L, buf) + beside <= end)
+            pen += gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
         else
-            gfx_text(g, FONT_UI_M, vx, cy - 10, th->ink, buf);
-        place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
+            pen += gfx_text(g, FONT_UI_M, vx, cy - 10, th->ink, buf);
+        gfx_text(g, FONT_UI_M, pen + 8, cy - 10, th->sec, feel);
+        place_text(style_place(p->crate.to), sc_style_count(), buf, sizeof buf);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         pips(g, right - 144, cy - 5, 10, v->density, th->ink, th->sec); /* left of the widest count */
         break;
+    }
     case ROW_CHORDS: {
         const flip_words *f = v->words;
         char syms[96];

@@ -1,6 +1,7 @@
 # The start screen's chips: by hand through all five, by the timer, and the band on the one shown.
-#   sidecartridge --screen title --script cycle_pages.txt
-# Times count from the first frame. The timer's first change comes 1162 + 5500 ms after it.
+#   sidecartridge --screen title --no-title-sound --script cycle_pages.txt
+# Without the loops, so a timer changes them (title_loops_pages.txt has them). Times count from the first
+# frame. The timer's first change comes 1162 + 5500 ms after it.
 1500 shot cycle-01-first.bmp
 6780 shot cycle-02-timer-in.bmp
 7200 shot cycle-03-timer-seated.bmp

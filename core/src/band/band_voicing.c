@@ -6,6 +6,8 @@
 
 #include <stddef.h>
 
+#define BLOCK_LO 52 /* a block has its tonic in the octave from here up */
+#define BLOCK_HI 84
 #define LEAD_LO     50 /* band for the led upper voices */
 #define LEAD_HI     76
 #define LEAD_CENTER 55
@@ -265,6 +267,22 @@ void sc_band_voice_keys(int root_pc, const uint8_t *iv, int n, int bar,
     store(out, note, 4);
 }
 
+void sc_band_voice_block(int root_pc, int tonic_pc, const uint8_t *iv, int n, sc_band_voicing *out)
+{
+    int note[SC_MAX_CHORD_NOTES];
+    int count = 0;
+    int root = nearest(root_pc, sc_band_pc_at_or_above(tonic_pc, BLOCK_LO)), top = root;
+    note[count++] = root;
+    for (int i = 0; i < n && count < SC_MAX_CHORD_NOTES; ++i)
+        if (!has_note(note, count, root + iv[i])) {
+            note[count++] = root + iv[i];
+            top = root + iv[i] > top ? root + iv[i] : top;
+        }
+    for (int i = 0; top > BLOCK_HI && i < count; ++i)
+        note[i] -= 12;
+    store(out, note, count);
+}
+
 void sc_band_voice_pad(int root_pc, const uint8_t *iv, int n, const sc_band_voicing *comp,
                        sc_band_voicing *out)
 {
@@ -305,6 +323,7 @@ void sc_band_comp_target(uint8_t target, const sc_band_voicing *voicing, int roo
     int count = 0;
     switch (target) {
     case SC_BAND_T_CHORD:
+    case SC_BAND_T_ARP: /* the caller makes one note of it */
         *out = *voicing;
         return;
     case SC_BAND_T_TOP:

@@ -14,7 +14,7 @@ typedef enum {
 } print_row;
 
 typedef enum {
-    WHAT_LOOP = 0, WHAT_CHOPS, WHAT_SESSION, WHAT_DRUM_SHOTS, WHAT_CHORD_SHOTS, WHAT_EFFECTS,
+    WHAT_LOOP = 0, WHAT_CHOPS, WHAT_SESSION, WHAT_DRUM_SHOTS, WHAT_PERC_SHOTS, WHAT_CHORD_SHOTS, WHAT_EFFECTS,
     WHAT_LEAD_NOTES, WHAT_CHORD_NOTES, WHAT_COUNT
 } print_what;
 
@@ -45,7 +45,7 @@ void print_page_change(print_page *p, int dir, double now_ms);
 int  print_row_applies(const print_page *p, int row);
 /* Sessions and one-shots are always files. */
 int  print_page_to_file(const print_page *p);
-/* Single sounds: drum hits, chord hits, effect hits, lead notes, chord notes. */
+/* Single sounds: drum hits, percussion, chord hits, effect hits, lead notes, chord notes. */
 int  print_page_shots(const print_page *p);
 /* Whether every one of them gets a file of its own. */
 int  print_page_apart(const print_page *p);

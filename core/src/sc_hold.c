@@ -4,8 +4,10 @@
  * lines where the loop has them. It is compiled and planned like any song, so every player finds his
  * notes exactly as for a written chord: frame, voicing, bass figure, feel and take are the same code
  * (sc_song_compile, sc_band_plan_build). That is done here, on the audio thread, when a chord is pressed
- * and once more if a new song comes in while it is held: bounded, integer, no allocation, the same work
- * the generator does at a bar line. There is room for two, the chord heard and the one that waits.
+ * and once more if a new song comes in while it is held: bounded, integer, no allocation. With one chord
+ * all through most bars are the same, so only those that differ are worked out and the rest are copied
+ * (the _same functions); the plan is complete at once, and nothing is left over for later blocks. There
+ * is room for two, the chord heard and the one that waits.
  *
  * The loop never stops running underneath. The generator makes its notes as always and those of the held
  * song in the same steps, all into one queue. Which are heard is decided when they fall due, as for mutes,
@@ -47,7 +49,7 @@ static bool running(const sc_engine *e)
 
 /* ---- The song a chord makes ------------------------------------------------------------------- */
 
-static void build(sc_hold *h, int buf, const sc_song *base, const sc_held_chord *c)
+void sc__hold_plan(sc_hold *h, int buf, const sc_song *base, const sc_held_chord *c)
 {
     sc_song *s = &h->song[buf];
     *s = *base;
@@ -56,6 +58,8 @@ static void build(sc_hold *h, int buf, const sc_song *base, const sc_held_chord 
     s->key_mode = c->key_mode;
     int64_t left = sc__song_total_ticks(base);
     int n = 0;
+    sc_section part[SC_MAX_SECTIONS]; /* the form stays that of the loop */
+    const int parts = sc_song_sections(base, part, NULL);
     for (; left > 0 && n < SC_MAX_CHORDS; ++n, left -= SC_TICKS_PER_BAR) {
         sc_chord *k = &s->chords[n];
         memset(k, 0, sizeof *k);
@@ -63,9 +67,16 @@ static void build(sc_hold *h, int buf, const sc_song *base, const sc_held_chord 
         k->top_tone = -1;
         k->length_16ths = (uint16_t)((left < SC_TICKS_PER_BAR ? left : SC_TICKS_PER_BAR) / SC_TICKS_PER_16);
     }
+    for (int i = 0; i < parts; ++i) /* a chord a bar: a section's first bar is its first chord */
+        s->chords[part[i].bar].section = part[i].letter;
     s->chord_count = (uint8_t)n;
-    sc_song_compile(s);
-    sc_band_plan_build(&h->plan[buf], s);
+    if (h->plain) {
+        sc_song_compile(s);
+        sc_band_plan_build(&h->plan[buf], s);
+    } else {
+        sc__song_compile_same(s);
+        sc_band_plan_build_same(&h->plan[buf], s);
+    }
 }
 
 static uint8_t new_id(sc_hold *h)
@@ -103,7 +114,7 @@ static void add_strikes(sc_engine *e, int64_t base, int64_t tick)
             if (ev->type != SC_EV_NOTE || ev->layer != id || ev->seat != p || ev->grid != h->at)
                 continue;
             there = true;
-            if (id && st->role == SC_SEAT_BASS) /* where the figure is at its fifth, the change is heard first */
+            if (id && st->role == SC_SEAT_BASS && !sc_band_bass_is_pedal(plan, p)) /* where the figure is at its fifth, the change is heard first */
                 ev->pitch = (uint8_t)sc_band_bass_root(s->frames[0].bass_pc, 0);
         }
         if (there)
@@ -179,10 +190,13 @@ static void change_at(sc_engine *e, const sc_held_chord *chord, int64_t at)
         h->next.buf = (uint8_t)(h->now.id ? h->now.buf ^ 1u : 0u);
         h->next.id = new_id(h);
         h->next.chord = *chord;
-        build(h, h->next.buf, &e->songs[at >= song_line(e) ? e->gen.slot : e->play_slot], chord);
+        sc__book(e->probe, SC_PART_COMMANDS);
+        sc__hold_plan(h, h->next.buf, &e->songs[at >= song_line(e) ? e->gen.slot : e->play_slot], chord);
+        sc__book(e->probe, SC_PART_PLAN);
     }
     h->at = at;
     catch_up(e, &h->next, at, SC_NEVER, true);
+    sc__book(e->probe, SC_PART_NOTES);
     if (at <= e->cursor)
         sc__hold_due(e, e->cursor);
 }
@@ -225,7 +239,7 @@ static void let_go(sc_engine *e, int64_t pos)
         if (!v->active || v->live || v->layer == h->now.id || !strikes(s->seats[v->seat].role))
             continue;
         if (!v->released)
-            sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, pos, 0);
+            sc__ui_chord(e, SC_UI_NOTE_OFF, v->seat, v->pitch, &v->arp, 0, pos, 0);
         const int64_t fade = v->grid >= h->from ? TAKE_BACK_MS
                              : s->seats[v->seat].role == SC_SEAT_BASS ? BASS_MS : LET_GO_MS;
         sc_voice_fade(&e->pool, v, (uint32_t)ms(e, fade));

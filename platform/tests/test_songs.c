@@ -840,7 +840,7 @@ static void as_before(int style, int engine, int tier, int rich, int drums, int 
     sc_song_compile(out);
     if (style >= 0) {
         sc_song_apply_style(out, style, 0, tier, false);
-        out->seats[SC_SEAT_ARP].enabled = 0;
+        out->seats[SC_SEAT_ARP].enabled = out->seats[SC_SEAT_ARP].feel.pattern > 0; /* a second part */
     }
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         if (rich >= 0 || style < 0)
@@ -862,7 +862,8 @@ static void as_before(int style, int engine, int tier, int rich, int drums, int 
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (out->seats[i].enabled)
             sound_pick_apply(&none, &out->seats[i], engine, style, out->feel);
-    const uint8_t follow[FX_COUNT] = { FX_FOLLOW, FX_FOLLOW };
+    uint8_t follow[FX_COUNT];
+    memset(follow, FX_FOLLOW, sizeof follow);
     fx_apply(follow, out);
     sc_song_compile(out);
 }
@@ -945,7 +946,7 @@ static void test_feel_looks(void)
     band_build(&b, &e, 0, &now);
     sc_seat lead;
     band_lead_make(&b, &now, &lead);
-    CHECK(sc_seat_voice(&lead) == SC_VOICE_SQUARE);
+    CHECK(sc_seat_voice(&lead) == SC_VOICE_WHISTLE);
 }
 
 static void test_band(void)
@@ -958,6 +959,7 @@ static void test_band(void)
         for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
             const int rich = engine - 1, take = style > 3 ? style : 0;
             as_before(style, engine, engine % 3, rich, engine != 2, take, &was);
+            was.own_fills = 1; /* the one thing a new song has on top of that */
             chord_edit_init(&e);
             band_init(&b, engine);
             band_restyle(&b, style);
@@ -981,6 +983,11 @@ static void test_band(void)
         chord_edit_init(&e);
         band_init(&b, SC_ENGINE_CHIP);
         band_restyle(&b, style);
+        if (sc_style_feel_drummer_waits(style, 0)) { /* he starts out: the first press brings him in */
+            CHECK(b.drums == DRUMMER_OUT);
+            band_next_drummer(&b);
+            CHECK(b.drums == DRUMMER_FULL);
+        }
         band_build(&b, &e, 0, &was);
         const int seat = sc_song_find_seat(&was, SC_SEAT_DRUMS);
         band_next_drummer(&b);
@@ -1036,6 +1043,7 @@ static void test_band(void)
     CHECK(b.frozen == 0);
     b.frozen = 1;
     b.fx_pick[FX_SPACE] = 5;
+    b.fx_pick[FX_PUMP] = 2;
     b.chair_role[2] = SC_SEAT_LEAD;
     b.chair_role[4] = CHAIR_NOBODY;
     chord_edit_init(&e);
@@ -1051,6 +1059,7 @@ static void test_band(void)
     uint32_t muted = 0;
     band_from_doc(&d, &b2, &e2, &back, &muted);
     CHECK(b2.frozen == 1);
+    CHECK(!memcmp(b2.fx_pick, b.fx_pick, sizeof b.fx_pick) && back.pump == now.pump && fx_step_of(fx_now(&back, FX_PUMP)) == 2);
     CHECK(muted == 0x12 && e2.now.source == 11 && e2.now.count == e.now.count && !e2.undos && !e2.redos);
     text_of(&b, &e, &now, muted, text_a);
     text_of(&b2, &e2, &back, muted, text_b);
@@ -1061,6 +1070,18 @@ static void test_band(void)
     CHECK(back.hardware == 1 && b2.hardware == 1);
     band_restyle(&b2, 0);
     CHECK(b2.hardware == 1 && b2.feel == 0 && b2.chair_role[4] == CHAIR_AS_STYLE && b2.take == 7);
+
+    /* a new song has the style's own fills; one from before there were any keeps the general ones, whatever is
+     * pressed in it */
+    CHECK(now.own_fills == 1 && b2.own_fills == 1 && back.own_fills == 1);
+    d.song.own_fills = 0;
+    band_from_doc(&d, &b2, &e2, &back, &muted);
+    CHECK(back.own_fills == 0);
+    band_restyle(&b2, 0);
+    band_build(&b2, &e2, 0, &back);
+    CHECK(back.own_fills == 0);
+    band_to_doc(&b2, &e2, &back, 0, "Older", &d);
+    CHECK(d.song.own_fills == 0);
 
     CHECK(!strcmp(sc_progression_id(chord_source_find("I-V-vi-IV")), "I-V-vi-IV"));
     CHECK(chord_source_find("nothing") == CHORD_SOURCE_DEMO);
@@ -1453,6 +1474,7 @@ static void test_files(const char *render)
     CHECK(!s.foreign && !session_dirty(&s)); /* the file stays as it was typed until something is changed */
     desk ready = { .song.tempo_bpm = 84.0f };
     band_init(&ready.band, SC_ENGINE_CHIP);
+    ready.band.own_fills = 0; /* a file that does not speak of them */
     chord_edit_open(&ready.chords, &k.song, -1);
     band_build(&ready.band, &ready.chords, 0, &ready.song);
     text_of(&k.band, &k.chords, &k.song, 0, text_a);

@@ -17,6 +17,9 @@
  *  - Programs run on a 60 Hz frame: duties and waves in a row, octave arpeggios, vibrato. Walking
  *    along a row of waves is this chip's filter. A wave gives way to the next at the start or the
  *    middle of its cycle, where all of them cross zero.
+ *  - A chord on one voice (sc_arp.h) writes the channel's pitch anew at every step; phase and envelope go
+ *    on. The wave is the one for the note it stands on and comes in at the next zero, as any other. A looping
+ *    arpeggio of the patch gives way.
  *  - The echo of the time: a note that was let go comes back a moment later, quietly, on the same
  *    channel. Space brings it in; a few patches have it built in.
  *
@@ -48,7 +51,9 @@
 #include "sc_quad.h"
 #include "sc_quad_waves.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
+#include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -64,6 +69,7 @@
 #define NOISE_MAX_HZ 262144.0f  /* bounds the work: at most 9 clocks a sample */
 #define REPEAT_GAP  26          /* sequencer ticks from the end of a note to its repeat */
 #define REPEAT_STEP 6           /* ticks per count while it dies away */
+#define SOFT_STRIKE 7           /* of 15: ghost notes and the inside of a chord */
 #define ROUND_TOP   95          /* highest key of SRC_ROUND: 127 clocks a cycle, 262144 a second */
 
 /* ---- Patches ----------------------------------------------------------------------- */
@@ -143,7 +149,10 @@ typedef struct quad_voice {
     uint8_t  is_pcm;            /* a drum that is a sample */
     uint8_t  hardware;          /* see "Hardware mode" */
     uint8_t  fx;                /* the id of an effect sound, else 0 */
+    uint8_t  onset;             /* a drum hit: sc_onset its noise starts with */
     sc_pcm_voice pcm;
+    uint8_t  key;               /* the note it stands on: pitch, or a step of a chord above it */
+    uint8_t  arping;            /* the note is a whole chord */
 } quad_voice;
 
 _Static_assert(sizeof(quad_voice) <= SC_VOICE_STATE_MAX, "voice state too large");
@@ -187,6 +196,10 @@ static const quad_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *   Space   length up to x1.8
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
+ *
+ * Clap and hand percussion are in sc_quad_perc.h. Claps, shakers and tambourines begin with the strokes of
+ * sc_perc.c: the noise waits at full level under them and decays after the last.
+ * Here they are written on the sequencer, which is a little faster than their 240 Hz.
  *
  * The sampled kits take kick, snare and toms from sc_pcm.c, on sixteen levels: a loop of 32 steps that
  * is written anew before it comes round. The rest is one of the kits here.
@@ -243,6 +256,7 @@ static const quad_drum k_kit[KIT_COUNT] = {
 };
 
 #include "sc_quad_bank.h"
+#include "sc_quad_perc.h"
 
 /* An effect sound: a one-shot that ignores note off. In a timed one `open` is a place in the row. */
 typedef struct quad_fx {
@@ -348,6 +362,8 @@ static const quad_patch *patch_for(uint8_t voice)
 
 static const quad_drum *kit_for(uint8_t voice, uint8_t id)
 {
+    if (SC_IS_PERC_VOICE(id))
+        return &k_perc[sc__perc_kit(voice)][id - SC_BAND_DV_COUNT];
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
     voice = sc__pcm_base(voice);
@@ -397,13 +413,17 @@ static void start_hit(quad_voice *v, uint8_t voice, uint8_t id, uint16_t velocit
                          (1.0f + 0.8f * v->macros[SC_MACRO_SPACE]) * (0.6f + 0.5f * vel);
     /* The velocity curve of the other kits, so accents and ghosts sit the same. */
     v->level = 0.25f * vel + 0.75f * vel * vel;
+    if (!v->fx && SC_IS_PERC_VOICE(id)) {
+        v->level *= k_perc_level[sc__perc_kit(voice)][id - SC_BAND_DV_COUNT];
+        v->onset = sc__onset_of(voice, id);
+    }
     v->wave = v->next = v->duty = d->shape; /* of a body; only one is read */
     v->base = d->body != BODY_NONE ? phase_inc((double)d->hz, v->sr) : 1u;
     v->slide = d->fall_semi * (1.0f + 0.6f * motion);
     v->slide_mul = fall_factor(d->fall_ms * (1.0f + 0.5f * motion));
     v->clock[0] = noise_clock(d->clock * clock, v->sr);
     v->clock[1] = d->then_clock > 0.0f ? noise_clock(d->then_clock * clock, v->sr) : v->clock[0];
-    v->lfsr = (uint16_t)(0x2A5Du ^ ((id < SC_BAND_DV_COUNT ? id : SC_BAND_DV_COUNT) * 0x0125u));
+    v->lfsr = (uint16_t)(0x2A5Du ^ ((id < (v->fx ? SC_BAND_DV_COUNT : SC_BAND_DV_ALL) ? id : SC_BAND_DV_COUNT) * 0x0125u));
     v->len[0] = d->body != BODY_NONE ? (uint16_t)(d->body_hold + ms_ticks(d->body_ms * length) + 1u) : 0u;
     v->len[1] = d->noise_level > 0.0f ? (uint16_t)(d->noise_hold + d->noise_attack +
                                                    ms_ticks(d->noise_ms * length) + 1u) : 0u;
@@ -442,7 +462,8 @@ static void quad_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocit
     if (p->source == SRC_ROUND)
         while (v->pitch > ROUND_TOP) /* the fastest clock there is */
             v->pitch = (uint8_t)(v->pitch - 12);
-    v->base = phase_inc(pitch_hz(v->pitch), v->sr);
+    v->key = v->pitch;
+    v->base = phase_inc(pitch_hz(v->key), v->sr);
     v->slide = p->slide_semi;
     v->slide_mul = fall_factor(p->slide_ms);
     if (SC_FX_TIMED(role))
@@ -491,6 +512,15 @@ static void quad_note_off(void *vs)
 static void quad_set_span(void *vs, uint32_t frames)
 {
     ((quad_voice *)vs)->span = frames;
+}
+
+static void quad_set_glide(void *vs, float semis, uint32_t frames)
+{
+    quad_voice *v = (quad_voice *)vs;
+    if (v->d || v->fx)
+        return;
+    v->slide = semis;
+    v->slide_mul = sc__glide_rate(semis, (float)frames * (float)SEQ_HZ / (float)v->sr);
 }
 
 static void quad_set_macro(void *vs, uint8_t macro, float value)
@@ -576,9 +606,9 @@ static void run_frame(quad_voice *v)
     const float motion = v->macros[SC_MACRO_MOTION], tone = v->macros[SC_MACRO_TONE];
 
     int arp = 0;
-    if (p->arps > 1)
+    if (p->arps > 1 && !(v->arping && p->arp_loop))
         arp = p->arp[p->arp_loop ? f % p->arps : f < p->arps ? f : p->arps - 1u];
-    while (v->pitch + arp > (p->source == SRC_ROUND ? ROUND_TOP : 115) && arp > 0)
+    while (v->key + arp > (p->source == SRC_ROUND ? ROUND_TOP : 115) && arp > 0)
         arp -= 12;
     v->bend = (float)arp;
     if (f > 15u) {
@@ -600,6 +630,8 @@ static void run_frame(quad_voice *v)
     if (p->source == SRC_PULSE) {
         place = tone < 0.67f * p->tone_mid ? (place == D50 ? D50 : place == D12 ? D25 : D50)
               : up >= 0.7f ? D12 : up >= 0.35f ? (place == D50 ? D25 : D12) : place;
+        if (v->strike <= SOFT_STRIKE && !p->soft && !v->fx && place < D50)
+            ++place; /* a soft one is a step rounder, where the patch does not say how */
         v->duty = (uint8_t)place;
         return;
     }
@@ -639,6 +671,24 @@ static void ramp(float *step, float *amp, float to)
     *step = (to - *amp) * (1.0f / (float)QUAD_TICK);
 }
 
+static void quad_set_arp(void *vs, int8_t semi)
+{
+    quad_voice *v = (quad_voice *)vs;
+    if (v->d)
+        return;
+    int key = v->pitch + semi;
+    while (key > (v->p->source == SRC_ROUND ? ROUND_TOP : 127))
+        key -= 12;
+    v->arping = 1;
+    v->key = (uint8_t)(key < 0 ? 0 : key);
+    v->base = phase_inc(pitch_hz(v->key), v->sr);
+    v->raw = v->key < v->p->raw;
+    run_frame(v); /* the same frame again: only the note is another */
+    v->inc = bent(v->base, v->bend + v->slide + v->climbed);
+    if (v->p->source == SRC_ROUND)
+        (void)round_edges(v);
+}
+
 static void note_tick(quad_voice *v, uint32_t seq)
 {
     static const float duty_gain[4] = { 1.3f, 1.1f, 1.0f, 1.1f };
@@ -657,7 +707,7 @@ static void note_tick(quad_voice *v, uint32_t seq)
         while (v->seq < seq) {
             v->seq++;
             clock_level(v);
-            v->slide *= v->slide_mul;
+            v->slide = v->slide_mul < 0.0f ? sc__glide_next(v->slide, v->slide_mul) : v->slide * v->slide_mul;
         }
         if (v->slide < 0.01f && v->slide > -0.01f) v->slide = 0.0f;
     }
@@ -709,14 +759,16 @@ static void drum_tick(quad_voice *v, uint32_t seq)
     for (; v->seq < seq; v->seq++)
         v->slide *= v->slide_mul;
     v->inc = bent(v->base, v->slide);
-    v->second = d->then_clock > 0.0f && seq >= ms_ticks(d->then_ms);
+    const sc_onset *o = sc__onset(v->onset);
+    const bool striking = seq < o->count; /* the strokes of a clap: the decay comes after them */
+    v->second = d->then_clock > 0.0f && seq >= (uint32_t)o->count + ms_ticks(d->then_ms);
     int vol[2];
     vol[0] = (int)(drum_level(seq, 0, d->body_hold, v->len[0], d->body_curve) * 15.0f + 0.5f);
-    vol[1] = (int)(drum_level(seq, d->noise_attack, d->noise_hold, v->len[1], d->noise_curve) * 15.0f + 0.5f);
+    vol[1] = striking ? o->level[seq] : (int)(drum_level(seq - o->count, d->noise_attack, d->noise_hold, v->len[1], d->noise_curve) * 15.0f + 0.5f);
     ramp(&v->amp_step[0], &v->amp[0], v->level * d->body_level *
          (d->body == BODY_WAVE ? coarse(vol[0]) : (float)vol[0] * (1.0f / 15.0f)));
     ramp(&v->amp_step[1], &v->amp[1], v->level * d->noise_level * (float)vol[1] * (1.0f / 15.0f));
-    v->landing = vol[0] == 0 && vol[1] == 0;
+    v->landing = !striking && vol[0] == 0 && vol[1] == 0;
 }
 
 /* ---- Channels -------------------------------------------------------------------------- */
@@ -1002,7 +1054,9 @@ const sc_engine_api sc_quad_engine = {
     quad_set_macro,
     quad_out,
     quad_set_hardware,
-    quad_set_span
+    quad_set_span,
+    quad_set_glide,
+    quad_set_arp
 };
 
 /* ---- Native character: the way out ----------------------------------------------------

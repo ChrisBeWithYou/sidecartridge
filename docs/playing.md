@@ -60,7 +60,7 @@ lead is there too, waiting for you.
 1. Tap L1 (`Q`). The band page opens and the band keeps playing.
 2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are five.
 3. Press Down for the STYLE row, then Right. The next style plays from the next bar, with its own
-   sounds, chords, key and tempo. There are 31; hold the direction to run through them.
+   sounds, chords, key and tempo. There are 49; hold the direction to run through them.
 4. Still on STYLE, South (`K`) makes the band busier and North (`I`) calmer.
 5. Press East (`L`) to close the page.
 
@@ -68,7 +68,7 @@ A style brings its own chords, key and tempo only until you change one of them. 
 chords stay, and each new style plays them its own way. That is the quickest way to hear what a
 progression can do.
 
-On the Stage, D-pad Up and Down change the tempo by 5 BPM. Left and Right change how busy the band is.
+On the Stage, D-pad Up and Down change the tempo by 1 BPM; hold to run. Left and Right change how busy the band is.
 
 ## 3. Mute players and call for a fill
 
@@ -155,12 +155,12 @@ Only the chords and their mode change. Your key note, tempo and band stay.
 
 1. On the PLAYERS row, press Left or Right to pick a chair.
 2. South (`K`) and North (`I`) change who sits there: keys, bass, arp, lead, pad, drums or nobody.
-3. West (`J`) gives that player the next sound. Tap L2 (`W`) for the next family of sounds.
+3. West (`J`) gives that player the next sound. L2 (`W`) and R2 (`O`) go to the family of sounds before and after.
 4. Hold L2 to put that player alone on another chip.
 5. Select + West (`Tab` + `J`) goes back to the sound the style gives.
 
-The EFFECTS row below has SPACE and TONE: South for more, North for less, West for what the style
-has. On the four older chips a new song starts in hardware mode, where players on those chips have no
+The EFFECTS row below has SPACE, TONE and PUMP: South for more, North for less, West for what the style
+has. PUMP makes the band dip where the kick falls. On the four older chips a new song starts in hardware mode, where players on those chips have no
 TONE and SPACE is only the echo for them. RAW CHIP, the third stop on the row, switches that mode off
 (North) and on (South), from the next bar line: listen to how much rougher the chip gets with it on. Try SPACE
 and TONE on the wavetable chip, or with RAW CHIP off.
@@ -217,6 +217,7 @@ Further along the WHAT row:
   by itself. Keep the one you like.
 - **DRUM HITS** gives 16 hits from the drummer's kit, a WAV for each, in a folder of their own. The AS row
   below it puts them into one file of equal slices instead.
+- **PERCUSSION** gives eight more in the same way: clap, shaker, tambourine, cowbell, clave and congas.
 - **EFFECT HITS** gives eight effect sounds of the chip you are on in the same way, among them a riser and a
   fall of one bar. As one file they make two: the six short ones, then the riser and the fall. Press West (`J`)
   to hear them first.

@@ -13,9 +13,11 @@
 #include "sc_ensemble.h"
 #include "sc_hardware.h"
 #include "sc_harmony.h"
+#include "sc_probe.h"
 #include "sc_ring.h"
 #include "sc_rng.h"
 #include "sc_room.h"
+#include "sc_shape.h"
 #include "sc_stereo.h"
 #include "sc_tape.h"
 #include "sc_tone.h"
@@ -28,6 +30,12 @@
 #define SC_TICKS_PER_BAR SC_TICKS_PER_BAR_44
 #define SC_STEP_TICKS   SC_TICKS_PER_16
 #define SC_MIX_CENTRE   0.70710678f  /* equal-power centre: cos(pi/4) */
+/* How loud the band leaves the engine: +6 dB on the finished mix, for the line input of a sampler. Applied
+ * once, in master() in sc_engine.c. A power of two, so it is exact: below the limiter every sample is just
+ * twice what it was. Another value can be given to a build to compare (1.0f: the level before this). */
+#ifndef SC_OUTPUT_GAIN
+#define SC_OUTPUT_GAIN  2.0f
+#endif
 
 /* ---- Song timing helpers (sc_song.c) ------------------------------------ */
 
@@ -48,6 +56,8 @@ int64_t sc__tick_at(const sc_song *s, uint32_t sr, int64_t rel);
 /* Signature of everything the harmony frames depend on; sc_song_compile() stores
  * it in frames_sig. */
 uint32_t sc__song_frames_sig(const sc_song *s);
+/* sc_song_compile() for a song that has its first chord in every slot. */
+void     sc__song_compile_same(sc_song *s);
 
 /* ---- Feel (sc_feel.c) ---------------------------------------------------- */
 
@@ -59,6 +69,8 @@ void sc_feel_apply(const sc_feel *feel, sc_note *notes, int count, uint32_t take
                    uint32_t sample_rate);
 /* Its velocity and length half: offsets are left alone. */
 void sc_feel_dynamics(const sc_feel *feel, sc_note *notes, int count);
+/* The length alone, where the velocities are final (band/band_dynamics.h). */
+void sc_feel_lengths(const sc_feel *feel, sc_note *notes, int count);
 
 /* ---- The instrument bank (sc_voices.c) */
 uint8_t sc__voice_home(uint8_t engine, uint8_t id);
@@ -92,6 +104,10 @@ typedef struct sc_voice {
     float    room;            /* a drum: how much of it its seat sends to the room (sc_room.h) */
     int64_t  grid;            /* of a sequenced note, as in its sc_event */
     uint8_t  layer;
+    sc_arp   arp;             /* count 0: a plain note */
+    uint32_t arp_hz;
+    int64_t  arp_step;        /* the one it stands on, from note on, */
+    int64_t  arp_age;         /* and the frames it has played */
 } sc_voice;
 
 typedef struct sc_voice_pool {
@@ -115,7 +131,16 @@ sc_voice *sc_voice_start(sc_voice_pool *p, const sc_patch *patch, uint8_t seat, 
 void      sc_voice_set_hardware(sc_voice *v, bool on);
 /* And, for a timed effect sound, how long it lasts. Any other `role`, and a note without an end, is left alone. */
 void      sc_voice_set_span(sc_voice *v, uint8_t role, int64_t frames);
+/* And how it glides; no frames: not at all. */
+void      sc_voice_set_glide(sc_voice *v, int semis, int64_t frames);
+/* After these two: the note is a whole chord (sc_arp.h). A plain note is left as it is. */
+void      sc_voice_set_arp(sc_voice *v, const sc_arp *arp);
+/* As the engine's render(), with the steps of such a note on their exact frames. */
+bool      sc_voice_render(sc_voice *v, uint32_t sample_rate, float *buf, uint32_t frames);
 void      sc_voice_release(sc_voice_pool *p, sc_voice *v);
+/* Ends what the band plays in a seat within a few milliseconds: a note that glides takes over from it, and
+ * two low notes a little apart would beat. */
+void      sc_voice_hand_over(sc_voice_pool *p, uint8_t seat);
 /* Releases the voice and ends it `frames` later. A fade already running goes on. */
 void      sc_voice_fade(sc_voice_pool *p, sc_voice *v, uint32_t frames);
 int       sc_voice_count_active(const sc_voice_pool *p);
@@ -138,7 +163,12 @@ typedef struct sc_event {
     int8_t   place;         /* SC_EV_NOTE: of a note in its chord; a drum has its own */
     uint8_t  layer;         /* SC_EV_NOTE: 0 = the loop, else the id of a held chord (sc_hold.c) */
     uint8_t  added;         /* SC_EV_NOTE: struck because the chord changes there, not by the part */
+    uint8_t  let_go;        /* SC_EV_MARKER: seats whose held notes end here (mask) */
     int64_t  order;         /* among events of one frame: the step and seat it was made for */
+    int32_t  glide_frames;  /* SC_EV_NOTE: how long it glides, 0 = not */
+    int8_t   glide_semis;   /* SC_EV_NOTE: from how far off its pitch */
+    uint8_t  takes_over;    /* SC_EV_NOTE: the seat's notes before it end here (SC_NOTE_LEGATO) */
+    sc_arp   arp;           /* SC_EV_NOTE: as in its sc_note */
 } sc_event;
 
 typedef struct sc_event_queue {
@@ -190,6 +220,7 @@ typedef struct sc_live {
     uint8_t  seat;
     uint8_t  shown;              /* its start has been reported */
     uint16_t land_mask;          /* pitches of the hits at `end` */
+    uint16_t keeps;              /* pitches of the groove that play on until then */
     int64_t  armed;              /* start of a fill waiting for its bar; SC_NEVER = none */
     uint8_t  armed_energy;
     int64_t  landed;             /* where the last fill landed, and on what: the groove's */
@@ -226,6 +257,7 @@ typedef struct sc_hold {
     uint8_t       down;
     uint8_t       again;     /* `next` is `now` once more, for the song that comes in at `at` */
     uint8_t       ids;       /* the last one given */
+    uint8_t       plain;     /* test hook: chords are planned as any song is, with nothing copied */
     sc_song       song[2];
     sc_band_plan  plan[2];
 } sc_hold;
@@ -245,6 +277,7 @@ typedef struct sc_seat_mix {
         double  align_d;
     } cstate, sstate;       /* the character's state for the seat, and for its side */
     uint8_t side_on;        /* sstate is in use */
+    uint8_t at_rest;        /* out of the mix, and silence no longer changes the states */
     uint8_t hardware;       /* what the character has been told */
     const sc_character_api *capi;
 } sc_seat_mix;
@@ -308,6 +341,7 @@ struct sc_engine {
     sc_ens_rack    ens;     /* and its lines follow those */
     sc_room        room;    /* and so on */
     sc_tone_rack   tone;
+    sc_shape_rack  shape;
     sc_tape        tape;    /* on the whole mix; its lines come last */
     sc_vinyl       vinyl;
     sc_side_bus    side[2]; /* low cut of the side: the mix, the stem of a print */
@@ -315,6 +349,7 @@ struct sc_engine {
 
     float    lim_env;
     float    lim_release;
+    float    side_release;
     float    lim_narrow;    /* how much of the side the limiter holds back, 0..1 */
     float    gain_step;
     float    peak_acc[SC_CHANNELS];
@@ -331,6 +366,8 @@ struct sc_engine {
     /* Interface events (sc_events.c); NULL when no ring is attached. */
     sc_ui_ring *ui_ring;
     int64_t     ui_beat_key;
+
+    sc_probe   *probe;      /* the benchmark's; NULL = nothing is measured */
 
     float    part_buf[SC_MAX_SEATS][SC_CHUNK];
     float    fade_buf[SC_CHUNK];
@@ -372,6 +409,8 @@ void sc__hold_start(sc_engine *e, int64_t pos); /* the loop starts here, on the 
 void sc__hold_stop(sc_engine *e);               /* it stops; a chord still held waits for the next start */
 void sc__hold_clear(sc_engine *e);              /* nobody holds anything */
 void sc__hold_stats(const sc_engine *e, sc_stats *s);
+/* Makes the song of a chord held over `base`, and its plan, in buffer `buf`. */
+void sc__hold_plan(sc_hold *h, int buf, const sc_song *base, const sc_held_chord *c);
 
 /* The song heard from frame `pos` on. One whose bar line is this very frame counts already. */
 sc_spot sc__spot_at(const sc_engine *e, int64_t pos);
@@ -436,15 +475,22 @@ void sc__engine_release(sc_engine *e);    /* releases every voice */
 /* Starts the voice of a note with the audible song's sound and reports it. */
 void sc__engine_play_note(sc_engine *e, const sc_event *ev);
 
-/* Test hook (not in the public header). */
+/* Test hooks (not in the public header). */
 void sc__engine_debug_offset(sc_engine *e, uint8_t seat, int32_t offset_frames);
 
 /* Interface event emitters (sc_events.c), audio thread only. */
 void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16_t velocity,
                  int64_t frame, uint8_t flags);
+/* The same for a note that may be a whole chord: one event per note of it, low to high. */
+void sc__ui_chord(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, const sc_arp *arp,
+                  uint16_t velocity, int64_t frame, uint8_t flags);
 void sc__ui_live(sc_engine *e, uint8_t type, uint8_t seat, bool on, int64_t frame, uint8_t flags);
 void sc__ui_beat(sc_engine *e, uint32_t bar, uint32_t beat, int64_t frame);
 void sc__ui_song(sc_engine *e, int64_t frame); /* after song_serial has advanced */
+
+/* The Shape of this seat comes from its pattern, not from its sound (band_players.c): the chords and the
+ * second part, and whoever holds a note for longer than a chord. */
+bool sc__pattern_has_shape(const sc_seat *st);
 
 /* Default patch for a role, also used by live notes when no song is loaded. */
 void sc__default_patch(sc_patch *p, uint8_t role);

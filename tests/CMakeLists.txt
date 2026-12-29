@@ -19,6 +19,7 @@ set(SC_TESTS
   test_chord_model
   test_chord_find
   test_seats
+  test_sections
   test_band_tables
   test_band_timeline
   test_band_feel
@@ -34,8 +35,10 @@ set(SC_TESTS
   test_band_push
   test_band_takes
   test_band_touch
+  test_band_dynamics
   test_band_chairs
   test_seam
+  test_shape
   test_swap
   test_chip
   test_chip_drums
@@ -44,11 +47,16 @@ set(SC_TESTS
   test_wave
   test_sid
   test_quad
+  test_perc
+  test_percussion
+  test_own_fills
+  test_glide
   test_throughput
   test_events
   test_print
   test_single_notes
   test_voice
+  test_arp
   test_bank
   test_effects
   test_shots_apart
@@ -59,6 +67,7 @@ set(SC_TESTS
   test_room
   test_tape
   test_vinyl
+  test_output
 )
 
 foreach(t IN LISTS SC_TESTS)
@@ -67,6 +76,41 @@ foreach(t IN LISTS SC_TESTS)
   if(NOT MSVC)
     target_link_libraries(${t} PRIVATE m)
   endif()
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# What a style can ask of the band, before one does: these tests change the band's tables, which are
+# compiled into them for that and take the place of the ones in the library.
+set_source_files_properties(${PROJECT_SOURCE_DIR}/core/src/band_tables.c PROPERTIES COMPILE_DEFINITIONS
+  "sc_band_drum_rolls=written_drum_rolls;sc_band_comp_patterns=written_comp_patterns")
+foreach(t test_band_rolls test_band_blocks)
+  add_executable(${t} ${t}.c open_tables.c ${PROJECT_SOURCE_DIR}/core/src/band_tables.c)
+  target_link_libraries(${t} PRIVATE sc_core sc_core_internal sc_warnings)
+  if(NOT MSVC)
+    target_link_libraries(${t} PRIVATE m)
+  endif()
+  add_test(NAME ${t} COMMAND ${t})
+endforeach()
+
+# What a feel can bring beside its patterns, tried on a style that only the tests have: the same core
+# around tables with that style in them (parts_tables.h).
+get_target_property(parts_sources sc_core SOURCES)
+list(REMOVE_ITEM parts_sources src/band_tables.c)
+list(TRANSFORM parts_sources PREPEND ${PROJECT_SOURCE_DIR}/core/)
+add_library(sc_core_parts STATIC ${parts_sources} parts_tables.c)
+target_include_directories(sc_core_parts PUBLIC ${PROJECT_SOURCE_DIR}/core/include
+  ${PROJECT_SOURCE_DIR}/core/src ${PROJECT_SOURCE_DIR}/core/src/band)
+set_target_properties(sc_core_parts PROPERTIES C_STANDARD 11 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+target_link_libraries(sc_core_parts PRIVATE sc_warnings)
+if(MSVC)
+  target_compile_options(sc_core_parts PUBLIC /experimental:c11atomics PRIVATE /fp:precise)
+else()
+  target_compile_options(sc_core_parts PRIVATE -ffp-contract=off -fno-fast-math)
+  target_link_libraries(sc_core_parts PUBLIC m)
+endif()
+foreach(t test_second_part test_held_notes test_drag test_chord_lengths)
+  add_executable(${t} ${t}.c)
+  target_link_libraries(${t} PRIVATE sc_core_parts sc_warnings)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
@@ -170,6 +214,51 @@ else()
   add_test(NAME test_hold COMMAND test_hold all)
 endif()
 
+# Every feel of every style, one after the other while the band plays. Under an emulator every fourth style.
+add_executable(test_feel_walk test_feel_walk.c)
+target_link_libraries(test_feel_walk PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_feel_walk PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_feel_walk COMMAND test_feel_walk)
+else()
+  add_test(NAME test_feel_walk COMMAND test_feel_walk all)
+endif()
+
+# The benchmark looking into a block: nothing it plays may change by that.
+add_executable(test_probe test_probe.c ${PROJECT_SOURCE_DIR}/tools/bench/sc_bench.c)
+target_include_directories(test_probe PRIVATE ${PROJECT_SOURCE_DIR}/tools/bench)
+target_link_libraries(test_probe PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_probe PRIVATE m)
+endif()
+add_test(NAME test_probe COMMAND test_probe)
+
+# What a held chord is planned by, against the plan any song gets, on the benchmark's band: with the band's
+# tables, with the test style (parts_tables.h) and with chords in blocks (open_tables.h).
+set(bench_dir ${PROJECT_SOURCE_DIR}/tools/bench)
+add_executable(test_hold_plan test_hold_plan.c ${bench_dir}/sc_bench.c)
+target_link_libraries(test_hold_plan PRIVATE sc_core sc_core_internal sc_warnings)
+add_executable(test_hold_parts test_hold_plan.c ${bench_dir}/sc_bench.c)
+target_compile_definitions(test_hold_parts PRIVATE HOLD_PARTS)
+target_link_libraries(test_hold_parts PRIVATE sc_core_parts sc_warnings)
+add_executable(test_hold_blocks test_hold_plan.c ${bench_dir}/sc_bench.c open_tables.c
+  ${PROJECT_SOURCE_DIR}/core/src/band_tables.c)
+target_compile_definitions(test_hold_blocks PRIVATE HOLD_BLOCKS)
+target_link_libraries(test_hold_blocks PRIVATE sc_core sc_core_internal sc_warnings)
+foreach(t test_hold_plan test_hold_parts test_hold_blocks)
+  target_include_directories(${t} PRIVATE ${bench_dir})
+  if(NOT MSVC)
+    target_link_libraries(${t} PRIVATE m)
+  endif()
+  if(CMAKE_CROSSCOMPILING)
+    add_test(NAME ${t} COMMAND ${t})
+  else()
+    add_test(NAME ${t} COMMAND ${t} all)
+  endif()
+endforeach()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
 # --list marks the feel a style starts with under --drums-next where that is not feel 0.
@@ -180,6 +269,15 @@ if(TARGET sc_render)
   add_test(NAME test_render_list_tempo COMMAND sc_render --list)
   set_tests_properties(test_render_list_tempo PROPERTIES
                        PASS_REGULAR_EXPRESSION "Bluegrass [^\n]*120-160 [(][+] 104-160[)]")
+endif()
+
+# The handheld's launch script with a made-up launcher, app and processor folder. It is a script for the
+# build machine's own shell, so it runs in a cross build too.
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+  find_program(SC_BASH bash)
+  if(SC_BASH)
+    add_test(NAME test_launch_script COMMAND ${SC_BASH} ${CMAKE_CURRENT_SOURCE_DIR}/test_launch_script.sh)
+  endif()
 endif()
 
 # What the program behind the drum samples is asked for has to be there: nothing is cut down to a byte first.

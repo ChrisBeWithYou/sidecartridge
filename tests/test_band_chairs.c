@@ -42,7 +42,8 @@ static void test_any_role_anywhere(void)
                 CHECK(t->enabled && !t->muted && t->role == role && t->level > 0.0f);
                 CHECK(t->patch.engine == SC_ENGINE_COUNT - 1 && t->take_seed == 77u);
                 CHECK(t->print == (role != SC_SEAT_DRUMS));
-                CHECK((t->feel.pattern > 0) == (role != SC_SEAT_ARP && role != SC_SEAT_LEAD));
+                const bool plays = role == SC_SEAT_ARP ? sc_style_second_part(style, 0, 1) > 0 : role != SC_SEAT_LEAD;
+                CHECK((t->feel.pattern > 0) == plays);
                 s.seats[seat] = before.seats[seat];
                 CHECK(!memcmp(&s, &before, sizeof s)); /* nothing else moved */
             }
@@ -119,7 +120,9 @@ static void test_rhythm(void)
                 for (int i = 0; i < SC_RHYTHM_STEPS; ++i)
                     bad += r.hit[k][i] > 3;
             CHECK(!bad);
-            CHECK_MSG(row_sum(&r, SC_RHYTHM_LOW) > 0, "%s has no low row", sc_style_id(style));
+            /* salsa has no kick at all in its sparse step: clave, bell and open drums alone */
+            CHECK_MSG(row_sum(&r, SC_RHYTHM_LOW) > 0 || (tier == 0 && style == style_named("salsa")),
+                      "%s has no low row", sc_style_id(style));
             /* a train beat is all snare, so either upper row will do */
             CHECK_MSG(row_sum(&r, SC_RHYTHM_MID) + row_sum(&r, SC_RHYTHM_HIGH) > 0,
                       "%s has no upper row", sc_style_id(style));
@@ -137,6 +140,22 @@ static void test_rhythm(void)
     CHECK(!sc_style_rhythm(-1, 1, &r) && row_sum(&r, SC_RHYTHM_LOW) == 0);
     CHECK(!sc_style_rhythm(sc_style_count(), 1, &r));
     CHECK(!sc_style_rhythm(0, 1, NULL));
+
+    /* every feel has a picture; the first one's is the style's, and another groove looks different */
+    for (int style = 0; style < sc_style_count(); ++style)
+        for (int tier = 0; tier < 3; ++tier) {
+            const int feels = sc_style_feel_count(style);
+            for (int feel = 0; feel < feels; ++feel)
+                for (int next = 0; next < 2; ++next) {
+                    CHECK(sc_style_feel_rhythm(style, feel, next != 0, tier, &q));
+                    CHECK_MSG(row_sum(&q, SC_RHYTHM_LOW) + row_sum(&q, SC_RHYTHM_MID) + row_sum(&q, SC_RHYTHM_HIGH) > 0,
+                              "%s, feel %d is empty", sc_style_id(style), feel);
+                }
+            CHECK(sc_style_rhythm(style, tier, &r) && sc_style_feel_rhythm(style, 0, false, tier, &q) && !memcmp(&r, &q, sizeof r));
+            CHECK(!sc_style_feel_rhythm(style, feels, false, tier, &q) && !sc_style_feel_rhythm(style, -1, false, tier, &q));
+        }
+    CHECK(sc_style_feel_rhythm(style_named("reggae"), 0, false, 1, &r) && sc_style_feel_rhythm(style_named("reggae"), 2, false, 1, &q));
+    CHECK(memcmp(&r, &q, sizeof r) != 0); /* steppers: the kick on every beat */
 }
 
 int main(void)

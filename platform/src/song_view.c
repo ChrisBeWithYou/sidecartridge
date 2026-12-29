@@ -79,14 +79,14 @@ static void chords_line(gfx *g, const song_view *v, const chord_line *l, int x, 
     if (l->song >= 0) {
         const song_info *i = &v->songs->list[l->song];
         chord_symbols((chord_key){ v->key.root, i->mode }, i->chord, i->chords, own, sizeof own);
-        bars_text(i->sixteenths, bars, sizeof bars);
+        form_text(i->chord, i->chords, 1, bars, sizeof bars);
         name = i->name;
         chords = own;
     } else {
         const chord_look *look = chord_source_look(v->key, l->source);
         name = chord_source_title(l->source);
         chords = look->chords;
-        bars_text(look->sixteenths, bars, sizeof bars);
+        snprintf(bars, sizeof bars, "%s", look->length);
         if (l->source == v->source)
             gfx_rect(g, x + 4, y + LOW_LINE / 2 - 5, 9, 9, ink);
     }

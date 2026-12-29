@@ -21,7 +21,8 @@ What stops it: an unknown style, a field that is missing, twice or out of order,
 malformed or taken, a name or note that is too long, a number with a zero in front, a tempo outside the range of the first feel,
 lengths that do not add up to the bars, a chord the reader refuses, warns about or names
 differently from its comment, a triplet feel with a push or a length that is no whole beat, not
-exactly one start block, a feel nobody lists, two equal blocks or names, and an id that the
+exactly one start block, a form that is not in FORMS or does not fit the chords, a section without its
+comment line, a form on a start block (but the 12-bar AAB), a feel nobody lists, two equal blocks or names, and an id that the
 committed table has and the text files no longer do. Songs store ids, so one that shipped stays;
 --drop ID takes one out all the same.
 
@@ -49,6 +50,11 @@ MODES = ["major", "minor", "dorian", "mixolydian", "phrygian", "lydian", "harmon
          "locrian"]  # sc_mode order
 ID_MAX, NAME_MAX, NOTE_MAX, LINE_MAX = 40, 24, 160, 255
 CHORDS_MAX, BARS_MAX, FEELS_MAX = 32, 32, 4
+# "form = A8 A8 B8 A8", which may be left out: the letters and the bars a style's progression can have
+FORMS = {"AABA": [(8, 8, 8, 8), (4, 4, 4, 4)], "ABAB": [(8, 8, 8, 8), (4, 4, 4, 4)], "AAB": [(4, 4, 4), (8, 8, 8)],
+         "AB": [(4, 4), (8, 8), (16, 16)], "ABAC": [(8, 8, 8, 8), (4, 4, 4, 4)],
+         "AABB": [(4, 4, 4, 4), (8, 8, 8, 8)], "ABC": [(4, 4, 8), (8, 8, 16)]}
+START_FORM = "A4 A4 B4"  # the one form a style may open with
 NUMBER = r"(?:0|[1-9][0-9]*)"  # "08" is no number: in C a leading zero means octal
 PUSH_16THS = [0, 1, 2, 4]  # sc_push
 FLAG_INVALID = 128  # SC_HF_INVALID
@@ -88,7 +94,7 @@ def run(reader: str, arg: str) -> list[str]:
 
 
 def parse(path: Path, errs: list[str]) -> tuple[str | None, list[dict]]:
-    style, blocks, cur = None, [], None
+    style, blocks, cur, comment = None, [], None, ""
     for n, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         line = raw.rstrip()
         if len(line) > LINE_MAX:
@@ -96,10 +102,12 @@ def parse(path: Path, errs: list[str]) -> tuple[str | None, list[dict]]:
         if not line.isascii() or not line.isprintable():
             errs.append(f"line {n}: not plain ASCII")
         if not line.strip() or line.lstrip().startswith("#"):
+            comment = line.strip()  # the line above a chord may name its section
             continue
+        above, comment = comment, ""
         m = re.fullmatch(r"\[progression (\S+)\]", line)
         if m:
-            cur = {"id": m.group(1), "fields": [], "chords": []}
+            cur = {"id": m.group(1), "fields": [], "chords": [], "above": []}
             blocks.append(cur)
             continue
         m = re.fullmatch(r"([a-z]+) = (.*)", line)
@@ -118,6 +126,7 @@ def parse(path: Path, errs: list[str]) -> tuple[str | None, list[dict]]:
             if not sep:
                 errs.append(f"line {n}: chord without its ' # symbol' comment")
             cur["chords"].append((n, body.strip(), symbol.strip()))
+            cur["above"].append(above)
         else:
             if cur["chords"]:
                 errs.append(f"line {n}: {key} after the chords")
@@ -139,10 +148,11 @@ def check_block(style: str, b: dict, facts: Facts, errs: list[str]) -> bool:
         err("no plain numbering in an id")
     if pid in facts.general:
         err("the general list has this id")
-    if [k for k, _ in b["fields"]] != FIELDS:
-        err(f"fields must be, once and in this order: {' '.join(FIELDS)}")
-        return False
     f = b["f"] = dict(b["fields"])
+    at = FIELDS.index("feels")
+    if [k for k, _ in b["fields"]] != (FIELDS[:at] + ["form"] + FIELDS[at:] if "form" in f else FIELDS):
+        err(f"fields must be, once and in this order: {' '.join(FIELDS)}; form may stand before feels")
+        return False
     if not 1 <= len(f["name"]) <= NAME_MAX or "#" in f["name"]:
         err(f"a name has 1 to {NAME_MAX} characters and no '#' (this one {len(f['name'])})")
     if not 1 <= len(f["note"]) <= NOTE_MAX or re.search(r"(^|\s)#", f["note"]):
@@ -152,6 +162,14 @@ def check_block(style: str, b: dict, facts: Facts, errs: list[str]) -> bool:
         err(f"key not understood: {f['key']}")
     if f["start"] not in ("yes", "no"):
         err("start must be yes or no")
+
+    if "form" in f:
+        parts = re.findall(rf"([A-C])({NUMBER})(?: |$)", f["form"])
+        if " ".join(x + y for x, y in parts) != f["form"] or \
+                tuple(int(y) for _, y in parts) not in FORMS.get("".join(x for x, _ in parts), []):
+            err(f"no form a style's progression can have: {f['form']}")
+        if f["start"] == "yes" and f["form"] != START_FORM:
+            err(f"a style opens with a loop, or with {START_FORM}, not with another form")
 
     ranges = facts.styles[style]
     b["listed"] = []
@@ -188,8 +206,9 @@ def check_block(style: str, b: dict, facts: Facts, errs: list[str]) -> bool:
 
 
 def song_text(b: dict) -> str:
-    return (f"@@ {b['id']}\nsidecartridge song 1.0\ntempo = {b['f']['tempo']}\nkey = {b['f']['key']}\n[chords]\n"
-            + "".join(f"chord = {body}\n" for _, body, _ in b["chords"]) + "end\n")
+    form = f"form = {b['f']['form']}\n" if "form" in b["f"] else ""
+    return (f"@@ {b['id']}\nsidecartridge song 1.5\ntempo = {b['f']['tempo']}\nkey = {b['f']['key']}\n[chords]\n"
+            + "".join(f"chord = {body}\n" for _, body, _ in b["chords"]) + form + "end\n")
 
 
 def read_chords(reader: str, blocks: list[dict]) -> dict[str, list[str]]:
@@ -208,6 +227,7 @@ def read_chords(reader: str, blocks: list[dict]) -> dict[str, list[str]]:
 def check_chords(b: dict, said: list[str], triplets: set[int], errs: list[str], notes: list[str]) -> None:
     pid = b["id"]
     packed = []
+    marks = b["marks"] = [0] * len(b["chords"])  # sc_chord.section
     for line in said:
         kind, rest = line.split(" ", 1)
         if kind in ("error", "warning"):  # it skips what it does not know with a warning
@@ -217,6 +237,12 @@ def check_chords(b: dict, said: list[str], triplets: set[int], errs: list[str], 
         elif kind == "chord":
             *numbers, symbol = rest.split(" ", 13)
             packed.append((list(map(int, numbers)), symbol))
+        elif kind == "section":
+            chord, letter, _ = map(int, rest.split())
+            marks[chord] = letter
+            if not re.fullmatch(rf"# {'ABC'[letter - 1]}[1-9]?", b["above"][chord]):
+                errs.append(f"{pid}: line {b['chords'][chord][0]}: a section needs a comment line above it, "
+                            f"'# {'ABC'[letter - 1]}'")
     b["packed"] = packed
     if len(packed) != len(b["chords"]):
         errs.append(f"{pid}: {len(packed)} chords came back for {len(b['chords'])}")
@@ -326,13 +352,13 @@ extern const sc_band_sprog_set sc_band_sprog_sets[SC_BAND_STYLE_COUNT];
 
 
 def tables_text(order: list[str], blocks: list[dict]) -> str:
-    out = [HEADER, '#include "band_style_progs.h"\n\n', "/* slot bytes, push, top note (free), its octave, 0, 16ths */\n",
+    out = [HEADER, '#include "band_style_progs.h"\n\n', "/* slot bytes, push, top note (free), its octave, section that starts here, 16ths */\n",
            "const sc_chord sc_band_sprog_chords[SC_BAND_SPROG_CHORDS] = {\n"]
     for b in blocks:
         out.append(f"    /* {b['id']} */\n")
-        for c, symbol in b["packed"]:
+        for (c, symbol), mark in zip(b["packed"], b["marks"]):
             slot = ", ".join(f"0x{x:02X}" for x in c[:4])
-            out.append(f"    {{ {{ {slot} }}, {c[4]}, {c[5]}, {c[6]}, 0, {c[7]} }}, /* {symbol} */\n")
+            out.append(f"    {{ {{ {slot} }}, {c[4]}, {c[5]}, {c[6]}, {mark}, {c[7]} }}, /* {symbol} */\n")
     out.append("};\n\nconst sc_band_sprog sc_band_sprogs[SC_BAND_SPROG_COUNT] = {\n")
     at = 0
     for b in blocks:

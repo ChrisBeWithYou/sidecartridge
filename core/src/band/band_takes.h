@@ -41,6 +41,9 @@ int sc_band_form_like(int bar, int bars);
 void sc_band_take_variants(uint8_t pattern, uint32_t seed, uint8_t seat, int32_t total_ticks,
                            uint8_t out[SC_MAX_LOOP_BARS]);
 
+/* The rows of the chords and bass moves are sorted by pattern: a take finds those of its own by that. */
+bool sc_band_moves_in_order(void);
+
 /* The moves of one take, laid out by the form. */
 void sc_band_take_comp(sc_band_comp_edits *out, uint8_t pattern, uint32_t seed, uint8_t seat,
                        const sc_band_timeline *tl);
@@ -51,6 +54,13 @@ void sc_band_take_drums(sc_band_drum_edits *out, const sc_band_drummer *d);
  * lines are left alone: the counter-line varies enough by its own draws. */
 void sc_band_take_bass(sc_band_bass_plan *plan, const sc_band_timeline *tl,
                        const sc_harmony_frame *frames, uint8_t figure, uint32_t seed);
+
+/* sc_band_bass_plan_build() and sc_band_take_bass() of a pattern figure in one, for a timeline with one
+ * chord all through (sc_band_timeline.same): bars that have the same moves are laid out once. like[bar]
+ * is the first bar with the same notes, itself if there is none before it. */
+void sc_band_take_bass_same(sc_band_bass_plan *plan, const sc_band_timeline *tl,
+                            const sc_harmony_frame *frames, uint8_t figure, uint32_t seed,
+                            uint8_t like[SC_MAX_LOOP_BARS]);
 
 /* A walking take: `plan` is the home take's line, up to a third of its chords are walked as in
  * `again`, the line of this seed. Both are fitted to the chords already. */

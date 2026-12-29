@@ -65,10 +65,11 @@ typedef struct chord_song {
 
 /* Columns of the detail view. */
 typedef enum {
-    COL_ROOT = 0, COL_TRIAD, COL_SEVENTH, COL_TENSION, COL_FIFTH, COL_BASS, COL_LENGTH, COL_COUNT
+    COL_ROOT = 0, COL_TRIAD, COL_SEVENTH, COL_TENSION, COL_FIFTH, COL_BASS, COL_LENGTH, COL_PART, COL_COUNT
 } chord_column;
-/* And of the key line above it. BARS is the length of the whole loop: a step doubles or halves it. */
-typedef enum { KEY_ROOT = 0, KEY_MODE, KEY_BARS, CHORD_KEY_COLS } chord_key_column;
+/* And of the key line above it. BARS is the length of the whole loop: a step doubles or halves it. FORM makes
+ * a loop a verse and a chorus and the like (chord_form_step). */
+typedef enum { KEY_ROOT = 0, KEY_MODE, KEY_BARS, KEY_FORM, CHORD_KEY_COLS } chord_key_column;
 
 typedef struct chord_step {
     chord_song song;        /* before the edit; once undone, after it */
@@ -76,6 +77,9 @@ typedef struct chord_step {
     uint8_t    advance;     /* the arrow it left behind */
     uint8_t    whole;       /* another progression took the place of this one */
     uint8_t    by;          /* and what brought it: a style, or flipping */
+    int8_t     feel_style;  /* the picked progression changed the band's feel in this style, */
+    uint8_t    feel_from, feel_to; /* from this one to that; feel_style -1 = it did not */
+    float      tempo_from, tempo_to; /* and the tempo with it (feel_tempo.h); 0 = not looked at */
 } chord_step;
 
 typedef struct chord_edit {
@@ -102,7 +106,15 @@ typedef enum {
     CHORD_FULL,             /* the loop is full; a placed chord is still given out, to be heard */
     CHORD_NO_SLOT,          /* the cursor is on the empty slot */
     CHORD_LONG,             /* the loop would get longer than 32 bars; as with CHORD_FULL */
-    CHORD_ODD               /* a chord has no exact half: chord_edit_odd() says which */
+    CHORD_ODD,              /* a chord has no exact half: chord_edit_odd() says which */
+    CHORD_MANY,             /* it would take more than 32 chords */
+    CHORD_NOT_BARS,         /* a form needs a loop of whole bars, */
+    CHORD_SHORT,            /* and parts of two or more */
+    CHORD_OFF_BAR,          /* a part starts on a bar line, and this chord does not */
+    CHORD_PARTS,            /* there are eight parts already */
+    CHORD_NO_FORM,          /* there are no parts to copy */
+    CHORD_ONLY,             /* no other part has this letter */
+    CHORD_ALIKE             /* and those that have it are the same already */
 } chord_result;
 
 /* Starts with the demo's chords and nothing to undo. */
@@ -130,6 +142,10 @@ void length_text(int sixteenths, char *out, size_t cap);
 /* And for a corner: "" for a bar, else as a part of one or a multiple: "1/4", "3/8", "x2". */
 void length_mark(int sixteenths, char *out, size_t cap);
 void text_caps(char *s);
+/* The letters of a form, "AABA"; "" when the chords have none. */
+void form_letters(const sc_chord *chords, int count, char out[SC_MAX_SECTIONS + 1]);
+/* How long chords are, after their form if they have one: "AABA 32 bars", or in a narrow column "AABA 32". */
+void form_text(const sc_chord *chords, int count, int narrow, char *out, size_t cap);
 /* Where the chord sounding in the heard song, its number `slot`, is in the progression now: an edit
  * is heard only later. -1 = it is gone, or nothing sounds. */
 int  chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot);
@@ -151,6 +167,16 @@ int  chord_undo(chord_edit *e);             /* 0 = nothing to undo */
 int  chord_redo(chord_edit *e);
 /* Whether the next undo (or redo) swaps the whole progression, not a part of it. */
 int  chord_step_whole(const chord_edit *e, int redo);
+/* A progression that is picked brings the band's feel along (band_state.h), so the way back has it too.
+ * _mark: right after a pick, the feel before and after it, also when they are the same; a run of flips has
+ * one before. chord_step_feel: the feel the next undo (or redo) leads to, for a band in this style and feel;
+ * asked before it is done. A feel that was changed by hand since stays. */
+void chord_step_feel_mark(chord_edit *e, int style, int from, int to);
+int  chord_step_feel(const chord_edit *e, int redo, int style, int feel);
+/* The same for the tempo, right after chord_step_feel_mark(). */
+void chord_step_tempo_mark(chord_edit *e, float from, float to);
+/* The step the next undo (or redo) takes, NULL = there is none. */
+chord_step *chord_step_next(chord_edit *e, int redo);
 void chord_lock(chord_edit *e);             /* the other bank from now on; not an edit */
 /* A built-in progression, or one of the two CHORD_SOURCEs, in place of what is there. The key stays,
  * the mode is the progression's. Leafing through several is one step to undo. */
@@ -189,6 +215,13 @@ chord_result chord_detail_change(chord_edit *e, int dir);
 chord_result chord_detail_reset(chord_edit *e); /* the key line has nothing to go back to */
 chord_result chord_detail_half(chord_edit *e, int dir); /* the whole chord a half step up or down */
 chord_result chord_detail_copy(chord_edit *e);
+/* The part under the cursor in place of every other with its letter: chords, lengths, pushes and top notes. */
+chord_result chord_part_copy(chord_edit *e);
+/* The letter that would do, 1 to 3; 0 = nothing to copy to. */
+int  chord_part_letter(const chord_edit *e);
+/* Why marks that are there are no form, for a message: "PARTS NEED 2 BARS OR MORE". "" when they are one, or
+ * when there are none, or only the first chord's yet. */
+void chord_form_fault(const chord_edit *e, char *out, size_t cap);
 /* The text of a cell. row < 0: the key line. */
 void chord_detail_text(const chord_edit *e, int row, int column, char *out, size_t cap);
 const char *chord_column_name(int row, int column);

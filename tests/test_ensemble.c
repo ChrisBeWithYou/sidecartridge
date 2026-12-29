@@ -529,7 +529,7 @@ static void check_shots(void)
         free(te_render(&t, 777, 777)); /* another moment, the same print */
         CHECK(sc_shots_render(t.e, &s, kind, collect, &c) == p.frames && SAME(a.x, c.x, a.n));
         const size_t R = (size_t)p.slice_frames, D = (size_t)q.slice_frames;
-        if (kind == SC_SHOTS_DRUMS) {
+        if (kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_PERC) {
             CHECK(a.n == b.n && SAME(a.x, b.x, a.n));
         } else {
             CHECK(p.slices == q.slices && R >= D + (size_t)(RATE * 0.0145) && !SAME(a.x, b.x, D));

@@ -719,10 +719,10 @@ static void test_double(void)
     chord_song first = ed.now;
     chord_detail_toggle(&ed);
     chord_detail_key(&ed);
-    chord_detail_move(&ed, BTN_LEFT);
+    chord_detail_move(&ed, BTN_LEFT), chord_detail_move(&ed, BTN_LEFT);
     CHECK(ed.on_key && ed.column == KEY_BARS);
     SAME("BARS", chord_column_name(-1, KEY_BARS));
-    SAME("2 + 15/16", cell(-1, KEY_BARS));
+    SAME("2 15/16", cell(-1, KEY_BARS));
     CHECK(chord_detail_change(&ed, -1) == CHORD_ODD && chord_edit_odd(&ed) == 1); /* the second has no half */
     CHECK(!memcmp(&first, &ed.now, sizeof first) && !ed.undos);
     CHECK(chord_detail_reset(&ed) == CHORD_NOTHING);
@@ -753,7 +753,7 @@ static void test_double(void)
     while (chord_detail_change(&ed, -1) == CHORD_DONE)
         ++halved;
     CHECK(halved == 7 && chord_edit_bars16(&ed) == 4 && chord_edit_odd(&ed) == 0);
-    SAME("0 + 1 beat", cell(-1, KEY_BARS));
+    SAME("1/4", cell(-1, KEY_BARS));
 
     /* after a half, the next chord is a half too */
     empty(0, 0);
@@ -892,6 +892,303 @@ static const char *replay(int detail, const ev *q, int n)
         SAME(want, replay(detail, q_, (int)(sizeof q_ / sizeof q_[0])));          \
     } while (0)
 
+/* Section marks: who keeps one when chords come and go. */
+static const char *marks(const chord_song *s)
+{
+    static char text[CHORD_SLOTS + 1];
+    for (int i = 0; i < s->count; ++i)
+        text[i] = "-ABC?"[s->chord[i].section > 3 ? 4 : s->chord[i].section];
+    text[s->count] = 0;
+    return text;
+}
+
+static void test_marks(void)
+{
+    sc_chord heard;
+    sc_song song;
+    memset(&song, 0, sizeof song);
+    for (int i = 0; i < 8; ++i) {
+        song.chords[i] = chord_make(&(sc_slot){ .degree = (uint8_t)(i % 7) });
+        song.chords[i].section = (uint8_t)(i % 2 ? 0 : 1 + (i == 4));
+    }
+    song.chord_count = 8;
+    chord_edit_open(&ed, &song, CHORD_SOURCE_DEMO);
+    CHECK(!strcmp(marks(&ed.now), "A-A-B-A-"));
+    ed.cursor = 2;
+    CHECK(chord_place(&ed, BTN_EAST, 0, 0, COLOUR_NONE, &heard) == CHORD_DONE && !strcmp(marks(&ed.now), "A-A-B-A-"));
+    CHECK(chord_part(&ed, COLOUR_SUS) == CHORD_DONE && !strcmp(marks(&ed.now), "A-A-B-A-"));
+    CHECK(chord_delete(&ed) == CHORD_DONE && !strcmp(marks(&ed.now), "A-AB-A-")); /* to the chord after it */
+    CHECK(chord_delete(&ed) == CHORD_DONE && !strcmp(marks(&ed.now), "A-B-A-"));  /* which had one */
+    CHECK(chord_undo(&ed) && chord_undo(&ed) && !strcmp(marks(&ed.now), "A-A-B-A-"));
+    ed.detail = 1;
+    CHECK(chord_detail_copy(&ed) == CHORD_DONE && !strcmp(marks(&ed.now), "A-A--B-A-") && ed.cursor == 3);
+    CHECK(chord_undo(&ed));
+    ed.detail = 0;
+    ed.cursor = 8;
+    ed.advance = 0;
+    CHECK(chord_place(&ed, BTN_EAST, 0, 0, COLOUR_NONE, &heard) == CHORD_DONE && !strcmp(marks(&ed.now), "A-A-B-A--"));
+    CHECK(chord_undo(&ed));
+    ed.detail = ed.on_key = 1; /* twice as long, or half: the sections with it */
+    ed.column = KEY_BARS;
+    CHECK(chord_detail_change(&ed, 1) == CHORD_DONE && sc_chord_sections(ed.now.chord, 8, NULL, NULL) == 4);
+    CHECK(chord_undo(&ed));
+
+    /* the last mark but the first chord's: that one says nothing alone */
+    while (ed.now.count > 3)
+        ed.detail = 0, ed.cursor = ed.now.count - 1, chord_delete(&ed);
+    CHECK(!strcmp(marks(&ed.now), "A-A"));
+    ed.cursor = 2;
+    CHECK(chord_delete(&ed) == CHORD_DONE && !strcmp(marks(&ed.now), "--"));
+    CHECK(chord_undo(&ed) && !strcmp(marks(&ed.now), "A-A"));
+
+    /* a mark is no other chord: what sounds is still found */
+    chord_edit_open(&ed, &song, CHORD_SOURCE_DEMO);
+    for (int i = 0; i < 8; ++i)
+        ed.now.chord[i].section = 0;
+    for (int i = 0; i < 8; ++i)
+        CHECK(chord_edit_sounding(&ed, &song, i) == i);
+}
+
+/* ---- Forms ------------------------------------------------------------------------- */
+
+/* A loop of so many chords, each this long and no two alike, with marks as in "A---B---"; the key line's
+ * FORM is under the cursor. */
+static void loop_marked(int count, int length, const char *m)
+{
+    sc_song song;
+    memset(&song, 0, sizeof song);
+    for (int i = 0; i < count; ++i) {
+        song.chords[i] = chord_make(&(sc_slot){ .degree = (uint8_t)(i % 7), .tensions = (uint8_t)(i / 7) });
+        song.chords[i].length_16ths = (uint16_t)length;
+        song.chords[i].section = (uint8_t)(m && m[i] != '-' ? m[i] - 'A' + 1 : 0);
+    }
+    song.chord_count = (uint8_t)count;
+    chord_edit_open(&ed, &song, CHORD_SOURCE_DEMO);
+    ed.detail = ed.on_key = 1;
+    ed.column = KEY_FORM;
+}
+
+static const char *shape(void) /* "A8 A8 B8 A8" */
+{
+    static char text[64];
+    sc_section s[SC_MAX_SECTIONS];
+    const int k = sc_chord_sections(ed.now.chord, ed.now.count, s, NULL);
+    size_t n = 0;
+    text[0] = 0;
+    for (int i = 0; i < k; ++i)
+        n += (size_t)snprintf(text + n, sizeof text - n, "%s%c%d", i ? " " : "", 'A' + s[i].letter - 1, s[i].bars);
+    return text;
+}
+
+static chord_result up(void) { return chord_detail_change(&ed, 1); }
+static chord_result down(void) { return chord_detail_change(&ed, -1); }
+
+static const char *fault(void)
+{
+    static char text[48];
+    chord_form_fault(&ed, text, sizeof text);
+    return text;
+}
+
+static void test_form_grows(void)
+{
+    /* four chords in eight bars: the loop is A, and B and C begin as copies */
+    static const char *const want[] = { "A8 A8 B8 A8", "A8 B8 A8 B8", "A8 A8 B8", "A8 B8", "A8 B8 A8 C8", "A8 A8 B8 B8",
+                                        "A8 B8 C16", "" };
+    loop_marked(4, 32, NULL);
+    SAME("NONE", cell(-1, KEY_FORM));
+    SAME("FORM", chord_column_name(-1, KEY_FORM));
+    const chord_song first = ed.now;
+    for (int round = 0; round < 2; ++round)
+        for (int i = 0; i < 8; ++i) {
+            CHECK(up() == CHORD_DONE);
+            SAME(want[i], shape());
+            CHECK(ed.undos == (i < 7)); /* the run is one step, and none where it began */
+            for (int k = 0; k < ed.now.count; ++k) {
+                sc_chord c = ed.now.chord[k];
+                c.section = 0;
+                CHECK(!memcmp(&c, &first.chord[k % 4], sizeof c));
+            }
+            CHECK(ed.now.count == chord_edit_bars16(&ed) / 32 && !*fault());
+        }
+    CHECK(!memcmp(&first, &ed.now, sizeof first));
+    CHECK(down() == CHORD_DONE); /* and the other way */
+    SAME("ABC", cell(-1, KEY_FORM));
+    chord_detail_move(&ed, BTN_LEFT), chord_detail_move(&ed, BTN_RIGHT); /* the cursor ends no run */
+    CHECK(down() == CHORD_DONE && ed.undos == 1);
+    SAME("A8 A8 B8 B8", shape());
+    CHECK(chord_undo(&ed) && !memcmp(&first, &ed.now, sizeof first) && ed.on_key);
+    CHECK(chord_redo(&ed));
+    SAME("AABB", cell(-1, KEY_FORM));
+
+    /* another edit in between begins a new run, from the form there is */
+    ed.on_key = 0, ed.cursor = 8, ed.column = COL_ROOT; /* the first chord of B */
+    CHECK(chord_detail_change(&ed, 1) == CHORD_DONE);
+    const sc_chord b = ed.now.chord[8];
+    ed.on_key = 1, ed.column = KEY_FORM;
+    CHECK(up() == CHORD_DONE && ed.undos == 3);
+    SAME("A8 B8 C16", shape()); /* B is the first B, C is A twice */
+    CHECK(!memcmp(ed.now.chord[4].h, b.h, sizeof b.h) && !memcmp(ed.now.chord[8].h, first.chord[0].h, sizeof b.h) &&
+          !memcmp(ed.now.chord[12].h, first.chord[0].h, sizeof b.h));
+    CHECK(up() == CHORD_DONE && ed.now.count == 16); /* NONE leaves the chords of before the run */
+    SAME("", shape());
+    CHECK(!memcmp(ed.now.chord[8].h, b.h, sizeof b.h));
+    CHECK(up() == CHORD_DONE);
+    SAME("A8 A8 B8 A8", shape());
+    CHECK(!memcmp(ed.now.chord[8].h, b.h, sizeof b.h) && !memcmp(ed.now.chord[12].h, first.chord[0].h, sizeof b.h));
+    CHECK(chord_detail_reset(&ed) == CHORD_DONE); /* East: none, at once */
+    SAME("NONE", cell(-1, KEY_FORM));
+}
+
+static void test_form_marks(void)
+{
+    /* what cannot grow is marked where it stands, if it is as long as a form and has chords in the places */
+    loop_marked(12, 16, NULL);
+    chord_song first = ed.now;
+    CHECK(down() == CHORD_DONE);
+    SAME("A12 B12", shape()); /* 48 bars are too many for ABC, AABB and ABAC */
+    CHECK(down() == CHORD_DONE);
+    SAME("A4 A4 B4", shape());
+    CHECK(ed.now.count == 12 && ed.undos == 1);
+    CHECK(chord_undo(&ed) && !memcmp(&first, &ed.now, sizeof first));
+
+    loop_marked(32, 16, NULL);
+    static const char *const want[] = { "A8 A8 B8 A8", "A8 B8 A8 B8", "A16 B16", "A8 B8 A8 C8", "A8 A8 B8 B8", "A8 B8 C16", "" };
+    for (int i = 0; i < 7; ++i) { /* AAB is passed over: 24 bars */
+        CHECK(up() == CHORD_DONE && ed.now.count == 32);
+        SAME(want[i], shape());
+    }
+    loop_marked(16, 16, NULL);
+    CHECK(up() == CHORD_DONE);
+    SAME("A4 A4 B4 A4", shape());
+
+    /* 32 bars, too long to grow, and no chord where a part would start */
+    loop_marked(17, 8, NULL);
+    for (int i = 0; i < 17; ++i)
+        ed.now.chord[i].length_16ths = (uint16_t)(i < 16 ? 24 : 128);
+    CHECK(up() == CHORD_LONG && !ed.undos);
+
+    /* the reasons, and that nothing is changed */
+    static const struct { int chords, length; chord_result why; } no[] = {
+        { 3, 8, CHORD_NOT_BARS }, { 1, 16, CHORD_SHORT }, { 4, 2, CHORD_NOT_BARS }, { 17, 16, CHORD_LONG },
+        { 3, 160, CHORD_LONG }, { 20, 8, CHORD_MANY }, { 0, 16, CHORD_NO_SLOT }
+    };
+    for (size_t i = 0; i < sizeof no / sizeof no[0]; ++i) {
+        loop_marked(no[i].chords, no[i].length, NULL);
+        first = ed.now;
+        CHECK(up() == no[i].why && down() == no[i].why && !ed.undos && !memcmp(&first, &ed.now, sizeof first));
+    }
+    CHECK(chord_detail_reset(&ed) == CHORD_NO_SLOT);
+}
+
+static void test_form_by_hand(void)
+{
+    /* parts of a form made by hand: its own place among the others, and each letter its first statement */
+    loop_marked(16, 16, "A---B-C-A-------");
+    const chord_song first = ed.now;
+    SAME("ABCA", cell(-1, KEY_FORM));
+    CHECK(up() == CHORD_DONE);
+    SAME("NONE", cell(-1, KEY_FORM));
+    CHECK(up() == CHORD_DONE);
+    SAME("A4 A4 B2 A4", shape());
+    CHECK(!memcmp(ed.now.chord[8].h, first.chord[4].h, 4));
+    for (int i = 0; i < 6; ++i)
+        CHECK(up() == CHORD_DONE);
+    SAME("A4 B2 C2", shape()); /* it had a C, so that is not A twice */
+    CHECK(up() == CHORD_DONE && !memcmp(&first, &ed.now, sizeof first) && !ed.undos);
+}
+
+static void test_part(void)
+{
+    loop_marked(8, 16, NULL);
+    const chord_song first = ed.now;
+    ed.on_key = 0, ed.column = COL_PART, ed.cursor = 4;
+    SAME("PART", chord_column_name(0, COL_PART));
+    SAME("-", cell(4, COL_PART));
+    CHECK(up() == CHORD_DONE && !strcmp(marks(&ed.now), "A---A---")); /* the first one with it */
+    CHECK(up() == CHORD_DONE && !strcmp(marks(&ed.now), "A---B---") && ed.undos == 1);
+    SAME("B", cell(4, COL_PART));
+    CHECK(up() == CHORD_DONE && !strcmp(marks(&ed.now), "A---C---"));
+    CHECK(up() == CHORD_DONE && !memcmp(&first, &ed.now, sizeof first) && !ed.undos); /* round, and as it was */
+    CHECK(down() == CHORD_DONE && down() == CHORD_DONE && !strcmp(marks(&ed.now), "A---B---"));
+
+    ed.cursor = 0; /* the first has a letter as long as another has */
+    CHECK(down() == CHORD_DONE && !strcmp(marks(&ed.now), "C---B---"));
+    CHECK(up() == CHORD_DONE && up() == CHORD_DONE && !strcmp(marks(&ed.now), "B---B---"));
+    CHECK(chord_detail_reset(&ed) == CHORD_NOTHING);
+    ed.cursor = 4;
+    CHECK(chord_detail_reset(&ed) == CHORD_DONE && !memcmp(&first, &ed.now, sizeof first));
+
+    /* too short a part, and a loop that is no longer whole bars: said, and kept */
+    ed.cursor = 7;
+    CHECK(up() == CHORD_DONE);
+    SAME("PARTS NEED 2 BARS OR MORE", fault());
+    CHECK(chord_undo(&ed) && !*fault());
+    ed.cursor = 4;
+    CHECK(up() == CHORD_DONE && up() == CHORD_DONE && !*fault());
+    ed.cursor = 5, ed.column = COL_LENGTH;
+    CHECK(down() == CHORD_DONE);
+    SAME("A FORM NEEDS WHOLE BARS", fault());
+    ed.cursor = 1;
+    CHECK(down() == CHORD_DONE);
+    SAME("PART B MUST START ON A BAR LINE", fault());
+    SAME("NONE", cell(-1, KEY_FORM));
+    CHECK(!strcmp(marks(&ed.now), "A---B---"));
+    ed.column = COL_PART, ed.cursor = 2; /* a slot inside a bar takes none */
+    CHECK(up() == CHORD_OFF_BAR && down() == CHORD_OFF_BAR && chord_detail_reset(&ed) == CHORD_OFF_BAR);
+    ed.cursor = 4; /* but the one that is there can go */
+    CHECK(up() == CHORD_DONE && !strcmp(marks(&ed.now), "--------") && !*fault());
+    CHECK(chord_undo(&ed) && chord_undo(&ed) && chord_undo(&ed) && !*fault());
+    SAME("A4 B4", shape());
+
+    /* eight parts and no more */
+    loop_marked(32, 16, "A---B---A---B---A---B---A---B---");
+    CHECK(!*fault());
+    ed.on_key = 0, ed.column = COL_PART, ed.cursor = 2;
+    CHECK(up() == CHORD_PARTS && !ed.undos);
+    ed.cursor = 4;
+    CHECK(up() == CHORD_DONE && ed.now.chord[4].section == 3);
+}
+
+static void test_part_copy(void)
+{
+    loop_marked(12, 16, "A---B---A---");
+    CHECK(chord_part_copy(&ed) == CHORD_NO_SLOT && !chord_part_letter(&ed));
+    ed.on_key = 0;
+    ed.cursor = 5;
+    CHECK(chord_part_copy(&ed) == CHORD_ONLY && !chord_part_letter(&ed));
+    ed.cursor = 9;
+    CHECK(chord_part_letter(&ed) == 1);
+    ed.now.chord[9].push = SC_PUSH_8TH;
+    ed.now.chord[10].top_tone = 2;
+    ed.now.was[8].has = 5;
+    const chord_song first = ed.now;
+    CHECK(chord_part_copy(&ed) == CHORD_DONE && ed.undos == 1 && ed.cursor == 9);
+    CHECK(!strcmp(marks(&ed.now), "A---B---A---") && ed.now.was[0].has == 5);
+    CHECK(!memcmp(&ed.now.chord[0], &first.chord[8], 4 * sizeof first.chord[0]) && !memcmp(&ed.now.chord[4], &first.chord[4], 8 * sizeof first.chord[0]));
+    CHECK(chord_part_copy(&ed) == CHORD_ALIKE && ed.undos == 1);
+    CHECK(chord_undo(&ed) && !memcmp(&first, &ed.now, sizeof first) && ed.cursor == 9);
+
+    /* another number of chords: the cursor stays in its own part, and the form is whole */
+    ed.cursor = 8;
+    CHECK(chord_detail_copy(&ed) == CHORD_DONE && ed.cursor == 9);
+    CHECK(chord_part_copy(&ed) == CHORD_DONE && ed.now.count == 14 && ed.cursor == 10);
+    SAME("A5 B4 A5", shape());
+    CHECK(!strcmp(marks(&ed.now), "A----B---A----"));
+
+    /* what does not fit is refused whole */
+    loop_marked(8, 16, "A-B-A---");
+    ed.now.chord[7].length_16ths = 14 * 16;
+    ed.on_key = 0, ed.cursor = 6;
+    CHECK(chord_part_letter(&ed) == 1 && chord_part_copy(&ed) == CHORD_LONG && ed.now.count == 8 && !ed.undos);
+    loop_marked(30, 8, "A---B---A---------------------");
+    ed.on_key = 0, ed.cursor = 12;
+    CHECK(chord_part_copy(&ed) == CHORD_MANY && ed.now.count == 30 && !ed.undos);
+    loop_marked(8, 16, NULL);
+    ed.on_key = 0, ed.cursor = 2;
+    CHECK(chord_part_copy(&ed) == CHORD_NO_FORM && !chord_part_letter(&ed));
+}
+
 static void test_presses(void)
 {
     enum { U = BTN_UP, D = BTN_DOWN, L = BTN_LEFT, R = BTN_RIGHT, L2 = BTN_L2, R2 = BTN_R2, SEL = BTN_SELECT };
@@ -960,6 +1257,12 @@ int main(void)
     test_double();
     test_voicing();
     test_sounding();
+    test_marks();
+    test_form_grows();
+    test_form_marks();
+    test_form_by_hand();
+    test_part();
+    test_part_copy();
     test_presses();
     printf("test_chord_edit: %d checks, %d failures\n", checks, failures);
     return failures != 0;

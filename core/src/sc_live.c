@@ -3,14 +3,15 @@
  * The generator runs ahead of the sound and knows nothing of them. Its notes stay in the queue
  * and are judged when they fall due, so a mute needs no queue surgery and the notes of a seat
  * that comes back are still there. A fill is a second, small list of notes that plays beside
- * the queue while the groove's own are dropped. Without a live command nothing is dropped and
- * nothing is added.
+ * the queue while the groove's own are dropped, but for the limbs the fill leaves alone. Without a
+ * live command nothing is dropped and nothing is added.
  *
  * A note is judged by the frame it is written at (sc_event.grid), so one played early belongs
  * to the beat it anticipates.
  */
 #include "sc_internal.h"
 #include "band_feel.h"
+#include "band_tables.h"
 
 #include <string.h>
 
@@ -155,6 +156,8 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
     l->start = pos;
     l->end = sc__spot_frame(e, &p, end);
     l->land_mask = 0;
+    const sc_band_press press = sc_band_live_press(p.song, seat, first, end, energy);
+    l->keeps = press.keeps;
     for (int i = 0; i < n; ++i) {
         const sc_note *nt = &note[i];
         sc_event ev;
@@ -170,6 +173,8 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         } else if (ev.frame >= l->end) {
             ev.frame = l->end - 1;
         }
+        if (ev.frame < pos && sc_band_is_flam(nt->roll))
+            continue; /* the hit it leads to is still to come */
         if (ev.frame < pos)
             ev.frame = pos;
         ev.off_frame = sc__spot_frame(e, &p, nt->tick + nt->length_ticks);
@@ -179,6 +184,10 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         ev.pitch = nt->pitch;
         ev.velocity = nt->velocity;
         add_hit(l, &ev);
+    }
+    if (press.own && fill_playing(l) && l->ev[0].frame >= l->end) { /* a silence: say so now, not when it is over */
+        l->shown = 1;
+        sc__ui_live(e, SC_UI_FILL, l->seat, true, pos, 0);
     }
 }
 
@@ -270,7 +279,7 @@ static void silence_seat(sc_engine *e, int seat, int64_t pos)
         if (!v->active || v->live || v->seat != seat)
             continue;
         if (!v->released)
-            sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, pos, 0);
+            sc__ui_chord(e, SC_UI_NOTE_OFF, v->seat, v->pitch, &v->arp, 0, pos, 0);
         sc_voice_fade(&e->pool, v, frames);
     }
 }
@@ -416,6 +425,19 @@ void sc__live_play(sc_engine *e, int64_t pos)
         play_held(e, pos);
 }
 
+/* Whether the fill that waits for its bar leaves this note alone: one played ahead of that bar line. The
+ * song heard from there on is known, since a note of it is in the queue. */
+static bool kept_by_armed(const sc_engine *e, const sc_event *ev)
+{
+    const sc_live *l = &e->live;
+    const sc_spot p = sc__spot_at(e, l->armed);
+    const int64_t bar = p.tick / SC_TICKS_PER_BAR * SC_TICKS_PER_BAR, line = bar + SC_TICKS_PER_BAR;
+    if (drummer_seat(l, p.song) != l->seat)
+        return false;
+    return sc_band_live_press(p.song, l->seat, bar, line < p.total ? line : p.total, l->armed_energy).keeps >>
+               ev->pitch & 1u;
+}
+
 bool sc__live_drops(const sc_engine *e, const sc_event *ev)
 {
     const sc_live *l = &e->live;
@@ -423,14 +445,17 @@ bool sc__live_drops(const sc_engine *e, const sc_event *ev)
         return bit(e->print.joined, ev->seat); /* its player was left out and stays out */
     if (seat_out(e, ev->seat, ev->grid))
         return true;
-    if (ev->seat != l->seat)
+    if (ev->seat != l->seat || SC_BAND_IS_PERC(ev->pitch)) /* a fill is the drummer's alone */
         return false;
-    if (fill_playing(l) && ev->grid >= l->start &&
-        (ev->grid < l->end || (ev->grid == l->end && (l->land_mask >> ev->pitch & 1u))))
+    if (ev->grid == l->landed && (l->landed_mask >> ev->pitch & 1u))
         return true;
-    if (ev->grid >= l->armed)
-        return true;
-    return ev->grid == l->landed && (l->landed_mask >> ev->pitch & 1u);
+    if (fill_playing(l) && ev->grid >= l->start) {
+        if (ev->grid < l->end)
+            return !(l->keeps >> ev->pitch & 1u);
+        if (ev->grid == l->end && (l->land_mask >> ev->pitch & 1u))
+            return true;
+    }
+    return ev->grid >= l->armed && !kept_by_armed(e, ev);
 }
 
 void sc__live_stats(const sc_engine *e, sc_stats *s)

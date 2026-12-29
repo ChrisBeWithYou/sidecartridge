@@ -2,11 +2,11 @@
  * file, and makes every kind of print.
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
- *             [--feel N] [--drums-next] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N]
- *             [--drums | --plain-drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
+ *             [--feel N] [--drums-next] [--style-fills] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N]
+ *             [--drums | --plain-drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N] [--pump N]
  *             [--tape N] [--vinyl N] [--hardware 0|1] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
- *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots|lead-notes|chord-notes|effect-shots [--out-dir DIR] ...
+ *   sc_render --print loop|live|stems|chop|session|drum-shots|perc-shots|chord-shots|lead-notes|chord-notes|effect-shots [--out-dir DIR] ...
  *   sc_render --print effect-shots --effect NAME [-o out.wav] ...
  *   sc_render --print drum-shots|chord-shots|lead-notes|effect-shots --separate [--out-dir DIR] ...
  *   sc_render --song FILE [the options above that change a song]
@@ -38,7 +38,7 @@ static void usage(void)
             "                 [--engine chip|fm|wave|sid|quad] [--bpm N] [--comp N] [--richness N] [--drums | --plain-drums] [--echo N]\n"
             "                 [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N]\n"
             "                 [--space N] [--tape N] [--vinyl N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
-            "                 [--feel N] [--drums-next] [--hardware 0|1]\n"
+            "                 [--feel N] [--drums-next] [--style-fills] [--hardware 0|1]\n"
             "       sc_render --print KIND [print options] [the options above]\n"
             "       sc_render --song FILE [options]\n"
             "       sc_render --save-song FILE [--replace] [the options above]\n"
@@ -64,10 +64,13 @@ static void usage(void)
             "              says another\n"
             "  --drums-next  give a feel its newer grooves and parts where it has some (marked + in --list,\n"
             "              with the newer tempo range where it differs)\n"
+            "  --style-fills  the drummer plays the fills written for his groove, where it has some, as in a\n"
+            "              new song of the application; without it the general ones\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
             "  --engine E  sound engine for every seat: chip (default), fm, wave, sid or quad\n"
             "  --bpm N     tempo, 20 to 400\n"
             "  --comp N    chords pattern number (sc_feel.pattern) in place of the style's\n"
+            "  --arp-rate N  10 to 120 notes a second for chords that one voice runs through (0: the chip's own)\n"
             "  --richness N  0 plain .. 4 lush, for the whole band (default: the style's own)\n"
             "  --echo N    0 to 1. 0 = dry; more = every chords, section, arp and lead seat sends this much\n"
             "              to the band's echo (default: what the style uses, see --list)\n"
@@ -85,6 +88,8 @@ static void usage(void)
             "              the engine; of the drums mostly the snare (default: what the style uses)\n"
             "  --song-tone N, --space N  0 to 1. TONE and SPACE (echo and room) of the whole song on one\n"
             "              scale: 0 = none, 1 = all; --list says where a style stands (default: there)\n"
+            "  --pump N    0 to 1. How far the band dips with the kicks of the drummer's groove, heard or not:\n"
+            "              0 = not at all (default: what the style uses)\n"
             "  --tape N, --vinyl N  0 to 100, whole numbers. The whole band as if it came off a cassette or a\n"
             "              record, or first one and then the other; 0 = off, the default. The app's six\n"
             "              steps are 17 33 50 67 83 100. One-shots too; every take has noise of its own\n"
@@ -114,10 +119,10 @@ static void usage(void)
     fprintf(stderr,
             "saved songs:\n"
             "  --song FILE  render this song instead of the demo. Options given with it change it, whatever\n"
-            "              their order: --engine --bpm --prog --style-prog --comp --richness --echo --ensemble --width\n"
-            "              --tone --sweep --room --song-tone --space --hardware --voice --drums --take. Those that would\n"
+            "              their order: --engine --bpm --prog --style-prog --comp --arp-rate --richness --echo --ensemble --width\n"
+            "              --tone --sweep --room --song-tone --space --pump --hardware --voice --drums --take. Those that would\n"
             "              put another band in its place do not go with it: --style --tier --feel\n"
-            "              --drums-next --plain-drums --sounds --kit\n"
+            "              --drums-next --style-fills --plain-drums --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
             "              prints, but for one-shots, which are made all the same; without --print,\n"
             "              --live \"unmute:SEAT@1.1.1\" lets one in. A player the song was saved with as\n"
@@ -145,6 +150,8 @@ static void usage(void)
             "  chop        the loop in N equal regions, opening on a struck chord\n"
             "  session     several takes in one file, each looping by itself\n"
             "  drum-shots  16 drum hits in equal slices of 2 s, longer by the tail if there is a room\n"
+            "  perc-shots  the kit's hand percussion the same way, 8 hits: clap, shaker, tambourine, cowbell,\n"
+            "              clave, high and low conga, conga slap\n"
             "  chord-shots the song's chords, held and as stabs, in equal slices of a bar, longer by whole\n"
             "              beats if there is echo, a room or ensemble (--space 0 --ensemble 0 for none).\n"
             "              Up to 4 chords make 8 slices, 5 to 8 make 16; 9 to 16 make 16 slices\n"
@@ -160,7 +167,7 @@ static void usage(void)
             "  effect-bars  the second of those files alone\n"
             "              One-shots have every effect that is on; a sweep stands still in them\n"
             "  --effect NAME  with effect-shots: this one alone (names per engine in --list)\n"
-            "  --separate  drum-shots, chord-shots, lead-notes, effect-shots and effect-bars: a file for every\n"
+            "  --separate  drum-shots, perc-shots, chord-shots, lead-notes, effect-shots and effect-bars: a file for every\n"
             "              sound, each as long as it sounds, in a new folder in --out-dir\n"
             "              (soul_90_Cmin_drum/01-kick_90_Cmin.wav); the set keeps its balance\n"
             "  --note N    with lead-notes --separate: this note alone, 12 to 108 (60 is C4)\n"
@@ -692,7 +699,7 @@ static const char *print_id(int k)
 {
     static const char *const id[PRINT_KINDS] = { "loop", "live", "stems", "chop", "session",
                                                  "drum-shots", "chord-shots", "lead-notes", "chord-notes",
-                                                 "effect-shots", "effect-bars" };
+                                                 "effect-shots", "effect-bars", "perc-shots" };
     return id[k];
 }
 
@@ -700,7 +707,7 @@ static const char *print_id(int k)
  * what is played for him. */
 static uint8_t notes_seat(const sc_song *song)
 {
-    int i = sc_song_find_seat(song, SC_SEAT_LEAD);
+    int i = sc_song_melody_seat(song);
     for (int k = SC_MAX_SEATS - 1; i < 0 && k >= 0; --k)
         if (!song->seats[k].enabled)
             i = k;
@@ -1019,11 +1026,11 @@ static uint8_t percent(double share) { return (uint8_t)(share * 100.0 + 0.5); }
 
 int main(int argc, char **argv)
 {
-    long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1, sweep = -1;
+    long bars = 0, loops = 0, richness = -1, comp = -1, arp_rate = -1, session = 0, take = 0, feel = -1, sweep = -1;
     long tape = -1, vinyl = -1, hardware = -1; /* -1: as the song has it */
-    int kit_only = 0, drums = 0, plain = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
+    int kit_only = 0, drums = 0, plain = 0, next = 0, own_fills = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
-    double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
+    double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0, pump = -1.0;
     unsigned rate = 0;
     long late_ms = SC_LATE_MS, settle_ms = 0;
     const char *path = NULL, *live_list = NULL, *notes_path = NULL, *song_path = NULL, *save_path = NULL, *own_id = NULL;
@@ -1147,6 +1154,8 @@ int main(int argc, char **argv)
             }
         } else if (!strcmp(argv[i], "--drums-next")) {
             next = 1;
+        } else if (!strcmp(argv[i], "--style-fills")) {
+            own_fills = 1;
         } else if (!strcmp(argv[i], "--feel") && i + 1 < argc) {
             char *end;
             feel = strtol(argv[++i], &end, 10);
@@ -1174,6 +1183,8 @@ int main(int argc, char **argv)
             if (!parse_share(argv[++i], "song-tone", &song_tone)) return 2;
         } else if (!strcmp(argv[i], "--space") && i + 1 < argc) {
             if (!parse_share(argv[++i], "space", &space)) return 2;
+        } else if (!strcmp(argv[i], "--pump") && i + 1 < argc) {
+            if (!parse_share(argv[++i], "pump", &pump)) return 2;
         } else if (!strcmp(argv[i], "--sweep") && i + 1 < argc) {
             if (!parse_whole(argv[++i], "sweep", SC_MAX_LOOP_BARS, " bars", &sweep)) return 2;
         } else if (!strcmp(argv[i], "--tape") && i + 1 < argc) {
@@ -1186,6 +1197,12 @@ int main(int argc, char **argv)
             comp = strtol(argv[++i], NULL, 10);
             if (comp < 0 || comp > 255) {
                 fprintf(stderr, "sc_render: pattern must be 0 to 255\n");
+                return 2;
+            }
+        } else if (!strcmp(argv[i], "--arp-rate") && i + 1 < argc) {
+            arp_rate = strtol(argv[++i], NULL, 10);
+            if (arp_rate && (arp_rate < SC_ARP_RATE_MIN || arp_rate > SC_ARP_RATE_MAX)) {
+                fprintf(stderr, "sc_render: arp-rate must be 0, or %d to %d\n", SC_ARP_RATE_MIN, SC_ARP_RATE_MAX);
                 return 2;
             }
         } else if (!strcmp(argv[i], "--richness") && i + 1 < argc) {
@@ -1219,9 +1236,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: give only one of --bars, --loops and --kit\n");
         return 2;
     }
-    if (song_path && (style >= 0 || tier >= 0 || feel >= 0 || next || sounds || kit_only)) {
+    if (song_path && (style >= 0 || tier >= 0 || feel >= 0 || next || own_fills || sounds || kit_only)) {
         fprintf(stderr, "sc_render: --song brings its own band: no --style, --tier, --feel, --drums-next, "
-                        "--sounds or --kit with it\n");
+                        "--style-fills, --sounds or --kit with it\n");
         return 2;
     }
     if (save_path && (kit_only || take > 999999999)) {
@@ -1247,8 +1264,8 @@ int main(int argc, char **argv)
         if (feel < 0 && !start && style == own.style)
             feel = own.feels[0];
     }
-    if (style < 0 && !song_path && (tier >= 0 || feel >= 0 || drums || sounds || next)) {
-        fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next and --sounds need --style\n");
+    if (style < 0 && !song_path && (tier >= 0 || feel >= 0 || drums || sounds || next || own_fills)) {
+        fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next, --style-fills and --sounds need --style\n");
         return 2;
     }
     if (plain && (song_path || !sc_style_has_plain_drummer(style, feel < 0 ? sc_style_default_feel(style, next) : feel))) {
@@ -1352,6 +1369,7 @@ int main(int argc, char **argv)
     if (style >= 0) {
         int tempo[3];
         demo.drums_next = (uint8_t)next;
+        demo.own_fills = (uint8_t)own_fills;
         sc_song_apply_style(&demo, style, (int)feel, tier < 0 ? 1 : tier, false);
         if (sc_style_feel_tempo(style, demo.feel, next != 0, tempo)) {
             /* a style's progression keeps its tempo where the feel allows it, whoever's band this is */
@@ -1359,8 +1377,9 @@ int main(int argc, char **argv)
             if (own.id ? !suits : demo.feel > 0 || next)
                 demo.tempo_bpm = (float)tempo[1];
         }
-        /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
-        demo.seats[SC_SEAT_ARP].enabled = 0;
+        /* Without a second part of the style the arp has straight 8ths, which only get in the way. */
+        if (!demo.seats[SC_SEAT_ARP].feel.pattern)
+            demo.seats[SC_SEAT_ARP].enabled = 0;
         if (plain)
             sc_song_plain_drummer(&demo, style);
     }
@@ -1402,12 +1421,16 @@ int main(int argc, char **argv)
         if (room >= 0.0 && demo.seats[i].role != SC_SEAT_BASS)
             demo.seats[i].room = percent(room);
     }
+    for (int i = 0; i < SC_MAX_SEATS && arp_rate >= 0; ++i)
+        demo.seats[i].feel.arp_rate = (uint8_t)arp_rate;
     if (hardware >= 0) /* before the next two: it decides what there is to scale */
         demo.hardware = (uint8_t)hardware;
     if (song_tone >= 0.0)
         sc_song_set_tone(&demo, percent(song_tone));
     if (space >= 0.0)
         sc_song_set_space(&demo, percent(space));
+    if (pump >= 0.0)
+        sc_song_set_pump(&demo, percent(pump));
     if (tape >= 0)
         demo.tape = (uint8_t)tape;
     if (vinyl >= 0)
@@ -1421,6 +1444,7 @@ int main(int argc, char **argv)
         if (richness >= 0) doc.band.richness = (uint8_t)richness;
         if (song_tone >= 0.0) doc.band.set_tone = percent(song_tone);
         if (space >= 0.0) doc.band.set_space = percent(space);
+        if (pump >= 0.0) doc.band.set_pump = percent(pump);
         if (!save_song(save_path, &doc, replace))
             return 1;
         if (only_save)

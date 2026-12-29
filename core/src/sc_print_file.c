@@ -1,6 +1,7 @@
 /* Prints into a callback (file prints, sessions, one-shots) and their file names. Runs on the
  * caller's thread with an engine of its own; the audio path is the live print's. */
 #include "sc_internal.h"
+#include "sc_arp.h"
 #include "sc_chord_model.h"
 #include "sc_fx.h"
 
@@ -116,6 +117,13 @@ static const struct { uint8_t id; uint16_t velocity; } k_drum_shot[DRUM_SLICES] 
     { SC_BAND_DV_KICK, 32767 },     { SC_BAND_DV_SNARE, 62258 },
     { SC_BAND_DV_SNARE, 20971 },    { SC_BAND_DV_HH_CLOSED, 32767 }
 };
+/* A set by itself, so that the sixteen above stay the sixteen pads they were. */
+#define PERC_SLICES 8
+static const uint8_t k_perc_shot[PERC_SLICES] = {
+    SC_BAND_DV_CLAP, SC_BAND_DV_SHAKER, SC_BAND_DV_TAMBOURINE, SC_BAND_DV_COWBELL,
+    SC_BAND_DV_CLAVE, SC_BAND_DV_CONGA_HI, SC_BAND_DV_CONGA_LOW, SC_BAND_DV_CONGA_SLAP
+};
+static bool kit_shots(uint8_t kind) { return kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_PERC; }
 
 /* The slots whose chords sound different, in song order, and the voicing of each. slot may be NULL. */
 static int chord_shots(const sc_band_plan *plan, const sc_song *song, int seat,
@@ -126,7 +134,7 @@ static int chord_shots(const sc_band_plan *plan, const sc_song *song, int seat,
         sc_band_voicing v;
         memset(&v, 0, sizeof v);
         if (plan->seat[seat].play == SC_BAND_PLAY_COMP) {
-            v = plan->seat[seat].voicing[i];
+            sc_band_seat_voicing(plan, seat, i, &v);
         } else if (song->chords[i].length_16ths > 0) {
             v.count = plan->placeholder.voice_count[i];
             memcpy(v.midi, plan->placeholder.voicing[i], sizeof v.midi);
@@ -229,7 +237,7 @@ int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pit
 /* ---- Effect sounds: a set of them, or one by its id */
 
 static bool effects(uint8_t kind) { return kind == SC_SHOTS_EFFECTS || kind == SC_SHOTS_TIMED || SC_VOICE_IS_FX(kind); }
-static bool in_bars(uint8_t kind) { return kind != SC_SHOTS_DRUMS && kind != SC_SHOTS_EFFECTS &&
+static bool in_bars(uint8_t kind) { return !kit_shots(kind) && kind != SC_SHOTS_EFFECTS &&
                                            (!SC_VOICE_IS_FX(kind) || SC_FX_TIMED(kind)); }
 static uint32_t effect_slices(uint8_t kind) { return kind == SC_SHOTS_EFFECTS ? 8u : kind == SC_SHOTS_TIMED ? 4u : 1u; }
 
@@ -269,11 +277,11 @@ static int sparkle_notes(const sc_song *s, uint8_t pitch[13])
 
 /* A seat to play the kit or the single notes on: the song's drums seat or the melody's, or a default one
  * with the band's engine on the last free chair. The last of all gives way only when every one is taken,
- * which happens to the kit and to an effect sound: the melody then has a seat of the song, but one of
- * another role, and an effect sound is played on a lead seat only. */
+ * which happens to the kit and the effects: the single notes then have a seat of the song. An effect is nobody's part: with no lead in the band it does not take the chords' seat,
+ * whose place and ensemble it would get. */
 static int own_seat(sc_song *s, uint8_t kind)
 {
-    const uint8_t role = kind == SC_SHOTS_DRUMS ? SC_SEAT_DRUMS : SC_SEAT_LEAD;
+    const uint8_t role = kit_shots(kind) ? SC_SEAT_DRUMS : SC_SEAT_LEAD;
     int seat = role == SC_SEAT_LEAD ? sc_song_melody_seat(s) : -1;
     if (effects(kind) && seat >= 0 && s->seats[seat].role != role)
         seat = -1;
@@ -293,7 +301,8 @@ static int own_seat(sc_song *s, uint8_t kind)
 }
 
 /* The song its one-shots are made from, and the seat that plays them; -1 = nobody. What is
- * on is printed: tone, ensemble, width, echo, room, tape and record. Only a sweep stands still: it is a
+ * on is printed: tone, ensemble, width, echo, room, tape and record. Only a sweep, a pump and a swell stand
+ * still, the last two at full level (sc_shape.c): each is a
  * matter of bars, and a pad is hit at any time. It stays where the loop starts, which is the seat's
  * plain tone. */
 static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
@@ -355,6 +364,8 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
     if (!in_bars(kind)) {
         if (kind == SC_SHOTS_DRUMS)
             out->slices = out->hits = DRUM_SLICES;
+        else if (kind == SC_SHOTS_PERC)
+            out->slices = out->hits = PERC_SLICES;
         out->hit_frames = (uint64_t)sample_rate * DRUM_SLICE_S;
         out->slice_frames = out->hit_frames + (uint64_t)tail;
     } else {
@@ -412,6 +423,24 @@ static void push_shot_at(sc_engine *e, int64_t after, int seat, uint8_t pitch, u
 static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length, int8_t place)
 {
     push_shot_at(e, 0, seat, pitch, velocity, length, place);
+}
+
+/* A chord of a seat that plays its chords on one voice. */
+static void push_arp(sc_engine *e, int seat, const sc_band_voicing *v, uint8_t rate, uint16_t velocity,
+                     int64_t length)
+{
+    sc_event ev;
+    memset(&ev, 0, sizeof ev);
+    const int low = sc__arp_fold(&ev.arp, v->midi, v->count, rate);
+    if (low < 0)
+        return;
+    ev.type = SC_EV_NOTE;
+    ev.frame = e->cursor;
+    ev.off_frame = ev.frame + length;
+    ev.seat = (uint8_t)seat;
+    ev.pitch = (uint8_t)low;
+    ev.velocity = velocity;
+    (void)sc_queue_push(&e->queue, &ev);
 }
 
 /* An effect from the first frame of its slice. The sparkle is its patch 24 times, round and round the
@@ -486,10 +515,18 @@ static void shot_strike(sc_engine *e, const shot_set *t, uint32_t k)
             push_effect(e, t->seat, effect, t->hit);
     } else if (t->kind == SC_SHOTS_DRUMS) {
         push_shot(e, t->seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0, 0); /* a drum knows its place */
+    } else if (t->kind == SC_SHOTS_PERC) {
+        push_shot(e, t->seat, k_perc_shot[k], k_drum_shot[0].velocity, 0, 0);
     } else if (note) {
         push_shot(e, t->seat, note, NOTE_VELOCITY, t->hit / 2, 0);
     } else if (k % t->bank < (uint32_t)t->chords) {
+        const sc_song *s = &e->songs[e->play_slot];
         const sc_band_voicing *v = &t->chord[k % t->bank];
+        if (sc__seat_arps(s, t->seat)) {
+            push_arp(e, t->seat, v, s->seats[t->seat].feel.arp_rate, 56000u,
+                     k < t->bank ? t->hit * 3 / 4 : t->hit / 8);
+            return;
+        }
         for (int i = 0; i < v->count; ++i) /* held three beats of the bar, or an 8th */
             push_shot(e, t->seat, v->midi[i], 56000u, k < t->bank ? t->hit * 3 / 4 : t->hit / 8,
                       sc__chord_place((uint8_t)i, (uint8_t)v->count));
@@ -835,6 +872,9 @@ int sc_shots_word(const sc_song *song, uint8_t kind, uint32_t number, uint8_t no
         "kick", "snare", "stick", "hat-closed", "hat-open", "hat-pedal", "ride", "crash", "tom-low", "tom-mid",
         "tom-high", "tom-floor", "kick-soft", "snare-hard", "snare-ghost", "hat-soft"
     };
+    static const char *const perc[PERC_SLICES] = {
+        "clap", "shaker", "tambourine", "cowbell", "clave", "conga-high", "conga-low", "conga-slap"
+    };
     sc_shots_plan plan;
     text t = { { 0 }, 0 };
     const char *end = "";
@@ -844,6 +884,8 @@ int sc_shots_word(const sc_song *song, uint8_t kind, uint32_t number, uint8_t no
         return 0;
     if (kind == SC_SHOTS_DRUMS) {
         put(&t, drum[number]);
+    } else if (kind == SC_SHOTS_PERC) {
+        put(&t, perc[number]);
     } else if (kind == SC_SHOTS_CHORDS) {
         char sym[SC_SYMBOL_MAX];
         const uint32_t chords = hit_symbol(song, number, sym);

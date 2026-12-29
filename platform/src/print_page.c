@@ -27,7 +27,7 @@ void print_page_init(print_page *p)
     p->loops = 1;  /* two loops: the second one shows whether it goes round */
     p->slices = 2;
     p->takes = 2;
-    p->apart = 1u << WHAT_DRUM_SHOTS | 1u << WHAT_EFFECTS; /* a kit wants a pad per sound, a scale one file */
+    p->apart = 1u << WHAT_DRUM_SHOTS | 1u << WHAT_PERC_SHOTS | 1u << WHAT_EFFECTS; /* a kit wants a pad per sound, a scale one file */
     p->drums = 1;  /* a print is what is heard: the drummer is in unless he is muted or switched out */
 }
 
@@ -43,9 +43,11 @@ int print_page_notes(const print_page *p)
     return p->what == WHAT_LEAD_NOTES || p->what == WHAT_CHORD_NOTES;
 }
 
+static int drum_sounds(const print_page *p) { return p->what == WHAT_DRUM_SHOTS || p->what == WHAT_PERC_SHOTS; }
+
 int print_page_shots(const print_page *p)
 {
-    return p->what == WHAT_DRUM_SHOTS || p->what == WHAT_CHORD_SHOTS || print_page_effects(p) || print_page_notes(p);
+    return drum_sounds(p) || p->what == WHAT_CHORD_SHOTS || print_page_effects(p) || print_page_notes(p);
 }
 
 int print_page_apart(const print_page *p)
@@ -123,7 +125,7 @@ const char *print_row_name(const print_page *p, int row)
 
 void print_row_value(const print_page *p, int row, char *out, size_t cap)
 {
-    static const char *const what[WHAT_COUNT] = { "LOOP", "CHOPS", "SESSION", "DRUM HITS",
+    static const char *const what[WHAT_COUNT] = { "LOOP", "CHOPS", "SESSION", "DRUM HITS", "PERCUSSION",
                                                   "CHORD HITS", "EFFECT HITS", "LEAD NOTES", "CHORD NOTES" };
     if (!print_row_applies(p, row) && row != PROW_TO) {
         snprintf(out, cap, "-");
@@ -146,7 +148,7 @@ void print_row_value(const print_page *p, int row, char *out, size_t cap)
 const char *print_row_note(const print_page *p, int row)
 {
     static const char *const what[WHAT_COUNT] = { "bar-exact, ready to loop", "one loop in equal slices",
-                                                  "one take after another", "one of each drum",
+                                                  "one take after another", "one of each drum", "clap and congas",
                                                   "up to 8 also stabs", "six short, two long",
                                                   "scale on 16 pads", "8 per chord" };
     switch (row) {
@@ -190,7 +192,7 @@ static int drummer_muted(const sc_song *s, uint32_t muted)
 void print_page_job(const print_page *p, const sc_song *song, uint32_t muted, const char *style,
                     print_job *out)
 {
-    static const uint8_t kind[WHAT_COUNT] = { PRINT_LOOP, PRINT_CHOP, PRINT_SESSION, PRINT_DRUM_SHOTS,
+    static const uint8_t kind[WHAT_COUNT] = { PRINT_LOOP, PRINT_CHOP, PRINT_SESSION, PRINT_DRUM_SHOTS, PRINT_PERC_SHOTS,
                                               PRINT_CHORD_SHOTS, PRINT_EFFECTS, PRINT_LEAD_NOTES, PRINT_CHORD_NOTES };
     memset(out, 0, sizeof *out);
     out->kind = (print_kind)kind[p->what];
@@ -256,7 +258,7 @@ void print_page_summary(const print_page *p, const sc_song *edit, uint32_t muted
             out->ok = 0;
             out->why = "Nobody plays chords";
         }
-        int seat = kind == SC_SHOTS_DRUMS ? sc_song_find_seat(&s, SC_SEAT_DRUMS)
+        int seat = kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_PERC ? sc_song_find_seat(&s, SC_SEAT_DRUMS)
                    : kind == SC_SHOTS_CHORDS ? sc_song_find_seat(&s, SC_SEAT_CHORDS) : sc_song_melody_seat(&s);
         if (print_page_effects(p) && seat >= 0 && s.seats[seat].role != SC_SEAT_LEAD)
             seat = -1; /* they never take the chords' seat */
@@ -287,7 +289,7 @@ void print_page_summary(const print_page *p, const sc_song *edit, uint32_t muted
         out->ok = 0;
         out->why = "Everybody is left out";
     }
-    if (!edit->chord_count && p->what != WHAT_DRUM_SHOTS && p->what != WHAT_LEAD_NOTES && !print_page_effects(p)) {
+    if (!edit->chord_count && !drum_sounds(p) && p->what != WHAT_LEAD_NOTES && !print_page_effects(p)) {
         out->ok = 0;
         out->why = "No chords yet";
     }

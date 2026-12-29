@@ -22,7 +22,8 @@ static void band(offline_band *p, int style, int chip, int seats)
         const int prog = sc_style_prog_opening(style, 0);
         (void)sc_song_apply_style_prog(s, prog, true);
         (void)sc_song_apply_style(s, style, 0, SC_TIER_GROOVE, false);
-        s->seats[SC_SEAT_ARP].enabled = 0;
+        if (!s->seats[SC_SEAT_ARP].feel.pattern)
+            s->seats[SC_SEAT_ARP].enabled = 0;
         s->seats[SC_SEAT_LEAD].enabled = 1;
     }
     for (int i = 0; i < SC_MAX_SEATS && seats; ++i) {
@@ -183,6 +184,7 @@ void offline_band_view(offline_band *p, int w, int h, stage_view *v)
     v->muted = v->want_muted = p->muted;
     v->playing = 1;
     v->beat_ms = motion_beat_ms((double)p->song.tempo_bpm);
+    v->tempo = p->song.tempo_bpm;
     stage_position_at(&p->song, tick_of(p), &v->pos);
     v->next_ms = v->pos.to_next * v->beat_ms / (double)SC_PPQ;
     p->chord[0] = p->next[0] = '\0';

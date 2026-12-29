@@ -30,7 +30,7 @@ The name is a working title.
   </tr>
   <tr>
     <td><img src="docs/images/band-style.png" width="320" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring."></td>
-    <td><b>2. Pick a style.</b><br>39 styles. Each brings its own patterns, timing, sounds and, until you write something, its own chords, key and tempo.</td>
+    <td><b>2. Pick a style.</b><br>49 styles. Each brings its own patterns, timing, sounds and, until you write something, its own chords, key and tempo.</td>
   </tr>
   <tr>
     <td><img src="docs/images/chords-screen.png" width="320" alt="The Chords screen: a row of slots with the chords of the loop, the name of the current one in large letters, and a cross that shows which chord is on which face button."></td>
@@ -59,11 +59,12 @@ A print is audio made to be cut up. Tap R1 from the Stage and choose what kind.
 | **Session** | 2, 4, 8 or 16 takes of the same chords in one file, each looping by itself. | Digging, except that everything in the crate is in your key and at your tempo. |
 | **Drum hits** | 16 hits from the drummer's kit, a file for each: kicks, snares, stick, hats, ride, crash, toms, ghost notes. | A kit that matches the loop, one hit to a pad. |
 | **Chord hits** | The song's different chords, held. With up to eight of them, short stabs as well. | Replay the progression on pads, in your own order. |
+| **Percussion** | Eight more hits: clap, shaker, tambourine, cowbell, clave and three congas. | The hand percussion for the same loop. |
 | **Effect hits** | Eight effect sounds of the chip you are on, a file for each: a zap, a burst, a riser and a fall of one bar, and so on. West plays them to you first. | Transitions in your key and at your tempo. |
 | **Lead notes** | 16 single notes in the sound of the melody, in equal slices: the low tonic, then two octaves of the scale going up. | A melody of your own on the pads, in key. Nothing in the file is a tune; that part is yours. |
 | **Chord notes** | A file for each different chord, with eight notes that fit it. | Two files fill 16 pads. Play each over its chord. |
 
-Drum hits and effect hits come as separate files in a folder of their own, each as long as it sounds and as loud
+Drum hits, percussion and effect hits come as separate files in a folder of their own, each as long as it sounds and as loud
 beside the others as the band has it. The row AS puts them into one file of equal slices instead; the effects make two,
 one for the six short ones and one for the riser and the fall. Chord hits and lead notes start as one file and can be
 had separately too.
@@ -102,17 +103,20 @@ idea of where the beat sits.
 
 | | |
 |---|---|
-| **Soul and groove** | Soul, Funk, Modern R&B, Gospel, Disco, Boogie, Afrobeat, Reggae |
-| **Beats and dance** | Hip-hop, Trap, House |
+| **Soul and groove** | Soul, Funk, Modern R&B, Gospel, Disco, Boogie, Afrobeat, Afropop, Amapiano, Reggae |
+| **Beats and dance** | Hip-hop, Trap, House, UK Garage, Jungle, Electro, Techno, Trance |
 | **Jazz and blues** | Blues, Jazz, Manouche Jazz, New Orleans, Ragtime / Stride, Western Swing |
 | **Rock and louder** | Rock, Surf, Punk, Emo, Shoegaze, Prog, Metal, Djent |
 | **Pop** | Pop, City Pop, Synthwave |
 | **Screens and calm** | Chiptune, Film Score, Ambient |
-| **Roots and tradition** | Country, Bluegrass, Folk, Norteño, Latin / Bossa, Tango, Flamenco, Classical |
+| **Roots and tradition** | Country, Bluegrass, Folk, Norteño, Latin / Bossa, Salsa, Cumbia, Reggaeton, Tango, Flamenco, Classical |
 
 **Change a chord and everyone follows.** The players do not hold recorded phrases. They read the
 harmony and work out their part from it, so a new chord or a new key moves the voicings and the
 bass line together. Put your soul chords under the reggae band and they are reggae chords.
+
+**Sections.** A loop of up to 32 bars can have a form, such as AABA. Write one section and the others start as copies
+of it. A letter on the Stage shows where you are.
 
 **Takes.** Select + Start asks for another one: same chords, same style, different choices. A take
 is a fixed thing. It repeats exactly until you ask for the next. Some firmwares use Select + Start to
@@ -122,8 +126,8 @@ leave a program; there it closes the app instead.
 nobody. Each player has a shelf of sounds sorted into families, and can sit on a different chip
 from the rest of the band.
 
-**Effects.** Two amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
-adds dirt. Each style sets its own; you turn them up or down.
+**Effects.** Three amounts for the whole band, and a switch. SPACE is echo and a room. TONE closes a filter and
+adds dirt. PUMP makes the band dip where the kick falls. Each style sets its own; you turn them up or down.
 
 | Who plays, and with what | SPACE, TONE and RAW CHIP |
 |---|---|
@@ -328,8 +332,6 @@ Because you have one. Every hour spent on an arranger here would make a worse co
 
 Finished and in review, not in this version yet:
 
-- sections in a song, and players who play softer and louder
-- ten more styles, among them UK garage, jungle, techno and salsa
 - four more chips: a 16-bit sampler, a 32-bit disc era one, two-operator FM and a 64-bit cart era one
 - a place of its own behind the band for every chip
 

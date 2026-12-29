@@ -18,7 +18,10 @@
  *    sum goes through one more soft clip and the roll-off of an output stage.
  *  - The playing tricks of the time are part of a patch and run on a 50 Hz frame counted from
  *    note on: octave arpeggios, a first moment of noise, pulse width that never stands still.
- *    A voice does not know the chord, so an arpeggio holds octaves, or an open fifth.
+ *    An arpeggio of the patch holds octaves, or an open fifth: it does not know the chord.
+ *  - A chord on one voice (sc_arp.h) steps the oscillators together, each at its own distance. Phases,
+ *    envelopes and the filter go on; the filter stays where the lowest note puts it, since its cutoff was
+ *    one register and the players of the time left it alone. A looping arpeggio of the patch gives way.
  *  - A patch may give oscillator 1 a program: up to eight frames, each with a waveform, a width,
  *    a pitch and a way through or around the filter, played once or round and round. That is how
  *    one voice of the chip was a snare for three frames and a bass for the rest of the note.
@@ -47,7 +50,9 @@
 #include "sc_sid.h"
 #include "sc_sid_waves.h"
 #include "sc_fx.h"
+#include "sc_glide.h"
 #include "sc_pcm.h"
+#include "sc_perc.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -178,6 +183,8 @@ typedef struct sid_voice {
     uint8_t  is_pcm;
     uint8_t  hardware;          /* its oscillators go through the uneven converter */
     uint8_t  frame;             /* of the program, from 1; 0 = none, or over */
+    uint8_t  arping;            /* the note is a whole chord, */
+    int8_t   arp;               /* and stands this many semitones above pitch */
 } sid_voice;
 
 _Static_assert(sizeof(sid_voice) <= SC_VOICE_STATE_MAX, "voice state too large");
@@ -247,6 +254,9 @@ static const sid_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
  *
+ * Clap and hand percussion are in sc_sid_perc.h. Claps, shakers and tambourines begin with the strokes of
+ * sc_perc.c: the noise waits at full level under them and decays after the last.
+ *
  * The sampled kits take kick, snare and toms from sc_pcm.c, on sixteen levels: that is what came of
  * moving the chip's volume register fast enough. They go around the filter. The rest is a kit here.
  */
@@ -314,6 +324,7 @@ static const sid_drum k_kit[KIT_COUNT] = {
 };
 
 #include "sc_sid_bank.h"
+#include "sc_sid_perc.h"
 
 /* An effect sound: a one-shot that ignores note off. In a timed one `open` moves the filter. */
 typedef struct sid_fx {
@@ -427,6 +438,8 @@ static const sid_patch *patch_for(uint8_t voice)
 
 static const sid_drum *kit_for(uint8_t voice, uint8_t id)
 {
+    if (SC_IS_PERC_VOICE(id))
+        return &k_perc[sc__perc_kit(voice)][id - SC_BAND_DV_COUNT];
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
     voice = sc__pcm_base(voice);
@@ -463,7 +476,8 @@ static void apply_note(sid_voice *v)
     const float time = macro_line(shape, p->shape_mid, 1.5f, 1.0f, 0.35f);
     const float hold = (float)p->sustain * 17.0f * macro_line(shape, p->shape_mid, 1.1f, 1.0f, 0.7f);
     const float wide = 1.0f + p->spread * macro_get(v, SC_MACRO_MOTION);
-    const double hz = pitch_hz(v->pitch);
+    const int key = v->pitch + v->arp;
+    const double hz = pitch_hz((uint8_t)(key < 0 ? 0 : key));
 
     for (int k = 0; k < SID_OSCS; ++k) {
         const sid_osc *o = &p->osc[k];
@@ -551,12 +565,14 @@ static void sid_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity
             sc__pcm_start(&v->pcm, hit, SC_PCM_HELD4, v->sr, velocity, macros);
             return;
         }
-        v->lfsr[1] ^= (uint32_t)(pitch < SC_BAND_DV_COUNT ? pitch : SC_BAND_DV_COUNT) * 0x01249u;
+        v->lfsr[1] ^= (uint32_t)(pitch < (fx ? SC_BAND_DV_COUNT : SC_BAND_DV_ALL) ? pitch : SC_BAND_DV_COUNT) * 0x01249u;
         v->env_up = 1.0f;
         v->falling = 1;
         for (int k = 0; k < SID_OSCS; ++k)
             v->phase[k] = 0x40000000u;
         apply_hit(v);
+        if (!fx && SC_IS_PERC_VOICE(pitch))
+            v->level *= k_perc_level[sc__perc_kit(role)][pitch - SC_BAND_DV_COUNT];
         return;
     }
     const sid_patch *p = v->p = fx ? &fx->p : patch_for(role);
@@ -592,6 +608,15 @@ static void sid_note_off(void *vs)
 static void sid_set_span(void *vs, uint32_t frames)
 {
     ((sid_voice *)vs)->span = frames;
+}
+
+static void sid_set_glide(void *vs, float semis, uint32_t frames)
+{
+    sid_voice *v = (sid_voice *)vs;
+    if (v->d || SC_VOICE_IS_FX(v->role))
+        return;
+    v->slide = semis;
+    v->slide_mul = sc__glide_rate(semis, (float)frames / (float)SID_TICK);
 }
 
 static void sid_set_macro(void *vs, uint8_t macro, float value)
@@ -649,7 +674,7 @@ static uint8_t program(const sid_patch *p, float seconds)
 /* Settles towards 0 and returns where it was. */
 static float take_slide(sid_voice *v)
 {
-    const float was = v->slide, s = was * v->slide_mul;
+    const float was = v->slide, s = v->slide_mul < 0.0f ? sc__glide_next(was, v->slide_mul) : was * v->slide_mul;
     v->slide = s > 0.01f || s < -0.01f ? s : 0.0f;
     return was;
 }
@@ -691,18 +716,27 @@ static void drum_tick(sid_voice *v)
     v->now[2] = v->inc[2];
     v->wave[2] = OSC_OFF;
     v->width[0] = v->width[1] = HALF;
+    bool striking = false; /* the strokes of a clap: the noise stays at the top under them */
+    float stroke = 1.0f;
+    if (!SC_VOICE_IS_FX(v->role) && SC_IS_PERC_VOICE(v->pitch)) {
+        const sc_onset *o = sc__onset(sc__onset_of(v->role, v->pitch));
+        striking = v->age * SID_TICK < sc__onset_frames(o, (uint32_t)v->sr);
+        if (striking)
+            stroke = sc__onset_at(o, (v->age + 1u) * SID_TICK, (uint32_t)v->sr);
+    }
     if (v->age > 0) {
-        env_fall(&v->env[0], v->up, 0);
+        if (!striking)
+            env_fall(&v->env[0], v->up, 0);
         env_fall(&v->env[1], v->down, 0);
     }
     if (v->env[0].level == 0 && v->env[1].level == 0)
         v->landing = 1;
-    v->out_step = ((float)v->env[0].level * (1.0f / 255.0f) * v->level * d->noise_level - v->out) *
+    v->out_step = ((float)v->env[0].level * (1.0f / 255.0f) * v->level * stroke * d->noise_level - v->out) *
                   (1.0f / (float)SID_TICK);
     v->dir_step = ((float)v->env[1].level * (1.0f / 255.0f) * v->level * d->body_level - v->dir) *
                   (1.0f / (float)SID_TICK);
     move_filter(v, v->cut + d->snap_oct * v->env_fall, d->res);
-    v->env_fall *= v->env_mul;
+    v->env_fall *= striking ? 1.0f : v->env_mul;
     if (v->env_fall < 1.0e-6f) v->env_fall = 0.0f;
     v->age++;
 }
@@ -756,7 +790,7 @@ static void note_tick(sid_voice *v)
 
     /* Pitch: slide, arpeggio, vibrato. */
     float semi = v->slide != 0.0f ? take_slide(v) : now.semi, lfo = 0.0f, lin = 0.0f;
-    if (p->arps > 1) {
+    if (p->arps > 1 && !(v->arping && p->arp_loop)) {
         uint32_t k = (uint32_t)(seconds * FRAME_HZ);
         k = p->arp_loop ? k % p->arps : k < p->arps ? k : p->arps - 1u;
         semi += (float)p->arp[k];
@@ -1128,6 +1162,35 @@ static void sid_run(sid_voice *v, float *buf, uint32_t n)
     v->last_out = x[n - 1];
 }
 
+static void hold_noise(sid_voice *v)
+{
+    for (int k = 0; k < SID_OSCS; ++k)
+        if (v->wave[k] == OSC_NOISE && v->now[k] > NOISE_MAX)
+            v->now[k] = NOISE_MAX;
+    if (v->wave[0] == OSC_NOISE && v->tick_inc > NOISE_MAX)
+        v->tick_inc = NOISE_MAX;
+}
+
+/* A step may fall inside a tick: what the tick has worked out moves by the same interval. */
+static void sid_set_arp(void *vs, int8_t semi)
+{
+    sid_voice *v = (sid_voice *)vs;
+    if (v->d)
+        return;
+    const uint32_t was = v->inc[0];
+    v->arping = 1;
+    v->arp = semi;
+    apply_note(v);
+    if (v->age == 0 || was == v->inc[0])
+        return;
+    const float by = (float)v->inc[0] / (float)was;
+    for (int k = 0; k < SID_OSCS; ++k)
+        v->now[k] = bent(v->now[k], by);
+    if (v->tick_inc && !(v->frame && v->p->frame[v->frame - 1].from == OF_KEY))
+        v->tick_inc = bent(v->tick_inc, by);
+    hold_noise(v);
+}
+
 static bool sid_render(void *vs, float *buf, uint32_t frames)
 {
     sid_voice *v = (sid_voice *)vs;
@@ -1148,11 +1211,7 @@ static bool sid_render(void *vs, float *buf, uint32_t frames)
                 drum_tick(v);
             else
                 note_tick(v);
-            for (int k = 0; k < SID_OSCS; ++k)
-                if (v->wave[k] == OSC_NOISE && v->now[k] > NOISE_MAX)
-                    v->now[k] = NOISE_MAX;
-            if (v->wave[0] == OSC_NOISE && v->tick_inc > NOISE_MAX)
-                v->tick_inc = NOISE_MAX;
+            hold_noise(v);
             v->left = SID_TICK;
         }
         const uint32_t n = left < v->left ? left : v->left;
@@ -1213,7 +1272,9 @@ const sc_engine_api sc_sid_engine = {
     sid_set_macro,
     sid_out,
     sid_set_hardware,
-    sid_set_span
+    sid_set_span,
+    sid_set_glide,
+    sid_set_arp
 };
 
 /* ---- Native character: the way out ----------------------------------------------------

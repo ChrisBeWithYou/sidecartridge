@@ -87,8 +87,17 @@ python tools/bandgen/regen_styles.py --private <folder with the private data> --
 `sc_loudness STYLE` is the measuring tool. A groove with `"plain": true` is the style's plain
 drummer (`sc_song_plain_drummer()`).
 
+A style may write fills for its grooves, a pool `"fills"` that a groove names some of. `written_fills.py`
+states what is in one and refuses what cannot be played beside the groove. They are played in songs with
+`sc_song.own_fills` (`sc_render --style-fills`); elsewhere, and in a groove without any, the general ones are.
+A groove that another style plays too may name none: the style gets a copy of it, and a feel with a recipe
+says `"insteadOf": "OLD"` beside its new `"drums"`. The copy needs the old one's moves in `band_takes.c`, or
+the takes change. In a `roll`, `f` is a flam: a soft stroke 25 ms before the hit, which stays on its step.
+
 `same_sound.py` proves that the styles there were before still sound the same: `record` hashes some
 4800 renders and prints with the `sc_render` of the old commit, `check` compares a new one with them.
+`record --fills` makes a list of its own of what the drummer does by himself and when he is asked; `--also` and
+`--except` are for a change that is meant for some styles only.
 
 ## Progressions of the styles
 
@@ -107,3 +116,7 @@ id that is in the committed table and no longer in the text files: songs store i
 stays (`--drop ID` if it must go). The numbers of progressions may move; nothing stores them. It runs
 the brand check on what it wrote. `tests/test_style_progs.c` checks the tables, and
 `sc_render --list-progs STYLE` and `--style-prog ID` show and play them.
+
+A block may have a form, `form = A8 A8 B8 A8` between `bars` and `feels`: the line of a song file, but only the
+forms in the table `FORMS` at the top of the script. Each section is a group of chord lines under a comment
+line with its letter (`# A`, or `# A2`), and a style opens with a form only if it is the 12-bar one.

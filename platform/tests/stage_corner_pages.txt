@@ -1,0 +1,18 @@
+# What shares the corner under the chord's name on the Stage: the form, a tempo that waits for its bar, the
+# volume. All three have to be readable, and the Chords screen's head too.
+#   sidecartridge --screen stage --progression jazz_bridge_to_four --script stage_corner_pages.txt
+100 volume 50
+200 Start
+4300 shot corner-01-form.bmp
+4500 Down
+4600 Down
+4650 volume 62
+4750 shot corner-02-form-tempo-volume.bmp
+8500 volume 70
+8700 shot corner-03-form-volume.bmp
+11000 Down
+11020 Select+
+11060 R1
+11120 Select-
+11200 shot corner-04-chords-form-tempo.bmp
+13900 shot corner-05-chords-form.bmp

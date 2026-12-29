@@ -1,0 +1,33 @@
+# The feels of a style on the STYLE row (West), and the feel a progression brings on the CHORDS row.
+#   sidecartridge --screen stage --style blues --script feel_pages.txt
+100 Start
+400 L1
+600 Down
+1500 shot feel-01-first.bmp
+# West four times: the jump feel, asked for and then heard
+1700 West
+1900 West
+2100 West
+2300 West
+2450 shot feel-02-asked.bmp
+5600 shot feel-03-jump.bmp
+# round the end
+5800 West
+6200 shot feel-04-round.bmp
+# as a strip, and the CHORDS row: a flip to a slow one, waiting and heard
+6500 Down
+6900 Right
+7100 Right
+7300 shot feel-05-flipped.bmp
+10600 shot feel-06-flipped-heard.bmp
+# back in one press, with the feel from before
+10900 West
+11400 shot feel-07-back.bmp
+# another style starts in its first feel
+11700 Up
+11900 Right
+12500 shot feel-08-another-style.bmp
+12700 Select+
+13600 shot feel-09-help.bmp
+13700 Select-
+13900 East

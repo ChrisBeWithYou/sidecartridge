@@ -574,8 +574,43 @@ static void test_blocks(void)
     CHECK(block_fill(&r, &st, q, 5) <= 5);
 }
 
+/* The strip of letters: the bar that is heard, not the chord. */
+static void test_form(void)
+{
+    static sc_song s;
+    stage_form f;
+    const double bar = SC_TICKS_PER_BAR_44;
+    sc_song_demo(&s);
+    s.chord_count = 8;
+    for (int i = 0; i < 8; ++i) {
+        s.chords[i] = s.chords[i % 4];
+        s.chords[i].length_16ths = 16;
+    }
+    stage_form_at(&s, 3.0 * bar, &f);
+    CHECK(f.count == 0);
+    stage_form_at(NULL, 0.0, &f);
+    CHECK(f.count == 0);
+    s.chords[0].section = s.chords[6].section = 1;
+    s.chords[2].section = 2;
+    s.chords[2].push = SC_PUSH_QUARTER;
+    for (int loop = 0; loop < 3; ++loop)
+        for (int k = 0; k < 8 * 16; ++k) {
+            const int b = k / 16;
+            stage_form_at(&s, (loop * 8 + k / 16.0) * bar, &f);
+            CHECK(f.count == 3 && f.letter[0] == 'A' && f.letter[1] == 'B' && f.letter[2] == 'A');
+            CHECK(f.now == (b < 2 ? 0 : b < 6 ? 1 : 2));
+            CHECK(f.next == (b == 1 ? 1 : b == 5 ? 2 : b == 7 ? 0 : -1));
+            CHECK(approx(f.beat, (k % 4) / 4.0, 1e-9));
+        }
+    s.chords[6].section = 0;
+    s.chords[7].section = 1; /* a part of one bar: no form, no strip */
+    stage_form_at(&s, 0.0, &f);
+    CHECK(f.count == 0);
+}
+
 int main(void)
 {
+    test_form();
     test_players();
     test_glide_and_walk();
     test_layout();

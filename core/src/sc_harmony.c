@@ -143,7 +143,7 @@ static void voice_chord(const sc_chord *c, const sc_harmony_frame *f, const uint
     *out_n = (uint8_t)n;
 }
 
-void sc_harmony_plan_build(sc_harmony_plan *plan, const sc_song *song)
+static void plan_build(sc_harmony_plan *plan, const sc_song *song, bool same)
 {
     memset(plan, 0, sizeof *plan);
     int count = song->chord_count > SC_MAX_CHORDS ? SC_MAX_CHORDS : song->chord_count;
@@ -152,6 +152,15 @@ void sc_harmony_plan_build(sc_harmony_plan *plan, const sc_song *song)
     for (int i = 0; i < count; ++i) {
         const sc_chord *c = &song->chords[i];
         const sc_harmony_frame *f = &song->frames[i];
+        if (same && i >= 2 && plan->voice_count[i - 1] == plan->voice_count[i - 2] &&
+            !memcmp(plan->voicing[i - 1], plan->voicing[i - 2], sizeof plan->voicing[0])) {
+            /* the voicing before is all that could make a difference */
+            memcpy(plan->voicing[i], plan->voicing[i - 1], sizeof plan->voicing[0]);
+            plan->voice_count[i] = plan->voice_count[i - 1];
+            plan->bass_root[i] = plan->bass_root[i - 1];
+            plan->bass_fifth[i] = plan->bass_fifth[i - 1];
+            continue;
+        }
         voice_chord(c, f, prev, prev_n, plan->voicing[i], &plan->voice_count[i]);
         prev = plan->voicing[i];
         prev_n = plan->voice_count[i];
@@ -170,6 +179,9 @@ void sc_harmony_plan_build(sc_harmony_plan *plan, const sc_song *song)
         plan->bass_fifth[i] = (uint8_t)fifth;
     }
 }
+
+void sc_harmony_plan_build(sc_harmony_plan *plan, const sc_song *song) { plan_build(plan, song, false); }
+void sc_harmony_plan_build_same(sc_harmony_plan *plan, const sc_song *song) { plan_build(plan, song, true); }
 
 static uint8_t accent_at(int64_t tick)
 {

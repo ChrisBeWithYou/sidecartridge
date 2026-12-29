@@ -29,10 +29,10 @@ static uint32_t rnd(uint32_t seed, uint32_t n) { return sc_note_hash(seed, 0, n,
 /* Everything but the padding. */
 static bool same_song(const sc_song *a, const sc_song *b)
 {
-    bool same = memcmp(a, b, offsetof(sc_song, hardware) + 1) == 0 && a->seed == b->seed &&
+    bool same = memcmp(a, b, offsetof(sc_song, own_fills) + 1) == 0 && a->seed == b->seed &&
                 memcmp(a->chords, b->chords, sizeof a->chords) == 0 && a->frames_sig == b->frames_sig &&
                 memcmp(a->frames, b->frames, sizeof a->frames) == 0;
-    const size_t from = offsetof(sc_seat, level), to = offsetof(sc_seat, spread) + 1;
+    const size_t from = offsetof(sc_seat, level), to = offsetof(sc_seat, swell_curve) + 1;
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
         const sc_seat *x = &a->seats[i], *y = &b->seats[i];
         same = same && memcmp(&x->patch, &y->patch, sizeof x->patch) == 0 &&
@@ -142,8 +142,12 @@ static void test_every_field(test_engine *t)
     s->tone = -35;
     s->space = 45;
     s->drums_next = 1;
+    s->own_fills = 1;
     s->swing_ease = 1;
     s->hardware = 1;
+    s->pump = -20;
+    s->pump_release = 110;
+    s->pump_four = 1;
     s->seed = 0xFEDCBA9876543210ull;
     s->chord_count = 1;
     const sc_slot f = { 5, SC_ACC_FLAT, 1, 0, SC_TRIAD_SUS4, SC_SEV_MAJ7, 0xFF, 7 };
@@ -169,13 +173,20 @@ static void test_every_field(test_engine *t)
         st->room = 23;
         st->pan = -24;
         st->spread = 25;
+        st->pump = 44;
+        st->swell_from = 70;
+        st->swell_to = 5;
+        st->swell_beats = 16;
+        st->swell_turn = 60;
+        st->swell_curve = SC_SWELL_LATE;
         st->patch.engine = (uint8_t)(1 + i % (SC_ENGINE_COUNT - 1));
         st->patch.character = SC_CHAR_CLEAN;
         st->patch.ensemble = 26;
         st->patch.voice = st->role == SC_SEAT_DRUMS ? SC_VOICE_KIT + SC_KIT_BRUSH : SC_VOICE_ECHO_PULSE;
         for (int m = 0; m < SC_MACROS; ++m)
             st->patch.macros[m] = 1.0f / (float)(3 + m + i);
-        const sc_feel feel = { 2, -3, 6, 9, SC_STRUM_ALTERNATE, 4, 71, 33, 88, 5, i & 1 ? SC_BUSY_BARE : 82, 1, -2, 3 };
+        const sc_feel feel = { 2, -3, 6, 9, SC_STRUM_ALTERNATE, 4, 71, 33, 88, 5, i & 1 ? SC_BUSY_BARE : 82, 1, -2, 3,
+                               12, 34, (uint8_t)(i & 1 ? 0 : 45) };
         st->feel = feel;
         song_chair *c = &d.band.chair[i];
         c->seated = (int8_t)(i == 0 ? SONG_SEATED_NOBODY : i % SC_SEAT_ROLE_COUNT);
@@ -199,6 +210,7 @@ static void test_every_field(test_engine *t)
     d.band.chords_tone = 0.35f;
     d.band.set_tone = 17;
     d.band.set_space = 0;
+    d.band.set_pump = 83;
     d.band.melody_frozen = 1;
     const song_doc back = round_trip(&d, "every field");
     CHECK(!strcmp(back.name, d.name));
@@ -206,7 +218,7 @@ static void test_every_field(test_engine *t)
     const song_band *a = &d.band, *b = &back.band;
     CHECK(a->style == b->style && a->progression == b->progression && a->tier == b->tier && a->engine == b->engine &&
           a->richness == b->richness && a->drummer == b->drummer && a->plain_drummer == b->plain_drummer && a->muted == b->muted && a->take == b->take &&
-          a->chords_tone == b->chords_tone && a->set_tone == b->set_tone && a->set_space == b->set_space &&
+          a->chords_tone == b->chords_tone && a->set_tone == b->set_tone && a->set_space == b->set_space && a->set_pump == b->set_pump &&
           a->melody_frozen == b->melody_frozen &&
           !memcmp(a->chair, b->chair, sizeof a->chair));
 
@@ -324,6 +336,67 @@ static void test_full(test_engine *t)
             line = strcspn(p, "\n");
     printf("a full song: %d bytes, longest line %d\n", (int)strlen(g_text), (int)line);
     CHECK(strlen(g_text) < SONG_TEXT_MAX / 2 && line < SONG_LINE_MAX);
+}
+
+/* The form: its own line, whatever fits comes back, and what does not is no form and says so. */
+static void test_forms(void)
+{
+    static const struct { int chords, length, mark[4][2]; const char *line; } k[] = {
+        { 32, 16, { { 0, 1 }, { 8, 1 }, { 16, 2 }, { 24, 1 } }, "\nform = A8 A8 B8 A8\n" },
+        { 12, 16, { { 0, 1 }, { 4, 1 }, { 8, 2 }, { 0, 1 } }, "\nform = A4 A4 B4\n" },
+        { 16, 16, { { 0, 3 }, { 4, 2 }, { 8, 1 }, { 0, 3 } }, "\nform = C4 B4 A8\n" },
+        { 2, 256, { { 0, 1 }, { 1, 2 }, { 0, 1 }, { 0, 1 } }, "\nform = A16 B16\n" },
+        { 8, 16, { { 0, 1 }, { 0, 1 }, { 0, 1 }, { 0, 1 } }, NULL },  /* one alone */
+        { 8, 16, { { 0, 1 }, { 7, 2 }, { 0, 1 }, { 0, 1 } }, NULL },  /* a bar is too short */
+        { 16, 8, { { 0, 1 }, { 5, 2 }, { 0, 1 }, { 0, 1 } }, NULL },  /* inside a bar */
+        { 8, 16, { { 2, 1 }, { 4, 2 }, { 2, 1 }, { 2, 1 } }, NULL }   /* not from the start */
+    };
+    static song_doc d, back;
+    for (size_t i = 0; i < sizeof k / sizeof k[0]; ++i) {
+        song_doc_init(&d);
+        d.kept.count = d.song.chord_count = (uint8_t)k[i].chords;
+        for (int c = 0; c < k[i].chords; ++c) {
+            sc_chord *to = &d.song.chords[c];
+            to->top_tone = -1;
+            to->top_octave = 4;
+            to->length_16ths = (uint16_t)k[i].length;
+        }
+        for (int m = 0; m < 4; ++m)
+            d.song.chords[k[i].mark[m][0]].section = (uint8_t)k[i].mark[m][1];
+        memcpy(d.kept.chord, d.song.chords, sizeof d.kept.chord);
+        sc_song_compile(&d.song);
+        if (k[i].line) {
+            back = round_trip(&d, k[i].line);
+            const char *once = strstr(g_text, k[i].line);
+            CHECK(once && strstr(once + 1, k[i].line)); /* the chords that play, and the kept ones */
+            CHECK(!memcmp(back.kept.chord, d.kept.chord, sizeof d.kept.chord));
+        } else {
+            CHECK(song_write(&d, g_text, sizeof g_text) && !strstr(g_text, "form =") && reads(&back, g_text) && !g_rep.warnings);
+            CHECK(!back.song.chords[0].section && !back.kept.chord[0].section);
+        }
+    }
+
+#define FOUR "chord = 1 length=32\nchord = 4 length=32\nchord = 5 length=64\n"
+#define FORM(line) "sidecartridge song 1.5\ntempo = 100\nkey = C major\n[chords]\n" line "end\n"
+    static const char *const good[] = { FORM(FOUR "form = A2 B2 A4\n"), FORM("form =  A2   B2 A4 # x\n" FOUR),
+                                        FORM(FOUR "chord = 1 length=0\nform = A2 B2 A4\n") };
+    static const char *const bad[] = {
+        FORM(FOUR "form =\n"), FORM(FOUR "form = A8\n"), FORM(FOUR "form = A2 B2\n"), FORM(FOUR "form = A2 B2 A5\n"),
+        FORM(FOUR "form = A2 B1 B1 A4\n"), FORM(FOUR "form = A3 B5\n"), FORM(FOUR "form = A2 D2 A4\n"),
+        FORM(FOUR "form = a2 b2 a4\n"), FORM(FOUR "form = A2B2A4\n"), FORM(FOUR "form = A2 B2 A4 A\n"),
+        FORM(FOUR "form = A-2 B2\n"), FORM(FOUR "form = A2 B99999999999\n"), FORM(FOUR "form = A2 B2 A4 B2\n"), FORM("form = A2 B2\n")
+    };
+    for (size_t i = 0; i < sizeof good / sizeof good[0]; ++i)
+        CHECK(reads(&back, good[i]) && !g_rep.warnings && back.song.chords[0].section == 1 &&
+              back.song.chords[1].section == 2 && back.song.chords[2].section == 1 && sc_song_sections(&back.song, NULL, NULL) == 3);
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; ++i) {
+        CHECK_MSG(reads(&back, bad[i]) && g_rep.warnings == 1 && g_rep.warning[0].line > 4, "form %d", (int)i);
+        for (int c = 0; c < SC_MAX_CHORDS; ++c)
+            CHECK(!back.song.chords[c].section);
+    }
+    CHECK(!reads(&back, FORM(FOUR "form = A2 B2 A4\nform = A2 B2 A4\n")));
+#undef FORM
+#undef FOUR
 }
 
 /* The chords one can go back to: as they are, and nothing where there are none. */
@@ -449,6 +522,18 @@ static void test_versions(void)
     CHECK(d.song.drums_next == 0 && d.song.swing_ease == 0 && d.song.width == 0 && d.song.tone == 0 &&
           d.song.tape == 0 && d.song.vinyl == 0 && d.song.hardware == 0 && d.band.muted == 0 && d.song.swing_pct == 50 &&
           d.song.seats[0].room == 0 && !d.song.seats[0].enabled);
+    static const char *const old[] = { "1.0", "1.1", "1.2", "1.3", "1.4" };
+    for (int i = 0; i < 5; ++i) { /* 1.3 brought these, 1.4 the fills, 1.5 the form */
+        char text[300];
+        snprintf(text, sizeof text, "sidecartridge song %s\ntempo = 100\nkey = C major\n" CHORDS "[seat 1]\nrole = chords\non = yes\nend\n",
+                 old[i]);
+        CHECK(reads(&d, text) && g_rep.warnings == 0);
+        const sc_seat *st = &d.song.seats[0];
+        CHECK(st->enabled && d.song.pump == 0 && d.song.pump_release == 0 && d.song.pump_four == 0);
+        CHECK(d.song.own_fills == 0 && sc_song_sections(&d.song, NULL, NULL) == 0);
+        CHECK(st->feel.arp_rate == 0 && st->feel.drag_lo_ms == 0 && st->feel.drag_hi_ms == 0 && st->pump == 0 &&
+              st->swell_from == 0 && st->swell_to == 0 && st->swell_beats == 0 && st->swell_turn == 0 && st->swell_curve == 0);
+    }
 }
 
 /* ---- Numbers with a point --------------------------------------------------------------------- */
@@ -575,6 +660,7 @@ static void test_wrong(void)
         { "]", "']' is not a setting" },
         { "=", "'=' is not a setting" },
         { "[band]\nset-tone = 101", "set-tone must be 0 to 100 or style" },
+        { "[band]\nset-pump = 101", "set-pump must be 0 to 100 or style" },
         { "[band]\ntake = 1000000000", "take must be 0 to 999999999" },
         { "[band]\nrichness = 5", "richness must be 0 to 4 or style" },
         { "[band]\nset-tone = 1\nset-tone = 1", "set-tone is there twice" },
@@ -1134,6 +1220,7 @@ int main(int argc, char **argv)
     test_chords();
     test_full(&t);
     test_kept();
+    test_forms();
     test_numbers();
     test_points(native ? 20000 : 1000);
     test_by_hand();

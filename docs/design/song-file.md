@@ -1,6 +1,6 @@
 # Song files
 
-Status: specification, format version 1.2. The code is `tools/song/` (`song_file.h`), shared by the
+Status: specification, format version 1.5. The code is `tools/song/` (`song_file.h`), shared by the
 application and `sc_render`; `tests/test_song_file.c` tests it. A complete example is
 [song-example.song](song-example.song). That test loads it and checks that saving it again gives the
 same bytes.
@@ -12,7 +12,7 @@ names end in `.song`.
 ## 1. The file
 
 ```
-sidecartridge song 1.2
+sidecartridge song 1.5
 name = Rainy street
 key = C minor
 style = soul
@@ -47,7 +47,7 @@ end
   are written anew each time and never read.
 - Blanks around keys and values do not count. Empty lines are allowed anywhere after the first line.
 - Limits: 32768 bytes per file, 255 bytes per line, 32 chords. A usual song takes about 5000
-  bytes, the longest there can be about 14000 with lines of up to 130.
+  bytes, the longest there can be about 15000 with lines of up to 130.
 
 Saving the same song always gives the same bytes. Decimal numbers are written with the fewest
 digits that give the same 32-bit number back, and plainly: `100`, not `1e+02`. Only an amount below
@@ -76,7 +76,7 @@ The warning is there so that the application can say so before somebody saves ov
 
 The minor version goes up when keys are added. A new key must have a default that leaves older songs
 sounding as they did: that is how an older file is brought up to date, and nothing else is needed for
-it. `newer-parts` and `swing-ease` are examples: a file without them plays the older parts.
+it. `newer-parts`, `style-fills` and `swing-ease` are examples: a file without them plays the older parts.
 
 The major version goes up when the meaning of something that is there changes, or when a chord can
 hold something it could not. The reader then has to translate files of the older major version. There
@@ -89,6 +89,9 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 |---|---|
 | 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept. `melody-frozen`. A file without it has the melody buttons follow the chord |
 | 1.2 | `plain-drummer`. A file without it has the full drummer, or none if it says `drummer = no` |
+| 1.3 | `arp-rate`. A file without it has the chip's own speed, which matters only to a seat whose chords come from one voice. Also `pump`, `pump-release`, `pump-every-beat`, the seats' `pump` and `swell-...`, `drag-least` and `drag-most`, and the band's `set-pump`. A file without them has no pump, no swell and no drag, and nobody has set PUMP by hand |
+| 1.4 | `style-fills`. A file without it has the general fills everywhere, also in a style that has fills of its own by now, so an older song keeps its drummer. A new song in the application has it on |
+| 1.5 | `form`, in `[chords]` and `[kept-chords]`. A file without it has no form. An older build skips the line with a warning and plays the same loop without its sections |
 
 ## 4. Every field
 
@@ -106,7 +109,11 @@ makes of them is stored (it takes a pan of 120 for 100).
 | `swing_grid` | `swing-grid` | 8 or 16 | 16 |
 | `swing_ease` | `swing-ease` | yes, no | no |
 | `drums_next` | `newer-parts` | yes, no | no |
+| `own_fills` | `style-fills` | yes, no. The drummer plays the fills written for his groove, where it has some | no |
 | `tone`, `space` | `tone`, `space` | -100 to 100 | 0 |
+| `pump` | `pump` | -100 to 100, like `tone` and `space` | 0 |
+| `pump_release` | `pump-release` | 0 to 255 percent of a beat; 0 counts as 75 | 0 |
+| `pump_four` | `pump-every-beat` | yes, no | no |
 | `width` | `width` | 0 to 100 | 0 |
 | `tape`, `vinyl` | `tape`, `vinyl` | 0 to 100; 0 is off | 0 |
 | `hardware` | `hardware` | yes, no. Hardware mode: the old chips as they were heard, without our effects. The seats' own amounts and places are stored as they are and wait for `no` | no |
@@ -133,10 +140,22 @@ so a file survives another packing. The line starts with the degree in the scale
 | `push` | `push=` | `none`, `16th`, `8th`, `quarter` | `none` |
 | `top_tone` | `top=` | 1 to 6: which of the chord's tones is pinned on top | free |
 | `top_octave` | `top-octave=` | -1 to 9 | 4 |
-| `reserved` | not stored | Always 0 | |
+| `section` | `form`, a line of its own | See below | no section starts here |
 
 We always write triad, seventh and length, and the others when they are not at their default. The
 length of the loop is the sum of the chords' lengths, at most 32 bars, and is not stored by itself.
+
+A loop can have a form, stated in one line after the chords:
+
+```
+form = A8 A8 B8 A8
+```
+
+The sections in order: a letter from `A` to `C` and its length in bars. It is left out when the song has none.
+Each section must start at the start of a chord and on a bar line, the bars must add up to the loop, and there
+are 2 to 8 sections of 2 bars or more. A line that does not fit is ignored with a warning, and the song has no
+form then. It is a line of its own and not a part of `chord`, so that older versions can still read the chords.
+Section marks that are no valid form (an edit was left half done) are not stored.
 
 ### 4.3 A seat (`sc_seat`, with its `sc_patch` and `sc_feel`)
 
@@ -154,18 +173,24 @@ length of the loop is the sum of the chords' lengths, at most 32 bars, and is no
 | `patch.ensemble` | `ensemble` | 0 to 100 | 0 |
 | `feel.pattern` | `pattern` | `plain` for 0, the pattern's name (`sc_pattern_id()`), or a number for roles without a table | `plain` |
 | `feel.timing_ms`, `.ghost_ms`, `.hat_ms` | `timing`, `ghost-timing`, `hat-timing` | -128 to 127 | 0 |
+| `feel.drag_lo_ms`, `.drag_hi_ms` | `drag-least`, `drag-most` | 0 to 60. How late a bar is played, in milliseconds; 0 as the most is no drag | 0 |
 | `feel.loose_ms`, `.strum_ms` | `loose`, `strum` | 0 to 255 | 0 |
+| `feel.arp_rate` | `arp-rate` | 10 to 120 notes a second, for a chord that one voice runs through, or `chip` for a frame of the engine's own chip | `chip` |
 | `feel.strum_dir` | `strum-direction` | `up`, `down`, `alternate` | `up` |
-| `feel.accent_shape` | `accent-shape` | 0 to 255. Not read by the engine yet, like the two marked * | 0 |
+| `feel.accent_shape` | `accent-shape` | 0 to 255: how a pitched seat spreads its strength over the bar and the phrase (`sc_accent_shape`: 1 steady, 2 pocket, 3 swing, 4 off-beat, 5 clave, 6 singing, 7 machine). 0 and higher values: as the pattern is written, which is what songs saved before this have | 0 |
 | `feel.accent_depth` | `accent-depth` | 0 to 100 | 0 |
-| `feel.balance` * | `balance` | 0 to 100 | 0 |
-| `feel.anticipate` * | `anticipate` | yes, no | no |
+| `feel.balance` | `balance` | 0 to 100, how far the top note of a chord stands out. Only read with an `accent-shape` | 0 |
+| `feel.anticipate` | `anticipate` | yes, no. Not read by the engine yet | no |
 | `feel.length_pct` | `length` | 0 to 120; 0 counts as 100 | 0 |
 | `feel.voicing` | `voicing` | 0 to 6 | 0 |
 | `feel.busy` | `busy` | 0 to 100, or `bare` | 0 |
 | `richness` | `richness` | 0 to 4, or `follow` | 0 |
 | `echo`, `room`, `tone`, `spread` | the same names | 0 to 100 | 0 |
 | `sweep` | `sweep` | 0 to 32 | 0 |
+| `pump` | `pump` | 0 to 100 | 0 |
+| `swell_from`, `swell_to` | `swell-from`, `swell-to` | 0 to 100 percent under full level | 0 |
+| `swell_beats`, `swell_turn` | `swell-beats`, `swell-turn` | 0 to 255 beats, 0 being the chord; 0 to 99 percent | 0 |
+| `swell_curve` | `swell-curve` | `even`, `late`, `early` | `even` |
 | `pan` | `pan` | -100 to 100 | 0 |
 | `voice_cap` | `voice-cap` | 0 to 32 | 0 |
 | `player` | `player` | 0 to 254, or `edited` | `edited` |
@@ -193,7 +218,7 @@ The application needs the others to rebuild the band when the player goes on cha
 | `[band]` | `muted-seats` | The players who were muted on the Stage: seat numbers with commas between them, like `2,8`, or `none` | `none` |
 | `[band]` | `take` | Which take the seats' seeds belong to, 0 is the first | 0 |
 | `[band]` | `chords-tone` | 0 to 1: the chords' Tone set by hand, or `style` | `style` |
-| `[band]` | `set-tone`, `set-space` | 0 to 100: TONE and SPACE set by hand, or `style` | `style` |
+| `[band]` | `set-tone`, `set-space`, `set-pump` | 0 to 100: TONE, SPACE and PUMP set by hand, or `style` | `style` |
 | `[band]` | `melody-frozen` | yes: the melody buttons keep the scale of the key over every chord. no: they follow the chord | no |
 | `[seat N]` | `seated` | Who was put in this chair by hand: a role, `nobody`, or `style` | `style` |
 | `[seat N]` | `picked` | A sound picked by hand: `role=` and `style=` it was picked for, then `voice=` and `engine=` if set; or `none` | `none` |
@@ -221,6 +246,7 @@ in are kept only as an id, never as chords: `chord` lines here are always the pl
 | Key | Values | Default |
 |---|---|---|
 | `chord` | The player's own chords while others play, a line each as in 4.2 | none |
+| `form` | The form of those chords, as in 4.2 | none |
 | `mode` | Their mode. Their key is the song's | the song's |
 | `progression` | Instead of `chord` lines: the id of the built-in progression of the general list that was picked. With `chord` lines it is not read | none |
 | `other-style` | The id of a progression left over from the style before | none |
@@ -273,7 +299,8 @@ In the application (`song_session.h` has the rules) the songs are in `songs/` be
 ones that were deleted. A file with anything in it that this build did not understand is not written
 over: the song goes on in a copy.
 
-What is played on the start screen's ready band is not written until somebody saves it. A file with
+What the start screen's cartridges play is never written; the band START takes from there not until
+somebody saves it. A file with
 nobody on any seat, one that has only `tempo`, `key` and `[chords]`, gets the ready band when the
 application opens it, and is written with that band once it is changed. `sc_render --song` plays it as
 it is, which is silent. The list in the application (`song_list_newest()`) also shows what it cannot read,
@@ -283,8 +310,8 @@ with the reason, and names ending in `.song.txt`, which it does not load.
 
 - `--song FILE` renders a saved song. Options given with it change it, wherever they stand on the
   line: `--engine`, `--bpm`, `--prog`, `--comp`, `--richness`, `--echo`, `--ensemble`, `--width`,
-  `--tone`, `--sweep`, `--room`, `--song-tone`, `--space`, `--hardware`, `--voice`, `--drums` and `--take`.
-- `--style`, `--tier`, `--feel`, `--drums-next`, `--sounds` and `--kit` are refused with it. They set
+  `--tone`, `--sweep`, `--room`, `--song-tone`, `--space`, `--pump`, `--hardware`, `--voice`, `--drums` and `--take`.
+- `--style`, `--tier`, `--feel`, `--drums-next`, `--style-fills`, `--sounds` and `--kit` are refused with it. They set
   up another band, and it would be a guess which of the song's own settings should survive that.
 - `--take N` is take N of the song, whichever take was saved. Without it the saved take is rendered.
 - The drummer is in the file as he was when the song was saved, and as always he is rendered only if
@@ -295,7 +322,7 @@ with the reason, and names ending in `.song.txt`, which it does not load.
 - Players in `muted-seats` stay silent, also with `--drums`. A plain render mutes them in the engine
   before it starts, as the Stage does, so `--live "unmute:bass@1.1.1"` can let one in. A `--print`
   leaves them out as the application's Print page does: they play on unheard and get no stem.
-  One-shots (`drum-shots`, `chord-shots`, `lead-notes`, `chord-notes`) are the exception, there as
+  One-shots (`drum-shots`, `perc-shots`, `chord-shots`, `lead-notes`, `chord-notes`) are the exception, there as
   here: they are asked for by instrument, so they are made whether or not its player is muted.
 - `--save-song FILE` writes the song that all other options describe. It renders only if `-o`,
   `--print` or `--session` is given as well, and it writes over a file only with `--replace`.

@@ -19,6 +19,8 @@ typedef struct sc_harmony_plan {
 /* Precomputes voicings for every chord of the song in loop order from its compiled
  * frames (song->frames). Bounded work, no allocation; called when a song is adopted. */
 void sc_harmony_plan_build(sc_harmony_plan *plan, const sc_song *song);
+/* The same when all chords and their frames are alike. */
+void sc_harmony_plan_build_same(sc_harmony_plan *plan, const sc_song *song);
 
 /* Writes the notes a seat of `role` plays for chord `idx` whose nominal tick lies in
  * [from, to). Ticks are measured from the loop start; the chord occupies

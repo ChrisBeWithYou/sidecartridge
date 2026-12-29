@@ -153,7 +153,7 @@ void title_init(title_state *s, int on, int motion)
     s->phase = on ? TITLE_SHOWN : TITLE_GONE;
     s->motion = motion;
     s->looks = 1;
-    s->t_swap = NEVER;
+    s->t_swap = s->turn_at = NEVER;
     title_offer(s, 0, 0);
     s->t0 = s->t_press = s->t_go = NEVER;
 }
@@ -205,7 +205,13 @@ void title_chips(title_state *s, int first, int own)
 static int cycles(const title_state *s, double now, double *since)
 {
     *since = s->t0 + (s->motion == MOTION_FULL ? TITLE_DONE_MS : 0.0);
-    return !s->cycling || s->stopped || s->t0 < 0.0 || now < *since ? 0 : (int)((now - *since) / TITLE_CYCLE_MS);
+    return !s->cycling || s->music || s->stopped || s->t0 < 0.0 || now < *since ? 0 : (int)((now - *since) / TITLE_CYCLE_MS);
+}
+
+/* With music: the next one comes by itself, and it is less than `early` to its downbeat. */
+static int turns(const title_state *s, double now, double early)
+{
+    return s->music && s->cycling && !s->stopped && s->turn_at >= 0.0 && now >= s->turn_at - early;
 }
 
 /* The swap that was last, under way or over. */
@@ -216,6 +222,11 @@ static swap last_swap(const title_state *s, double now)
     double since;
     const int n = cycles(s, now, &since);
     swap w = { s->from, s->chip, s->t_swap };
+    if (turns(s, now, s->motion == MOTION_FULL ? TITLE_SWAP_MS : 0.0)) {
+        w.from = s->chip;
+        w.to = chip_step(s->chip, 1);
+        w.at = s->motion == MOTION_FULL ? s->turn_at - TITLE_SWAP_MS : NEVER;
+    }
     if (n) {
         w.from = chip_step(s->chip, n - 1);
         w.to = chip_step(s->chip, n);
@@ -227,6 +238,40 @@ static swap last_swap(const title_state *s, double now)
 int title_chip(const title_state *s, double now)
 {
     return last_swap(s, now).to;
+}
+
+void title_heard(title_state *s, int chip, double at, double bar_ms)
+{
+    if (s->phase != TITLE_SHOWN || s->stopped)
+        return;
+    if (chip != s->chip) {
+        s->from = s->chip;
+        s->chip = chip;
+        s->t_swap = s->motion == MOTION_FULL && s->turn_at >= 0.0 ? s->turn_at - TITLE_SWAP_MS : NEVER;
+    }
+    s->turn_at = at + TITLE_LOOP_BARS * bar_ms;
+}
+
+void title_silent(title_state *s, double now)
+{
+    if (s->music) {
+        const swap w = last_swap(s, now);
+        s->from = w.from;
+        s->chip = w.to;
+        s->t_swap = w.at;
+    }
+    s->turn_at = NEVER;
+}
+
+int title_wants(const title_state *s, double now)
+{
+    return !s->music ? title_chip(s, now) : turns(s, now, TITLE_TURN_MS) ? chip_step(s->chip, 1) : s->chip;
+}
+
+double title_seat(const title_state *s)
+{
+    const double first = s->t0 + (s->motion == MOTION_FULL ? TITLE_SEAT_MS : 0.0), sits = s->t_swap + TITLE_SWAP_MS;
+    return s->t0 < 0.0 ? NEVER : s->t_swap >= 0.0 && sits > first ? sits : first;
 }
 
 /* How far the cartridge is out, t ms into a swap: 0 in its place .. 1 above the screen. */
@@ -283,7 +328,9 @@ void title_leave(title_state *s, double at, int chip)
 {
     if (s->phase != TITLE_SHOWN)
         return;
-    if (chip < 0) {
+    if (chip < 0 && s->music) {
+        chip = title_wants(s, at);
+    } else if (chip < 0) {
         const swap w = last_swap(s, at);
         /* the timer has just begun to pull one out: it is still the one that was meant */
         chip = !s->stopped && w.at >= 0.0 && at < w.at + TITLE_OUT_MS ? w.from : w.to;
@@ -342,18 +389,6 @@ void title_cost(title_state *s, double ms, double budget)
         return;
     s->over = ms > budget ? s->over + 1 : 0;
     s->slow = s->over >= TITLE_SLOW_FRAMES;
-}
-
-unsigned title_notes(const title_state *s, double now)
-{
-    unsigned on = 0;
-    if (s->phase != TITLE_SHOWN || s->t0 < 0.0)
-        return 0;
-    for (int i = 0; i < 4; ++i) {
-        const double t = now - s->t0 - TITLE_SEAT_MS - 60.0 * i;
-        on |= (unsigned)(t >= 0.0 && t < 120.0) << i;
-    }
-    return on;
 }
 
 /* ---- The picture ------------------------------------------------------------------ */

@@ -1,5 +1,6 @@
 /* Engine lifecycle, command handling, render loop, mix, limiter and stats. */
 #include "sc_internal.h"
+#include "sc_arp.h"
 #include "sc_chip.h"
 #include "sc_fpu.h"
 
@@ -9,6 +10,7 @@
 #define ENGINE_ALIGN   64u
 #define LIMIT_CEILING  0.95f   /* the limiter never lets a sample past this */
 #define LIMIT_RELEASE_S 0.08f
+#define SIDE_RELEASE_S 0.03f   /* the width comes back sooner than the level: see master() */
 #define GAIN_GLIDE_S   0.01f
 #define LIVE_GAIN      0.25f   /* seat gain for live notes before any song */
 
@@ -42,6 +44,7 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     e->lookahead = ((int64_t)cfg->sample_rate * SC_LOOKAHEAD_MS + 999) / 1000;
     e->lim_env = 0.0f;
     e->lim_release = 1.0f - 1.0f / (LIMIT_RELEASE_S * (float)cfg->sample_rate);
+    e->side_release = 1.0f - 1.0f / (SIDE_RELEASE_S * (float)cfg->sample_rate);
     e->gain_step = 1.0f / (GAIN_GLIDE_S * (float)cfg->sample_rate);
 
     sc_cmd_ring_init(&e->cmds);
@@ -61,6 +64,7 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     sc__tape_init(&e->tape, lines, e->noise, cfg->sample_rate);
     sc__vinyl_init(&e->vinyl, e->noise, cfg->sample_rate);
     sc__tone_init(&e->tone, cfg->sample_rate);
+    sc__shape_init(&e->shape, cfg->sample_rate);
     e->print.mix_mask = 0xFFu;
     atomic_init(&e->played.count, 0u);
     e->print.base_slot = 0xFFu;
@@ -149,11 +153,13 @@ static void sync_seats(sc_engine *e)
             memset(&m->cstate, 0, sizeof m->cstate);
             m->capi->init(m->cstate.bytes, e->sample_rate);
             m->side_on = 0;
+            m->at_rest = 0;
             m->hardware = 0; /* as init() leaves it */
         }
         const bool on = seat_hardware(e, p);
         if (on != (m->hardware != 0)) {
             m->hardware = on ? 1u : 0u;
+            m->at_rest = 0;
             if (m->capi->set_hardware) {
                 m->capi->set_hardware(m->cstate.bytes, on);
                 if (m->side_on)
@@ -264,6 +270,7 @@ void sc__engine_cut(sc_engine *e)
     sc__ens_clear(&e->ens);
     sc__room_clear(&e->room);
     sc__tone_clear(&e->tone);
+    sc__shape_clear(&e->shape);
     sc__tape_clear(&e->tape);
     sc__vinyl_clear(&e->vinyl);
     sc_queue_clear(&e->queue);
@@ -409,6 +416,7 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
     const sc_patch *patch = seat_patch(e, seat, &tmp);
     int64_t off = INT64_MAX;
     sc__print_join(e, seat);
+    sc__book(e->probe, SC_PART_COMMANDS);
     if (length_16ths && e->has_song)
         off = frame + sc__tick_frames(&e->songs[e->play_slot], e->sample_rate,
                                       (int64_t)length_16ths * SC_TICKS_PER_16);
@@ -418,22 +426,48 @@ void sc__engine_live_note(sc_engine *e, uint8_t seat, uint8_t pitch, uint16_t ve
     sc_voice_set_span(v, voice_role(e, seat), off == INT64_MAX ? 0 : off - frame);
     v->room = sc__drum_room(pitch);
     sc__ui_note(e, SC_UI_NOTE_ON, seat, pitch, velocity, frame, SC_UI_FLAG_LIVE);
+    if (e->probe)
+        e->probe->starts++;
+    sc__book(e->probe, SC_PART_STARTS);
 }
 
 /* ---- Rendering ------------------------------------------------------------- */
 
+/* The chord a seat holds on one voice gives way to its next one, however late the players let go: it has
+ * one channel for them. */
+static void end_arps(sc_engine *e, uint8_t seat, int64_t frame)
+{
+    for (int i = 0; i < SC_MAX_VOICES; ++i) {
+        sc_voice *v = &e->pool.voices[i];
+        if (!v->active || v->released || v->seat != seat || !v->arp.count)
+            continue;
+        sc__ui_chord(e, SC_UI_NOTE_OFF, seat, v->pitch, &v->arp, 0, frame, 0);
+        sc_voice_release(&e->pool, v);
+    }
+}
+
 void sc__engine_play_note(sc_engine *e, const sc_event *ev)
 {
+    sc__book(e->probe, SC_PART_EVENTS);
+    if (ev->arp.count)
+        end_arps(e, ev->seat, ev->frame);
     const sc_patch *patch = &e->songs[e->play_slot].seats[ev->seat].patch;
+    if (ev->takes_over)
+        sc_voice_hand_over(&e->pool, ev->seat);
     sc_voice *v = sc_voice_start(&e->pool, patch, ev->seat, voice_role(e, ev->seat),
                                  seat_cap(e, ev->seat), ev->pitch, ev->velocity, ev->off_frame, false,
                                  note_place(e, ev->seat, ev->pitch, ev->place));
     sc_voice_set_hardware(v, seat_hardware(e, ev->seat));
+    sc_voice_set_arp(v, &ev->arp);
     sc_voice_set_span(v, voice_role(e, ev->seat), ev->off_frame == INT64_MAX ? 0 : ev->off_frame - ev->frame);
+    sc_voice_set_glide(v, ev->glide_semis, ev->glide_frames);
     v->room = sc__drum_room(ev->pitch);
     v->grid = ev->grid;
     v->layer = ev->layer;
-    sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
+    sc__ui_chord(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, &ev->arp, ev->velocity, ev->frame, 0);
+    if (e->probe)
+        e->probe->starts++;
+    sc__book(e->probe, SC_PART_STARTS);
 }
 
 static void fire_event(sc_engine *e, const sc_event *ev)
@@ -445,6 +479,11 @@ static void fire_event(sc_engine *e, const sc_event *ev)
         e->song_serial++;
         sc__ui_song(e, ev->frame);
         push_macros(e);
+        for (int i = 0; ev->let_go && i < SC_MAX_VOICES; ++i) {
+            sc_voice *v = &e->pool.voices[i];
+            if (v->active && !v->released && !v->live && (ev->let_go >> v->seat & 1u) && v->off_frame > ev->frame)
+                v->off_frame = ev->frame;
+        }
         return;
     }
     if (ev->seat < SC_MAX_SEATS && !((ev->layer || sc__holding(e)) && sc__hold_drops(e, ev)) &&
@@ -476,12 +515,15 @@ static bool render_voice(sc_engine *e, sc_voice *v, float *buf, float *side, flo
         v->move_left = 0;
     }
     const bool placed = side && (v->place != 0.0f || v->move_left);
-    if (!placed && !v->fade_len && !kit)
-        return v->api->render(v->state.bytes, buf, len);
+    if (!placed && !v->fade_len && !kit && !v->arp.lifted)
+        return sc_voice_render(v, e->sample_rate, buf, len);
     float *x = e->fade_buf;
     memset(x, 0, len * sizeof(float));
-    bool more = v->api->render(v->state.bytes, x, len);
+    bool more = sc_voice_render(v, e->sample_rate, x, len);
     uint32_t n = len;
+    if (v->arp.lifted)
+        for (uint32_t i = 0; i < len; ++i)
+            x[i] *= SC_ARP_LIFT;
     if (v->fade_len) {
         n = len < v->fade_left ? len : v->fade_left;
         const float step = 1.0f / (float)v->fade_len;
@@ -571,7 +613,9 @@ static void colour(sc_engine *e, int64_t at, uint32_t len, const uint8_t mixed[S
     const sc_song *song = &e->songs[e->play_slot];
     int64_t loop = 0; /* worked out once it is needed */
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
-        if (!mixed[p])
+        /* A filter that is on goes on in silence when its seat leaves the mix: the last voice ends with a
+         * span, and where the filter stood when the seat comes back must not depend on that. */
+        if (!mixed[p] && !e->tone.seat[p].on)
             continue;
         if (!loop && (song->seats[p].tone || song->tone > 0))
             loop = loop_frames(e, song);
@@ -605,22 +649,59 @@ static void thicken(sc_engine *e, int64_t at, uint32_t len, const uint8_t sided[
     }
 }
 
-/* From the mix to the output: width, limiter, peaks. `wide`: side_out holds something.
+/* Pump and swell: the last thing before a seat's level. A one-shot stands still. */
+static void ride(sc_engine *e, int64_t at, uint32_t len, const uint8_t mixed[SC_MAX_SEATS],
+                 const uint8_t sided[SC_MAX_SEATS])
+{
+    if (!e->has_song)
+        return;
+    const sc_song *song = &e->songs[e->play_slot];
+    float gain[SC_CHUNK];
+    for (int p = 0; p < SC_MAX_SEATS; ++p) {
+        sc_shape_want want;
+        sc__shape_want(song, p, e->gen.running && !e->slice.len, &want);
+        if (want.runs) {
+            sc__shape_song(&e->shape, song, e->song_serial, e->play_slot);
+            want.serial = e->song_serial;
+            want.slot = e->play_slot;
+            want.anchor = (int32_t)(((e->play_origin % e->shape.loop) + e->shape.loop) % e->shape.loop);
+            if (song->seats[p].role != SC_SEAT_LEAD)
+                want.held = e->hold.now.id;
+        }
+        if (!sc__shape_gain(&e->shape, song, p, &want, e->part_buf[p], at, gain, len) || !mixed[p])
+            continue;
+        for (uint32_t i = 0; i < len; ++i)
+            e->part_buf[p][i] *= gain[i];
+        for (uint32_t i = 0; sided[p] && i < len; ++i)
+            e->side_buf[p][i] *= gain[i];
+    }
+}
+
+/* From the mix to the output: gain, width, limiter, peaks. `wide`: side_out holds something.
+ *
+ * SC_OUTPUT_GAIN comes in here, behind everything that makes sound and ahead of the limiter. Earlier, it
+ * would drive tape and record harder than they are tuned for and leave their noise, which has a level of its
+ * own, 6 dB lower against the band; echo and room would have to be raised as well. Later, nothing would hold
+ * the peaks. The middle, the side (a seat wired to one speaker is in it) and the stem all get it, so what
+ * they are to each other stays. One-shots do without: they are levelled by their own rule
+ * (sc_print_file.c) to what the output holds already.
  *
  * The limiter has two steps. The first is the mono one: instant attack, smooth release, set by
  * the middle and applied to the middle and the side alike, so to both channels. Only if a channel
  * would still go past the ceiling the side gives way, again to both channels alike: a mix driven
- * too hot gets narrower, it never leans over, and its mono sum stays what it was. */
+ * too hot gets narrower, it never leans over, and its mono sum stays what it was. A drum at the ceiling
+ * leaves the side no room at all, so the band is mono for that moment; the width then comes back at a rate
+ * of its own, faster than the level, or it would shut and open for a quarter of a second at every kick. */
 static void master(sc_engine *e, float *out, uint32_t len, bool wide, bool solo, float peak[SC_CHANNELS])
 {
-    const float ceiling = LIMIT_CEILING;
-    const float rel = e->lim_release, step = e->gain_step;
+    const float ceiling = LIMIT_CEILING, drive = e->slice.len ? 1.0f : SC_OUTPUT_GAIN;
+    const float rel = e->lim_release, side_rel = e->side_release, step = e->gain_step;
     const float width_to = target_width(e);
     float env = e->lim_env, narrow = e->lim_narrow, width = e->width;
     float pl = peak[0], pr = peak[1];
 
     for (uint32_t i = 0; i < len; ++i) {
-        float m = e->mid_out[0][i], stem = solo ? e->mid_out[1][i] : 0.0f;
+        float m = e->mid_out[0][i] * drive, stem = solo ? e->mid_out[1][i] * drive : 0.0f;
         float gain = 1.0f;
         float a = fabsf(m);
         env *= rel;
@@ -646,10 +727,10 @@ static void master(sc_engine *e, float *out, uint32_t len, bool wide, bool solo,
 
         if (width != width_to)
             width = glide(width, width_to, step);
-        gain *= width;
+        gain *= width * drive;
         const float s = e->side_out[0][i] * gain;
         const float room = ceiling - fabsf(m), as = fabsf(s);
-        narrow *= rel;
+        narrow *= side_rel;
         if (as > room && 1.0f - room / as > narrow)
             narrow = 1.0f - room / as;
         const float keep = 1.0f - narrow;
@@ -730,6 +811,16 @@ static void play_back(sc_engine *e, int64_t at, uint32_t len, bool wide)
     sc__vinyl_process(&e->vinyl, &job);
 }
 
+/* The character of a seat that is out of the mix, over silence. True if that left its state as it was: from
+ * there on it can stand still, and when it stops makes no difference. */
+static bool settle(const sc_character_api *capi, uint8_t *state, float *buf, uint32_t len)
+{
+    uint8_t was[SC_CHAR_STATE_MAX];
+    memcpy(was, state, capi->state_size);
+    capi->process(state, buf, len);
+    return memcmp(was, state, capi->state_size) == 0;
+}
+
 /* `pos`: absolute frame of the first one. */
 static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, float peak[SC_CHANNELS])
 {
@@ -785,6 +876,10 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             order[k] = order[k - 1];
         order[k] = (uint8_t)i;
     }
+    if (e->probe) {
+        e->probe->spans++;
+        e->probe->voice_spans += (uint32_t)active;
+    }
     for (int k = 0; k < active; ++k) {
         sc_voice *v = &e->pool.voices[order[k]];
         sounding[v->seat] = 1;
@@ -795,9 +890,12 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             v->off_frame = INT64_MAX;
         }
     }
+    sc__book(e->probe, SC_PART_VOICES);
 
-    /* A seat with no voice, no gain and no gain target contributes nothing; its
-     * character is not run, which keeps eight seats cheap when few are in use. */
+    /* A seat with no voice, no gain and no gain target contributes nothing. Its last voice ends with a
+     * span, and what its character still holds when the seat comes back must not depend on that: so it
+     * goes on in silence until nothing in it moves, a second or two, and is then not run at all, which
+     * keeps eight seats cheap when few are in use. */
     float target[SC_MAX_SEATS];
     uint8_t mixed[SC_MAX_SEATS];
     for (int p = 0; p < SC_MAX_SEATS; ++p) {
@@ -805,9 +903,17 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
         mixed[p] = (uint8_t)((sounding[p] || target[p] != 0.0f || e->mix[p].gain != 0.0f) &&
                              ((e->print.mix_mask >> p) & 1u));
         sc_seat_mix *m = &e->mix[p];
-        if (mixed[p])
-            m->capi->process(m->cstate.bytes, e->part_buf[p], len);
-        if (mixed[p] && sided[p]) {
+        if (!mixed[p]) {
+            if (!m->at_rest && ((e->print.mix_mask >> p) & 1u)) {
+                m->at_rest = settle(m->capi, m->cstate.bytes, e->part_buf[p], len);
+                if (sided[p] && m->side_on && !settle(m->capi, m->sstate.bytes, e->side_buf[p], len))
+                    m->at_rest = 0;
+            }
+            continue;
+        }
+        m->at_rest = 0;
+        m->capi->process(m->cstate.bytes, e->part_buf[p], len);
+        if (sided[p]) {
             if (!m->side_on) {
                 memset(&m->sstate, 0, sizeof m->sstate);
                 m->capi->init(m->sstate.bytes, e->sample_rate);
@@ -818,8 +924,13 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             m->capi->process(m->sstate.bytes, e->side_buf[p], len);
         }
     }
+    sc__book(e->probe, SC_PART_CHARACTER);
     colour(e, pos, len, mixed, sided, kit);
+    sc__book(e->probe, SC_PART_TONE);
     thicken(e, pos, len, sided);
+    sc__book(e->probe, SC_PART_ENSEMBLE);
+    ride(e, pos, len, mixed, sided);
+    sc__book(e->probe, SC_PART_SHAPE);
 
     const float step = e->gain_step;
 
@@ -866,6 +977,7 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
     const bool wet = sc__echo_read(&e->echo, len, solo != 0, wide);
     const bool hard_in = fed && sc__echo_hard(&e->echo), hard_wet = wet && e->echo.hard_out;
     hard = hard || hard_wet;
+    sc__book(e->probe, SC_PART_ECHO);
 
     for (uint32_t i = 0; i < len; ++i) {
         float m = 0.0f, stem = 0.0f, in = 0.0f, in_stem = 0.0f, side = 0.0f, side_stem = 0.0f;
@@ -982,8 +1094,11 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
             e->hard_out[1][i] = sane ? wired_stem * SC_MIX_CENTRE : 0.0f;
         }
     }
+    sc__book(e->probe, SC_PART_MIX);
     sc__echo_write(&e->echo, len, fed, solo != 0);
+    sc__book(e->probe, SC_PART_ECHO);
     reflect(e, len, room_fed, wide, kit);
+    sc__book(e->probe, SC_PART_ROOM);
 
     for (int k = 0; k < 2; ++k) { /* the lows of the side go, whatever they came from */
         if (wide && (k == 0 || solo))
@@ -993,8 +1108,11 @@ static void render_span(sc_engine *e, float *out, uint32_t len, int64_t pos, flo
         for (uint32_t i = 0; hard && i < len; ++i) /* but one speaker alone is one speaker, down to the lows */
             e->side_out[k][i] += e->hard_out[k][i];
     }
+    sc__book(e->probe, SC_PART_MASTER);
     play_back(e, pos, len, wide);
+    sc__book(e->probe, SC_PART_MEDIUM);
     master(e, out, len, wide, solo != 0, peak);
+    sc__book(e->probe, SC_PART_MASTER);
 }
 
 static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CHANNELS])
@@ -1004,6 +1122,7 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
 
     if (e->gen.running)
         sc_gen_run(e, end + e->lookahead);
+    sc__book(e->probe, SC_PART_NOTES);
 
     int64_t pos = start;
     while (pos < end) {
@@ -1013,8 +1132,8 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
         for (int i = 0; i < SC_MAX_VOICES; ++i) {
             sc_voice *v = &e->pool.voices[i];
             if (v->active && (v->off_frame <= pos || (restart && !v->live && !v->released))) {
-                sc__ui_note(e, SC_UI_NOTE_OFF, v->seat, v->pitch, 0, v->off_frame < pos ? v->off_frame : pos,
-                            v->live ? SC_UI_FLAG_LIVE : 0);
+                sc__ui_chord(e, SC_UI_NOTE_OFF, v->seat, v->pitch, &v->arp, 0,
+                             v->off_frame < pos ? v->off_frame : pos, v->live ? SC_UI_FLAG_LIVE : 0);
                 sc_voice_release(&e->pool, v);
             }
         }
@@ -1045,7 +1164,9 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
             if (v->active && v->off_frame < next)
                 next = v->off_frame;
         }
-        render_span(e, out + 2 * (pos - start), (uint32_t)(next - pos), pos, peak);
+        sc__book(e->probe, SC_PART_EVENTS);
+        if (next > pos) /* a song that has just come in may end held notes right here: once more, from the top */
+            render_span(e, out + 2 * (pos - start), (uint32_t)(next - pos), pos, peak);
         pos = next;
     }
     e->cursor = end;
@@ -1117,6 +1238,7 @@ static void take_commands(sc_engine *e)
             (void)sc__print_step(e); /* on the downbeat or the end itself: whatever the block size */
         handle_command(e, &c);
     }
+    sc__book(e->probe, SC_PART_COMMANDS);
 }
 
 void sc_engine_render(sc_engine *e, float *out, uint32_t frames)
@@ -1154,6 +1276,7 @@ void sc_engine_render(sc_engine *e, float *out, uint32_t frames)
         (void)sc__print_step(e); /* so the stats show an end reached with this block */
 
     publish_stats(e, peak);
+    sc__book(e->probe, SC_PART_STATS);
     sc_fpu_leave(fpu);
 }
 

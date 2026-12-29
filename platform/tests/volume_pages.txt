@@ -1,0 +1,58 @@
+# The volume readout on every screen, with volumes from here instead of from the system. The first one is how
+# loud it was before and shows nothing.
+#   sidecartridge --screen title --style soul --script volume_pages.txt
+100 volume 50
+1500 volume 62
+1700 shot volume-01-title-62.bmp
+3200 Start
+5000 volume 55
+5100 volume 58
+5200 volume 62
+5400 shot volume-02-stage-62.bmp
+6500 shot volume-03-stage-62-still.bmp
+6900 shot volume-04-stage-gone.bmp
+7000 volume 100
+7200 shot volume-05-stage-100.bmp
+7300 volume muted
+7500 shot volume-06-stage-muted.bmp
+7600 volume unmuted
+7700 volume 130
+7900 shot volume-07-stage-130.bmp
+8000 volume output 40
+8200 shot volume-08-stage-other-output-40.bmp
+9800 L1
+10100 volume 62
+10300 shot volume-09-band-62.bmp
+12000 L1
+12300 R1
+# The Print page's own line, without the meter: that has gone by now.
+14000 shot volume-10-print-62.bmp
+14100 volume 65
+14300 shot volume-11-print-65-readout.bmp
+14400 volume 100
+16100 shot volume-12-print-100.bmp
+16200 volume muted
+17900 shot volume-13-print-muted.bmp
+18000 volume unmuted
+18100 South
+19700 volume 95
+19900 shot volume-14-arm-95.bmp
+20000 Start
+20600 R1
+21000 Select+
+21050 R1
+21150 Select-
+21800 volume 100
+22000 shot volume-15-chords-100.bmp
+23600 Select
+23900 volume 62
+24100 shot volume-16-detail-62.bmp
+24300 Select
+24700 Select+
+25300 volume 80
+25500 shot volume-17-help-80.bmp
+25600 Select-
+# East closes the help. The band plays at the end, as a self-test wants it.
+25800 East
+26100 Start
+28500 volume 85

@@ -48,9 +48,25 @@ typedef enum { SC_MACRO_TONE = 0, SC_MACRO_SHAPE, SC_MACRO_MOTION, SC_MACRO_SPAC
 
 enum {
     SC_NOTE_ANCHOR = 1 << 0, /* never moved early: bar one, slice boundaries */
-    SC_NOTE_LEGATO = 1 << 1,
-    SC_NOTE_GHOST  = 1 << 2
+    SC_NOTE_LEGATO = 1 << 1, /* takes over from the note before it in its seat, which ends here */
+    SC_NOTE_GHOST  = 1 << 2,
+    SC_NOTE_FULL   = 1 << 3, /* as long as it says: sc_feel.length_pct leaves it alone */
+    SC_NOTE_FILL   = 1 << 4  /* a hit of a fill written for the groove: it keeps its place and its level */
 };
+
+/* The fast chip arpeggio: a whole chord on one voice, which runs through its notes dozens of times a
+ * second (core/src/sc_arp.h). Whoever knows the chord folds it into one note with this. */
+#define SC_ARP_NOTES    4
+#define SC_ARP_RATE_MIN 10
+#define SC_ARP_RATE_MAX 120
+typedef struct sc_arp {
+    uint8_t rate;               /* notes a second, whatever the tempo; 0 = the frame of the engine's own
+                                   chip: 50 on SC_ENGINE_SID, 60 on the others */
+    uint8_t count;              /* notes in the chord, 0 = a plain note */
+    int8_t  semi[SC_ARP_NOTES]; /* above the note's own pitch, in the order they are played */
+    uint8_t lifted;             /* 1: in place of a chord its seat's level was set for, so louder by what
+                                   the missing voices would have added */
+} sc_arp;
 
 /* One note as the sequencer hands it to the voices. Grid position and feel offset
  * are kept apart so a tempo change recomputes correctly. */
@@ -65,6 +81,11 @@ typedef struct sc_note {
     uint8_t  voice_count;
     uint8_t  accent;        /* 0 weak, 1 medium, 2 strong */
     uint8_t  flags;
+    uint8_t  roll;          /* a drum note: the roll it stands for (sc_band_roll and its ramp) until its hits
+                               are written out, then set on every hit but the first. 0 on any other note */
+    int8_t   glide_semis;   /* it starts this far from its pitch ... */
+    uint16_t glide_ticks;   /* ... and is there after this long; 0 = no glide */
+    sc_arp   arp;
 } sc_note;
 
 /* ---- Harmony bus: chord slots ------------------------------------------ */
@@ -150,9 +171,47 @@ typedef struct sc_chord {
     uint8_t  push;          /* sc_push: the whole bus arrives early */
     int8_t   top_tone;      /* pinned top note: index into the frame tone list, -1 = free */
     int8_t   top_octave;
-    uint8_t  reserved;      /* 0 */
+    uint8_t  section;       /* 0 = goes on; 1, 2, 3 = section A, B, C starts here. See "Sections" below */
     uint16_t length_16ths;  /* usually 16 = one bar of 4/4 */
 } sc_chord;
+
+/* ---- Harmony bus: sections ----------------------------------------------- */
+
+/* A loop can have a form: AABA, verse and chorus. It is made of sections, runs of whole bars with a letter.
+ * They are written out chord by chord like any loop, and sc_chord.section marks where each one starts; a
+ * letter that comes back is another statement of it. The marks are a form only if all of this holds, else
+ * the song plays as one without (they stay where they are, for whoever edits it):
+ *  - the first chord is marked, and there are 2 to SC_MAX_SECTIONS marks, all of them 1 to 3;
+ *  - each marked chord starts on a bar line by the written lengths; its push does not move the section;
+ *  - the loop is a whole number of bars, at most SC_MAX_LOOP_BARS;
+ *  - every section has SC_SECTION_MIN_BARS bars or more.
+ * No player reads this yet: a song sounds the same with its marks and without. */
+#define SC_MAX_SECTIONS      8
+#define SC_SECTION_LETTERS   3
+#define SC_SECTION_MIN_BARS  2
+
+typedef struct sc_section {
+    uint8_t letter;         /* 1..3 = A, B, C */
+    uint8_t statement;      /* 1.. : which playing of that letter */
+    uint8_t chord, chords;  /* its first chord, and how many */
+    uint8_t bar, bars;      /* its first bar, from 0, and how many */
+    uint8_t varied;         /* 1: chords, lengths or pushes are not those of the letter's statement 1 */
+} sc_section;
+
+typedef enum {
+    SC_FORM_OK = 0,
+    SC_FORM_NONE,           /* no marks at all */
+    SC_FORM_FIRST,          /* the first chord has none */
+    SC_FORM_LETTER,         /* a mark that is no letter */
+    SC_FORM_COUNT,          /* one section, or more than SC_MAX_SECTIONS */
+    SC_FORM_OFF_BAR,        /* a section starts inside a bar */
+    SC_FORM_LOOP,           /* the loop is no whole number of bars, or too long */
+    SC_FORM_SHORT           /* a section is under SC_SECTION_MIN_BARS */
+} sc_form_why;
+
+/* The sections of these chords, in order. Returns how many, 0 = no form, and *why says why not (either
+ * pointer may be NULL). Pure and bounded; the one reader of the marks, for players, screen and files. */
+int sc_chord_sections(const sc_chord *chords, int count, sc_section out[SC_MAX_SECTIONS], sc_form_why *why);
 
 /* Packs every field into the four slot bytes (fields are masked to their width,
  * spare bits written 0). Unpack copies the raw field values, reserved ones included. */
@@ -308,15 +367,31 @@ sc_find_status sc_chord_find(uint8_t key_root, uint8_t key_mode, const uint8_t *
  * note's tick (no state). */
 typedef enum { SC_STRUM_UP = 0, SC_STRUM_DOWN, SC_STRUM_ALTERNATE } sc_strum_dir;
 
+/* How a pitched player spreads his strength over the bar and the phrase (sc_feel.accent_shape). Stored in
+ * songs: never renumber. */
+typedef enum {
+    SC_ACCENT_FLAT = 0,     /* as written: ghost, plain and accented notes, nothing between */
+    SC_ACCENT_STEADY,       /* on one and three: rock, pop, country */
+    SC_ACCENT_POCKET,       /* on the one, soft 16ths around it: funk, soul, R&B */
+    SC_ACCENT_SWING,        /* chords on the off-beat, bass on two and four: jazz, blues */
+    SC_ACCENT_OFFBEAT,      /* chords off the beat, bass on it: reggae, house */
+    SC_ACCENT_CLAVE,        /* three, three, two: latin */
+    SC_ACCENT_SINGING,      /* the phrase before the beat: classical, folk, film */
+    SC_ACCENT_MACHINE,      /* a fixed pattern, nothing of a hand: electronic styles */
+    SC_ACCENT_COUNT         /* this and higher values are played flat */
+} sc_accent_shape;
+
 /* A feel: how a seat is played. The fields are final so later feels need no format change;
- * accent_shape, balance and anticipate are not read yet. The players of the band tables
+ * anticipate is not read yet. The players of the band tables
  * (pattern >= 1) start the loop exactly on the grid whatever these say. */
 typedef struct sc_feel {
     uint8_t  pattern;        /* pattern index for the seat's role: 0 = built-in
                                 placeholder, k >= 1 = band table entry k - 1 (comp
-                                pattern, bass figure or drum groove; any k >= 1 on a
-                                section seat holds a pad). Out of range = placeholder.
-                                Arp and lead have placeholders only. Placeholders ignore
+                                pattern, bass figure or drum groove; on a section
+                                seat 1 holds a pad, 2 and 3 a pad over the tonic or the fifth
+                                of the key). An arp seat plays comp patterns as a second part
+                                beside the chords. Out of range = placeholder. The lead has
+                                a placeholder only. Placeholders ignore
                                 pushes, swing, timing_ms, voicing and richness. */
     int8_t   timing_ms;      /* constant push (negative) or drag. On a drums seat only the
                                 backbeat (snare, cross stick) moves, fills apart. At most
@@ -329,9 +404,13 @@ typedef struct sc_feel {
     uint8_t  strum_ms;       /* total spread across a chord, its first note on the beat. None
                                 on SC_ENGINE_CHIP, at most 40 % of a 16th elsewhere */
     uint8_t  strum_dir;      /* sc_strum_dir: down starts with the low note */
-    uint8_t  accent_shape;
-    uint8_t  accent_depth;   /* 0..100, drums seat: the pulse of closed hats and ride */
-    uint8_t  balance;        /* top-voice emphasis, 0..100 */
+    uint8_t  accent_shape;   /* sc_accent_shape of a seat with a band pattern, not the drums. Set by
+                                sc_song_apply_style(); 0 leaves the part as it is written
+                                (band/band_dynamics.h) */
+    uint8_t  accent_depth;   /* 0..100. Drums seat: the pulse of closed hats and ride. Any other: how much
+                                of accent_shape is played */
+    uint8_t  balance;        /* 0..100, read with an accent_shape: how far the notes of a chord stay under
+                                its top one, at 100 half as strong and the lowest 0.7 */
     uint8_t  length_pct;     /* 10..120 */
     uint8_t  voicing;        /* chords seat, voicing template:
                                 0 default: spread, lifted clear of a playing bass seat
@@ -345,6 +424,11 @@ typedef struct sc_feel {
     uint8_t  anticipate;     /* 0 or 1 */
     int8_t   ghost_ms;       /* drums seat: timing_ms for the ghost notes */
     int8_t   hat_ms;         /* drums seat: and for the hats and the ride, the pedal apart */
+    uint8_t  drag_lo_ms;     /* a seat with a band pattern, not the drums: it plays late, each bar */
+    uint8_t  drag_hi_ms;     /* by a drawn amount from lo to hi, at most 60 and 45 % of a 16th. Takes
+                                the place of timing_ms, and loose_ms then counts in full on every
+                                engine. The first note of the loop stays on the grid. hi 0 = none */
+    uint8_t  arp_rate;       /* sc_arp.rate of the chords that one voice plays: 0, or notes a second */
 } sc_feel;
 
 typedef struct sc_patch {
@@ -406,7 +490,20 @@ typedef struct sc_seat {
                                 low to high and the taps of its ensemble, or the pieces of the
                                 kit around the kick. Nothing for bass. Both of these are heard as
                                 far as sc_song.width lets them */
+    uint8_t  pump;           /* 0..100: how far the seat dips where the drummer's groove has a kick, whether
+                                he is heard or not; 0 = not at all. Nothing for drums (sc_shape.c) */
+    uint8_t  swell_from;     /* a level that grows over each chord: how many percent under full it starts, */
+    uint8_t  swell_to;       /* and ends. Both 0 = none, and nothing for drums. A falling one ends lower */
+    uint8_t  swell_beats;    /* 0 = over each chord; else over so many beats, counted from the loop start.
+                                The last one ends with the loop, so 128 and more is one over all of it */
+    uint8_t  swell_turn;     /* 1..99: it gets to swell_to after so many percent of its time and goes back
+                                to swell_from in the rest; 0 = it gets there at the end */
+    uint8_t  swell_curve;    /* sc_swell_curve */
 } sc_seat;
+
+typedef enum {
+    SC_SWELL_EVEN = 0, SC_SWELL_LATE /* most of it near the top */, SC_SWELL_EARLY
+} sc_swell_curve;
 
 /* An immutable snapshot. The control thread builds a new one and posts it;
  * the audio thread only ever reads. */
@@ -449,6 +546,13 @@ typedef struct sc_song {
                                 Tape and vinyl are as they are set. No function here sets it, not even
                                 sc_song_apply_style(): a new song is the application's to decide.
                                 0 = as always (sc_hardware.c) */
+    int8_t   pump;           /* sc_seat.pump of the whole song, as `tone` and `space` are for theirs */
+    uint8_t  pump_release;   /* how long a dip takes to come back, in percent of a beat; 0 = 75 */
+    uint8_t  pump_four;      /* 1 = the dips are on every beat, whatever the groove. So they are without one */
+    uint8_t  own_fills;      /* 1 = where a groove has fills written for it the drummer plays those: by himself,
+                                at the end of a phrase and when he is asked (SC_CMD_FILL). A groove that has
+                                none is played as ever. Nothing here sets it: an application does for new
+                                songs. 0 = the general fills everywhere, as songs had them before */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];
@@ -460,6 +564,9 @@ typedef struct sc_song {
     uint32_t frames_sig;
     sc_harmony_frame frames[SC_MAX_CHORDS];
 } sc_song;
+
+/* sc_chord_sections() of a song's chords. */
+int sc_song_sections(const sc_song *song, sc_section out[SC_MAX_SECTIONS], sc_form_why *why);
 
 /* ---- Engine ------------------------------------------------------------ */
 
@@ -683,6 +790,8 @@ typedef enum {
  * A fill replaces the drummer's part from now on and ends on the next line with a hit there;
  * the first hit comes on the next 16th (swung as the groove is). Which fill it is depends only
  * on the take, the bar and the 16th it starts on. Another SC_CMD_FILL replaces the one playing.
+ * A fill written for the groove (sc_song.own_fills) is lined up with its end, so a late press hears
+ * the last of it; limbs it leaves alone play on, and one that is silence is told at once (SC_UI_FILL).
  * Nothing happens but a refusal (sc_stats.fills_refused, SC_UI_FILL) if no drummer is heard,
  * or while stopped or printing. Muting the drums ends the fill.
  *
@@ -988,6 +1097,8 @@ typedef enum {
     SC_SHOTS_EFFECTS,   /* 8 slices of 2 s: the short effect sounds of the engine (sc_fx_id) in the order
                            zap, chirp, tick, burst and the two that only this engine has; two are silent */
     SC_SHOTS_TIMED,     /* 4 slices of a bar: riser and fall, each exactly a bar long; two are silent */
+    SC_SHOTS_PERC,      /* 8 slices of 2 s: the hand percussion of the same kit: clap, shaker, tambourine, cowbell,
+                           clave, high and low open conga, conga slap */
     SC_SHOTS_COUNT
 } sc_shots_kind;
 
@@ -1120,6 +1231,12 @@ const char *sc_style_feel_name(int style, int feel, bool next);
 bool sc_style_feel_tempo(int style, int feel, bool next, int bpm[3]);
 /* True if sc_song.drums_next changes this feel. `next` above and below: with that switch on. */
 bool sc_style_feel_has_next(int style, int feel);
+/* Pattern of the second chords part at this density (sc_feel.pattern of the arp seat, which plays it),
+ * 0 if the feel has none there. sc_song_apply_style() seats it. */
+int  sc_style_second_part(int style, int feel, int tier);
+/* The feel starts without its drummer: whoever sets up a band leaves him out until he is asked for.
+ * sc_song_apply_style() seats him all the same. */
+bool sc_style_feel_drummer_waits(int style, int feel);
 /* The feel a style starts with. 0 in every style, except that a few start on another with `next`. */
 int  sc_style_default_feel(int style, bool next);
 
@@ -1178,6 +1295,9 @@ uint8_t sc_song_tone_home(const sc_song *song);
 uint8_t sc_song_space_home(const sc_song *song);
 void    sc_song_set_tone(sc_song *song, uint8_t amount);
 void    sc_song_set_space(sc_song *song, uint8_t amount);
+/* The same for PUMP. The lead stays out of it unless its seat says otherwise. */
+uint8_t sc_song_pump_home(const sc_song *song);
+void    sc_song_set_pump(sc_song *song, uint8_t amount);
 
 /* Puts one player on a seat the way a style would play it: a role, its pattern, level, feel
  * and voice cap at a density tier, in the song's feel (sc_song.feel). The seat comes back enabled and unmuted and keeps its
@@ -1196,6 +1316,9 @@ typedef enum { SC_RHYTHM_LOW = 0, SC_RHYTHM_MID, SC_RHYTHM_HIGH, SC_RHYTHM_ROWS 
 typedef struct sc_rhythm { uint8_t hit[SC_RHYTHM_ROWS][SC_RHYTHM_STEPS]; } sc_rhythm;
 /* False (all rests) for an unknown style. The nearest tier the style has is used. */
 bool sc_style_rhythm(int style, int tier, sc_rhythm *out);
+/* The same for one of its feels, `next` as in sc_style_feel_name(); feel 0 without it is the one above.
+ * False for a feel the style does not have as well. */
+bool sc_style_feel_rhythm(int style, int feel, bool next, int tier, sc_rhythm *out);
 
 int         sc_style_count(void);
 const char *sc_style_id(int style);     /* NULL out of range */

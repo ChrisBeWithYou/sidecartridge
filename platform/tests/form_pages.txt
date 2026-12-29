@@ -1,0 +1,71 @@
+# Forms: made on the detail view's key line, a part marked by hand, and one copied over the others.
+#   sidecartridge --screen chords --style soul --script form_pages.txt
+400 Select
+600 L2
+800 Left
+1100 shot form-none.bmp
+1200 South+
+1300 Up
+1500 South-
+1900 shot form-aaba.bmp
+2000 South+
+2100 Up
+2300 Up
+2500 South-
+2900 shot form-aab.bmp
+3000 South+
+3100 Down
+3300 Down
+3500 South-
+3700 Select
+4100 shot form-chords.bmp
+4300 Start
+6500 shot form-playing.bmp
+6600 Start
+# the bridge: over the first chord of B
+6700 Down
+7100 North
+7300 West
+7700 shot form-bridge.bmp
+# in the first A another chord: the others have a prime then
+7800 Up
+8000 Right
+8400 East
+8900 shot form-prime.bmp
+9000 Select
+9400 shot form-detail.bmp
+9500 Select+
+9700 shot form-select-held.bmp
+9750 North
+10000 Select-
+10300 shot form-copied.bmp
+10400 Select+
+10500 North
+10700 Select-
+10900 shot form-alike.bmp
+# a part that starts inside a bar
+11000 Left
+11200 Left
+11400 South+
+11500 Down
+11700 South-
+12200 shot form-off-bar.bmp
+12300 R2
+12600 Right
+12800 South+
+12900 Up
+13100 South-
+13500 shot form-part.bmp
+13600 R2
+13800 R2
+14000 R2
+14200 L1
+14700 Down
+14900 Down
+15500 shot form-band-page.bmp
+15600 L1
+15900 Select+
+15950 R1
+16100 Select-
+16200 Start
+20500 shot form-stage.bmp

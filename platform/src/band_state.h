@@ -24,6 +24,8 @@ typedef struct band_state {
     int        tier, rich, drums, take;  /* rich -1: as the style has it; drums: a drummer_state */
     int        feel;                     /* which of the style's feels */
     int        drums_next;               /* the newer parts, where a feel has some */
+    int        own_fills;                /* the fills of the style's own (sc_song.own_fills). On from band_init();
+                                            a file from before there were any means off */
     int        tape, vinyl;              /* 0..100; no button sets them yet, a file may */
     int        hardware;                 /* the old chips as they were heard (sc_song.hardware). Off from
                                             band_init(): who begins a new song switches it on, and a
@@ -34,12 +36,24 @@ typedef struct band_state {
     uint8_t    fx_pick[FX_COUNT];        /* a step, or FX_FOLLOW: as the style (picker.h) */
     int        frozen;                   /* the melody keeps the key's scale over every chord (melody.h) */
     float      tone;                     /* Tone of the chords seat, below 0 = the demo's */
+    int        drums_after;              /* the drummer before a feel that starts without him, for the next
+                                            feel that has one; 0 = he was not sent out by a feel */
 } band_state;
 
 /* The band a new song starts with. */
 void band_init(band_state *b, int engine);
 /* Another style: its own players in its usual feel. */
 void band_restyle(band_state *b, int style);
+/* Another feel of the style. One whose drummer waits (sc_style_feel_drummer_waits) sends him out, and the
+ * next one that does not brings him back, unless the player stepped the drummer in between. */
+void band_set_feel(band_state *b, int feel);
+/* The style's next feel, round. 0 = it has no other. */
+int  band_next_feel(band_state *b);
+/* Chords were just picked: one of the style's own progressions brings the feel it was written for, the first
+ * it lists. The player's own chords, the general ones and those of another style leave the feel alone. */
+void band_chords_feel(band_state *b, chord_edit *chords);
+/* Before an undo or a redo of the chords: the feel that goes with it. */
+void band_undo_feel(band_state *b, const chord_edit *chords, int redo);
 /* The next drummer: full, plain where the style has one, out. The plain wish of a style without one
  * counts as full. */
 void band_next_drummer(band_state *b);
@@ -58,7 +72,8 @@ void band_lead_make(const band_state *b, const sc_song *song, sc_seat *seat);
 /* A song as it goes into a file, and back. muted: the players muted live, a bit per seat. */
 void band_to_doc(const band_state *b, const chord_edit *chords, const sc_song *song, uint32_t muted,
                  const char *name, song_doc *d);
-/* The song comes back as it was saved, not built anew: a change made by hand in the file is heard.
+/* The song comes back as it was saved, not built anew: a change made by hand in the file is heard. A drummer
+ * who is out in a feel that starts without him comes in with the next feel that has him.
  * One with nobody on any seat, only chords, was written by hand: the ready band sits down to it. */
 void band_from_doc(const song_doc *d, band_state *b, chord_edit *chords, sc_song *song, uint32_t *muted);
 

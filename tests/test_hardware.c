@@ -463,6 +463,8 @@ static void check_one_side(void)
                 s.seats[i].enabled = i == k_who[dir + 1];
             s.seats[SC_SEAT_ARP].muted = 0;
             s.seats[SC_SEAT_ARP].level = 0.3f;
+            for (int i = 0; i < SC_MAX_SEATS; ++i)
+                s.seats[i].level /= SC_OUTPUT_GAIN; /* clear of the limiter, which would hold the side back */
             s.width = c & 1 ? 100 : 45;
             mono = s;
             mono.width = 0;
@@ -664,6 +666,8 @@ static void check_width_change(void)
                 sc_song_compile(&from);
                 for (int i = 0; !k && i < SC_MAX_SEATS; ++i)
                     from.seats[i].enabled = i == SC_SEAT_CHORDS;
+                for (int i = 0; i < SC_MAX_SEATS; ++i)
+                    from.seats[i].level /= SC_OUTPUT_GAIN; /* clear of the limiter, whose release is still under way */
                 from.width = width[w][0];
                 to = from;
                 to.width = width[w][1];

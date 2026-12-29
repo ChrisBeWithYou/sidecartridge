@@ -5,7 +5,7 @@
 #include <string.h>
 
 enum { PART_SUS = 1, PART_POWER = 2, PART_NINTH = 4, PART_LEAD = 8 };
-enum { MERGE_NONE = 0, MERGE_LOAD, MERGE_STYLE, MERGE_FLIP, MERGE_KEY, MERGE_MODE, MERGE_HALF, MERGE_CELL = 0x100 };
+enum { MERGE_NONE = 0, MERGE_LOAD, MERGE_STYLE, MERGE_FLIP, MERGE_KEY, MERGE_MODE, MERGE_HALF, MERGE_FORM, MERGE_CELL = 0x100 };
 
 /* ---- What a slot sounds like --------------------------------------------------------------- */
 
@@ -319,9 +319,13 @@ void length_text(int sixteenths, char *out, size_t cap)
         snprintf(out, cap, "1/2 bar");
     else if (sixteenths % 16 == 0 || sixteenths == 4)
         bars_text(sixteenths, out, cap);
-    else if (sixteenths % 4 == 0)
+    else if (sixteenths % 4 == 0 && sixteenths < 400)
         snprintf(out, cap, "%d beats", sixteenths / 4);
-    else
+    else if (sixteenths % 4 == 0) { /* a hundred beats and more, from a file: "25 1/4" bars, to fit the column */
+        char part[8];
+        fraction(sixteenths % 16, part, sizeof part);
+        snprintf(out, cap, "%d %s", sixteenths / 16, part);
+    } else
         fraction(sixteenths, out, cap);
 }
 
@@ -342,6 +346,35 @@ void text_caps(char *s)
             *s = (char)(*s - 'a' + 'A');
 }
 
+void form_letters(const sc_chord *chords, int count, char out[SC_MAX_SECTIONS + 1])
+{
+    sc_section s[SC_MAX_SECTIONS];
+    const int n = sc_chord_sections(chords, count, s, NULL);
+    for (int i = 0; i < n; ++i)
+        out[i] = (char)('A' + s[i].letter - 1);
+    out[n] = '\0';
+}
+
+void form_text(const sc_chord *chords, int count, int narrow, char *out, size_t cap)
+{
+    char form[SC_MAX_SECTIONS + 1], bars[32];
+    const int n = chord_loop_16ths(chords, count);
+    form_letters(chords, count, form);
+    bars_text(n, bars, sizeof bars);
+    if (form[0] && narrow) /* a form is whole bars */
+        snprintf(out, cap, "%s %d", form, n / 16);
+    else
+        snprintf(out, cap, "%s%s%s", form, form[0] ? " " : "", bars);
+}
+
+/* Everything but the mark of a section, which changes nothing about the chord that sounds. */
+static int same_chord(const sc_chord *a, const sc_chord *b)
+{
+    sc_chord c = *b;
+    c.section = a->section;
+    return !memcmp(a, &c, sizeof c);
+}
+
 int chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot)
 {
     const sc_chord *a = heard->chords, *b = e->now.chord;
@@ -349,15 +382,15 @@ int chord_edit_sounding(const chord_edit *e, const sc_song *heard, int slot)
     int head = 0, tail = 0; /* chords both have at the start, and at the end */
     if (slot < 0 || slot >= n)
         return -1;
-    while (head < least && !memcmp(&a[head], &b[head], sizeof *a))
+    while (head < least && same_chord(&a[head], &b[head]))
         ++head;
-    while (tail < least - head && !memcmp(&a[n - 1 - tail], &b[m - 1 - tail], sizeof *a))
+    while (tail < least - head && same_chord(&a[n - 1 - tail], &b[m - 1 - tail]))
         ++tail;
     if (slot < head)
         return slot;
     if (slot >= n - tail)
         return slot + m - n;
-    if (n == m && (head + tail == n - 1 || !memcmp(&a[slot], &b[slot], sizeof *a)))
+    if (n == m && (head + tail == n - 1 || same_chord(&a[slot], &b[slot])))
         return slot; /* one chord was changed where it is: its slot is the one being played */
     return -1;
 }
@@ -423,12 +456,14 @@ static chord_step *step_at(chord_edit *e, int i)
 }
 
 /* Call before a change at `slot`. The same `merge` twice in a row makes one step. Moving the cursor ends
- * that, but not for what styles bring or for flipping: there is nothing to tell apart until something is
- * changed, and that makes a step of its own. */
+ * that, but not for what styles bring, for flipping or for forms: there is nothing to tell apart until something
+ * is changed, and that makes a step of its own. */
+static int by_itself(int merge) { return merge == MERGE_STYLE || merge == MERGE_FLIP || merge == MERGE_FORM; }
+
 static void step_begin(chord_edit *e, int slot, int merge)
 {
     if (merge != MERGE_NONE && e->undos && !e->redos &&
-        (merge == e->merge || ((merge == MERGE_STYLE || merge == MERGE_FLIP) && step_at(e, e->undos - 1)->by == merge))) {
+        (merge == e->merge || (by_itself(merge) && step_at(e, e->undos - 1)->by == merge))) {
         e->merge = merge;
         return;
     }
@@ -441,7 +476,10 @@ static void step_begin(chord_edit *e, int slot, int merge)
     s->song = e->now;
     s->slot = (int8_t)slot;
     s->whole = merge == MERGE_LOAD || merge == MERGE_STYLE || merge == MERGE_FLIP;
-    s->by = (uint8_t)(s->whole ? merge : MERGE_NONE);
+    s->by = (uint8_t)(s->whole || by_itself(merge) ? merge : MERGE_NONE);
+    s->feel_style = -1;
+    s->feel_from = s->feel_to = 0;
+    s->tempo_from = s->tempo_to = 0.0f;
     e->merge = merge;
 }
 
@@ -520,6 +558,46 @@ int chord_step_whole(const chord_edit *e, int redo)
     if (redo ? !e->redos : !e->undos)
         return 0;
     return e->step[(e->head + e->undos - (redo ? 0 : 1)) % CHORD_HISTORY].whole;
+}
+
+void chord_step_feel_mark(chord_edit *e, int style, int from, int to)
+{
+    if (!e->undos || e->merge == MERGE_NONE) /* the pick came back to where it began: there is no step */
+        return;
+    chord_step *s = step_at(e, e->undos - 1);
+    if (s->feel_style != style || s->feel_to != from) { /* the first of a run, or changed by hand within it */
+        s->feel_style = (int8_t)style;
+        s->feel_from = (uint8_t)from;
+        s->tempo_from = s->tempo_to = 0.0f; /* and so for the tempo */
+    }
+    s->feel_to = (uint8_t)to;
+}
+
+void chord_step_tempo_mark(chord_edit *e, float from, float to)
+{
+    if (!e->undos || e->merge == MERGE_NONE)
+        return;
+    chord_step *s = step_at(e, e->undos - 1);
+    if (s->tempo_to < from || s->tempo_to > from) /* the first of a run, or changed by hand within it */
+        s->tempo_from = from;
+    s->tempo_to = to;
+}
+
+chord_step *chord_step_next(chord_edit *e, int redo)
+{
+    if (redo ? !e->redos : !e->undos)
+        return NULL;
+    return step_at(e, e->undos - (redo ? 0 : 1));
+}
+
+int chord_step_feel(const chord_edit *e, int redo, int style, int feel)
+{
+    if (style < 0 || (redo ? !e->redos : !e->undos))
+        return feel;
+    const chord_step *s = &e->step[(e->head + e->undos - (redo ? 0 : 1)) % CHORD_HISTORY];
+    if (s->feel_style != style || feel != (redo ? s->feel_from : s->feel_to))
+        return feel;
+    return redo ? s->feel_to : s->feel_from;
 }
 
 /* ---- Placing ---------------------------------------------------------------------------------------- */
@@ -753,6 +831,279 @@ chord_result chord_part(chord_edit *e, int colour)
     return CHORD_DONE;
 }
 
+/* ---- Sections --------------------------------------------------------------------------------------------- */
+
+/* The first chord's mark alone says nothing. */
+static void lone_mark_off(chord_song *s)
+{
+    for (int i = 1; i < s->count; ++i)
+        if (s->chord[i].section)
+            return;
+    s->chord[0].section = 0;
+}
+
+/* The forms one can step to, and how long their parts are to each other: bars of `unit` times `size`. */
+static const struct { char name[5]; uint8_t size[4], unit[3]; } k_forms[] = {
+    { "AABA", { 1, 1, 1, 1 }, { 8, 4 } },  { "ABAB", { 1, 1, 1, 1 }, { 8, 4 } }, { "AAB", { 1, 1, 1 }, { 4, 8 } },
+    { "AB", { 1, 1 }, { 4, 8, 16 } },      { "ABAC", { 1, 1, 1, 1 }, { 8, 4 } }, { "AABB", { 1, 1, 1, 1 }, { 4, 8 } },
+    { "ABC", { 1, 1, 2 }, { 4, 8 } }
+};
+enum { FORMS = (int)(sizeof k_forms / sizeof k_forms[0]) };
+
+typedef struct piece { int from, count, letter; } piece; /* chords, and the mark on the first; 0 = goes on */
+
+static chord_result put_together(const chord_song *base, const piece *p, int n, chord_song *out)
+{
+    int chords = 0, length = 0;
+    for (int i = 0; i < n; ++i) {
+        chords += p[i].count;
+        length += added_up(&base->chord[p[i].from], p[i].count);
+    }
+    if (length > CHORD_LOOP_MAX)
+        return CHORD_LONG;
+    if (chords > CHORD_SLOTS)
+        return CHORD_MANY;
+    *out = *base;
+    memset(out->chord, 0, sizeof out->chord);
+    memset(out->was, 0, sizeof out->was);
+    out->count = (uint8_t)chords;
+    for (int i = 0, at = 0; i < n; at += p[i++].count) {
+        memcpy(&out->chord[at], &base->chord[p[i].from], (size_t)p[i].count * sizeof out->chord[0]);
+        memcpy(&out->was[at], &base->was[p[i].from], (size_t)p[i].count * sizeof out->was[0]);
+        for (int k = 0; k < p[i].count; ++k)
+            out->chord[at + k].section = 0;
+        out->chord[at].section = (uint8_t)p[i].letter;
+    }
+    return CHORD_DONE;
+}
+
+static void marks_off(chord_song *s)
+{
+    for (int i = 0; i < s->count; ++i)
+        s->chord[i].section = 0;
+}
+
+/* The marks of a form on the loop as it is, if it has one of the lengths and chords start where parts do. */
+static int marked_in_place(const chord_song *base, int form, chord_song *out)
+{
+    const int total = added_up(base->chord, base->count);
+    for (int u = 0; u < 3 && k_forms[form].unit[u]; ++u) {
+        int slot = 0, at = 0, from = 0, i = 0;
+        *out = *base;
+        marks_off(out);
+        for (; k_forms[form].name[i]; ++i) {
+            while (slot < base->count && at < from)
+                at += base->chord[slot++].length_16ths;
+            if (slot >= base->count || at != from)
+                break;
+            out->chord[slot].section = (uint8_t)(k_forms[form].name[i] - 'A' + 1);
+            from += 16 * k_forms[form].unit[u] * k_forms[form].size[i];
+        }
+        if (!k_forms[form].name[i] && from == total)
+            return 1;
+    }
+    return 0;
+}
+
+/* A form out of the chords from before the run. A loop without one is A, and B and C begin as copies of it;
+ * with one, each letter is its first statement, and one that is missing begins as A. */
+static chord_result form_make(const chord_song *base, int form, chord_song *out)
+{
+    sc_section s[SC_MAX_SECTIONS];
+    char have[SC_MAX_SECTIONS + 1];
+    piece p[2 * SC_MAX_SECTIONS];
+    const char *name = k_forms[form].name;
+    const int parts = sc_chord_sections(base->chord, base->count, s, NULL), total = added_up(base->chord, base->count);
+    int n = 0;
+    form_letters(base->chord, base->count, have);
+    if (!strcmp(name, have)) {
+        *out = *base;
+        return CHORD_DONE;
+    }
+    if (total % 16)
+        return CHORD_NOT_BARS;
+    if (!parts && total < 16 * SC_SECTION_MIN_BARS)
+        return CHORD_SHORT;
+    for (int i = 0; name[i]; ++i) {
+        const int letter = name[i] - 'A' + 1;
+        piece one = { 0, base->count, letter };
+        int found = 0;
+        for (int want = letter, k; parts && !found && want; want = want == 1 ? 0 : 1) /* its own, or A */
+            for (k = 0; k < parts && !found; ++k)
+                if (s[k].letter == want) {
+                    one = (piece){ s[k].chord, s[k].chords, letter };
+                    found = want;
+                }
+        if (parts && !found)
+            one = (piece){ s[0].chord, s[0].chords, letter };
+        p[n++] = one;
+        for (int again = 1; again < k_forms[form].size[i] && found != letter; ++again) {
+            one.letter = 0; /* made of another part, it is as long as the form has it */
+            p[n++] = one;
+        }
+    }
+    const chord_result r = put_together(base, p, n, out);
+    return r != CHORD_DONE && !parts && marked_in_place(base, form, out) ? CHORD_DONE : r;
+}
+
+/* The next form that can be made. Steps in a run all start from the chords before it, so NONE, which is the one
+ * between the last and the first, leads back to a loop that had none. dir 0: NONE. */
+static chord_result form_step(chord_edit *e, int dir)
+{
+    if (!e->now.count)
+        return CHORD_NO_SLOT;
+    const chord_step *top = e->undos && !e->redos ? step_at(e, e->undos - 1) : NULL;
+    const chord_song base = top && top->by == MERGE_FORM ? top->song : e->now;
+    char had[SC_MAX_SECTIONS + 1], has[SC_MAX_SECTIONS + 1];
+    chord_result why = CHORD_NOTHING;
+    int own = 1, at = 0; /* one marked by hand has a place of its own among them, after the last */
+    form_letters(base.chord, base.count, had);
+    form_letters(e->now.chord, e->now.count, has);
+    for (int i = 0; i < FORMS; ++i) {
+        own = own && strcmp(had, k_forms[i].name) != 0;
+        if (!strcmp(has, k_forms[i].name))
+            at = i + 1;
+    }
+    own = own && had[0];
+    if (own && !at && has[0])
+        at = FORMS + 1;
+    const int places = FORMS + 1 + own;
+    for (int k = 1; k <= places; ++k) {
+        const int to = dir ? ((at + dir * k) % places + places) % places : 0;
+        chord_song s = base;
+        chord_result r = CHORD_DONE;
+        if (to == 0)
+            marks_off(&s);
+        else if (to <= FORMS)
+            r = form_make(&base, to - 1, &s);
+        if (r != CHORD_DONE) {
+            if (why == CHORD_NOTHING || to == 4) /* AB takes the least: what stops it is the reason */
+                why = r;
+            continue;
+        }
+        if (!memcmp(&s, &e->now, sizeof s))
+            continue;
+        if (dir && !to && !had[0] && !has[0]) /* only marks that are no form would go: that is not a step to one */
+            continue;
+        step_begin(e, -1, MERGE_FORM);
+        e->now = s;
+        e->advance = 0;
+        step_end(e);
+        cursor_keep(e);
+        return CHORD_DONE;
+    }
+    return why;
+}
+
+/* Whether a part starts at this chord, and which: nothing, A, B, C. The first chord has a letter while another
+ * has one. */
+static chord_result part_set(chord_edit *e, int slot, int dir, int merge)
+{
+    chord_song s = e->now;
+    const int run = merge == e->merge && e->undos && !e->redos, mark = s.chord[slot].section;
+    int marks = 0, to = 0;
+    for (int i = 0; i < s.count; ++i)
+        marks += i != slot && s.chord[i].section;
+    if (added_up(s.chord, slot) % 16) { /* one that is left from before can go */
+        if (!mark)
+            return CHORD_OFF_BAR;
+    } else if (dir) {
+        to = (mark + dir + SC_SECTION_LETTERS + 1) % (SC_SECTION_LETTERS + 1);
+    }
+    if (!slot && marks && !to)
+        to = dir > 0 ? 1 : dir < 0 ? SC_SECTION_LETTERS : mark;
+    if (to && slot && !s.chord[0].section) {
+        s.chord[0].section = 1;
+        ++marks;
+    }
+    if (to && marks >= SC_MAX_SECTIONS)
+        return CHORD_PARTS;
+    s.chord[slot].section = (uint8_t)to;
+    if (slot && !to && marks == 1) /* only the first chord's is left: as it was before the second came */
+        s.chord[0].section = run ? step_at(e, e->undos - 1)->song.chord[0].section : 0;
+    if (!memcmp(&s, &e->now, sizeof s))
+        return CHORD_NOTHING;
+    step_begin(e, slot, merge);
+    e->now = s;
+    step_end(e);
+    return CHORD_DONE;
+}
+
+/* The part a slot is in, or -1. */
+static int part_at(const sc_section *s, int n, int slot)
+{
+    for (int i = 0; i < n; ++i)
+        if (slot >= s[i].chord && slot < s[i].chord + s[i].chords)
+            return i;
+    return -1;
+}
+
+int chord_part_letter(const chord_edit *e)
+{
+    sc_section s[SC_MAX_SECTIONS];
+    const int n = sc_chord_sections(e->now.chord, e->now.count, s, NULL);
+    const int here = e->on_key ? -1 : part_at(s, n, chord_edit_slot(e));
+    for (int i = 0; here >= 0 && i < n; ++i)
+        if (i != here && s[i].letter == s[here].letter)
+            return s[here].letter;
+    return 0;
+}
+
+chord_result chord_part_copy(chord_edit *e)
+{
+    sc_section s[SC_MAX_SECTIONS];
+    piece p[SC_MAX_SECTIONS];
+    chord_song made;
+    const int slot = e->on_key ? -1 : chord_edit_slot(e);
+    if (slot < 0)
+        return CHORD_NO_SLOT;
+    const int n = sc_chord_sections(e->now.chord, e->now.count, s, NULL), here = part_at(s, n, slot);
+    if (here < 0)
+        return CHORD_NO_FORM;
+    if (!chord_part_letter(e))
+        return CHORD_ONLY;
+    int cursor = slot;
+    for (int i = 0; i < n; ++i) {
+        const sc_section *from = &s[s[i].letter == s[here].letter ? here : i];
+        p[i] = (piece){ from->chord, from->chords, s[i].letter };
+        if (i < here)
+            cursor += p[i].count - s[i].chords;
+    }
+    const chord_result r = put_together(&e->now, p, n, &made);
+    if (r != CHORD_DONE)
+        return r;
+    if (made.count == e->now.count && !memcmp(made.chord, e->now.chord, sizeof made.chord))
+        return CHORD_ALIKE;
+    step_begin(e, slot, MERGE_NONE);
+    e->now = made;
+    e->cursor = cursor;
+    e->advance = 0;
+    step_end(e);
+    return CHORD_DONE;
+}
+
+void chord_form_fault(const chord_edit *e, char *out, size_t cap)
+{
+    sc_form_why why;
+    const chord_song *s = &e->now;
+    int marks = 0, off = 0, at = 0;
+    (void)sc_chord_sections(s->chord, s->count, NULL, &why);
+    for (int i = 0; i < s->count; at += s->chord[i++].length_16ths) {
+        marks += s->chord[i].section != 0;
+        if (s->chord[i].section && at % 16 && !off)
+            off = s->chord[i].section;
+    }
+    out[0] = '\0';
+    if (why == SC_FORM_OFF_BAR)
+        snprintf(out, cap, "PART %c MUST START ON A BAR LINE", 'A' + off - 1);
+    else if (why == SC_FORM_SHORT)
+        snprintf(out, cap, "PARTS NEED 2 BARS OR MORE");
+    else if (why == SC_FORM_LOOP)
+        snprintf(out, cap, "%s", at % 16 ? "A FORM NEEDS WHOLE BARS" : "32 BARS IS THE MOST");
+    else if (why == SC_FORM_COUNT && marks > 1)
+        snprintf(out, cap, "%d PARTS IS THE MOST", SC_MAX_SECTIONS);
+}
+
 /* ---- Whole slots ------------------------------------------------------------------------------------------ */
 
 chord_result chord_delete(chord_edit *e)
@@ -763,11 +1114,16 @@ chord_result chord_delete(chord_edit *e)
     step_begin(e, slot, MERGE_NONE);
     chord_song *s = &e->now;
     const size_t rest = (size_t)(s->count - 1 - slot);
+    const uint8_t mark = s->chord[slot].section;
+    if (mark && rest && !s->chord[slot + 1].section) /* the section starts at the chord after it now */
+        s->chord[slot + 1].section = mark;
     memmove(&s->chord[slot], &s->chord[slot + 1], rest * sizeof s->chord[0]);
     memmove(&s->was[slot], &s->was[slot + 1], rest * sizeof s->was[0]);
     s->count--;
     memset(&s->chord[s->count], 0, sizeof s->chord[0]);
     memset(&s->was[s->count], 0, sizeof s->was[0]);
+    if (mark)
+        lone_mark_off(s);
     e->advance = 0;
     step_end(e);
     cursor_keep(e);
@@ -983,6 +1339,8 @@ static chord_result key_change(chord_edit *e, int dir)
 {
     if (e->column == KEY_BARS)
         return bars_change(e, dir);
+    if (e->column == KEY_FORM)
+        return form_step(e, dir);
     step_begin(e, -1, e->column ? MERGE_MODE : MERGE_KEY);
     if (e->column)
         e->now.key_mode = (uint8_t)wrap(e->now.key_mode + dir, SC_MODE_COUNT);
@@ -1068,6 +1426,8 @@ static chord_result cell_set(chord_edit *e, int dir)
         return CHORD_NO_SLOT;
     sc_chord c = e->now.chord[slot];
     const int merge = MERGE_CELL + slot * COL_COUNT + e->column;
+    if (e->column == COL_PART)
+        return part_set(e, slot, dir, merge);
     if (e->column == COL_LENGTH) {
         const int on = merge == e->merge && e->undos && !e->redos;
         const sc_chord *home = on ? &step_at(e, e->undos - 1)->song.chord[slot] : &c;
@@ -1099,7 +1459,7 @@ chord_result chord_detail_change(chord_edit *e, int dir)
 
 chord_result chord_detail_reset(chord_edit *e)
 {
-    return e->on_key ? CHORD_NOTHING : cell_set(e, 0);
+    return !e->on_key ? cell_set(e, 0) : e->column == KEY_FORM ? form_step(e, 0) : CHORD_NOTHING;
 }
 
 chord_result chord_detail_half(chord_edit *e, int dir)
@@ -1140,6 +1500,7 @@ chord_result chord_detail_copy(chord_edit *e)
     memmove(&s->chord[slot + 1], &s->chord[slot], rest * sizeof s->chord[0]);
     memmove(&s->was[slot + 1], &s->was[slot], rest * sizeof s->was[0]);
     s->count++;
+    s->chord[slot + 1].section = 0; /* it goes on */
     e->cursor = slot + 1;
     e->advance = 1;
     step_end(e);
@@ -1148,9 +1509,10 @@ chord_result chord_detail_copy(chord_edit *e)
 
 const char *chord_column_name(int row, int column)
 {
-    static const char *const name[COL_COUNT] = { "ROOT", "TRIAD", "7TH", "ADD", "5TH", "BASS", "LENGTH" };
+    static const char *const name[COL_COUNT] = { "ROOT", "TRIAD", "7TH", "ADD", "5TH", "BASS", "LEN", "PART" };
+    static const char *const line[CHORD_KEY_COLS] = { "KEY", "MODE", "BARS", "FORM" };
     if (row < 0)
-        return column == KEY_BARS ? "BARS" : column ? "MODE" : "KEY";
+        return column >= 0 && column < CHORD_KEY_COLS ? line[column] : "";
     return column >= 0 && column < COL_COUNT ? name[column] : "";
 }
 
@@ -1163,11 +1525,21 @@ void chord_detail_text(const chord_edit *e, int row, int column, char *out, size
     char name[SC_SYMBOL_MAX];
     const char *text = "";
     sc_slot f;
-    if (row < 0 && column == KEY_BARS) { /* "4", or "4 + 2 beats" */
+    if (row < 0 && column == KEY_BARS) { /* "4", or "4 1/2" */
         const int n = chord_edit_bars16(e);
-        char more[16];
-        bars_text(n % 16, more, sizeof more);
-        snprintf(out, cap, "%d%s%s", n / 16, n % 16 ? " + " : "", n % 16 ? more : "");
+        char more[16] = "";
+        if (n % 16)
+            fraction(n % 16, more, sizeof more);
+        if (n / 16 || !n)
+            snprintf(out, cap, "%d%s%s", n / 16, more[0] ? " " : "", more);
+        else
+            snprintf(out, cap, "%s", more);
+        return;
+    }
+    if (row < 0 && column == KEY_FORM) {
+        char form[SC_MAX_SECTIONS + 1];
+        form_letters(e->now.chord, e->now.count, form);
+        snprintf(out, cap, "%s", form[0] ? form : "NONE");
         return;
     }
     if (row < 0) {
@@ -1210,6 +1582,10 @@ void chord_detail_text(const chord_edit *e, int row, int column, char *out, size
     }
     case COL_LENGTH:
         length_text(c->length_16ths, name, sizeof name);
+        text = name;
+        break;
+    case COL_PART:
+        snprintf(name, sizeof name, "%c", c->section && c->section <= SC_SECTION_LETTERS ? 'A' + c->section - 1 : '-');
         text = name;
         break;
     default:

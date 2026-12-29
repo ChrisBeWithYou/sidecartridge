@@ -97,6 +97,15 @@ void sc__ui_note(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, uint16
     (void)sc_ui_ring_push(e->ui_ring, &ev);
 }
 
+void sc__ui_chord(sc_engine *e, uint8_t type, uint8_t seat, uint8_t pitch, const sc_arp *arp,
+                  uint16_t velocity, int64_t frame, uint8_t flags)
+{
+    if (!arp->count)
+        sc__ui_note(e, type, seat, pitch, velocity, frame, flags);
+    for (int i = 0; i < arp->count && i < SC_ARP_NOTES; ++i)
+        sc__ui_note(e, type, seat, (uint8_t)(pitch + arp->semi[i]), velocity, frame, flags);
+}
+
 void sc__ui_live(sc_engine *e, uint8_t type, uint8_t seat, bool on, int64_t frame, uint8_t flags)
 {
     if (!e->ui_ring)

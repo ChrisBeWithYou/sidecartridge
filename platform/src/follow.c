@@ -5,6 +5,8 @@
 
 void follow_mine(follow *f) { f->on = 0; }
 
+void follow_tempo(follow *f, float tempo) { f->tempo = tempo; }
+
 void follow_look(follow *f, const chord_edit *e, float tempo)
 {
     const chord_song *a = &f->chords, *b = &e->now;
@@ -27,11 +29,16 @@ int follow_style(follow *f, int style, int feel, int next, chord_edit *e, float 
     return 1;
 }
 
-void follow_start(follow *f, int style, int feel, int next, chord_edit *e, float *tempo)
+void follow_given(follow *f, const chord_edit *e, float tempo)
 {
     f->on = 1;
     f->chords = e->now;
-    f->tempo = *tempo;
+    f->tempo = tempo;
+}
+
+void follow_start(follow *f, int style, int feel, int next, chord_edit *e, float *tempo)
+{
+    follow_given(f, e, *tempo);
     follow_style(f, style, feel, next, e, tempo);
     e->undos = e->redos = 0; /* that is how it begins */
 }

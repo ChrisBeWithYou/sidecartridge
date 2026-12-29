@@ -20,6 +20,7 @@ typedef enum {
     CTX_SONGS, CTX_LIST, /* the sheets with the saved songs and with the progressions (song_sheet.h) */
     CTX_DELETE, CTX_NAME, /* and those with the question and with the name */
     CTX_SWITCH, /* the EFFECTS row pointing at its switch and not at an amount */
+    CTX_STYLE_ONE, /* the STYLE row where there is no other feel to go to: without a style */
     CTX_PRINT_FX, /* the Print page while it is about the effect hits, which it can play */
     CTX_PRINTING, /* until its end is heard; after that any button leaves its screen */
     CTX_TITLE,
@@ -32,9 +33,11 @@ typedef enum {
     ACT_SCREEN, ACT_STAGE, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
     ACT_PICKER, ACT_PRINT,           /* opens this page over the Stage, or closes it */
     ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT,
-    ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
+    ACT_SOUND, ACT_FAMILY_PREV, ACT_FAMILY_NEXT, ACT_CHIP, ACT_STYLE_SOUND,
     ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
     ACT_BUSIER, ACT_CALMER,          /* how much the band plays, on the STYLE row */
+    ACT_STYLES_PREV, ACT_STYLES_NEXT, /* there too: another family of styles */
+    ACT_FEEL,                        /* and the style's next feel */
     ACT_OCTAVE,                      /* works while it is held (melody.h) */
     ACT_WRITE,                       /* between the Stage and the Chords screen */
     ACT_GO_UP, ACT_GO_DOWN, ACT_GO_LEFT, ACT_GO_RIGHT, ACT_ERASE, /* on a song sheet */
@@ -50,7 +53,7 @@ typedef enum {
     ACT_FREEZE,                      /* the melody follows the chord, or keeps the key's scale (melody.h) */
     /* the Chords screen; ui_state.gesture says which button and what was held with it */
     ACT_PLACE, ACT_SLOT, ACT_PART, ACT_BANK, ACT_DELETE, ACT_UNDO, ACT_REDO,
-    ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
+    ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_COPY_PART, ACT_KEY_LINE,
     ACT_HEAR,                        /* plays the effect hits, or stops them (hear_fx.h) */
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
     ACT_PRINT_STOP,                  /* ends a live print, or leaves its last screen */
@@ -75,7 +78,7 @@ typedef enum {
 /* For ui_binding.hold: any one of the four directions. */
 #define HOLD_DPAD (BTN_COUNT + 1)
 
-typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND, ALT_FROZEN, ALT_HEARING } binding_alt;
+typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND, ALT_FROZEN, ALT_HEARING, ALT_PART } binding_alt;
 
 typedef struct ui_binding {
     uint32_t    where;   /* a bit per binding_context */
@@ -108,7 +111,8 @@ const ui_binding *binding_layer(int ctx, int with, int n);
 /* The i-th entry of a context that has something to show, or NULL past the last. */
 const ui_binding *binding_shown(int ctx, int i);
 /* band: bit 0, there is a style; bit 1, the melody's scale is frozen; bit 2, the effect hits are
- * being played. */
+ * being played; bits 3 and 4, the letter of the part the cursor is in, 1 to 3. */
+#define BAND_PART(letter) ((letter) << 3)
 const char *binding_label(const ui_binding *b, int playing, int band);
 /* The keys in words, for the debug readout: "L1", "hold Select", "Select+Up". */
 void binding_keys(const ui_binding *b, char *out, size_t cap);

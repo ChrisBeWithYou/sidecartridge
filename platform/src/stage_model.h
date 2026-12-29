@@ -106,6 +106,21 @@ typedef struct stage_position {
  * early by it, like the band plays it. */
 void stage_position_at(const sc_song *song, double tick, stage_position *out);
 
+/* The form of a song, for the strip of letters. It stands under the style and the tempo; FROM THE NEXT BAR
+ * comes under it, and the volume meter (volume.h) begins below both. */
+#define STAGE_FORM_Y 112
+#define STAGE_FORM_H 18
+typedef struct stage_form {
+    int    count;        /* sections, 0 = no form */
+    char   letter[SC_MAX_SECTIONS];
+    int    now;          /* the section of this bar */
+    int    next;         /* the one after it, in its last bar; else -1 */
+    double beat;         /* how much of the beat is over, 0..1 */
+} stage_form;
+
+/* At `tick`, as above. Sections change on the bar line, also where the first chord is pushed. */
+void stage_form_at(const sc_song *song, double tick, stage_form *out);
+
 /* Splits a chord symbol for display: root with its accidental, the rest, and the slash
  * bass including the slash. Buffers of SC_SYMBOL_MAX. */
 void stage_split_symbol(const char *sym, char root[SC_SYMBOL_MAX], char rest[SC_SYMBOL_MAX],

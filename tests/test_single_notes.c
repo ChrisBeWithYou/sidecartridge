@@ -368,6 +368,20 @@ static void check_player(uint8_t kind)
     CHECK(!same(&b, &other));
     free(b.x);
     free(other.x);
+    if (kind == SC_SHOTS_LEAD_NOTES) { /* an effect does not: it would get the chords' place and ensemble */
+        o.hardware = 1;
+        b = print_of(&t, &o, SC_SHOTS_EFFECTS, &q);
+        o.seats[SC_SEAT_CHORDS].echo = o.seats[SC_SEAT_CHORDS].room = 0;
+        o.seats[SC_SEAT_CHORDS].level *= 0.5f;
+        other = print_of(&t, &o, SC_SHOTS_EFFECTS, &q);
+        CHECK(b.n > 0 && same(&b, &other));
+        bool middle = true;
+        for (size_t i = 0; i < b.n; ++i)
+            middle = middle && b.x[2 * i] == b.x[2 * i + 1];
+        CHECK(middle);
+        free(b.x);
+        free(other.x);
+    }
 
     o = s; /* nobody anywhere: the engine's own lead */
     for (int i = 0; i < SC_MAX_SEATS; ++i)

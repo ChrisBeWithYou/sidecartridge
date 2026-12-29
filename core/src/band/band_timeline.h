@@ -18,6 +18,8 @@
 
 #include "sc/sc.h"
 
+#include <stdbool.h>
+
 #define SC_BAND_MAX_WINDOWS (SC_MAX_CHORDS + 1)
 
 enum {
@@ -37,6 +39,9 @@ typedef struct sc_band_window {
 typedef struct sc_band_timeline {
     int32_t total_ticks;          /* one silent bar for an empty song (count 0) */
     int32_t count;
+    bool    same;                 /* the same chord in every bar, a window a bar, no pushes: a held one
+                                     (sc_band_plan_build_same). A bar that starts as an earlier one did
+                                     then comes to the same, and is copied from it */
     sc_band_window win[SC_BAND_MAX_WINDOWS];
 } sc_band_timeline;
 

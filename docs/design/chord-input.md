@@ -158,6 +158,19 @@ part's richness adds notes.
   makes every chord twice as long, South + Down half. It is exact or it is not done: a chord with an
   odd number of 16ths refuses the half and is named. Pushes stay as they are, so the other way always
   gives back what there was. One press is one undo step.
+- **FORM**, the fourth field of that line: NONE, AABA, ABAB, AAB, AB, ABAC, AABB, ABC, or the letters of one made by hand.
+  A loop without a form becomes A and is written out for every part, B and C too, to be written over; where
+  that would pass 32 bars or 32 chords, a loop that already has the length of the form gets its marks where it
+  stands, and else the form is passed over. With a form there already, each letter is its first statement and a letter
+  that is new begins as A. All steps in a run start from the chords before the run, so NONE after it leads
+  back to them, and the run is one undo step. East is NONE at once.
+- **PART**, the last column: a part starts at this chord, A, B or C. Only where a bar starts, 2 bars or more to a part, 8
+  parts at most. The first chord becomes A with the first mark. An edit may break a form (a part inside a bar,
+  a loop that is no longer whole bars): the marks stay, faint on the slots, a line says what is wrong, and the band
+  plays without a form until it is put right.
+- **Select + North** copies the part the cursor is in over the others of its letter: chords, lengths, pushes and top
+  notes, one undo step. Otherwise a change in one A changes only that A; the letter of one that is not as the first
+  has a prime.
 
 Open the detail view by tapping Select. It opens on the cursor slot. Tap Select again to leave,
 with the cursor on the last edited slot. Inside it, the D-pad moves between rows (slots) and

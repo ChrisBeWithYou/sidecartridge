@@ -51,7 +51,7 @@ LOAD appear once there are saved songs.
 | R1 (hold) + Select | Freeze the melody: the buttons play the scale of the key in a row, the same over every chord. Again: back to the notes of each chord |
 | R2 | Drum fill to the next bar; hold for more |
 | Select + L1 | Everyone back in, no fill |
-| D-pad Up / Down | Tempo, in steps of 5 BPM |
+| D-pad Up / Down | Tempo, 1 BPM a press; hold to run. The number changes at once, the band from the next bar |
 | D-pad Left / Right | How busy the band is: sparse, groove, full |
 | Face buttons | Notes of the first chord, while held |
 | Select + Start | New take of the same chords |
@@ -93,6 +93,8 @@ melody and fills work here as on the Stage.
 | CHIP | Left / Right | Another chip for the whole band |
 | STYLE | Left / Right | Another style, with its sounds; hold to keep going |
 | STYLE | South / North | Busier / calmer |
+| STYLE | West | The next feel of the style, over the same chords |
+| STYLE | L2 / R2 | The family of styles before / after |
 | CHORDS | Left / Right | Your own chords, then the progressions of the style |
 | CHORDS | South | The list of all chords |
 | CHORDS | North | Chords screen |
@@ -100,12 +102,12 @@ melody and fills work here as on the Stage.
 | PLAYERS | Left / Right | Pick a chair |
 | PLAYERS | South / North | Who sits there, or nobody |
 | PLAYERS | West | Next sound; hold to keep going |
-| PLAYERS | L2 (tap) | Next family of sounds |
+| PLAYERS | L2 (tap) / R2 | The family of sounds before / after |
 | PLAYERS | L2 (hold) | Another chip for this player alone |
 | PLAYERS | Select + West | Back to the style's sound, on the band's chip |
-| EFFECTS | Left / Right | SPACE, TONE or RAW CHIP |
+| EFFECTS | Left / Right | SPACE, TONE, PUMP or RAW CHIP |
 | EFFECTS | South / North | More / less; RAW CHIP on / off |
-| EFFECTS | West | SPACE and TONE as the style has them |
+| EFFECTS | West | SPACE, TONE and PUMP as the style has them |
 
 A sound you picked stays when the chip changes: the new chip plays the same instrument, or the
 nearest one it has.
@@ -153,6 +155,10 @@ Select + Start and help are the same too.
 L1 and R1 work here as on the Chords screen.
 
 On BARS, South + Up makes the whole loop twice as long and South + Down half as long.
+
+FORM, beside it, gives the loop sections: AABA, ABAB, AAB and so on. A loop without a form becomes A and is
+written out for every section, to be changed where you like. The last column of the chords, PART, says that a section
+starts at this chord. Select + North copies a section over the others with its letter.
 
 ## Lists and names
 
@@ -202,7 +208,7 @@ unless `midi_audio_devices = 1` is set.
 
 | Row | Choices |
 |---|---|
-| WHAT | Loop, chops, session, drum hits, chord hits, effect hits, lead notes, chord notes |
+| WHAT | Loop, chops, session, drum hits, percussion, chord hits, effect hits, lead notes, chord notes |
 | AS | For hits and lead notes: separate files in a folder, or one file of equal slices (two for effect hits: the short ones, then the riser and the fall) |
 | LOOPS | 1, 2, 4 or 8 |
 | SLICES | 4, 8, 16 or 32 |

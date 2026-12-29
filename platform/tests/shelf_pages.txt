@@ -1,11 +1,10 @@
-# The shelf of sounds on the PLAYERS row, on several chips.
-#   sidecartridge --screen stage --script shelf_pages.txt
+# The shelf of sounds on the PLAYERS row, on several chips: West, and L2 and R2 from family to family.
+#   sidecartridge --screen stage --style blues --script shelf_pages.txt
 100 Start
 400 L1
 500 Right
 550 Right
 700 Down
-900 Right
 1100 Down
 1200 Down
 4600 shot shelf-01-style-sound.bmp
@@ -17,21 +16,22 @@
 11600 shot shelf-03-in-family.bmp
 11700 L2
 11900 L2
+12100 R2
 15200 shot shelf-04-other-family.bmp
 15300 Select+
 15400 West
 15500 Select-
 18800 shot shelf-05-back.bmp
 18900 Right
-19000 L2
-19100 L2
+19000 R2
+19100 R2
 22400 shot shelf-06-second-chair.bmp
 22500 Right
 22800 shot shelf-07-drums.bmp
 22900 West
 23000 West
 26100 shot shelf-08-drums-kit.bmp
-26200 L2
+26200 R2
 26300 shot shelf-09-drums-one-family.bmp
 26400 Right
 26500 L2

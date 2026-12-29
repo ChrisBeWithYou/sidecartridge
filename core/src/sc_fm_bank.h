@@ -335,7 +335,14 @@ static const fm_patch k_bank[SC_VOICE_BANK_COUNT] = {
         { 3.0f, 0.0f, 0.0f, 0.55f, 0.4f, 0.5f, 60.0f, 0.12f, 0.6f, 28.0f },
         { 1.0f, -3.0f, -4.0f, 0.5096f, 0.0f, 0.5f, 223.0f, 0.35f, 0.6f, 28.0f },
         { 1.0f, 0.0f, 0.0f, 0.8f, 0.35f, 0.5f, 150.0f, 0.12f, 1.0f, 28.0f },
-        { 1.0f, 3.0f, 4.0f, 0.4126f, 0.0f, 0.5f, 223.0f, 0.35f, 0.6f, 28.0f } } }
+        { 1.0f, 3.0f, 4.0f, 0.4126f, 0.0f, 0.5f, 223.0f, 0.35f, 0.6f, 28.0f } } },
+    /* Chord arp: a whole chord out of one hollow voice, steady enough to flicker evenly. */
+    [SC_VOICE_INDEX(SC_VOICE_ARP_CHORD)] = {
+        ALG_PAIRS, 0, 60, 0.08f, 0.3f, 1.5f, 0.0f, 0.3f, 0.0f, 0.2f, 0.0f, 0.0f, 1.0f, {
+        { 2.0f, 0.0f, 0.0f, 0.24f, 0.4f, 1.0f, 260.0f, 0.7f, 0.0f, 22.0f },
+        { 1.0f, 0.0f, 0.0f, 0.3334f, 0.0f, 2.0f, 600.0f, 0.85f, 2.5f, 22.0f },
+        { 1.0f, 0.0f, 0.0f, 0.16f, 0.4f, 1.0f, 200.0f, 0.6f, 0.0f, 22.0f },
+        { 1.0f, 2.0f, 5.0f, 0.1818f, 0.0f, 2.0f, 600.0f, 0.8f, 2.5f, 22.0f } } }
 };
 
 /* What makes a signature sound of a patch (fm_more). */

@@ -529,13 +529,6 @@ static void test_chips(void)
 static void test_rest(void)
 {
     title_state s = begun(MOTION_FULL, 3);
-    uint32_t held = 0;
-    CHECK(title_notes(&s, 1281.0) == 0 && title_notes(&s, 1282.0) == 1 && title_notes(&s, 1350.0) == 3);
-    CHECK(title_notes(&s, 1470.0) == 12 && title_notes(&s, 1583.0) == 0);
-    title_button(&s, BTN_SOUTH, 1, 1350.0, &held);
-    CHECK(title_notes(&s, 1350.0) == 0);
-
-    s = begun(MOTION_FULL, 3);
     for (int i = 0; i < 40; ++i)
         title_cost(&s, i % TITLE_SLOW_FRAMES == 0 ? 3.0 : 20.0, 14.0);
     CHECK(!s.slow);
