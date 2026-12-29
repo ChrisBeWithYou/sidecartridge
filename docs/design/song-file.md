@@ -88,7 +88,7 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 | Version | New |
 |---|---|
 | 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept. `melody-frozen`. A file without it has the melody buttons follow the chord |
-| 1.2 | `plain-drummer`. A file without it has the full drummer |
+| 1.2 | `plain-drummer`. A file without it has the full drummer, or none if it says `drummer = no` |
 | 1.3 | `arp-rate`. A file without it has the chip's own speed, which matters only to a seat whose chords come from one voice. Also `pump`, `pump-release`, `pump-every-beat`, the seats' `pump` and `swell-...`, `drag-least` and `drag-most`, and the band's `set-pump`. A file without them has no pump, no swell and no drag, and nobody has set PUMP by hand |
 | 1.4 | `style-fills`. A file without it has the general fills everywhere, also in a style that has fills of its own by now, so an older song keeps its drummer. A new song in the application has it on |
 | 1.5 | `form`, in `[chords]` and `[kept-chords]`. A file without it has no form. An older build skips the line with a warning and plays the same loop without its sections |

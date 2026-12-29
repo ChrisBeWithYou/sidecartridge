@@ -94,6 +94,7 @@ melody and fills work here as on the Stage.
 | STYLE | Left / Right | Another style, with its sounds; hold to keep going |
 | STYLE | South / North | Busier / calmer |
 | STYLE | West | The next feel of the style, over the same chords |
+| STYLE | L2 / R2 | The family of styles before / after |
 | CHORDS | Left / Right | Your own chords, then the progressions of the style |
 | CHORDS | South | The list of all chords |
 | CHORDS | North | Chords screen |
@@ -101,7 +102,7 @@ melody and fills work here as on the Stage.
 | PLAYERS | Left / Right | Pick a chair |
 | PLAYERS | South / North | Who sits there, or nobody |
 | PLAYERS | West | Next sound; hold to keep going |
-| PLAYERS | L2 (tap) | Next family of sounds |
+| PLAYERS | L2 (tap) / R2 | The family of sounds before / after |
 | PLAYERS | L2 (hold) | Another chip for this player alone |
 | PLAYERS | Select + West | Back to the style's sound, on the band's chip |
 | EFFECTS | Left / Right | SPACE, TONE, PUMP or RAW CHIP |
@@ -203,12 +204,12 @@ unless `midi_audio_devices = 1` is set.
 | East, or R1 (tap) | Close the page |
 | L1 (tap) | Band page |
 | West | With effect hits chosen: play them one after another. Any button stops |
-| Start during a live print | Stop it. Hold R1 and play: the melody is in the print. The other buttons do nothing |
+| Start during a live print | Stop it. Hold R1 and play: the melody is in the print, with L1, L2 and Select as on the Stage. The other buttons do nothing |
 
 | Row | Choices |
 |---|---|
 | WHAT | Loop, chops, session, drum hits, percussion, chord hits, effect hits, lead notes, chord notes |
-| AS | For one-shots: separate files in a folder, or one file of equal slices |
+| AS | For hits and lead notes: separate files in a folder, or one file of equal slices (two for effect hits: the short ones, then the riser and the fall) |
 | LOOPS | 1, 2, 4 or 8 |
 | SLICES | 4, 8, 16 or 32 |
 | TAKES | 2, 4, 8 or 16 |

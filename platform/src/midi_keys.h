@@ -25,6 +25,7 @@ typedef struct midi_hand { /* one keyboard */
     uint16_t keyboard;       /* 0 = free */
     uint8_t  pedal;
     uint64_t down;           /* chord keys, a bit each */
+    uint64_t struck;         /* those struck since the wait began, let go or not */
     uint64_t kept;           /* let go while the pedal was down */
 } midi_hand;
 
@@ -32,8 +33,7 @@ typedef struct midi_keys {
     midi_voice voice[MIDI_MELODY];
     midi_hand  hand[MIDI_KEYBOARDS];
     uint32_t   order;
-    uint64_t   struck;       /* chord keys struck since the wait began, let go or not */
-    uint64_t   first_us;     /* when the first of them was: that is when the chord was played */
+    uint64_t   first_us;     /* when the first key of the wait was struck: that is when the chord was played */
     uint64_t   newest_us;    /* and the last */
     uint8_t    waiting;      /* for the hand to settle */
     uint8_t    alive;        /* a chord was reported and is not over */
