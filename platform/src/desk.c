@@ -23,12 +23,26 @@ int desk_post(desk *d, const sc_cmd *c)
 {
     int ok = 1;
     desk_lock(d);
-    if (d->audio && !sc_engine_post(d->audio->engine, c)) {
+    if (d->audio && !late_post(&d->late, d->audio->engine, c)) {
         ++d->failures;
         ok = 0;
     }
     desk_unlock(d);
     return ok;
+}
+
+uint32_t desk_failures(desk *d)
+{
+    desk_lock(d);
+    const uint32_t n = d->failures;
+    desk_unlock(d);
+    return n;
+}
+
+static void flush(desk *d)
+{
+    if (d->audio)
+        late_flush(&d->late, d->audio->engine);
 }
 
 static desk_line *add_line(desk *d)
@@ -71,7 +85,38 @@ static int button_sounds(const desk *d, uint8_t seat, uint8_t pitch)
     for (int i = 0; i < MELODY_SLOTS; ++i)
         if (d->buttons->on[i] && d->buttons->seat[i] == seat && d->buttons->pitch[i] == pitch)
             return 1;
+    for (int i = 0; i < DESK_FACES; ++i)
+        if (d->face[i].on && d->face[i].seat == seat && d->face[i].pitch == pitch)
+            return 1;
     return 0;
+}
+
+int desk_holds(const desk *d, uint8_t seat, uint8_t pitch)
+{
+    return button_sounds(d, seat, pitch) || midi_keys_sounds(&d->keys, seat, pitch);
+}
+
+void desk_face_off(desk *d, int i, uint64_t t_us)
+{
+    desk_lock(d);
+    desk_face_note *f = &d->face[i];
+    if (f->on) {
+        f->on = 0;
+        if (!desk_holds(d, f->seat, f->pitch))
+            desk_note(d, 0, f->seat, f->pitch, 0, t_us);
+    }
+    desk_unlock(d);
+}
+
+void desk_face_on(desk *d, int i, uint8_t seat, uint8_t pitch, uint16_t velocity, uint64_t t_us)
+{
+    desk_lock(d);
+    desk_face_off(d, i, t_us);
+    d->face[i].on = 1;
+    d->face[i].seat = seat;
+    d->face[i].pitch = pitch;
+    desk_note(d, 1, seat, pitch, velocity, t_us);
+    desk_unlock(d);
 }
 
 static void chord_check(desk *d, uint64_t now_us)
@@ -124,6 +169,7 @@ uint64_t desk_tick(void *desk_, uint64_t now_us)
 {
     desk *d = desk_;
     desk_lock(d);
+    flush(d);
     chord_check(d, now_us);
     const uint64_t due = chord_hand_due(&d->hand, &d->keys, &d->scene.beat);
     desk_unlock(d);
@@ -143,6 +189,7 @@ void desk_set_scene(desk *d, const desk_scene *s)
 {
     desk_lock(d);
     d->scene = *s;
+    flush(d);
     desk_unlock(d);
 }
 

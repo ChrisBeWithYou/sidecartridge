@@ -26,7 +26,7 @@ SRC="$ROOT"
 DOCKERFILES="$ROOT/tools/ci"
 case "$(uname -s)" in
   MINGW*|MSYS*|CYGWIN*)
-    SRC="$(cd "$ROOT" && pwd -W)"   # Windows path for Docker Desktop
+    SRC="$(cygpath -am "$ROOT")"    # Windows path for Docker Desktop
     DOCKERFILES="$SRC/tools/ci"
     export MSYS_NO_PATHCONV=1       # stop Git Bash rewriting /src
     ;;

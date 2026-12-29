@@ -734,6 +734,11 @@ def check_parts(w: str, f: dict, comp: dict, rep: Report) -> None:
         rep.error(w, f"drummer {f['drummer']!r}: out, or leave it away")
 
 
+def fastest(f: dict) -> int:
+    """Of today's tempos and the next ones: a groove has to be playable in both."""
+    return max(f["bpm"][2], f.get("bpmNext", f["bpm"])[2])
+
+
 def same_band(st: str, rows: list, s, arr: dict, rep: Report) -> None:
     """Without the drummer a feel is its chords and its bass: names two feels that share both."""
     recipes = {**arr, **s.recipes}
@@ -845,7 +850,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             for a, b, c in (f["bpm"], f.get("bpmNext", f["bpm"])):
                 if not 40 <= a < b < c <= 240:
                     rep.error(w, f"tempo {[a, b, c]}")
-            hi = max(hi, f.get("bpmNext", f["bpm"])[2])
+            hi = fastest(f)
             if not 50 <= f["swing"] <= 67 or f["grid"] not in (8, 16):
                 rep.error(w, f"swing {f['swing']} on {f['grid']}")
             lean, bounds = f["lean"], ((-5, 15), (-2, 2), (0, 16), (0, 8), (-6, 8))
@@ -970,7 +975,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             rep.error(st, f"{gid} is not a groove for the plain drummer alone")
         used.add(gid)
         s.users.setdefault(gid, []).extend((st, f) for f in s.feels[st])
-        high[gid] = max(f["bpm"][2] for f in s.feels[st])
+        high[gid] = max(fastest(f) for f in s.feels[st])
         if s.grooves[gid].pre_swung:
             rep.error(st, f"{gid} is on triplets; the plain drummer plays under every feel")
         for f in s.feels[st]: # its kicks need no bass under them: nothing is anchored
@@ -985,7 +990,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             continue
         used.add(gid)
         s.users.setdefault(gid, []).append((st, f))
-        high[gid] = f["bpm"][2]
+        high[gid] = fastest(f)
         if s.grooves[gid].pre_swung and (f["swing"], f["grid"]) != (67, 8):
             rep.error(f"{st}:{fid}", f"{gid} is on triplets, the feel is not")
     for gid in s.grooves:

@@ -385,6 +385,19 @@ static void check_others(void)
     }
     CHECK(seen > 3);
     drop(a);
+
+    /* Let go just before that song comes in, when it is in the queue already: over at that bar line. A stab
+     * that has not been heard yet still gets its bar. */
+    static const struct { int64_t on, off, want_off; } g[] = {
+        { BEAT, BAR - MS(20), BAR }, { BEAT, BAR - 1, BAR }, { BAR - MS(70), BAR - MS(20), 2 * BAR },
+    };
+    for (i = 0; i < 3; ++i) {
+        const sc_cmd q[3] = { of_song(BEAT / 2, &other), hold(&s, g[i].on, 0, 3, 20), let_go(g[i].off) };
+        a = play(&s, q, 3, 4 * BAR, 256);
+        CHECK_MSG(change(a, 0, 0) == g[i].want_off, "case %d: let go at beat %.3f", i, (double)change(a, 0, 0) / BEAT);
+        CHECK(a->st.song_serial == 2 && !a->st.chord_heard);
+        drop(a);
+    }
 }
 
 /* A stamped note sounds on its frame; one from the past or far ahead sounds at once. */

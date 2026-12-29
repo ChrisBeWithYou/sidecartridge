@@ -128,6 +128,7 @@ add_executable(sidecartridge
   src/midi_ports.c
   src/midi_in.c
   src/chord_hand.c
+  src/late_cmds.c
   src/desk.c)
 
 # MIDI keyboards: one reader per system, and none where there is no reader yet.
@@ -284,6 +285,12 @@ if(SC_BUILD_TESTS)
   target_include_directories(test_midi PRIVATE src)
   target_link_libraries(test_midi PRIVATE sc_warnings)
   add_test(NAME test_midi COMMAND test_midi)
+
+  # What waits when the engine's queue is full: notes still end. No SDL.
+  add_executable(test_late_cmds tests/test_late_cmds.c src/late_cmds.c)
+  target_include_directories(test_late_cmds PRIVATE src)
+  target_link_libraries(test_late_cmds PRIVATE sc_core sc_warnings)
+  add_test(NAME test_late_cmds COMMAND test_late_cmds)
 
   # When a chord held on the low keys is read, and what replaces what. No SDL.
   add_executable(test_chord_hand tests/test_chord_hand.c src/chord_hand.c src/midi_keys.c)
