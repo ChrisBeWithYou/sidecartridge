@@ -39,10 +39,14 @@ typedef struct desk_scene {
     hand_beat beat;
 } desk_scene;
 
+#define DESK_FACES 4
+typedef struct desk_face_note { uint8_t on, seat, pitch; } desk_face_note;
+
 typedef struct desk {
     SDL_mutex   *lock;
     audio_state *audio;   /* NULL: nothing is posted */
     melody_hold *buttons; /* what the buttons hold of the melody */
+    desk_face_note face[DESK_FACES]; /* and the notes of the face buttons without it */
     uint32_t     failures; /* commands lost; read it with desk_failures() */
     late_cmds    late;     /* what waits for room in the engine's queue */
 
@@ -66,6 +70,11 @@ int  desk_post(desk *d, const sc_cmd *c);
 uint32_t desk_failures(desk *d);
 /* A melody note of a button pressed or let go at t_us. */
 void desk_note(desk *d, int on, uint8_t seat, uint8_t pitch, uint16_t velocity, uint64_t t_us);
+/* A face button's own note: begins it, or ends the one it began. */
+void desk_face_on(desk *d, int i, uint8_t seat, uint8_t pitch, uint16_t velocity, uint64_t t_us);
+void desk_face_off(desk *d, int i, uint64_t t_us);
+/* Whether a button or a key still holds this note: it is ended by the last one that lets go. */
+int  desk_holds(const desk *d, uint8_t seat, uint8_t pitch);
 
 /* On the keyboards' thread (midi_in.h): an event, and a look at the clock. The latter returns when it
  * wants to be called again, 0 = after the next event. */

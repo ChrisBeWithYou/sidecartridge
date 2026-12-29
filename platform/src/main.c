@@ -104,8 +104,6 @@ typedef struct app {
     int           transport_playing;
     int           test_mode;
     uint8_t       chord_notes[4]; /* South, West, North, East */
-    uint8_t       chord_seat[4];  /* seat each held note was sent to */
-    uint8_t       chord_on[4];    /* a note was started by this face button */
     melody_hold   melody;         /* notes held with R1 */
     midi_in       midi;
     desk          desk;           /* every command goes through it */
@@ -581,7 +579,7 @@ static void melody_down(app *a, int button, uint64_t t_us)
                    ui_octave(&a->ui), &map);
     desk_lock(&a->desk); /* keyboards play the same instrument */
     if (melody_press(&a->melody, slot, a->lead, map.pitch[slot], &end) &&
-        !midi_keys_sounds(&a->desk.keys, end.seat, end.pitch))
+        !desk_holds(&a->desk, end.seat, end.pitch))
         post_played(a, SC_CMD_NOTE_OFF, end.seat, end.pitch, t_us);
     post_played(a, SC_CMD_NOTE_ON, a->lead, map.pitch[slot], t_us);
     desk_unlock(&a->desk);
@@ -593,7 +591,7 @@ static void melody_up(app *a, int button, uint64_t t_us)
     desk_lock(&a->desk);
     for (int i = 0; i < MELODY_SLOTS; ++i) /* R1 itself ends them all */
         if ((button == BTN_R1 || melody_button(i) == button) && melody_release(&a->melody, i, &end) &&
-            !midi_keys_sounds(&a->desk.keys, end.seat, end.pitch))
+            !desk_holds(&a->desk, end.seat, end.pitch))
             post_played(a, SC_CMD_NOTE_OFF, end.seat, end.pitch, t_us);
     desk_unlock(&a->desk);
 }
@@ -1115,7 +1113,8 @@ static void home(app *a)
         return;
     }
     melody_up(a, BTN_R1, clock_us());
-    memset(a->chord_on, 0, sizeof a->chord_on);
+    for (int i = 0; i < DESK_FACES; ++i)
+        desk_face_off(&a->desk, i, clock_us());
     a->fill_held = a->transport_playing = a->play_due = 0;
     songs_begin(a, last, 0, 1);
     hush(a);
@@ -1628,10 +1627,8 @@ static void button_act(app *a, const input_event *e)
         melody_up(a, e->button, e->t_us);
         if (e->button == BTN_R2)
             a->fill_held = 0;
-        if (fi >= 0 && a->chord_on[fi]) {
-            a->chord_on[fi] = 0;
-            post_played(a, SC_CMD_NOTE_OFF, a->chord_seat[fi], a->chord_notes[fi], e->t_us);
-        }
+        if (fi >= 0)
+            desk_face_off(&a->desk, fi, e->t_us);
         if (act != ACT_NONE)
             chords_button(a, act, e->button); /* only the Chords screen acts on a button let go */
         return;
@@ -1642,9 +1639,7 @@ static void button_act(app *a, const input_event *e)
     switch (act) {
     case ACT_NOTE:
         if (fi < 0) break;
-        a->chord_on[fi] = 1;
-        a->chord_seat[fi] = a->lead;
-        post_played(a, SC_CMD_NOTE_ON, a->chord_seat[fi], a->chord_notes[fi], e->t_us);
+        desk_face_on(&a->desk, fi, a->lead, a->chord_notes[fi], (uint16_t)LIVE_VEL, e->t_us);
         break;
     case ACT_MELODY: melody_down(a, e->button, e->t_us); break;
     case ACT_FREEZE: /* notes held go on: each button ends the one it began */
