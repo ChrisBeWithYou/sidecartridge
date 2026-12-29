@@ -29,3 +29,5 @@
 2900 90 3E 00
 3000 gone
 3100 Start
+# and on again: a script whose band is not playing at its end counts as failed
+3400 Start
