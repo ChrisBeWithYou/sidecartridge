@@ -65,8 +65,9 @@ A print is audio made to be cut up. Tap R1 from the Stage and choose what kind.
 | **Chord notes** | A file for each different chord, with eight notes that fit it. | Two files fill 16 pads. Play each over its chord. |
 
 Drum hits, percussion and effect hits come as separate files in a folder of their own, each as long as it sounds and as loud
-beside the others as the band has it. The row AS puts them into one file of equal slices instead. Chord hits and
-lead notes start as one file and can be had separately too.
+beside the others as the band has it. The row AS puts them into one file of equal slices instead; the effects make two,
+one for the six short ones and one for the riser and the fall. Chord hits and lead notes start as one file and can be
+had separately too.
 
 Loops and chops go out **live** or to a **file**. Sessions, hits and notes are always files. A melody you
 play during a live print is in it. The print is then saved too, with your line alone as a second file if

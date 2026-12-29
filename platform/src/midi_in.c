@@ -10,6 +10,8 @@ void midi_in_emit(midi_in *m, midi_event *e)
 {
     if (m->act)
         m->act(m->user, e);
+    if (e->kind == MIDI_ARRIVED || e->kind == MIDI_GONE)
+        SDL_AtomicAdd(&m->connected, e->kind == MIDI_ARRIVED ? 1 : -1);
     const unsigned head = (unsigned)SDL_AtomicGet(&m->head);
     if (head - (unsigned)SDL_AtomicGet(&m->tail) >= MIDI_QUEUE) {
         SDL_AtomicSet(&m->lost, 1);
@@ -196,19 +198,41 @@ static void play_wait(midi_in *m, uint64_t until_us)
     SDL_Delay(ms > 1u ? (Uint32)ms - 1u : 0u); /* the last ms awake */
 }
 
+/* The bytes of a script's line and its time, or -1: not a line of a keyboard. */
+static int read_line(const char *line, double *ms, uint8_t bytes[MIDI_LINE_BYTES])
+{
+    char what[512];
+    const int n = sscanf(line, " %lf %511[^\r\n]", ms, what) == 2 ? midi_line(what, bytes) : -1;
+    return *ms >= 0.0 && *ms <= 1.0e9 ? n : -1; /* not a number is out as well */
+}
+
+int midi_in_scripted(const char *path)
+{
+    char line[600];
+    uint8_t bytes[MIDI_LINE_BYTES];
+    double ms = 0.0;
+    int found = 0;
+    FILE *f = fopen(path, "r");
+    while (f && !found && fgets(line, sizeof line, f))
+        found = read_line(line, &ms, bytes) >= 0;
+    if (f)
+        fclose(f);
+    return found;
+}
+
 static int SDLCALL play(void *user)
 {
     midi_in *m = user;
     midi_parser p;
-    char line[600], what[512];
+    char line[600];
     uint8_t bytes[MIDI_LINE_BYTES];
-    double ms;
+    double ms = 0.0;
     FILE *f = fopen(m->script, "r");
     SDL_SetThreadPriority(SDL_THREAD_PRIORITY_HIGH);
     memset(&p, 0, sizeof p);
     while (f && !midi_in_quitting(m) && fgets(line, sizeof line, f)) {
-        const int n = sscanf(line, " %lf %511[^\r\n]", &ms, what) == 2 ? midi_line(what, bytes) : -1;
-        if (n < 0 || ms < 0.0)
+        const int n = read_line(line, &ms, bytes);
+        if (n < 0)
             continue;
         const uint64_t at = m->script_us + (uint64_t)(1000.0 * ms);
         while (!midi_in_quitting(m) && clock_us() < at)

@@ -29,3 +29,15 @@
 2900 90 3E 00
 3000 gone
 3100 Start
+# and on again: a script whose band is not playing at its end counts as failed
+3400 Start
+# a button and a key hold the same note: it ends with the last of the two
+3600 South+
+3700 90 45 64
+3800 90 45 00
+3900 South-
+4000 90 45 64
+4100 South+
+4200 South-
+4300 90 45 00
+4400 gone

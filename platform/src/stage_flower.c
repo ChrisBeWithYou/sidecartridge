@@ -345,7 +345,7 @@ void stage_flower_draw(const painter *p, const stage_model *m, const flower_look
             const double hit = hit_at(p, k, m->t_pc[f->pc[i]]);
             flower_answer(k, calm ? 0.5 * hit : hit, &ans);
             blade b = petal_at_rest(p, k, f, at, i);
-            if (k->fill == FILL_FLUTTER && m->fill && m->fill_hits) {
+            if (k->fill == FILL_FLUTTER && p->v->motion != MOTION_OFF && m->fill && m->fill_hits) {
                 const double shake = stage_hit(p->now, m->t_fill_hit[(m->fill_hits - 1u) % STAGE_SHED], p->v->beat_ms);
                 ans.lean += 0.07f * (float)shake * ((m->fill_hits + (uint32_t)i) & 1u ? 1.0f : -1.0f);
             }

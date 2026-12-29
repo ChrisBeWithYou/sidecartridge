@@ -57,6 +57,8 @@ void band_undo_feel(band_state *b, const chord_edit *chords, int redo);
 /* The next drummer: full, plain where the style has one, out. The plain wish of a style without one
  * counts as full. */
 void band_next_drummer(band_state *b);
+/* Who is heard: the plain drummer stays wished for in a style that has none, where the full one plays. */
+drummer_state band_drummer(const band_state *b);
 /* Builds the song from the band and the chords, compiled. Only the tempo is kept of what was there.
  * lineup: for testing, players to fill the band up to, 0 = as it is. */
 void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_song *song);
