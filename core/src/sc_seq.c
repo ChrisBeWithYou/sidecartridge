@@ -24,7 +24,8 @@ bool sc_queue_push(sc_event_queue *q, const sc_event *ev)
         return false;
     }
     uint32_t i = q->count;
-    while (i > 0 && q->ev[i - 1].frame > ev->frame)
+    while (i > 0 && (q->ev[i - 1].frame > ev->frame ||
+                     (q->ev[i - 1].frame == ev->frame && q->ev[i - 1].order > ev->order)))
         --i;
     if (i < q->count)
         memmove(&q->ev[i + 1], &q->ev[i], (size_t)(q->count - i) * sizeof(sc_event));
@@ -132,6 +133,7 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
     m.origin = g->loop_origin;
     m.slot = slot;
     m.from_top = from_top;
+    m.order = bar_frame * 16;
     if (from_top) {
         g->first = bar_frame;
         sc_queue_cut(&e->queue, bar_frame);
@@ -145,6 +147,8 @@ static void adopt_at_bar(sc_engine *e, int64_t bar_frame)
         e->song_serial++;
         sc__ui_song(e, e->cursor);
     }
+    if (sc__holding(e))
+        sc__hold_song(e, bar_frame);
 }
 
 static int find_chord(const sc_gen *g, int64_t tick)
@@ -153,6 +157,65 @@ static int find_chord(const sc_gen *g, int64_t tick)
         if (tick >= g->chord_start[i] && tick < g->chord_start[i + 1])
             return i;
     return -1;
+}
+
+void sc__gen_push(sc_engine *e, const sc_song *s, int64_t origin, int64_t tick, uint8_t p,
+                  const sc_note *notes, int n, uint8_t layer, bool added)
+{
+    const int64_t step = origin + sc__tick_frames(s, e->sample_rate, tick);
+    for (int i = 0; i < n; ++i) {
+        const sc_note *nt = &notes[i];
+        int64_t off = (int64_t)nt->offset_frames + e->debug_offset[p];
+        if (off < 0 && e->print.anchor_ticks > 0 && nt->tick % e->print.anchor_ticks == 0)
+            off = 0; /* on a region line of a chop-ready print */
+        if (off < -e->lookahead) off = -e->lookahead;
+        if (off > e->lookahead)  off = e->lookahead;
+
+        sc_event ev;
+        memset(&ev, 0, sizeof ev);
+        ev.type = SC_EV_NOTE;
+        ev.grid = origin + sc__tick_frames(s, e->sample_rate, nt->tick);
+        ev.frame = ev.grid + off;
+        if (ev.frame < e->gen.first)
+            ev.frame = e->gen.first;
+        if (layer || added) { /* made late: only what the change itself strikes is still played */
+            if (ev.grid < e->cursor && ev.grid != e->hold.at)
+                continue;
+            if (ev.frame < e->cursor)
+                ev.frame = e->cursor;
+        }
+        ev.off_frame = origin + sc__tick_frames(s, e->sample_rate, nt->tick + nt->length_ticks) + off;
+        if (ev.off_frame <= ev.frame)
+            ev.off_frame = ev.frame + 1;
+        ev.seat = p;
+        ev.pitch = nt->pitch;
+        ev.velocity = nt->velocity;
+        ev.place = sc__chord_place(nt->voice_index, nt->voice_count);
+        ev.layer = layer;
+        ev.added = added;
+        ev.order = step * 16 + 1 + p;
+        (void)sc_queue_push(&e->queue, &ev);
+    }
+}
+
+/* One seat's notes of the step at `tick`; chord `idx` spans [cstart, cstart + clen). */
+static void emit_seat(sc_engine *e, const sc_song *s, const sc_band_plan *plan, int64_t origin,
+                      int64_t tick, uint8_t p, int idx, int64_t cstart, int64_t clen, uint8_t layer)
+{
+    const sc_seat *seat = &s->seats[p];
+    sc_note notes[SC_MAX_CHORD_NOTES * 4];
+    const int max = (int)(sizeof notes / sizeof notes[0]);
+    int n;
+    if (plan->seat[p].play == SC_BAND_PLAY_PLACEHOLDER) {
+        n = sc_harmony_notes(&plan->placeholder, s, idx, cstart, clen, seat->role, tick,
+                             tick + SC_STEP_TICKS, notes, max);
+        for (int i = 0; i < n; ++i)
+            notes[i].seat = p;
+        sc_feel_apply(&seat->feel, notes, n, seat->take_seed, e->sample_rate);
+    } else {
+        n = sc_band_seat_notes(plan, s, p, tick, tick + SC_STEP_TICKS, e->sample_rate, notes, max);
+    }
+    sc__gen_push(e, s, origin, tick, p, notes, n, layer, false);
 }
 
 static void emit_step(sc_engine *e)
@@ -164,51 +227,19 @@ static void emit_step(sc_engine *e)
         return;
     int64_t cstart = g->chord_start[idx];
     int64_t clen = g->chord_start[idx + 1] - cstart;
+    for (uint8_t p = 0; p < SC_MAX_SEATS; ++p)
+        if (s->seats[p].enabled)
+            emit_seat(e, s, &g->plan, g->loop_origin, g->tick, p, idx, cstart, clen, 0);
+}
 
-    for (uint8_t p = 0; p < SC_MAX_SEATS; ++p) {
-        const sc_seat *seat = &s->seats[p];
-        if (!seat->enabled)
-            continue;
-        sc_note notes[SC_MAX_CHORD_NOTES * 4];
-        const int max = (int)(sizeof notes / sizeof notes[0]);
-        int n;
-        if (g->plan.seat[p].play == SC_BAND_PLAY_PLACEHOLDER) {
-            n = sc_harmony_notes(&g->plan.placeholder, s, idx, cstart, clen, seat->role,
-                                 g->tick, g->tick + SC_STEP_TICKS, notes, max);
-            for (int i = 0; i < n; ++i)
-                notes[i].seat = p;
-            sc_feel_apply(&seat->feel, notes, n, seat->take_seed, e->sample_rate);
-        } else {
-            n = sc_band_seat_notes(&g->plan, s, p, g->tick, g->tick + SC_STEP_TICKS,
-                                   e->sample_rate, notes, max);
-        }
-
-        for (int i = 0; i < n; ++i) {
-            const sc_note *nt = &notes[i];
-            int64_t off = (int64_t)nt->offset_frames + e->debug_offset[p];
-            if (off < 0 && e->print.anchor_ticks > 0 && nt->tick % e->print.anchor_ticks == 0)
-                off = 0; /* on a region line of a chop-ready print */
-            if (off < -e->lookahead) off = -e->lookahead;
-            if (off > e->lookahead)  off = e->lookahead;
-
-            sc_event ev;
-            memset(&ev, 0, sizeof ev);
-            ev.type = SC_EV_NOTE;
-            ev.grid = g->loop_origin + sc__tick_frames(s, e->sample_rate, nt->tick);
-            ev.frame = ev.grid + off;
-            if (ev.frame < g->first)
-                ev.frame = g->first;
-            ev.off_frame = g->loop_origin +
-                           sc__tick_frames(s, e->sample_rate, nt->tick + nt->length_ticks) + off;
-            if (ev.off_frame <= ev.frame)
-                ev.off_frame = ev.frame + 1;
-            ev.seat = nt->seat;
-            ev.pitch = nt->pitch;
-            ev.velocity = nt->velocity;
-            ev.place = sc__chord_place(nt->voice_index, nt->voice_count);
-            (void)sc_queue_push(&e->queue, &ev);
-        }
-    }
+void sc__gen_held_step(sc_engine *e, const sc_song *s, const sc_band_plan *plan, int64_t origin,
+                       int64_t tick, uint8_t layer)
+{
+    const int bar = (int)(tick / SC_TICKS_PER_BAR); /* a chord a bar */
+    for (uint8_t p = 0; p < SC_MAX_SEATS; ++p)
+        if (s->seats[p].enabled && s->seats[p].role != SC_SEAT_DRUMS && s->seats[p].role != SC_SEAT_LEAD)
+            emit_seat(e, s, plan, origin, tick, p, bar, (int64_t)bar * SC_TICKS_PER_BAR,
+                      (int64_t)s->chords[bar].length_16ths * SC_TICKS_PER_16, layer);
 }
 
 void sc_gen_run(sc_engine *e, int64_t horizon)
@@ -229,6 +260,8 @@ void sc_gen_run(sc_engine *e, int64_t horizon)
             continue; /* re-evaluate the step against the new song */
         }
         emit_step(e);
+        if (sc__holding(e))
+            sc__hold_step(e);
         g->tick += SC_STEP_TICKS;
     }
 }

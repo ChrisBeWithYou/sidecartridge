@@ -173,6 +173,21 @@ On BARS, South + Up makes the whole loop twice as long and South + Down half as 
 | Name | South | Keep this name |
 | Any of them | East | Back |
 
+## MIDI keyboard
+
+A USB MIDI keyboard works beside the buttons. A small keyboard on the Stage shows that it is connected.
+
+| Keys | What they do |
+|---|---|
+| Middle C and up | The melody, up to six notes at once, with velocity and the sustain pedal |
+| One key below middle C | The band plays the chord that belongs on that note in the song's key |
+| More keys below middle C | The band plays the chord they spell |
+
+These low keys make no sound of their own. The band takes the chord on the next beat and keeps it to the end of
+the bar in which you let go; then the loop goes on where it would have been. The song is not changed. A live
+print holds what was heard. A device that also carries sound, such as a sampler with pads, is ignored
+unless `midi_audio_devices = 1` is set.
+
 ## Print page
 
 | Button | What it does |

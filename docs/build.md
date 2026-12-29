@@ -37,8 +37,16 @@ ctest --test-dir build/linux
 build/linux/platform/sidecartridge --self-test-quiet
 ```
 
+MIDI keyboards are read through the kernel's sequencer, `/dev/snd/seq`, with plain system calls; no
+ALSA library or package is needed. On Windows it is WinMM, on macOS nothing yet.
+
 Without a system SDL2, add `-DSC_FETCH_SDL2=ON`. For a check without a screen or sound
 card, set `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null`.
+
+`bash tools/ci/linux-local.sh` runs the hosted Linux job in a container before a push: its system and
+compiler, `-Werror`, the build and the tests. A newer compiler warns about more than the handheld's, so
+a branch that builds for the handheld can still fail there. `--keep-going` shows the errors of every
+file at once, `--jobs N` runs tests side by side. The system is named in `tools/ci/linux.Dockerfile`.
 
 macOS should work with an SDL2 from a package manager or with `-DSC_FETCH_SDL2=ON`,
 but nobody has built it yet.
@@ -64,7 +72,21 @@ but nobody has built it yet.
   controls.
 - `--fast-input`: reads buttons every millisecond instead of once per frame. It turns
   vsync off, so the picture may tear. Not yet tried on a handheld.
-- `--log-input FILE`: writes a button timing log.
+- `--log-input FILE`: writes a button timing log. Every message of a MIDI keyboard then goes to
+  the app's own log too, in the lines that start with `midi:`.
+- `--midi`, `--no-midi`: listens for USB MIDI keyboards or not. Without either it does, except in
+  self-tests and scripts. Config key `midi`.
+- `--midi-audio-devices`: also plays notes from devices that carry sound as well, such as a hardware
+  sampler with its pads; they are ignored otherwise. Config key `midi_audio_devices`. Both are read
+  when the app starts.
+- `--script FILE` also takes the bytes of a keyboard that is not there: `1500 90 3C 64` presses middle C
+  after 1.5 seconds, `2000 gone` pulls the plug. `platform/tests/midi_pages.txt` is an example,
+  `midi_chords.txt` another that holds chords, also in a
+  live print; the tests `midi_script` and `midi_chords` run them. The lines that start with `play:` say
+  what was made of the keys: the chord, how long after its first key it was posted, and when it was
+  heard; for a note the frame it was posted for and the one it sounded at. With
+  `SDL_AUDIODRIVER=dummy` the times of a script count the sound that was rendered, not the wall clock,
+  and the sound waits for the script: every press is at the same frame on every machine, however slow.
 - `--capture-prints`: also keeps every live print as a WAV file in `captures/` beside the
   program (`--captures-dir DIR` for another folder): what was sent to the sound output,
   silence included. Config key `capture_prints`.

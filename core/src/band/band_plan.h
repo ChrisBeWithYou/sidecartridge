@@ -79,6 +79,12 @@ int sc_band_fit_interval(const sc_harmony_frame *f, int iv, bool strong);
 int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from,
                        int64_t to, uint32_t sample_rate, sc_note *out, int max);
 
+/* What a chords, section or bass seat strikes at `tick`, on a beat, because the chord changes there while
+ * its part has nothing: its voicing or root, held to its next own note or the end of the chord. Not
+ * swung, else as its other notes. Placeholders included. Returns the count. */
+int sc_band_strike(const sc_band_plan *plan, const sc_song *song, int seat, int64_t tick,
+                   uint32_t sample_rate, sc_note *out, int max);
+
 /* A fill on demand by the drummer on seat `seat`, read from the song alone (no plan). Loop
  * ticks: the hits written from `from` on, the fill's first 16th at `first`, landing at `end`.
  * The hits come back swung and with their offsets, in any order of time; the landing comes

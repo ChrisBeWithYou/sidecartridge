@@ -22,6 +22,9 @@ enum {
     STAGE_KEEP         = 1 << 5  /* draw over what is there instead of clearing first */
 };
 
+/* The mark that a MIDI keyboard is there. */
+enum { KEYS_THERE = 1, KEYS_CHORD = 2, KEYS_MELODY = 4 }; /* low keys held, a high key just struck */
+
 typedef struct stage_view {
     int    w, h;             /* output size */
     int    show;             /* STAGE_SHOW_* */
@@ -34,6 +37,10 @@ typedef struct stage_view {
     double next_ms;          /* until the next chord */
     const char *chord;       /* symbols; empty when there are none */
     const char *next;
+    const char *next_word;   /* over it: NEXT, or LOOP for the written chord under a held one */
+    int    by_hand;          /* `chord` is held on a keyboard */
+    int    hand_next;        /* and so is `next`, on its way */
+    int    keys;             /* KEYS_* */
     const char *style;       /* ASCII, may be empty */
     int    density;          /* 0..2 */
     int    chairs_from;      /* the row glides from this many chairs to `chairs` */
@@ -59,6 +66,9 @@ void stage_draw_players(const stage_model *m, gfx *g, const stage_view *v, doubl
  * the edge, as for a muted one. kind < 0: the dashed square of an empty chair. */
 void stage_draw_figure(gfx *g, int kind, int engine, float cx, float feet, float size,
                        int outline, double hit);
+/* The mark, about 48 x 12: low keys left, high keys right, each half full while it is played. */
+#define KEYS_MARK_W 48
+void stage_draw_keys(gfx *g, int x, int y, int keys);
 /* A small flower in an engine's material, to stand for its cartridge. */
 void stage_draw_emblem(gfx *g, int engine, float cx, float cy, float r, float turn);
 

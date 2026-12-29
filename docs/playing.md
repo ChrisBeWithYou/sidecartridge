@@ -94,6 +94,9 @@ your own beat under.
    D-pad Down to the right face button, and keep their notes whatever the chord. Press it again to follow the
    chords. A saved song remembers which it was.
 
+With a USB MIDI keyboard you can do the same from middle C up. Hold keys below middle C and the whole band
+plays that chord until the end of the bar in which you let go. The song itself does not change.
+
 The melody is not saved with the song. Play it during a live print and it is in the print; a file
 print holds only the band.
 

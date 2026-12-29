@@ -133,12 +133,13 @@ typedef struct save_job {
     print_job job;
     sc_song   song;          /* its own copy */
     char      style[48];     /* what job.style points at */
-    /* A live print somebody played in (save_job_live): two files, the print as it was heard and
-     * the played line alone. */
+    /* A live print somebody played in (save_job_live): the print as it was heard, with the chords
+     * that were held, and if there was a melody that line alone. */
     int       live;
     uint32_t  rate;          /* the audio device's */
     int       played_n;
     sc_played played[SC_PLAYED_MAX];
+    print_hand hand;         /* the held chords as they came out */
     char      dir[PRINT_PATH_MAX - 64];
     /* Told now and then how far it is, 0..1. Return 0 to stop. May be NULL. */
     int     (*progress)(void *user, double done);

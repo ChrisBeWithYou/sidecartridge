@@ -339,6 +339,24 @@ void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_
     print_page_job(p, &s->song, muted, style ? s->style : NULL, &s->job);
 }
 
+/* Whether a chord that was held was heard before the end: it lands on its beat, or on the next one. */
+static int hand_lands(const sc_print_plan *plan, const sc_played *k, int n, int64_t end)
+{
+    const double beat = (double)plan->loop_frames * 4.0 / (double)(plan->loop_16ths ? plan->loop_16ths : 1u);
+    double late = 0.001 * SC_LATE_MS * (double)plan->sample_rate;
+    if (late > beat / 4.0)
+        late = beat / 4.0;
+    for (int i = 0; i < n; ++i) {
+        if (k[i].type != SC_CMD_HOLD_CHORD)
+            continue;
+        const double pressed = (double)(k[i].at < 0 ? 0 : k[i].at - k[i].before);
+        const double at = beat * floor(pressed / beat);
+        if ((pressed - at <= late ? at : at + beat) < (double)end)
+            return 1;
+    }
+    return 0;
+}
+
 int save_job_live(save_job *s, const print_job *job, const sc_song *song, uint32_t rate, int n,
                   const char *style, const char *dir)
 {
@@ -353,13 +371,17 @@ int save_job_live(save_job *s, const print_job *job, const sc_song *song, uint32
     s->result = SAVE_OK;
     s->no_note = 0;
     s->name[0] = s->line[0] = '\0';
-    if (n <= 0 || !sc_played_seats(s->played, n))
+    sc_print_plan plan;
+    const int hand = n > 0 && sc_print_plan_make(song, &job->p, rate, &plan) && hand_lands(&plan, s->played, n, end);
+    if (n <= 0 || (!sc_played_seats(s->played, n) && !hand))
         return 0;
     s->song = *song;
     s->job = *job;
     snprintf(s->style, sizeof s->style, "%s", style ? style : "");
     snprintf(s->dir, sizeof s->dir, "%s", dir);
     s->job.style = style ? s->style : NULL;
+    memset(&s->hand, 0, sizeof s->hand);
+    s->job.hand = hand;
     return 1;
 }
 
@@ -372,7 +394,23 @@ typedef struct save_sink {
     int       counter;       /* in the names, 1 = none */
     int       begun;         /* files */
     int       bad, stopped;
+    sc_engine *e;            /* of a live print: asked which chord the band plays; else NULL */
+    double    beat;          /* frames */
+    int       hand;          /* one that is held */
+    sc_held_chord chord;
 } save_sink;
+
+/* Whatever changed in the block just made is written down with its beat. */
+static void hand_note(save_sink *k)
+{
+    sc_stats st;
+    sc_engine_stats(k->e, &st);
+    if (st.chord_heard == k->hand && (!k->hand || !memcmp(&st.chord_now, &k->chord, sizeof k->chord)))
+        return;
+    k->hand = st.chord_heard;
+    k->chord = st.chord_now;
+    print_hand_add(&k->s->hand, k->hand ? &k->chord : NULL, (uint32_t)((double)(k->w.frames - 1u) / k->beat));
+}
 
 /* The name of one of the files, and the way to it. */
 static void save_path(const save_job *s, int file, int counter, char name[SC_PRINT_NAME_MAX + 16], char *path,
@@ -413,6 +451,8 @@ static bool save_put(void *user, const float *x, uint32_t frames)
         frames = (uint32_t)(k->limit - k->w.frames);
     if (!wav_put(&k->w, x, frames))
         return false;
+    if (k->e && frames)
+        hand_note(k);
     k->done += frames;
     if (k->s->progress && k->total &&
         !k->s->progress(k->s->user, (double)k->done / (double)k->total))
@@ -500,6 +540,11 @@ static save_result live_run(save_job *s, sc_engine *e)
     if (stem)
         sc_print_seat_name(seat, &s->song, first);
     memset(k, 0, sizeof k);
+    sc_print_plan plan;
+    if (s->job.hand && sc_print_plan_make(&s->song, &s->job.p, s->rate, &plan)) {
+        k[0].e = e;
+        k[0].beat = (double)plan.loop_frames * 4.0 / (double)plan.loop_16ths;
+    }
     save_result r = live_open(s, &k[0], files > 1 ? &k[1] : NULL, seat, path[0], path[1]);
     if (r != SAVE_OK)
         return r;
@@ -523,6 +568,7 @@ static save_result live_run(save_job *s, sc_engine *e)
             (void)remove(path[i]);
             continue;
         }
+        s->job.by_hand = s->hand.s;
         print_job_note(text, sizeof text, &s->job, &s->song, s->rate, i ? seat : NULL, i ? s->line : s->name);
         s->no_note |= !print_note_add(s->dir, text, true);
     }

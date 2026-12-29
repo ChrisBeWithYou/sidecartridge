@@ -158,6 +158,8 @@ The loop repeats exactly until you press something.
 - **Melody.** Hold R1 and the D-pad and face buttons become eight notes that fit the chord you
   hear, over three octaves. Chord notes are on the face buttons. Press Select meanwhile to freeze
   the buttons to the scale of the key, so that each keeps its note whatever the chord.
+- **A MIDI keyboard.** Plug one in over USB: keys from middle C up play the melody, keys below it hold a chord
+  for the whole band. New, and tested only with simulated keys so far.
 - **Density.** D-pad Left and Right: sparse, groove, full.
 - **Another take.** Select + Start, where the firmware does not keep that for leaving a program.
 
@@ -292,7 +294,7 @@ The face buttons are I, J, K and L on the keyboard. A game controller works too.
 ## Questions
 
 **Does it sync to my sampler?**
-No. There is no MIDI yet, so no clock. The tempo is on the screen and in the file name, and the
+No. A MIDI keyboard can play the band, but there is no MIDI clock. The tempo is on the screen and in the file name, and the
 bars are exact: set the sampler to the same number and they line up.
 
 **Can I use what I print in a release?**
@@ -317,7 +319,6 @@ Finished and in review, not in this version yet:
 - one-shots as separate files
 - house, the first of a batch of new styles, with fills of its own
 - a flower and scenery of their own for the first five styles
-- a MIDI keyboard on the desktop builds
 
 ## How it is built
 

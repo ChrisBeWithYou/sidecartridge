@@ -27,8 +27,8 @@ static int checks, failures;
 
 int main(void)
 {
-    static const sc_played k[] = { { 0, SC_CMD_NOTE_ON, SC_SEAT_LEAD, 72, 0, 0, 50000 },
-                                   { 9000, SC_CMD_NOTE_OFF, SC_SEAT_LEAD, 72, 0, 0, 0 } };
+    static const sc_played k[] = { { 0, SC_CMD_NOTE_ON, SC_SEAT_LEAD, 72, 0, 0, 50000, { 0 }, 0 },
+                                   { 9000, SC_CMD_NOTE_OFF, SC_SEAT_LEAD, 72, 0, 0, 0, { 0 }, 0 } };
     static sc_song s;
     static printer w;
     print_page p;

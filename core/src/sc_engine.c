@@ -311,10 +311,12 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
         sc_gen_start(e, e->cursor);
         e->playing = 1;
         sc__ui_note(e, SC_UI_TRANSPORT, 0, 1, 0, e->cursor, 0);
+        sc__hold_start(e, e->cursor);
         break;
 
     case SC_CMD_STOP:
         sc__live_settle(e);
+        sc__hold_stop(e);
         e->playing = 0;
         e->gen.running = 0;
         sc__ui_note(e, SC_UI_TRANSPORT, 0, 0, 0, e->cursor, 0);
@@ -335,6 +337,13 @@ static void handle_command(sc_engine *e, const sc_cmd *c)
     case SC_CMD_FILL:
     case SC_CMD_LIVE_RESET:
         sc__live_command(e, c);
+        if (c->type == SC_CMD_LIVE_RESET)
+            sc__hold_command(e, c); /* lets go of the chord as well */
+        break;
+
+    case SC_CMD_HOLD_CHORD:
+    case SC_CMD_RELEASE_CHORD:
+        sc__hold_command(e, c);
         break;
 
     case SC_CMD_SONG:
@@ -422,6 +431,8 @@ void sc__engine_play_note(sc_engine *e, const sc_event *ev)
     sc_voice_set_hardware(v, seat_hardware(e, ev->seat));
     sc_voice_set_span(v, voice_role(e, ev->seat), ev->off_frame == INT64_MAX ? 0 : ev->off_frame - ev->frame);
     v->room = sc__drum_room(ev->pitch);
+    v->grid = ev->grid;
+    v->layer = ev->layer;
     sc__ui_note(e, SC_UI_NOTE_ON, ev->seat, ev->pitch, ev->velocity, ev->frame, 0);
 }
 
@@ -436,7 +447,8 @@ static void fire_event(sc_engine *e, const sc_event *ev)
         push_macros(e);
         return;
     }
-    if (ev->seat < SC_MAX_SEATS && !sc__live_drops(e, ev))
+    if (ev->seat < SC_MAX_SEATS && !((ev->layer || sc__holding(e)) && sc__hold_drops(e, ev)) &&
+        !sc__live_drops(e, ev))
         sc__engine_play_note(e, ev);
 }
 
@@ -1006,6 +1018,7 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
                 sc_voice_release(&e->pool, v);
             }
         }
+        sc__hold_due(e, pos);
         sc__live_due(e, pos);
         while (e->queue.count > 0 && e->queue.ev[0].frame <= pos) {
             sc_event ev = e->queue.ev[0];
@@ -1015,6 +1028,8 @@ static void process_chunk(sc_engine *e, float *out, uint32_t n, float peak[SC_CH
         sc__live_play(e, pos);
 
         int64_t next = sc__live_next(e);
+        if (e->hold.at < next)
+            next = e->hold.at;
         if (end < next)
             next = end;
         const int64_t echo = sc__echo_next(&e->echo);
@@ -1045,6 +1060,7 @@ static void publish_stats(sc_engine *e, const float block_peak[SC_CHANNELS])
     s->playing = e->playing;
     sc__print_stats(e, s);
     sc__live_stats(e, s);
+    sc__hold_stats(e, s);
 
     if (e->playing && e->has_song) {
         const sc_song *song = &e->songs[e->play_slot];
@@ -1083,15 +1099,33 @@ static void publish_stats(sc_engine *e, const float block_peak[SC_CHANNELS])
     sc_stats_box_publish(&e->stats_box);
 }
 
+/* Whether a command is for a later frame. One stamped too far ahead is a fault and counts as due. */
+static bool is_early(const sc_engine *e, const sc_cmd *c)
+{
+    return c->frame > (uint64_t)e->cursor &&
+           c->frame - (uint64_t)e->cursor <= (uint64_t)e->sample_rate * SC_CMD_AHEAD_MS / 1000u;
+}
+
+/* Everything due at the cursor, in the order it was posted. */
+static void take_commands(sc_engine *e)
+{
+    const sc_cmd *head;
+    while ((head = sc_cmd_ring_peek(&e->cmds)) != NULL && !is_early(e, head)) {
+        sc_cmd c;
+        (void)sc_cmd_ring_pop(&e->cmds, &c);
+        if (c.frame && sc__printing(e))
+            (void)sc__print_step(e); /* on the downbeat or the end itself: whatever the block size */
+        handle_command(e, &c);
+    }
+}
+
 void sc_engine_render(sc_engine *e, float *out, uint32_t frames)
 {
     if (!e || !out || e->magic != SC_ENGINE_MAGIC)
         return;
     sc_fpu_state fpu = sc_fpu_enter();
 
-    sc_cmd c;
-    while (sc_cmd_ring_pop(&e->cmds, &c))
-        handle_command(e, &c);
+    take_commands(e);
 
     float peak[SC_CHANNELS] = { 0.0f };
     uint32_t done = 0;
@@ -1099,6 +1133,11 @@ void sc_engine_render(sc_engine *e, float *out, uint32_t frames)
         uint32_t n = frames - done;
         if (n > SC_CHUNK)
             n = SC_CHUNK;
+        if (done)
+            take_commands(e);
+        const sc_cmd *head = sc_cmd_ring_peek(&e->cmds);
+        if (head && is_early(e, head) && head->frame - (uint64_t)e->cursor < n)
+            n = (uint32_t)(head->frame - (uint64_t)e->cursor); /* notes start on their own frame */
         if (!sc__printing(e)) {
             process_chunk(e, out + 2u * done, n, peak);
         } else { /* a chunk never crosses a point where the print changes */

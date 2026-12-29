@@ -1,0 +1,47 @@
+# A chord held on a MIDI keyboard that is not there, with the melody of the buttons over it: following, the
+# buttons play the chord that is heard, held or the loop's; frozen, they stay on the key's scale. R1 then
+# Select changes over with a keyboard connected, also while a chord is held. The ctest "freeze_keys"
+# compares the notes in the log.
+#   sidecartridge --screen stage --script freeze_keys_pages.txt
+100 Start
+1000 90 48 01 80 48 00
+# E is held: South plays its root, East its octave
+1500 90 28 64 2C 64 2F 64
+4600 R1+
+4700 South+
+4800 South-
+4900 East+
+4950 shot fk-01-held-follows.bmp
+5000 East-
+# frozen under the same chord: G and C, the fifth and the eighth of C major
+5100 Select+
+5150 Select-
+5300 South+
+5400 South-
+5500 East+
+5550 shot fk-02-held-frozen.bmp
+5600 East-
+# another chord, B minor: the same two notes
+5700 80 28 00 2C 00 2F 00
+5750 90 2F 64 32 64 36 64
+8600 South+
+8700 South-
+8800 East+
+8850 shot fk-03-next-frozen.bmp
+8900 East-
+# and following again: B and B
+9000 Select+
+9050 Select-
+9200 South+
+9300 South-
+9400 East+
+9450 shot fk-04-next-follows.bmp
+9500 East-
+9600 R1-
+9700 80 2F 00 32 00 36 00
+# let go, the loop's own chord is back: C in its seventh bar
+14000 R1+
+14100 South+
+14150 shot fk-05-loop-follows.bmp
+14200 South-
+14300 R1-

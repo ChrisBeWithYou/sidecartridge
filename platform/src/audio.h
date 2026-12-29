@@ -47,7 +47,15 @@ typedef struct audio_state {
     float       *cap;
     uint32_t     cap_max;         /* frames */
 
+    /* The engine's clock against clock_us(), written at the start of every callback: it is at frame
+     * clock_off + us * rate (a double in two halves). clock_seq is odd while it is being written. */
+    SDL_atomic_t clock_seq, clock_bits[2];
+    SDL_atomic_t clock_early_us; /* most a callback came before its time since the last look */
+
     /* callback-private */
+    uint64_t frames;
+    double   clock_off;
+    int      clock_known;
     Uint64 last_start;
     double phase, phase_inc;
     uint32_t fade_pos, fade_len;
@@ -71,6 +79,15 @@ int  audio_switch(audio_state *a, const char *name);
 /* Ramps the output to silence over about 20 ms and waits for it, so closing the
  * device never ends with a hard cut. */
 void audio_fade_out(audio_state *a);
+
+/* The frame the engine is at, at this time. Any thread; 0 before the first callback. */
+int64_t  audio_frame_at(audio_state *a, uint64_t t_us);
+/* The other way round. */
+double   audio_time_of(audio_state *a, double frame);
+/* The frame for a note played at this time: one buffer and a little later, so that it is always still to
+ * come and the delay is always the same. */
+uint64_t audio_note_frame(audio_state *a, uint64_t t_us);
+#define AUDIO_AHEAD_US 2000 /* a little: callbacks do not come exactly on time */
 
 /* Timing since the previous call. */
 void audio_snapshot_take(audio_state *a, audio_snapshot *s);
