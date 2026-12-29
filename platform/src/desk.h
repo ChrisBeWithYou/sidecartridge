@@ -13,6 +13,7 @@
 
 #include "audio.h"
 #include "chord_hand.h"
+#include "late_cmds.h"
 #include "melody.h"
 #include "midi_event.h"
 #include "midi_keys.h"
@@ -42,7 +43,8 @@ typedef struct desk {
     SDL_mutex   *lock;
     audio_state *audio;   /* NULL: nothing is posted */
     melody_hold *buttons; /* what the buttons hold of the melody */
-    uint32_t     failures;
+    uint32_t     failures; /* commands lost; read it with desk_failures() */
+    late_cmds    late;     /* what waits for room in the engine's queue */
 
     midi_keys    keys;
     chord_hand   hand;
@@ -58,8 +60,10 @@ void desk_close(desk *d);
 void desk_lock(desk *d);     /* may be nested */
 void desk_unlock(desk *d);
 
-/* 0: the queue was full. Without audio nothing happens, and that is no failure. */
+/* 0: the queue was full, and it is lost; the end of a note and the held chord wait instead (late_cmds.h).
+ * Without audio nothing happens, and that is no failure. */
 int  desk_post(desk *d, const sc_cmd *c);
+uint32_t desk_failures(desk *d);
 /* A melody note of a button pressed or let go at t_us. */
 void desk_note(desk *d, int on, uint8_t seat, uint8_t pitch, uint16_t velocity, uint64_t t_us);
 
@@ -71,7 +75,7 @@ uint64_t desk_tick(void *desk_, uint64_t now_us);
 /* As if every hand left every keyboard. A key that is still down is silent until it is struck again. */
 void desk_let_go(desk *d);
 
-void desk_set_scene(desk *d, const desk_scene *s);
+void desk_set_scene(desk *d, const desk_scene *s); /* also posts what waits */
 int  desk_take_line(desk *d, desk_line *out);
 
 #endif /* SC_DESK_H */

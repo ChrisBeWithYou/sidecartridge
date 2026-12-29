@@ -2,6 +2,7 @@
 #include "offline_band.h"
 #include "motion.h"
 
+#include <math.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -113,8 +114,10 @@ void offline_band_to(offline_band *p, double ms, double step)
     while (p->ms < ms) {
         const double to = p->ms + step < ms ? p->ms + step : ms, dt = to - p->ms;
         while (p->frames < to * RATE / 1000.0) {
-            sc_engine_render(p->engine, out, BLOCK);
-            p->frames += BLOCK;
+            const double left = ceil(to * RATE / 1000.0 - p->frames); /* never past it: what comes later is not heard yet */
+            const uint32_t n = left < BLOCK ? (uint32_t)left : BLOCK;
+            sc_engine_render(p->engine, out, n);
+            p->frames += n;
         }
         p->ms = to;
         hear(p, dt);

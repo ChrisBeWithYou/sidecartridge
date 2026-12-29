@@ -7,6 +7,8 @@ It writes to a temporary folder. The committed tables are not touched. Standard 
 import contextlib
 import importlib.util
 import io
+import os
+import shutil
 import re
 import sys
 import tempfile
@@ -33,6 +35,21 @@ class OneStyle(gen.Facts):
 
 
 gen.Facts = OneStyle
+
+
+@contextlib.contextmanager
+def new_folder():
+    """With a name of numbers: the brand check reads paths too, and random letters can spell a brand."""
+    new_folder.count += 1
+    path = Path(tempfile.gettempdir()) / f"progs-{os.getpid()}-{new_folder.count}"
+    path.mkdir()
+    try:
+        yield str(path)
+    finally:
+        shutil.rmtree(path, ignore_errors=True)
+
+
+new_folder.count = 0
 failures = checks = 0
 
 
@@ -82,11 +99,11 @@ def numbers_are_decimal(c):
 
 def main(reader):
     def refused(what, says, text, *more):
-        with tempfile.TemporaryDirectory() as folder:
+        with new_folder() as folder:
             code, said, _ = generate(reader, folder, text, *more)
         check(code != 0 and says in said, f"{what}: exit {code}, said: {said.strip()[:300]}")
 
-    with tempfile.TemporaryDirectory() as folder:
+    with new_folder() as folder:
         code, said, c = generate(reader, folder, block())
         check(code == 0, f"the plain one: {said}")
         check(f'"{STYLE}_plain", "Four plain bars"' in c and ", 4, 0, 120, 4, 0, 0, 1, " in c, "its row")
@@ -97,7 +114,7 @@ def main(reader):
         check(generate(reader, folder, block(STYLE + "_other"), "--drop", STYLE + "_plain")[0] == 0, "--drop")
 
     for text in ('Say "yes" \\ no', "What??/", "Why??? ??= ??(", "\\", '"', "a\\n%d%s", "*/ int x; /*"):
-        with tempfile.TemporaryDirectory() as folder:
+        with new_folder() as folder:
             code, said, c = generate(reader, folder, block(name=text, note=text + " indeed"))
             check(code == 0, f"{text}: {said}")
             found = strings(c)
@@ -125,7 +142,7 @@ def main(reader):
     refused("a chord of no length", "error", block(chords=["1 triad=maj seventh=none length=0 # C"] + CHORDS[1:]))
 
     # a length is read by the song library; whatever it takes comes out as a plain number
-    with tempfile.TemporaryDirectory() as folder:
+    with new_folder() as folder:
         chords = [x.replace("length=16", "length=016") for x in CHORDS]
         code, _, c = generate(reader, folder, block(chords=chords))
         check(code != 0 or numbers_are_decimal(c), "a length with a zero in front")
