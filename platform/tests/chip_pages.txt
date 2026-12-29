@@ -15,10 +15,12 @@
 14000 Right
 17000 shot chip-row-6-disc.bmp
 17100 Right
-20100 shot chip-row-7-wave.bmp
+20100 shot chip-row-7-cart.bmp
 20200 Right
-23200 shot chip-row-8-6581.bmp
+23200 shot chip-row-8-wave.bmp
 23300 Right
-26300 shot chip-row-9-8bit-again.bmp
-26400 Down
-27000 shot chip-row-10-closed.bmp
+26300 shot chip-row-9-6581.bmp
+26400 Right
+29400 shot chip-row-10-8bit-again.bmp
+29500 Down
+30100 shot chip-row-11-closed.bmp

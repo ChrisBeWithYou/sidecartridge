@@ -1,7 +1,7 @@
 /* Effect sounds of the 32-bit disc era engine, by hand. Included by sc_disc.c.
  * p: gain, layer a, layer b (ins, semis, gain, cents, attack ms), dies dB/s, release ms, soft, drift,
  * vib, vib_motion, slide semitones, slide ms */
-static const disc_fx k_fx[SC_FX_ROWS] = {
+static const layers_fx k_fx[SC_FX_ROWS] = {
     /* a plucked key and a zither falling three octaves onto the note; a third of a second */
     FX(ZAP) = { .p = { 0.68f, { INS(CLAV), 0, 1.0f, 0.0f, 0.0f }, { INS(ZITHER), 12, 0.5f, 6.0f, 0.0f },
         150.0f, 40.0f, 0.0f, 0.0f, 0.0f, 0.0f, 36.0f, 22.0f } },

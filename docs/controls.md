@@ -115,7 +115,7 @@ nearest one it has.
 New songs on the five older chips start in hardware mode. In it, players on those chips have no TONE,
 and SPACE is only the echo for them; each chip sounds as rough as its own output was. The RAW CHIP
 switch turns the mode off and on. A player on the sampler, the
-32-bit disc chip or the wavetable chip has no such mode and keeps both.
+disc chip, the cart chip or the wavetable chip has no such mode and keeps both.
 
 ## Chords screen
 

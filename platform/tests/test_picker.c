@@ -1041,7 +1041,7 @@ static void test_shelf(void)
                     bad += sh.voice[i] >= SC_VOICE_FX && sh.voice[i] < SC_VOICE_FX + 32;
                 if (role == SC_SEAT_DRUMS)
                     CHECK(sh.families == 1 && sh.family[0] == SHELF_KITS &&
-                          sh.count == 1 + (e == SC_ENGINE_WAVE ? SC_KIT_BANKED : SC_KIT_COUNT - (e == SC_ENGINE_SAMPLER || e == SC_ENGINE_DISC)));
+                          sh.count == 1 + (e == SC_ENGINE_WAVE ? SC_KIT_BANKED : SC_KIT_COUNT - (e == SC_ENGINE_SAMPLER || e == SC_ENGINE_DISC || e == SC_ENGINE_CART)));
                 else
                     CHECK(sh.families == SC_FAMILY_COUNT && sh.family[0] == sc_voice_family_of(sh.voice[0]));
                 for (int i = 0; i < sh.count; ++i) { /* each once, named, playable, among its own */
@@ -1166,6 +1166,7 @@ static void test_picks(void)
 static void test_chip_order(void)
 {
     static const int want[] = { SC_ENGINE_SID, SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_OPL, SC_ENGINE_FM, SC_ENGINE_SAMPLER, SC_ENGINE_DISC,
+                                SC_ENGINE_CART,
                                 SC_ENGINE_WAVE };
     int seen[SC_ENGINE_COUNT] = { 0 };
     for (int i = 0; i < SC_ENGINE_COUNT; ++i) {

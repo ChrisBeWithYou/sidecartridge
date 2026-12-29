@@ -47,6 +47,7 @@ static void check_engine(uint8_t engine)
          * The two-operator engine climbs out of 96 dB of nothing in its first tick. */
         lag = first_nonzero(b, 0, L);
         CHECK(lag == 0 || ((engine == SC_ENGINE_SAMPLER || engine == SC_ENGINE_DISC) && lag <= 2) ||
+              (engine == SC_ENGINE_CART && lag <= 8) || /* and at half the rate, and in fewer bits */
               (engine == SC_ENGINE_OPL && lag <= 6));
         CHECK_MSG(first_nonzero(b, L - 20000, L) == (size_t)-1, "loop tail not silent");
         CHECK(first_nonzero(b, L, 2 * L) == L + lag);

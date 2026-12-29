@@ -1,6 +1,6 @@
 # The 32-bit look on every page. Ends stopped, so the self-test report says FAIL.
-#   sidecartridge --screen stage --engine wave --script disc_pages.txt
-# The disc chip is one step to the left of the wavetable chip.
+#   sidecartridge --screen stage --engine cart --script disc_pages.txt
+# The disc chip is one step to the left of the cart chip.
 100 Start
 400 L1
 700 Left

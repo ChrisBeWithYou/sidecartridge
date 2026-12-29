@@ -1,5 +1,5 @@
 /* Bank patches of the 32-bit disc era engine. Included by sc_disc.c. */
-static const disc_patch k_bank[SC_VOICE_BANK_COUNT] = {
+static const layers_patch k_bank[SC_VOICE_BANK_COUNT] = {
     [SC_VOICE_INDEX(SC_VOICE_PIANO)] = { 1.2108f, { INS(GRAND_PIANO), 0, 1.0f, 0.0f, 0.0f }, { INS(UPRIGHT_PIANO), 0, 0.45f, 4.0f, 0.0f },
         0.0f, 240.0f, 0.6f, 0.5f, 0.0f, 0.12f, 0.0f, 0.0f },
     [SC_VOICE_INDEX(SC_VOICE_REED_EP)] = { 0.7287f, { INS(REED_PIANO), 0, 1.0f, -3.0f, 0.0f }, { INS(TINE_PIANO), 0, 0.5f, 4.0f, 0.0f },

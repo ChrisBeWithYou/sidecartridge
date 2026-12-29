@@ -23,7 +23,7 @@ SIZE = (640, 480)
 SONG = ["--progression", "soul_climb_two_endings"]
 COMMON = ["--windowed", "--size", "640x480", "--no-keyboard", "--no-debug"] + SONG
 
-STAGES = ["stage-8bit", "stage-2op", "stage-16bit", "stage-sampler", "stage-disc", "stage-wave", "stage-6581", "stage-4bit"]
+STAGES = ["stage-8bit", "stage-2op", "stage-16bit", "stage-sampler", "stage-disc", "stage-cart", "stage-wave", "stage-6581", "stage-4bit"]
 GAP = 8
 
 # The animation: four bars, one chip in each. A chip changes at a bar line and is picked on the band
@@ -34,7 +34,7 @@ GAP = 8
 HERO = [  # chip before, steps to the right on the CHIP row
     ("sid", 1),    # to the 8-bit chip
     ("chip", 3),   # past two more to 16-bit FM
-    ("fm", 3),     # past the two samplers to the wavetable
+    ("fm", 4),     # past the three samplers to the wavetable
     ("wave", 1),   # to the 6581 style, which the first run starts from
 ]
 HERO_TEMPO_STEPS = 4          # presses of Up, 5 BPM each

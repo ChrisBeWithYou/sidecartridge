@@ -26,7 +26,7 @@ The name is a working title.
 <table>
   <tr>
     <td width="340"><img src="docs/images/band-chip.png" width="320" alt="The band page open on the CHIP row, with the chosen sound chip in the middle and the other rows around it."></td>
-    <td><b>1. Pick a chip.</b><br>Eight of them, from 8-bit pulses to sampled strings and wide wavetables. The whole band changes instruments at the next bar, without stopping.</td>
+    <td><b>1. Pick a chip.</b><br>Nine of them, from 8-bit pulses to sampled strings and wide wavetables. The whole band changes instruments at the next bar, without stopping.</td>
   </tr>
   <tr>
     <td><img src="docs/images/band-style.png" width="320" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring."></td>
@@ -135,9 +135,9 @@ adds dirt. PUMP makes the band dip where the kick falls. Each style sets its own
 
 ## The chips
 
-Six of these make their sound themselves; the only recordings in them are in two of the drum kits. Two
-more play recordings: the 16-bit sampler one to a note, unpacked the way such a chip did it, and the
-32-bit disc engine two at once in a hall. Each has its own instruments and drums, and most have their own look.
+Six of these make their sound themselves; the only recordings in them are in two of the drum kits. Three
+more play recordings: the 16-bit sampler one to a note, unpacked the way such a chip did it, the 32-bit
+disc engine two at once in a hall, and the 64-bit cart engine short ones at half the rate. Each has its own instruments and drums, and most have their own look.
 
 | Chip | How it sounds | How it looks |
 |---|---|---|
@@ -146,6 +146,7 @@ more play recordings: the 16-bit sampler one to a note, unpacked the way such a 
 | **16-bit FM** | 4-operator FM. Electric keys, brass, slap bass, bells with some bite. | Shaded petals, mountains, a checkered floor |
 | **16-bit sampler** | Short recordings squeezed into 4 bits. Pianos, strings, horns, guitars, and drummers in a room. | Shapes cut into slices in front of a long recording |
 | **32-bit disc** | Two recordings to a note, drifting apart, in a large hall. Piano with strings, slow pads, stacked guitars, big drums. | Solids of flat triangles over a floor of them |
+| **64-bit cart** | Short, dull recordings mixed at half the rate, in a warm room. Wooden bars, clay flutes, cave choirs, soft basses. | Round shapes in soft light, hills in fog |
 | **Wavetable** | The modern one. Wide detuned chords, slow pads, a bass that growls. | A glowing landscape of waves |
 | **6581-style** | Three oscillators into a resonant filter. Moving pulses, sync leads, acid lines. | 16 fixed colours, character cells, raster bars |
 | **4-bit wave** | Four channels, with pulses and 32-step waves. Glassy bells, gritty basses. | Shares the 8-bit look for now |
@@ -156,6 +157,7 @@ more play recordings: the 16-bit sampler one to a note, unpacked the way such a 
   <img src="docs/images/stage-16bit.png" width="270" alt="The Stage with the 16-bit FM chip: a flower with shaded petals in front of mountains and a checkered floor.">
   <img src="docs/images/stage-sampler.png" width="270" alt="The Stage with the 16-bit sampler: a flower whose petals are cut into slices, in front of the columns of a recording.">
   <img src="docs/images/stage-disc.png" width="270" alt="The Stage with the 32-bit disc chip: a flower of flat triangles above a floor of triangles, with angular hills behind.">
+  <img src="docs/images/stage-cart.png" width="270" alt="The Stage with the 64-bit cart chip: a flower of softly lit round petals over rolling hills in fog.">
   <img src="docs/images/stage-wave.png" width="270" alt="The Stage with the wavetable chip: a glowing flower over a landscape made of waves.">
   <img src="docs/images/stage-6581.png" width="270" alt="The Stage with the 6581-style chip: a flower built from character cells in front of raster bars.">
   <img src="docs/images/stage-4bit.png" width="270" alt="The Stage with the 4-bit wave chip: a flat pixel flower on black, in the look it shares with the 8-bit chip.">
@@ -169,8 +171,8 @@ chips did: chords hard left, pads and arps hard right, bass and drums in the mid
 one bright repeat. Each chip also passes through what its output did to the sound: channels that press
 on each other, a converter with few or uneven steps, a dull or a leaning amplifier. The room and the TONE
 filter are off in this mode, so TONE does nothing there and SPACE is only the echo. The RAW CHIP switch
-on the EFFECTS row turns the mode off and on. The sampler, the 32-bit disc chip
-and the wavetable chip have no such mode: they have all of it.
+on the EFFECTS row turns the mode off and on. The sampler, the disc chip, the cart
+chip and the wavetable chip have no such mode: they have all of it.
 
 ## Playing it
 
@@ -340,7 +342,6 @@ Because you have one. Every hour spent on an arranger here would make a worse co
 
 Finished and in review, not in this version yet:
 
-- one more chip, a 64-bit cart era one
 - a place of its own behind the band for every chip
 
 ## How it is built

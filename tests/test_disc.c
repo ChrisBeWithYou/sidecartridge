@@ -35,15 +35,15 @@ static void test_tuning(void)
     uint8_t ids[256];
     const int n = voice_ids(ids);
     for (int i = 0; i < n; ++i) {
-        const disc_patch *p = patch_for(ids[i]);
+        const layers_patch *p = patch_for(ids[i]);
         CHECK(p->a.ins && p->gain > 0.0f && fabsf(p->a.cents) <= 10.0f && fabsf(p->b.cents) <= 10.0f);
         for (int key = 24; key < 108; ++key) {
             state s;
-            disc_voice *v = (disc_voice *)(void *)s.bytes;
-            disc_voice_init(v, RATE);
-            disc_note_on(v, ids[i], (uint8_t)key, 50000u, k_home);
+            layers_voice *v = (layers_voice *)(void *)s.bytes;
+            layers_voice_init(v, RATE);
+            layers_note_on(v, ids[i], (uint8_t)key, 50000u, k_home);
             for (int k = 0; k < LAYERS; ++k) {
-                const disc_layer *y = k ? &p->b : &p->a;
+                const layers_one *y = k ? &p->b : &p->a;
                 CHECK((v->r[k].z != NULL) == (y->ins != 0));
                 if (!y->ins)
                     continue;
@@ -72,19 +72,19 @@ static void test_starts(void)
             state v, w;
             memset(a, 0, sizeof a);
             memset(b, 0, sizeof b);
-            disc_voice_init(v.bytes, RATE);
-            disc_note_on(v.bytes, ids[i], key, 65535, m ? moved : k_home);
-            (void)disc_render(v.bytes, a, RATE);
-            disc_voice_init(w.bytes, RATE);
-            disc_note_on(w.bytes, SC_SEAT_SECTION, 71, 65535, moved);
-            (void)disc_render(w.bytes, b, 3001);
-            disc_note_off(w.bytes);
-            (void)disc_render(w.bytes, b, RATE); /* its release is over within this */
+            layers_voice_init(v.bytes, RATE);
+            layers_note_on(v.bytes, ids[i], key, 65535, m ? moved : k_home);
+            (void)layers_render(v.bytes, a, RATE);
+            layers_voice_init(w.bytes, RATE);
+            layers_note_on(w.bytes, SC_SEAT_SECTION, 71, 65535, moved);
+            (void)layers_render(w.bytes, b, 3001);
+            layers_note_off(w.bytes);
+            (void)layers_render(w.bytes, b, RATE); /* its release is over within this */
             memset(b, 0, sizeof b);
-            ((disc_voice *)(void *)w.bytes)->last_out = 0.0f;
-            disc_note_on(w.bytes, ids[i], key, 65535, m ? moved : k_home);
+            ((layers_voice *)(void *)w.bytes)->last_out = 0.0f;
+            layers_note_on(w.bytes, ids[i], key, 65535, m ? moved : k_home);
             for (uint32_t at = 0, len = 1; at < RATE; at += len, len = 1 + (len * 7u + 3u) % 500u)
-                (void)disc_render(w.bytes, b + at, len < RATE - at ? len : RATE - at);
+                (void)layers_render(w.bytes, b + at, len < RATE - at ? len : RATE - at);
             CHECK_MSG(!memcmp(a, b, sizeof a), "voice %d does not start clean", ids[i]);
             float peak = 0.0f;
             for (uint32_t f = 0; f < RATE; ++f)
@@ -105,11 +105,11 @@ static void test_release(void)
         if (!sc_voice_name(SC_ENGINE_DISC, id))
             continue;
         state v;
-        disc_voice_init(v.bytes, RATE);
-        disc_note_on(v.bytes, id, 60, 65535, longest);
-        (void)disc_render(v.bytes, x, RATE / 4);
-        disc_note_off(v.bytes);
-        CHECK_MSG(!disc_render(v.bytes, x, RATE), "%s", sc_voice_name(SC_ENGINE_DISC, id));
+        layers_voice_init(v.bytes, RATE);
+        layers_note_on(v.bytes, id, 60, 65535, longest);
+        (void)layers_render(v.bytes, x, RATE / 4);
+        layers_note_off(v.bytes);
+        CHECK_MSG(!layers_render(v.bytes, x, RATE), "%s", sc_voice_name(SC_ENGINE_DISC, id));
     }
 }
 

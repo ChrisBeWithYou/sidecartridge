@@ -127,7 +127,7 @@ opens on the row used last.
 | Select + L1 | Everyone back in, no fill |
 | Band page: Up / Down | Go to another row |
 | SONG: Left / Right, then South | Choose what to do with the song, then do it (below) |
-| CHIP: Left / Right | Swap the chip for the whole band. From old to new: 6581 style, 8-bit, 4-bit wave, 2-operator FM, 16-bit FM, 16-bit sampler, 32-bit disc, wavetable |
+| CHIP: Left / Right | Swap the chip for the whole band. From old to new: 6581 style, 8-bit, 4-bit wave, 2-operator FM, 16-bit FM, 16-bit sampler, 32-bit disc, 64-bit cart, wavetable |
 | STYLE: Left / Right | Flip through the styles; hold to keep flipping |
 | STYLE: L2 / R2 | To the family of styles before / after |
 | STYLE: West | The style's next feel; chords and tempo stay |

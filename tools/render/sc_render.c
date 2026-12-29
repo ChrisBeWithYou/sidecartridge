@@ -67,7 +67,7 @@ static void usage(void)
             "  --style-fills  the drummer plays the fills written for his groove, where it has some, as in a\n"
             "              new song of the application; without it the general ones\n"
             "  --prog ID   use this progression instead of the demo's chords\n"
-            "  --engine E  sound engine for every seat: chip (default), fm, wave, sid, quad, sampler, disc or opl\n"
+            "  --engine E  sound engine for every seat: chip (default), fm, wave, sid, quad, sampler, disc, opl or cart\n"
             "  --bpm N     tempo, 20 to 400\n"
             "  --comp N    chords pattern number (sc_feel.pattern) in place of the style's\n"
             "  --arp-rate N  10 to 120 notes a second for chords that one voice runs through (0: the chip's own)\n"

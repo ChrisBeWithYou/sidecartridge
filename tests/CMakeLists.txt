@@ -50,6 +50,7 @@ set(SC_TESTS
   test_sampler
   test_disc
   test_opl
+  test_cart
   test_perc
   test_percussion
   test_own_fills

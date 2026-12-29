@@ -1,5 +1,5 @@
 /* sidecartridge core: reads the bundled recordings (samples/, tools/samplegen/FORMAT.md), a sample at a
- * time. Both sampler engines play through it: sc_sampler.c and sc_disc.c. A loop comes out the same on
+ * time. The sampling engines play through it: sc_sampler.c, sc_disc.c and sc_cart.c. A loop comes out the same on
  * every pass, by a rule of the format. */
 #ifndef SC_SMP_READ_H
 #define SC_SMP_READ_H

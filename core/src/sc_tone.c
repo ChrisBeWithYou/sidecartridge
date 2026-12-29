@@ -68,7 +68,9 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_SAMPLER] = { 11000.0f, 3.6f, 1.41f, 1.10f, 2.3f, 0.0f, 0.0f, 0.0f, 1.12f },
     [SC_ENGINE_DISC] = { 14000.0f, 3.6f, 1.41f, 1.10f, 1.0f, 0.0f, 0.0f, 0.0f, 1.16f },
     /* coarse already: a small amplifier turned up, with a few steps of its converter left */
-    [SC_ENGINE_OPL]  = { 11000.0f, 3.7f, 1.41f, 0.95f, 2.6f, 0.012f, 0.0f, 0.0f, 1.06f }
+    [SC_ENGINE_OPL]  = { 11000.0f, 3.7f, 1.41f, 0.95f, 2.6f, 0.012f, 0.0f, 0.0f, 1.06f },
+    /* dull to begin with, so it starts lower and goes less far; soft all the way */
+    [SC_ENGINE_CART] = { 9000.0f, 3.0f, 1.41f, 1.10f, 1.3f, 0.0f, 0.0f, 0.0f, 1.14f }
 };
 
 static const voicing *voicing_of(uint8_t engine)
