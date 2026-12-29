@@ -40,6 +40,14 @@ keyboard 2: from the script
 note 62 on
 note 62 off
 keyboard 2 is gone: from the script
+note 69 on
+keyboard 3: from the script
+note 69 on
+note 69 off
+note 69 on
+note 69 on
+note 69 off
+keyboard 3 is gone: from the script
 ")
 # The plug's lines are written as the script gets there, a moment before the notes: compare them apart.
 foreach(part "keyboard" "(note|chord)")
