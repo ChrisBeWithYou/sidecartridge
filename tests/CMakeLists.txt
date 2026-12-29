@@ -127,6 +127,12 @@ else()
   add_test(NAME test_song_file COMMAND test_song_file)
 endif()
 
+# The files of played notes that sc_render takes.
+add_executable(test_note_script test_note_script.c ${PROJECT_SOURCE_DIR}/tools/render/note_script.c)
+target_include_directories(test_note_script PRIVATE ${PROJECT_SOURCE_DIR}/tools/render)
+target_link_libraries(test_note_script PRIVATE sc_song_file sc_core sc_warnings)
+add_test(NAME test_note_script COMMAND test_note_script)
+
 # The progressions of the styles, through song files too. Under an emulator it renders every fourth style.
 add_executable(test_style_progs test_style_progs.c)
 target_link_libraries(test_style_progs PRIVATE sc_song_file sc_style_notes sc_core sc_core_internal sc_warnings)

@@ -2,11 +2,20 @@
  * a press grows with the loop and the band. Every number is of the fastest of RUNS runs block by block, so
  * the machine's own interruptions are out of it. Made for a desktop; the application's --bench has the same
  * bands for a device. */
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L /* clock_gettime */
+#endif
 #include "sc_bench.h"
 
 #include <stdio.h>
 #include <stdlib.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#else
 #include <time.h>
+#endif
 
 #define RATE    48000u
 #define BLOCK   256u
@@ -19,9 +28,16 @@ static size_t g_size;
 
 static double now_us(void)
 {
+#ifdef _WIN32
+    LARGE_INTEGER t, f;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t);
+    return (double)t.QuadPart * 1.0e6 / (double)f.QuadPart;
+#else
     struct timespec t;
-    (void)timespec_get(&t, TIME_UTC);
+    clock_gettime(CLOCK_MONOTONIC, &t);
     return (double)t.tv_sec * 1.0e6 + (double)t.tv_nsec * 1.0e-3;
+#endif
 }
 
 static int by_size(const void *a, const void *b)

@@ -807,7 +807,8 @@ static void events_pump(ui_state *u, const sc_stats *st, double tnow)
         song_heard(u, st->song_serial, tnow);
     if (u->pend_count == 0) {
         u->heard_mutes = st->live_mutes;
-        if (u->hand_heard != st->chord_heard)
+        if (u->hand_heard != st->chord_heard ||
+            (st->chord_heard && memcmp(&u->hand, &st->chord_now, sizeof u->hand)))
             hand_heard(u, st, st->chord_heard, tnow);
     }
     hand_print(u);
@@ -1278,11 +1279,11 @@ static void hand_view(ui_state *u, const sc_song *song, double tick, double per_
 {
     const double wait_ms = ((double)u->chord_at - u->heard_frame) * 1000.0 / (double)u->sample_rate;
     const int waits = u->chord_at && wait_ms > 0.0 ? u->chord_waits : SC_CHORD_WAITS_NOT;
-    if (v->pos.chord < 0 || (!v->playing && !u->hand_alone))
+    const int by_hand = u->hand_heard || u->hand_alone;
+    if ((v->pos.chord < 0 && !by_hand) || (!v->playing && !u->hand_alone))
         return;
     if (lost) /* the keys make no chord: the band stays where it is */
         snprintf(nxt, SC_SYMBOL_MAX, "?");
-    const int by_hand = u->hand_heard || u->hand_alone;
     if (!by_hand && waits != SC_CHORD_WAITS)
         return;
     sc_song *s = &u->hand_song;
@@ -1301,7 +1302,10 @@ static void hand_view(ui_state *u, const sc_song *song, double tick, double per_
             stage_position_at(song, tick + (wait_ms + 1.0) * per_ms, &then);
         else
             v->next_word = "LOOP";
-        loop_chord(song, then.chord, SC_SYMBOL_GRID, &s->chords[1], &s->frames[1], nxt);
+        if (then.chord >= 0)
+            loop_chord(song, then.chord, SC_SYMBOL_GRID, &s->chords[1], &s->frames[1], nxt);
+        else
+            s->chord_count = 1; /* an empty song: nothing comes after it */
     }
     if (lost) {
         snprintf(nxt, SC_SYMBOL_MAX, "?");
@@ -1312,7 +1316,7 @@ static void hand_view(ui_state *u, const sc_song *song, double tick, double per_
     if (by_hand)
         v->pos.since = (now_ms(u) - u->hand_at) * per_ms;
     v->pos.chord = 0;
-    v->pos.next = 1;
+    v->pos.next = s->chord_count > 1 ? 1 : -1;
     v->next_ms = waits ? wait_ms : 1e9;
 }
 
@@ -1370,7 +1374,9 @@ static void draw_stage(ui_state *u, const layout *l, const ui_band *band, const 
                         SC_SYMBOL_FULL, cur, NULL);
         sc_chord_symbol(&song->chords[v.pos.next], song->key_root, song->key_mode,
                         SC_SYMBOL_GRID, nxt, NULL);
-        hand_view(u, song, tick, per_ms, band->hand_lost, &v, cur, nxt);
+    }
+    hand_view(u, song, tick, per_ms, band->hand_lost, &v, cur, nxt);
+    if (v.pos.chord >= 0) {
         if (v.by_hand)
             shown = SC_MAX_CHORDS + u->hand_count;
         flower_spec f;
