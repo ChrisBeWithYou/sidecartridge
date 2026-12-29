@@ -23,12 +23,26 @@ int desk_post(desk *d, const sc_cmd *c)
 {
     int ok = 1;
     desk_lock(d);
-    if (d->audio && !sc_engine_post(d->audio->engine, c)) {
+    if (d->audio && !late_post(&d->late, d->audio->engine, c)) {
         ++d->failures;
         ok = 0;
     }
     desk_unlock(d);
     return ok;
+}
+
+uint32_t desk_failures(desk *d)
+{
+    desk_lock(d);
+    const uint32_t n = d->failures;
+    desk_unlock(d);
+    return n;
+}
+
+static void flush(desk *d)
+{
+    if (d->audio)
+        late_flush(&d->late, d->audio->engine);
 }
 
 static desk_line *add_line(desk *d)
@@ -124,6 +138,7 @@ uint64_t desk_tick(void *desk_, uint64_t now_us)
 {
     desk *d = desk_;
     desk_lock(d);
+    flush(d);
     chord_check(d, now_us);
     const uint64_t due = chord_hand_due(&d->hand, &d->keys, &d->scene.beat);
     desk_unlock(d);
@@ -143,6 +158,7 @@ void desk_set_scene(desk *d, const desk_scene *s)
 {
     desk_lock(d);
     d->scene = *s;
+    flush(d);
     desk_unlock(d);
 }
 

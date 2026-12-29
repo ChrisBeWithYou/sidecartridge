@@ -654,15 +654,14 @@ static void midi_service(app *a)
     midi_event e;
     desk_line l;
     desk_service(a);
+    a->keyboards = SDL_AtomicGet(&a->midi.connected);
     while (midi_in_take(&a->midi, &e)) {
         if (log)
             printf("midi: %llu us, keyboard %u, %s, key %u, velocity %u\n", (unsigned long long)e.t_us,
                    (unsigned)e.keyboard, kinds[e.kind], (unsigned)e.note, (unsigned)e.velocity);
         if (e.kind == MIDI_ARRIVED) {
-            ++a->keyboards;
             a->midi_say = "KEYBOARD: CHORDS BELOW MIDDLE C, MELODY ABOVE";
         } else if (e.kind == MIDI_GONE) {
-            --a->keyboards;
             a->midi_say = "KEYBOARD GONE";
         } else if (e.kind == MIDI_IGNORED && !a->keyboards) {
             a->midi_say = "KEYS IGNORED: THAT DEVICE ALSO PLAYS SOUND";
@@ -722,7 +721,8 @@ static void hear_chord(app *a, const sc_chord *c, int button)
 }
 
 /* While the band is stopped the engine only remembers a chord held on the low keys, for Start. So it is
- * played like one that is written: at once, and for as long as it is held. */
+ * played like one that is written: at once, and for as long as it is held. One that is still held when the band
+ * stops stays silent until a key is struck: who presses stop wants silence. */
 static void hear_hand(app *a)
 {
     audition *h = &a->hear;
@@ -1116,7 +1116,7 @@ static void home(app *a)
     ui_home(&a->ui);
     title_begin(a, last, a->songs.on && a->worker.job.count > 0, chip);
     printf("songs: back on the start screen (songs posted %u, engine serial %u, commands lost %u)\n",
-           (unsigned)a->songs_posted, (unsigned)a->stats.song_serial, (unsigned)a->desk.failures);
+           (unsigned)a->songs_posted, (unsigned)a->stats.song_serial, (unsigned)desk_failures(&a->desk));
 }
 
 static void songs_done(app *a)
@@ -2060,9 +2060,10 @@ static void draw_hud(app *a)
     }
     hud_text(h, 0, r++, a->test_mode ? C_HOT : C_VALUE, "tone %.2f  test %s",
              (double)a->edit.seats[SC_SEAT_CHORDS].patch.macros[SC_MACRO_TONE], modes[a->test_mode]);
-    hud_text(h, 0, r++, st->commands_dropped || a->desk.failures ? C_WARN : C_VALUE,
+    const uint32_t lost = desk_failures(&a->desk);
+    hud_text(h, 0, r++, st->commands_dropped || lost ? C_WARN : C_VALUE,
              "voices %u stolen %u drop %u fail %u", st->voices_active, st->voices_stolen,
-             st->commands_dropped, a->desk.failures);
+             st->commands_dropped, (unsigned)lost);
 
     int bar_w = l->cols - 2 - 9;
     for (int c = 0; c < 2; ++c) {
@@ -2265,7 +2266,7 @@ static int self_test_report(app *a)
     }
     printf("input poll     min %.2f max %.2f avg %.2f ms\n", a->pump_shown_min, a->pump_shown_max,
            a->pump_shown_avg);
-    printf("post failures  %u\n", a->desk.failures);
+    printf("post failures  %u\n", (unsigned)desk_failures(&a->desk));
 
     int ok = a->audio_ok && s.callbacks > 0 && a->stats.frames_rendered > 0 &&
              a->stats.playing && a->voices_max_seen > 0 && a->frames_drawn > 0 &&
@@ -2537,7 +2538,10 @@ int main(int argc, char **argv)
     a.midi.tick = desk_tick;
     a.midi.user = &a.desk;
     desk_service(&a);
-    if (a.opt.midi && a.desk.lock)
+    const int scripted = a.opt.script[0] && midi_in_scripted(a.opt.script);
+    if (a.opt.midi > 0 && scripted)
+        printf("midi: the script plays the keyboard, so real ones are not listened to\n");
+    if (a.opt.midi && a.desk.lock && !scripted)
         midi_in_start(&a.midi, a.opt.midi_audio_devices);
 
     a.running = 1;

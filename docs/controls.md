@@ -198,7 +198,7 @@ unless `midi_audio_devices = 1` is set.
 | East, or R1 (tap) | Close the page |
 | L1 (tap) | Band page |
 | West | With effect hits chosen: play them one after another. Any button stops |
-| Start during a live print | Stop it. Hold R1 and play: the melody is in the print. The other buttons do nothing |
+| Start during a live print | Stop it. Hold R1 and play: the melody is in the print, with L1, L2 and Select as on the Stage. The other buttons do nothing |
 
 | Row | Choices |
 |---|---|

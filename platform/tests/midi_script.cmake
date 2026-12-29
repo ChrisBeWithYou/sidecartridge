@@ -3,7 +3,10 @@
 set(ENV{SDL_VIDEODRIVER} dummy)
 set(ENV{SDL_AUDIODRIVER} dummy)
 execute_process(COMMAND ${APP} --config none.cfg --screen stage --script ${SCRIPT}
-  OUTPUT_VARIABLE log ERROR_VARIABLE err)
+  OUTPUT_VARIABLE log ERROR_VARIABLE err RESULT_VARIABLE ended)
+if(NOT ended STREQUAL "0")
+  message(FATAL_ERROR "the app ended with ${ended}\n---- the app said\n${log}\n${err}")
+endif()
 string(REPLACE "\r" "" log "${log}")
 string(REGEX MATCHALL "(midi|play): [^\n]*" lines "${log}")
 set(got "")
