@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define SC_VOICE_STATE_MAX 256 /* bytes; every engine's voice state must fit */
+#define SC_VOICE_STATE_MAX 384 /* bytes; every engine's voice state must fit */
 #define SC_CHAR_STATE_MAX  512 /* bytes; every character's seat state must fit */
 
 typedef struct sc_engine_api {

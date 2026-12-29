@@ -69,7 +69,9 @@ static const voicing k_voicing[SC_ENGINE_COUNT] = {
     [SC_ENGINE_SID]  = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } }, /* no room: the note again */
     [SC_ENGINE_QUAD] = { 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f, { 0.0f, 0.0f, 0.0f } },
     /* small and dark: as much of a hall as an echo of a few milliseconds could be */
-    [SC_ENGINE_SAMPLER] = { 0.55f, 6500.0f, 4000.0f, 9.0f, 120.0f, 0.90f, { 4.1f, 9.7f, 21.1f } }
+    [SC_ENGINE_SAMPLER] = { 0.55f, 6500.0f, 4000.0f, 9.0f, 120.0f, 0.90f, { 4.1f, 9.7f, 21.1f } },
+    /* a hall, as long as the shortest loop leaves time for */
+    [SC_ENGINE_DISC] = { 0.55f, 9000.0f, 5500.0f, 20.0f, 250.0f, 1.80f, { 7.1f, 17.3f, 39.7f } }
 };
 
 /* 8-bit: when the note comes again, how loud, and from where. */

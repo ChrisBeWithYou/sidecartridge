@@ -39,7 +39,7 @@
 #include "sc_fx.h"
 #include "sc_glide.h"
 #include "sc_perc.h"
-#include "samples/sc_smp_bank.h"
+#include "sc_smp_read.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -54,8 +54,6 @@
 #define VIB_WAIT_S  0.25f
 #define RELEASE_MAX_MS 900.0f /* well inside the shortest loop, or that would not repeat */
 #define SILENT_DB   66.0f       /* a release has fallen this far after its time */
-
-_Static_assert((-1 >> 1) == -1, "the interpolation rounds down, also below zero");
 
 /* ---- Patches ----------------------------------------------------------------------- */
 
@@ -218,18 +216,10 @@ typedef struct smp_fx {
 /* ---- Voice ------------------------------------------------------------------------- */
 
 typedef struct smp_voice {
-    const sc_smp_zone *z;
+    smp_reader r;
     const smp_patch   *p;       /* of a note */
     uint32_t sr;
-    /* reading */
-    uint32_t block;             /* the next one to unpack */
-    uint32_t frac, inc;         /* how far past w[1], and per frame, in 65536ths of a sample */
-    int32_t  h1, h2;            /* the unpacker's last two samples */
-    int32_t  w[4];              /* the samples around the position: one behind it and two ahead */
-    int16_t  out[SC_SMP_BLOCK_SAMPLES]; /* the block that is being read */
-    uint8_t  at;                /* in it */
-    uint8_t  over;              /* samples of nothing read past the end of a one-shot */
-    uint8_t  looped;            /* the loop has been entered */
+    uint32_t frac, inc;         /* how far past r.w[1], and per frame, in 65536ths of a sample */
     /* playing */
     uint8_t  pitch, key;        /* asked for; the note it stands on (sc_arp) */
     uint8_t  left;              /* frames left in this tick */
@@ -260,53 +250,6 @@ typedef struct smp_voice {
 
 _Static_assert(sizeof(smp_voice) <= SC_VOICE_STATE_MAX, "voice state too large");
 
-/* ---- Unpacking (tools/samplegen/FORMAT.md, sections 3 to 5) ---------------------------- */
-
-static void unpack(smp_voice *v)
-{
-    static const int32_t filters[4][2] = { { 0, 0 }, { 60, 0 }, { 122, -60 }, { 115, -52 } };
-    const uint8_t *b = v->z->data + (size_t)v->block * SC_SMP_BLOCK_BYTES;
-    const int32_t scale = (int32_t)1 << (b[0] >> 4);
-    const int32_t fa = filters[(b[0] >> 2) & 3][0], fb = filters[(b[0] >> 2) & 3][1];
-    int32_t h1 = v->h1, h2 = v->h2;
-    for (int i = 0; i < SC_SMP_BLOCK_SAMPLES; ++i) {
-        int32_t n = (i & 1) ? (b[1 + i / 2] & 15) : (b[1 + i / 2] >> 4);
-        n = (n ^ 8) - 8; /* 8 to 15 are below zero */
-        int32_t s = ((fa * h1 + fb * h2) >> 6) + n * scale;
-        s = s > 32767 ? 32767 : s < -32768 ? -32768 : s;
-        v->out[i] = (int16_t)s;
-        h2 = h1;
-        h1 = s;
-    }
-    v->h1 = h1;
-    v->h2 = h2;
-    v->at = 0;
-    if (++v->block == v->z->blocks && v->z->loop_block != SC_SMP_NO_LOOP)
-        v->block = v->z->loop_block; /* its first block does not look back */
-}
-
-static int32_t next_sample(smp_voice *v)
-{
-    if (v->at == SC_SMP_BLOCK_SAMPLES) {
-        if (v->block == v->z->blocks) { /* past the end of a one-shot */
-            v->over = (uint8_t)(v->over < 4 ? v->over + 1 : 4);
-            return 0;
-        }
-        if (v->block == v->z->loop_block)
-            v->looped = 1;
-        unpack(v);
-    }
-    return v->out[v->at++];
-}
-
-static void open_zone(smp_voice *v, const sc_smp_zone *z)
-{
-    v->z = z;
-    v->at = SC_SMP_BLOCK_SAMPLES;
-    for (int i = 1; i < 4; ++i)
-        v->w[i] = next_sample(v);
-}
-
 /* ---- Note setup -------------------------------------------------------------------- */
 
 static float unit(float m) { return m > 0.0f ? (m < 1.0f ? m : 1.0f) : 0.0f; } /* a NaN reads as 0 */
@@ -323,22 +266,6 @@ static float fall_per_tick(const smp_voice *v, float db_per_s)
 }
 
 static double semis_up(float semis) { return (double)sc__fx_exp2(semis * (1.0f / 12.0f)); }
-
-static double key_ratio(int semis) /* exact enough to stay in tune with every other engine */
-{
-    static const double semitone[12] = {
-        1.0, 1.0594630943592953, 1.122462048309373, 1.189207115002721,
-        1.2599210498948732, 1.3348398541700344, 1.4142135623730951, 1.4983070768766815,
-        1.5874010519681994, 1.681792830507429, 1.7817974362806785, 1.8877486253633868
-    };
-    int octave = 0;
-    while (semis < 0) { semis += 12; --octave; }
-    while (semis > 11) { semis -= 12; ++octave; }
-    double r = semitone[semis];
-    for (; octave > 0; --octave) r *= 2.0;
-    for (; octave < 0; ++octave) r *= 0.5;
-    return r;
-}
 
 static const sc_smp_zone *zone_for(const smp_patch *p, int key)
 {
@@ -380,7 +307,7 @@ static void smp_voice_init(void *vs, uint32_t sample_rate)
     smp_voice *v = (smp_voice *)vs;
     memset(v, 0, sizeof *v);
     v->p = &k_patch[SC_SEAT_CHORDS];
-    v->z = &sc_smp_zones[0];
+    v->r.z = &sc_smp_zones[0];
     v->sr = sample_rate;
     v->ended = 1;
 }
@@ -396,12 +323,12 @@ static void apply_shape(smp_voice *v)
 {
     float dies = v->dies;
     const float shape = v->macros[SC_MACRO_SHAPE];
-    const bool held = v->z->loop_block != SC_SMP_NO_LOOP && v->z->decay_cb_s == 0;
-    const float speed = (float)(v->base * (double)v->sr * 65536.0 / (double)v->z->rate_q16);
+    const bool held = v->r.z->loop_block != SC_SMP_NO_LOOP && v->r.z->decay_cb_s == 0;
+    const float speed = (float)(v->base * (double)v->sr * 65536.0 / (double)v->r.z->rate_q16);
     const float cut = shape > 0.25f ? (shape - 0.25f) * (1.0f / 0.75f) : 0.0f;
     dies += cut * cut * (held ? 70.0f : 90.0f);
     v->dying = fall_per_tick(v, dies);
-    v->falling = fall_per_tick(v, dies + 0.1f * (float)v->z->decay_cb_s * speed *
+    v->falling = fall_per_tick(v, dies + 0.1f * (float)v->r.z->decay_cb_s * speed *
                                              macro_line(shape, 0.25f, 0.4f, 1.0f, 2.5f));
     const float ms = v->release_ms * macro_line(shape, 0.25f, 1.5f, 1.0f, 0.5f) *
                      (1.0f + 5.0f * v->macros[SC_MACRO_SPACE]);
@@ -420,8 +347,8 @@ static void start_hit(smp_voice *v, uint8_t voice, uint8_t drum, uint16_t veloci
     if (perc)
         v->level *= k_perc_level[row][drum - SC_BAND_DV_COUNT];
     v->hot = drum == SC_BAND_DV_CLAP; /* nearly all peak: recorded hot, or it is not heard */
-    open_zone(v, &sc_smp_zones[h->zone]);
-    v->base = (double)v->z->rate_q16 / 65536.0 / (double)v->sr * semis_up(h->semis + (perc ? k_perc_semis[row] : 0.0f)) *
+    smp_open(&v->r, &sc_smp_zones[h->zone]);
+    v->base = (double)v->r.z->rate_q16 / 65536.0 / (double)v->sr * semis_up(h->semis + (perc ? k_perc_semis[row] : 0.0f)) *
               (double)macro_line(tone, 0.3f, 0.75f, 1.0f, 1.4f);
     v->slide = 12.0f * v->macros[SC_MACRO_MOTION];
     v->slide_mul = 1.0f - (float)SMP_TICK / (0.03f * (float)v->sr);
@@ -455,11 +382,11 @@ static void smp_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity
     const smp_patch *p = v->p = fx ? &fx->p : patch_for(role);
     const float vel = (float)velocity * (1.0f / 65535.0f);
     const int key = pitch + p->semis;
-    open_zone(v, fx && fx->zone ? &sc_smp_zones[fx->zone] : zone_for(p, key));
+    smp_open(&v->r, fx && fx->zone ? &sc_smp_zones[fx->zone] : zone_for(p, key));
     v->level = p->gain * (0.35f * vel + 0.65f * vel * vel) *
-               sc__fx_exp2(0.1f * (float)v->z->level_cb * DB);
-    v->base = (double)v->z->rate_q16 / 65536.0 / (double)v->sr * key_ratio(key - v->z->root_key);
-    const float corner = 700.0f + 2.0f * 8.1758f * (float)key_ratio(key < 0 ? 0 : key);
+               sc__fx_exp2(0.1f * (float)v->r.z->level_cb * DB);
+    v->base = (double)v->r.z->rate_q16 / 65536.0 / (double)v->sr * smp_ratio(key - v->r.z->root_key);
+    const float corner = 700.0f + 2.0f * 8.1758f * (float)smp_ratio(key < 0 ? 0 : key);
     v->lp_c = 1.0f - sc__fx_exp2(-9.0647203f * (corner < 6000.0f ? corner : 6000.0f) / (float)v->sr);
     v->rise = p->attack_ms > 0.0f ? 0.0f : 1.0f;
     v->slide = p->slide_semi;
@@ -524,8 +451,8 @@ static void smp_set_arp(void *vs, int8_t semi)
     while (key > 127)
         key -= 12;
     v->key = (uint8_t)(key < 0 ? 0 : key);
-    v->base = (double)v->z->rate_q16 / 65536.0 / (double)v->sr *
-              key_ratio(v->key + v->p->semis - v->z->root_key);
+    v->base = (double)v->r.z->rate_q16 / 65536.0 / (double)v->sr *
+              smp_ratio(v->key + v->p->semis - v->r.z->root_key);
     v->inc = bent(v, v->slide + v->sway);
 }
 
@@ -571,12 +498,12 @@ static void smp_tick(smp_voice *v)
             if (v->rise > 1.0f)
                 v->rise = 1.0f;
         }
-        v->env *= v->looped ? v->falling : v->dying;
+        v->env *= v->r.looped ? v->falling : v->dying;
         if (v->released)
             v->env *= v->ending;
         const float env = (float)(int32_t)(v->env * v->rise * LEVELS + 0.5f);
         const bool rising = v->rise < 1.0f && !v->released;
-        v->landing = (env <= 0.0f && !rising) || v->over >= 4;
+        v->landing = (env <= 0.0f && !rising) || v->r.over >= 4;
         to = v->landing ? 0.0f : v->level * env * (1.0f / LEVELS);
         if (v->age == 0 && v->rise >= 1.0f)
             v->amp = to; /* a recording has a start of its own */
@@ -607,7 +534,7 @@ static void smp_run(smp_voice *v, float *buf, uint32_t n)
     uint32_t frac = v->frac;
     float amp = v->amp, shelf = v->shelf, lp = v->lp, y = 0.0f;
     const float amp_step = v->amp_step, shelf_step = v->shelf_step, c = v->lp_c;
-    int32_t *w = v->w;
+    int32_t *w = v->r.w;
     for (uint32_t i = 0; i < n; ++i) {
         const uint32_t ph = frac >> 8;
         const int32_t s = (k[256 + ph] * w[0] + k[ph] * w[1] + k[256 - ph] * w[2] + k[512 - ph] * w[3]) >>
@@ -624,7 +551,7 @@ static void smp_run(smp_voice *v, float *buf, uint32_t n)
             w[0] = w[1];
             w[1] = w[2];
             w[2] = w[3];
-            w[3] = next_sample(v);
+            w[3] = smp_next(&v->r);
         }
     }
     v->frac = frac;

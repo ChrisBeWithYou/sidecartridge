@@ -1,6 +1,6 @@
 # The sampler look on every page. Ends stopped, so the self-test report says FAIL.
-#   sidecartridge --screen stage --engine wave --script sampler_pages.txt
-# The sampler is one step to the left of the wavetable chip.
+#   sidecartridge --screen stage --engine disc --script sampler_pages.txt
+# The sampler is one step to the left of the disc chip.
 100 Start
 400 L1
 700 Left

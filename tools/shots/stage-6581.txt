@@ -1,4 +1,4 @@
-# The Stage on one chip. The same moment in all six scripts: bar 4, just after beat 2, Fmaj7.
+# The Stage on one chip. The same moment in all seven scripts: bar 4, just after beat 2, Fmaj7.
 # args: --screen stage --engine sid
 100 Start
 7760 shot stage-6581.bmp

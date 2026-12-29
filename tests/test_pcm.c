@@ -236,7 +236,7 @@ static void test_rest(void)
                 CHECK(base == SC_SEAT_DRUMS || (base >= SC_VOICE_KIT && base < FIRST));
                 hit(e, id, d, k_plain, RATE, -1, 512, a, RATE);
                 hit(e, base, d, k_plain, RATE, -1, 512, b, RATE);
-                if (e == SC_ENGINE_SAMPLER) /* has whole kits of its own: test_sampler */
+                if (e == SC_ENGINE_SAMPLER || e == SC_ENGINE_DISC) /* have whole kits of their own: test_sampler, test_disc */
                     continue;
                 CHECK_MSG(!memcmp(a, b, RATE * sizeof *a) == (e == SC_ENGINE_WAVE || !sc__pcm_hit(id, d)),
                           "engine %u kit %u drum %u", e, id, d);
@@ -249,7 +249,7 @@ static void test_rest(void)
             s.patch.engine = e;
             CHECK(sc_seat_set_voice(&s, (uint8_t)(FIRST + kit)) && s.patch.voice == FIRST + kit);
             /* the kit that is called sampled is the sampler's usual one */
-            const bool has = e != SC_ENGINE_WAVE && !(e == SC_ENGINE_SAMPLER && FIRST + kit == SC_VOICE_KIT + SC_KIT_SAMPLED);
+            const bool has = e != SC_ENGINE_WAVE && !((e == SC_ENGINE_SAMPLER || e == SC_ENGINE_DISC) && FIRST + kit == SC_VOICE_KIT + SC_KIT_SAMPLED);
             CHECK((sc_seat_voice(&s) == FIRST + kit) == has);
             CHECK((sc_voice_name(e, (uint8_t)(FIRST + kit)) != NULL) == has);
             CHECK(sc_voice_name(e, sc_seat_voice(&s)) != NULL);

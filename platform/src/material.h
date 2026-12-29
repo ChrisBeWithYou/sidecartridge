@@ -113,6 +113,8 @@ extern const material material_glow;
 extern const material material_cell;
 /* Shapes cut into slices in front of a recording, for the 16-bit sampler (material_cut.c). */
 extern const material material_cut;
+/* Solids of flat triangles over a floor of them, for the 32-bit disc era engine (material_facet.c). */
+extern const material material_facet;
 
 /* Puts the materials' sprites into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when all of them fit. */

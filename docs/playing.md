@@ -163,7 +163,8 @@ The EFFECTS row below has SPACE, TONE and PUMP: South for more, North for less, 
 has. PUMP makes the band dip where the kick falls. On the four older chips a new song starts in hardware mode,
 where players on those chips have no TONE and SPACE is only the echo for them. RAW CHIP, the last stop on the
 row, switches that mode off (North) and on (South), from the next bar line: listen to how much rougher the chip
-gets with it on. Try SPACE and TONE on the sampler or the wavetable chip, or with RAW CHIP off.
+gets with it on. Try SPACE and TONE on the sampler, the 32-bit disc chip or the wavetable chip,
+or with RAW CHIP off.
 
 ## 9. Save the song
 

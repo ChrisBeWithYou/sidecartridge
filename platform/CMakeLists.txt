@@ -80,6 +80,8 @@ add_executable(sidecartridge
   src/glow_shape.c
   src/material_cut.c
   src/cut_shape.c
+  src/material_facet.c
+  src/facet_shape.c
   src/stage_model.c
   src/stage.c
   src/stage_flower.c
@@ -205,6 +207,14 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_cut PRIVATE m)
   endif()
   add_test(NAME test_cut COMMAND test_cut)
+
+  add_executable(test_facet tests/test_facet.c src/facet_shape.c)
+  target_include_directories(test_facet PRIVATE src)
+  target_link_libraries(test_facet PRIVATE sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_facet PRIVATE m)
+  endif()
+  add_test(NAME test_facet COMMAND test_facet)
 
   # The cell material's pieces, light and palette. No SDL.
   add_executable(test_cell tests/test_cell.c src/cell_shape.c)

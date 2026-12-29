@@ -35,15 +35,15 @@ static void test_decoder(void)
         smp_voice v;
         uint64_t whole = 0xCBF29CE484222325ull, played = whole;
         smp_voice_init(&v, RATE);
-        v.z = z;
+        v.r.z = z;
         for (uint32_t b = 0; b < z->blocks; ++b) {
-            unpack(&v);
+            smp_unpack(&v.r);
             for (int k = 0; k < SC_SMP_BLOCK_SAMPLES; ++k)
-                whole = fnv(whole, v.out[k]);
+                whole = fnv(whole, v.r.out[k]);
         }
-        CHECK(z->loop_block == SC_SMP_NO_LOOP ? v.block == z->blocks : v.block == z->loop_block);
+        CHECK(z->loop_block == SC_SMP_NO_LOOP ? v.r.block == z->blocks : v.r.block == z->loop_block);
         smp_voice_init(&v, RATE);
-        open_zone(&v, z);
+        smp_open(&v.r, z);
         v.inc = SC_SMP_CHECK_STEP_Q16;
         v.amp = v.shelf = 1.0f;
         memset(x, 0, sizeof x);
@@ -68,15 +68,15 @@ static void test_loops(void)
         smp_voice v;
         uint64_t h[3];
         smp_voice_init(&v, RATE);
-        v.z = z;
-        while (v.block < z->loop_block)
-            unpack(&v);
+        v.r.z = z;
+        while (v.r.block < z->loop_block)
+            smp_unpack(&v.r);
         for (int pass = 0; pass < 3; ++pass) {
             h[pass] = 0xCBF29CE484222325ull;
             for (uint32_t b = z->loop_block; b < z->blocks; ++b) {
-                unpack(&v);
+                smp_unpack(&v.r);
                 for (int k = 0; k < SC_SMP_BLOCK_SAMPLES; ++k)
-                    h[pass] = fnv(h[pass], v.out[k]);
+                    h[pass] = fnv(h[pass], v.r.out[k]);
             }
         }
         CHECK_MSG(h[0] == h[1] && h[1] == h[2], "zone %d", i);
@@ -166,7 +166,7 @@ static void test_tuning(void)
             smp_voice_init(v, RATE);
             smp_note_on(v, id, (uint8_t)key, VEL, k_home);
             const double hz = v->base * RATE * 65536.0 / z->rate_q16, want = pow(2.0, (key + p->semis - z->root_key) / 12.0);
-            CHECK(v->z == zone_for(p, key + p->semis));
+            CHECK(v->r.z == zone_for(p, key + p->semis));
             CHECK_MSG(fabs(1200.0 * log2(hz / want)) < 0.01, "voice %d key %d", id, key);
         }
     }
