@@ -64,6 +64,31 @@ static void cut_fill(gfx *g, const mat_shape *s)
         return;
     }
     cut_plan(s->pts, s->n, s->axis, s->bx, s->by, s->tx, s->ty, &c);
+    if (s->hit <= 0.02) { /* whole and round, lit from the upper left, in a line of its own colour */
+        enum { STEPS = 5 };
+        float in[2 * CUT_PTS], mx = 0.0f, my = 0.0f, reach = 0.0f;
+        const uint32_t dark = material_mix(SC_RGB(0x000000), s->colour, 0.25);
+        if (s->keyline && grown(s->pts, s->n, c.length < SMALL ? 2.0f : 5.0f, wide))
+            gfx_poly(g, wide, s->n, dark);
+        for (int i = 0; i < s->n; ++i) {
+            mx += s->pts[2 * i] / (float)s->n;
+            my += s->pts[2 * i + 1] / (float)s->n;
+        }
+        for (int i = 0; i < s->n; ++i)
+            reach = fmaxf(reach, fabsf(s->pts[2 * i] - mx) + fabsf(s->pts[2 * i + 1] - my));
+        const double sweep = s->glint_on ? fmax(0.0, 1.0 - fabs((double)(mx + 0.6f * my - s->glint)) / 40.0) : 0.0;
+        const double beat = s->phase < 1.0 ? 0.12 * (1.0 - s->phase) : 0.0;
+        for (int k = 0; k < (s->degrade ? 3 : STEPS); ++k) {
+            const float u = (float)k / (float)(STEPS - 1), small = 1.0f - 0.82f * u, off = 0.09f * reach * u;
+            for (int i = 0; i < s->n; ++i) {
+                in[2 * i] = mx + (s->pts[2 * i] - mx) * small - off;
+                in[2 * i + 1] = my + (s->pts[2 * i + 1] - my) * small - off;
+            }
+            gfx_poly(g, in, s->n, k == 0 ? material_mix(s->colour, dark, 0.35) : k == 1 ? s->colour
+                                  : material_mix(s->colour, WHITE, fmin(0.25 * (double)(k - 1) + beat + 0.4 * sweep, 0.9)));
+        }
+        return;
+    }
     const float gap = blade(c.length), far = (float)s->hit * (c.length < SMALL ? 3.0f : 9.0f);
     for (int k = 0; k < CUT_SLICES; ++k) {
         /* lit from above, or from the tip of a petal; the beat runs through the slices */
@@ -166,8 +191,16 @@ static void cut_shadow(gfx *g, float cx, float feet, float size, float lift)
 {
     if (size > 120.0f)
         return;
-    const int w = (int)(size * (lift > 2.0f ? 0.7f : 0.95f));
-    gfx_rect(g, (int)cx - w / 2, (int)feet - 2, w, 4, SC_RGB(0x090706));
+    enum { N = 16 };
+    float pts[2 * N];
+    for (int k = 0; k < 2; ++k) { /* round, darker in the middle */
+        const float r = size * (lift > 2.0f ? 0.42f : 0.58f) * (k ? 0.7f : 1.0f);
+        for (int i = 0; i < N; ++i) {
+            pts[2 * i] = cx + r * cosf(6.2831853f * (float)i / (float)N);
+            pts[2 * i + 1] = feet + 0.2f * r * sinf(6.2831853f * (float)i / (float)N);
+        }
+        gfx_poly(g, pts, N, SC_ALPHA(0x080E18, 90));
+    }
 }
 
 static void cut_window(gfx *g, const SDL_Rect *r, double beats)
@@ -181,17 +214,6 @@ static void cut_window(gfx *g, const SDL_Rect *r, double beats)
             gfx_rect(g, r->x + i * step, mid - h, step - 2, 2 * h + 1,
                      material_mix(GROUND, ACCENT, i % CUT_COLUMNS / PIECE == now ? 0.32 : 0.16));
     }
-}
-
-static void cut_sky(gfx *g, const mat_sky *s)
-{
-    enum { BANDS = 5 };
-    const int hz = (int)s->horizon > 0 ? (int)s->horizon : s->h / 2;
-    gfx_clear(g, s->night);
-    for (int k = 1; k < BANDS; ++k)
-        gfx_rect(g, 0, hz * k / BANDS + 1, s->w, hz * (k + 1) / BANDS - hz * k / BANDS - 2,
-                 material_mix(s->night, s->far, (double)k / (double)(BANDS - 1)));
-    gfx_rect(g, 0, hz, s->w, s->h - hz, s->far);
 }
 
 static void cut_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
@@ -210,5 +232,5 @@ static void cut_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t gr
 
 const material material_cut = {
     "cut", cut_pose, cut_fill, cut_edge, cut_ring, cut_burst, cut_back, cut_shadow,
-    NULL, NULL, NULL, cut_window, NULL, NULL, cut_sky, cut_flat, 0, LETTERS_THIN, PLATE_CELLS, GROUND, ACCENT
+    NULL, NULL, NULL, cut_window, NULL, NULL, cut_flat, 0, LETTERS_THIN, PLATE_CELLS, GROUND, ACCENT
 };

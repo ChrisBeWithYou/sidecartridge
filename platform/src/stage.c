@@ -4,6 +4,7 @@
 #include "material.h"
 #include "motion.h"
 #include "picker.h"
+#include "place.h"
 #include "stage_flower.h"
 #include "theme.h"
 
@@ -87,12 +88,14 @@ static void fill_star(const painter *p, const stage_model *m, float cx, float cy
                       float out, float hit)
 {
     const float turn = 0.13f * (float)(m->hits % 48u) + 0.12f * hit;
+    const mat_place *place = place_of(p->v->engine);
+    const uint32_t ink = place && place->one_ink ? place->wave(m->cur.hue) : 0;
     for (int i = 0; i < 12; ++i) {
         const float a = turn + 2.0f * PI_F * (float)i / 12.0f, w = i & 1 ? 0.07f : 0.10f;
         const float r0 = 0.62f * size, r1 = r0 + size * out * ((i & 1 ? 0.30f : 0.48f) + 0.22f * hit);
         const float ray[6] = { cx + sinf(a - w) * r0, cy - cosf(a - w) * r0, cx + sinf(a) * r1,
                                cy - cosf(a) * r1, cx + sinf(a + w) * r0, cy - cosf(a + w) * r0 };
-        const uint32_t c = i & 1 ? p->th->flash : p->th->focus;
+        const uint32_t c = ink ? ink : i & 1 ? p->th->flash : p->th->focus;
         if (p->mat->ray)
             p->mat->ray(p->g, ray, c);
         else
@@ -200,6 +203,11 @@ static void draw_players(const painter *p, const stage_model *m, const stage_lay
         }
         if (hidden)
             continue;
+        if (place_of(v->engine)) { /* it may be bright there */
+            const int half = v->mute_hint ? 18 : 11, more = v->mute_hint ? 5 : 1;
+            if (!sel || v->mute_hint)
+                gfx_rect(g, x - half, l->number_y - more, 2 * half, 16 + 2 * more, SC_RGB(0x08090C));
+        }
         if (v->mute_hint)
             keys_draw_center(g, 1u << picker_mute_button(c->seat), x, l->number_y + 12, KEYS_L,
                              p->th->focus, p->th->sec);
@@ -255,17 +263,19 @@ static void draw_text(const painter *p, const stage_layout *l)
                         90, v->keys);
 
     /* right: era, density */
+    const int on_plate = place_of(v->engine) != NULL; /* there it goes over the next chord: a long era name needs the line */
+    const int dy = on_plate ? 18 : 92;
     int rx = l->right;
     for (int i = 2; i >= 0; --i) {
         rx -= 8;
         if (i <= v->density)
-            gfx_rect(g, rx, 92, 8, 8, th->ink);
+            gfx_rect(g, rx, dy, 8, 8, th->ink);
         else
-            gfx_rect_outline(g, rx, 92, 8, 8, 2, th->sec);
+            gfx_rect_outline(g, rx, dy, 8, 8, 2, th->sec);
         rx -= 4;
     }
     const char *era = sc_engine_label((uint8_t)v->engine);
-    rx -= 8;
+    rx = on_plate ? l->right : rx - 8;
     if (p->mat->letters == LETTERS_SMOOTH)
         gfx_text_right(g, FONT_UI_M, rx, 88, th->ink, era);
     else
@@ -292,6 +302,47 @@ static void draw_form(const painter *p, const stage_layout *l)
         if (lit)
             gfx_rect(p->g, x, STAGE_FORM_Y, 15, STAGE_FORM_H, p->th->ink);
         gfx_text_center(p->g, FONT_UI_M, x + 8, STAGE_FORM_Y + 1, lit ? p->th->label_ink : material_mix(p->th->sec, p->th->focus, beat), s);
+    }
+}
+
+/* The plates behind the words, and the loop as a strip of its bars: the one that sounds is lit. */
+static void draw_plates(const painter *p, const mat_place *place, const stage_layout *l, int hue)
+{
+    const stage_view *v = p->v;
+    char root[SC_SYMBOL_MAX], rest[SC_SYMBOL_MAX], bass[SC_SYMBOL_MAX], bpm[16];
+    const int form = v->form.count > 0;
+    const int strip_y = form ? STAGE_FORM_Y + STAGE_FORM_H + 4 : 106;
+    const int low = (v->tempo_waits ? STAGE_FORM_Y + (form ? STAGE_FORM_H + 14 : 4) : strip_y + 10);
+
+    stage_split_symbol(v->chord, root, rest, bass);
+    const int from = font_measure(FONT_XL, root) + 4, room = l->right - 64 - font_measure(FONT_UI_L, v->next) - 24 - l->left - from;
+    int name = font_measure(FONT_UI_L, rest), under = font_measure(FONT_UI_L, bass);
+    if (name > room)
+        name = font_measure(FONT_UI_M, rest);
+    name = from + (name > under ? name : under);
+    snprintf(bpm, sizeof bpm, "%d", (int)(v->tempo + 0.5f));
+    int line = font_measure(FONT_UI_M, bpm) + (*v->style ? font_measure(FONT_UI_M, v->style) + 10 : 0) + (v->keys ? KEYS_MARK_W + 12 : 0);
+    if (line < 16 * v->form.count)
+        line = 16 * v->form.count;
+    if (v->tempo_waits && line < font_measure(FONT_UI_S, "FROM THE NEXT BAR"))
+        line = font_measure(FONT_UI_S, "FROM THE NEXT BAR");
+    int wide = name > line ? name : line;
+    wide = wide < 164 ? 164 : (wide + 15) / 16 * 16; /* it does not breathe with every chord */
+    place->plate(p->g, l->left - 10, 6, wide + 20, low - 6, hue);
+
+    const char *era = sc_engine_label((uint8_t)v->engine);
+    const int words = p->mat->letters == LETTERS_SMOOTH ? font_measure(FONT_UI_M, era) : material_name_width(p->mat, 2, era);
+    int next = font_measure(FONT_UI_L, v->playing ? v->next : "START"), over = font_measure(FONT_UI_M, v->next_word ? v->next_word : "NEXT");
+    next = 64 + (next > over ? next : over);
+    const int right = words > next ? words : next;
+    place->plate(p->g, l->right - right - 10, 6, right + 20, 110, hue);
+
+    const int bars = (int)(v->pos.loop / (4.0 * SC_PPQ) + 0.5), now = (int)(v->pos.at / (4.0 * SC_PPQ));
+    if (bars < 1 || v->tempo_waits)
+        return;
+    for (int i = 0; i < bars; ++i) {
+        const int x0 = l->left + wide * i / bars, x1 = l->left + wide * (i + 1) / bars;
+        gfx_rect(p->g, x0, strip_y, x1 - x0 - (bars > 16 ? 1 : 3), 4, v->playing && i == now ? p->th->focus : v->playing && i < now ? p->th->ink : SC_RGB(0x4A4844));
     }
 }
 
@@ -374,7 +425,7 @@ static void draw_pieces(const painter *p, const world_piece *q, int n)
         p->mat->flat(p->g, q[i].pts, q[i].n, q[i].colour, p->ground, q[i].land);
 }
 
-/* What a world moves with: mostly what the chip's scenery does. */
+/* What a style's things at the sides move with: mostly what the chip's scenery does. */
 static void world_from(world_view *w, const painter *p, const stage_model *m, const stage_layout *l, const mat_scene *c, int moving)
 {
     const int drums = sc_song_find_seat(p->v->song, SC_SEAT_DRUMS);
@@ -387,24 +438,9 @@ static void world_from(world_view *w, const painter *p, const stage_model *m, co
     w->scale = l->scale;
     w->now = p->now;
     w->at = p->v->motion == MOTION_OFF ? 0.0 : p->v->pos.at / (double)SC_PPQ;
-    w->bar = c->bar;
     w->hit = moving && drums >= 0 && m->v_seat[drums] > 0.55f && !((p->v->muted >> drums) & 1u) ? p->now - m->t_seat[drums] : 1e9;
-    w->turned = p->v->motion == MOTION_OFF ? 1e9 : p->now - m->t_change;
-    w->hue = flower_colour[m->cur.hue];
-    w->hue_old = flower_colour[m->old.hue];
     w->level = c->level;
-    w->ripple = moving && m->fill;
     w->degrade = c->degrade;
-}
-
-/* The world of a style that has one, instead of the chip's own scenery. */
-static void draw_world(const painter *p, const flower_look *k, const mat_scene *c, const world_view *w)
-{
-    world_piece q[WORLD_PIECES];
-    mat_sky sky = { c->w, c->h, c->feet, world_horizon(k, w), k->night, world_tone(k->night, k->accent_a, 0.35f, WORLD_WORDS),
-                    k->night_lifted, c->beats };
-    p->mat->sky(p->g, &sky);
-    draw_pieces(p, q, flower_world(k, w, q, WORLD_PIECES));
 }
 
 void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
@@ -419,6 +455,7 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
     double beat_u = (now - m->t_beat) / v->beat_ms, bar_u = (now - m->t_bar) / v->beat_ms;
     int moving = v->motion != MOTION_OFF && v->playing;
     const flower_look *look = v->plain ? &flower_soul : flower_look_of(m->cur.style - 1);
+    const mat_place *place = v->show & STAGE_KEEP ? NULL : place_of(v->engine);
     world_view world;
     if (moving && beat_u >= 0.0 && beat_u < 1.0)
         p.phase = beat_u;
@@ -435,12 +472,16 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
     time.m = m;
     double pulse = v->motion == MOTION_OFF ? 0.0 : p.mat->pose(flower_pulse(look, &time));
 
-    if (look->place != PLACE_CHIP && !(v->show & STAGE_KEEP))
-        painter_ground(&p, look->night);
+    if (place) {
+        painter_ground(&p, place->ground(m->cur.hue));
+        if (place->backing)
+            p.backing = place->backing;
+    }
     if (v->show & STAGE_KEEP) {
         /* over what is there */
-    } else if (p.mat->back || look->place != PLACE_CHIP) {
+    } else if (place || p.mat->back) {
         mat_scene c;
+        memset(&c, 0, sizeof c);
         c.w = v->w;
         c.h = v->h;
         c.horizon = (int)(0.62f * (float)v->h);
@@ -468,32 +509,37 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         c.level.drums = keep * v->level.drums;
         c.level.loudest = keep * v->level.loudest;
         world_from(&world, &p, m, &l, &c, moving);
-        world.pulse = v->motion == MOTION_CALM ? 0.5 * pulse : pulse;
-        if (look->place != PLACE_CHIP)
-            draw_world(&p, look, &c, &world);
-        else
+        if (place) {
+            world_piece q[WORLD_PIECES];
+            place->back(g, &c);
+            draw_pieces(&p, q, flower_props(look, &world, q, WORLD_PIECES));
+        } else {
             p.mat->back(g, &c);
-        if (look->place == PLACE_CHIP && p.mat->shadow && (v->show & STAGE_SHOW_FLOWER))
+        }
+        if (!place && p.mat->shadow && (v->show & STAGE_SHOW_FLOWER))
             p.mat->shadow(g, l.cx, (float)c.horizon + 34.0f, 150.0f * l.scale, 0.0f);
     } else {
         gfx_clear(g, p.ground);
     }
 
     /* waves: a thin one every beat, a wide coloured one to the corners on the bar */
+    const uint32_t wave = place ? place->wave(m->cur.hue) : p.th->ink, wide_wave = place ? wave : flower_colour[m->cur.hue];
     if (!(v->show & STAGE_SHOW_WAVES)) {
         /* none */
     } else if (moving && bar_u >= 0.0 && bar_u < 1.0) {
         p.mat->ring(g, l.cx, l.cy, 40.0f + (float)ease_out(bar_u) * 0.75f * (float)v->w, 8.0f,
-                    SC_ALPHA(flower_colour[m->cur.hue], (uint32_t)(200.0 * (1.0 - bar_u))));
+                    SC_ALPHA(wide_wave, (uint32_t)(200.0 * (1.0 - bar_u))));
     } else if (moving && beat_u >= 0.0 && beat_u < 1.0) {
         p.mat->ring(g, l.cx, l.cy, 40.0f + (float)ease_out(beat_u) * 0.44f * (float)v->w, 4.0f,
-                    SC_ALPHA(p.th->ink, (uint32_t)(110.0 * (1.0 - beat_u))));
+                    SC_ALPHA(wave, (uint32_t)(110.0 * (1.0 - beat_u))));
     }
     /* a new cartridge is heard: one heavy wave in the new material */
     double skin = motion_progress(now, m->t_skin, T_XL);
     if (v->motion != MOTION_OFF && skin < 1.0 && !(v->show & STAGE_KEEP))
         p.mat->ring(g, l.cx, l.cy, 40.0f + (float)ease_out(skin) * 0.75f * (float)v->w, 24.0f,
-                    SC_ALPHA(p.th->ink, (uint32_t)(220.0 * (1.0 - skin))));
+                    SC_ALPHA(wave, (uint32_t)(220.0 * (1.0 - skin))));
+    if (place && (v->show & STAGE_SHOW_TEXT))
+        draw_plates(&p, place, &l, m->cur.hue);
 
     /* the flower: swells and turns on its pulse, breathes when stopped */
     float swell = 1.0f, turn = 0.0f, strain = 1.0f;
@@ -511,13 +557,13 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
             swell += 0.03f * sinf(2.0f * PI_F * (float)(t / four));
         }
     }
+    if (place && place->still)
+        turn = 0.0f;
     const int home = !(v->flower_scale > 0.0f);
     flower_stand at;
     at.scale = (home ? l.scale : v->flower_scale) * swell * strain;
     at.cx = home ? l.cx : v->flower_cx;
     at.cy = (home ? l.cy : v->flower_cy) + flower_drop(look) * (home ? l.scale : v->flower_scale);
-    if (look->place == PLACE_WATER)
-        at.cy += 6.0f * l.scale * (float)pulse; /* afloat: every swell presses it down */
     at.turn = turn;
     at.floor = home ? (float)l.feet_y : at.cy + 100.0f * v->flower_scale;
     at.since = v->motion == MOTION_OFF ? 1e9 : now - m->t_change;
@@ -534,20 +580,19 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         flower_stand from = at;
         world_piece q[16];
         from.cy += (flower_drop(was) - flower_drop(look)) * (home ? l.scale : v->flower_scale);
-        const int own = home && look->place != PLACE_CHIP && !(v->show & STAGE_KEEP);
-        if (own && look->stem)
+        if (home && place && look->stem)
             draw_pieces(&p, q, flower_stem(look, &world, at.cx, at.cy, q, 16));
         stage_flower_leave(&p, m, was, &from);
         at.since = since < 0.0 ? 0.0 : since;
         stage_flower_draw(&p, m, look, &at);
         stage_flower_centre(&p, look, &at, hit_at(&p, m->t_bass));
-        if (own)
-            draw_pieces(&p, q, flower_waterline(look, &world, q));
         stage_flower_shed(&p, m, look, &at);
     }
 
     /* the bud: waits in the corner, flies in for the last moment before the change */
     float bx = (float)(v->w - 64), by = 64.0f;
+    if (place && (v->show & STAGE_SHOW_TEXT)) /* on its plate */
+        painter_ground(&p, SC_RGB(0x08090C));
     if (!(v->show & STAGE_SHOW_BUD)) {
         /* none */
     } else if (!v->playing) {
@@ -570,6 +615,11 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
             stage_flower_bud(&p, look, &bud, x, y, r, turn);
     }
 
+    if (place) {
+        painter_ground(&p, place->ground(m->cur.hue));
+        if (place->backing)
+            p.backing = place->backing;
+    }
     if (v->show & STAGE_SHOW_PLAYERS)
         draw_players(&p, m, &l, chairs);
     if (v->show & STAGE_SHOW_TEXT)

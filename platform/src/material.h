@@ -28,8 +28,7 @@ typedef struct mat_shape {
     float    glint;
 } mat_shape;
 
-/* What the scenery behind the Stage moves with. A style with a world of its own (flower_world.h) has
- * `sky` painted instead of it, and its flat pieces over that. */
+/* What the scenery behind the Stage moves with: the chip's place (place.h), or `back` for a chip without one. */
 typedef struct mat_scene {
     int      w, h, horizon;  /* the horizon's height in pixels from the top */
     int      feet;           /* where the players stand */
@@ -42,15 +41,6 @@ typedef struct mat_scene {
     float    table;          /* where the chords' sound stands in its table, 0..1 */
     stage_levels level;      /* how loud the band is now */
 } mat_scene;
-
-/* A sky and a ground in given colours, where a style's world is not the chip's own scenery. */
-typedef struct mat_sky {
-    int      w, h, feet;
-    float    horizon;
-    uint32_t night, far;     /* both dark; far: towards the horizon */
-    int      lifted;         /* a look with few colours takes the second darkest for the night */
-    double   beats;
-} mat_sky;
 
 /* One of the effects on the band page as a large picture (fx_shape.h says what is in it; fx_art.h
  * draws it). The ground lies there already. */
@@ -93,8 +83,6 @@ typedef struct material {
     /* An effect's picture, large, and small in 28 x 28 pixels. NULL: the plain ones of fx_art.c. */
     void (*effect)(gfx *g, const mat_effect *e);
     void (*effect_small)(gfx *g, int which, int on, int x, int y);
-    /* Clears the screen to a sky of these colours. */
-    void (*sky)(gfx *g, const mat_sky *s);
     /* A convex shape in one tone, much cheaper than fill: what is not a note. Nowhere brighter than its
      * colour. land: ground or water, whose edges are not drawn; ground: what lies behind it. */
     void (*flat)(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land);
@@ -119,6 +107,8 @@ extern const material material_facet;
 extern const material material_cycle;
 /* Round shapes in the light and hills in fog, for the 64-bit cart era engine (material_mist.c). */
 extern const material material_mist;
+/* Four tones of one ink, for the four-channel 4-bit wave engine (material_tone.c). */
+extern const material material_tone;
 
 /* Puts the materials' sprites into the atlas. Call between gfx_init and gfx_upload; returns
  * 0 when all of them fit. */
@@ -126,6 +116,8 @@ int material_build(gfx *g);
 /* Parts of it: the glow material's waves, which need no atlas, and the cell material's pieces. */
 void material_glow_build(void);
 int  material_cell_build(gfx *g);
+/* The night its flat pieces are drawn on, a cell_colour, and the picture's size: they stay inside the border. */
+void material_cell_field(int night, int w, int h);
 
 /* a and b in proportion u, opaque. */
 uint32_t material_mix(uint32_t a, uint32_t b, double u);

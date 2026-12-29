@@ -58,7 +58,8 @@ lead is there too, waiting for you.
 <img src="images/band-style.png" width="480" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring.">
 
 1. Tap L1 (`Q`). The band page opens and the band keeps playing.
-2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are six.
+2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are nine, each with a
+   place of its own behind the band.
 3. Press Down for the STYLE row, then Right. The next style plays from the next bar, with its own
    sounds, chords, key and tempo. There are 49; hold the direction to run through them.
 4. Still on STYLE, South (`K`) makes the band busier and North (`I`) calmer.
@@ -120,7 +121,7 @@ want to change the chords you have and not start over.
 
 ## 6. Change a chord
 
-<img src="images/chord-detail.png" width="480" alt="The chord detail view: a line with key, mode and bars, then a row for each chord with its root, triad, 7th, added notes, fifth, bass and length.">
+<img src="images/chord-detail.png" width="480" alt="The chord detail view: a line with key, mode, bars and form, then a row for each chord with its root, triad, 7th, added notes, fifth, bass, length and part.">
 
 1. The last chord you wrote is under the cursor. To pick another, tap D-pad Left or Right.
 2. Hold L2 (`W`) and press D-pad Up. The chord gets its 7th. Down makes it a sus, Left a 9th, and

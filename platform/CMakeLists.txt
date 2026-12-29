@@ -86,6 +86,18 @@ add_executable(sidecartridge
   src/cycle_shape.c
   src/material_mist.c
   src/mist_shape.c
+  src/material_tone.c
+  src/place.c
+  src/place_shape.c
+  src/place_rooftops.c
+  src/place_clouds.c
+  src/place_islands.c
+  src/place_falls.c
+  src/place_aqueduct.c
+  src/place_city.c
+  src/place_dock.c
+  src/place_ridge.c
+  src/frame_guard.c
   src/stage_model.c
   src/stage.c
   src/stage_flower.c
@@ -235,6 +247,19 @@ if(SC_BUILD_TESTS)
     target_link_libraries(test_mist PRIVATE m)
   endif()
   add_test(NAME test_mist COMMAND test_mist)
+
+  add_executable(test_frame_guard tests/test_frame_guard.c src/frame_guard.c)
+  target_include_directories(test_frame_guard PRIVATE src)
+  target_link_libraries(test_frame_guard PRIVATE sc_warnings)
+  add_test(NAME test_frame_guard COMMAND test_frame_guard)
+
+  add_executable(test_place tests/test_place.c src/place_shape.c)
+  target_include_directories(test_place PRIVATE src)
+  target_link_libraries(test_place PRIVATE sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_place PRIVATE m)
+  endif()
+  add_test(NAME test_place COMMAND test_place)
 
   # The cell material's pieces, light and palette. No SDL.
   add_executable(test_cell tests/test_cell.c src/cell_shape.c)

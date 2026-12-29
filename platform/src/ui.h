@@ -11,6 +11,7 @@
 #ifndef SC_UI_H
 #define SC_UI_H
 
+#include "frame_guard.h"
 #include "app.h"
 #include "bindings.h"
 #include "bloom.h"
@@ -187,7 +188,7 @@ typedef struct ui_state {
     ui_timing  tot[SCREEN_COUNT];  /* whole run */
     ui_timing  title_tm;           /* the frames of the title */
     uint64_t   last_frame_us, log_us;
-    int        over_budget_run, degrade;
+    frame_guard guard;               /* draws simpler for a while after slow frames */
     double     frame_budget_ms;
 
     /* screenshots (--gfx-shots) */

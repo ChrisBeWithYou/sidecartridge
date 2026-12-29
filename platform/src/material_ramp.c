@@ -410,19 +410,6 @@ static void ramp_back(gfx *g, const mat_scene *c)
     gfx_rect(g, 0, hz, c->w, PX, material_mix(c->glow, SC_RGB(0x63287A), 0.45));
 }
 
-/* Three tones from the night to the horizon, each dithered into the next. */
-static void ramp_sky(gfx *g, const mat_sky *s)
-{
-    const int hz = (int)s->horizon / PX * PX;
-    const int from[2] = { hz * 9 / 20 / PX * PX, hz - 20 - GLOW_H * PX };
-    gfx_clear(g, s->night);
-    for (int i = 0; i < 2; ++i) {
-        const uint32_t c = material_mix(s->night, s->far, i ? 1.0 : 0.5);
-        tiles(g, &art.glow, s->w, from[i], 0.0, c);
-        gfx_rect(g, 0, from[i] + GLOW_H * PX, s->w, hz - from[i] - GLOW_H * PX, c);
-    }
-}
-
 /* Two tones, the light from the top left. */
 static void ramp_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
 {
@@ -558,5 +545,5 @@ static void ramp_effect(gfx *g, const mat_effect *e)
 
 const material material_ramp = {
     "ramp", ramp_pose, ramp_fill, ramp_edge, ramp_ring, ramp_burst, ramp_back, ramp_shadow,
-    NULL, NULL, NULL, NULL, ramp_effect, NULL, ramp_sky, ramp_flat, 0, LETTERS_THIN, PLATE_BEVEL, SC_RGB(0x141230), SC_RGB(0xC8467E)
+    NULL, NULL, NULL, NULL, ramp_effect, NULL, ramp_flat, 0, LETTERS_THIN, PLATE_BEVEL, SC_RGB(0x141230), SC_RGB(0xC8467E)
 };
