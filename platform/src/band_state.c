@@ -33,6 +33,12 @@ void band_next_drummer(band_state *b)
              : b->drums == DRUMMER_FULL && plain ? DRUMMER_PLAIN : DRUMMER_OUT;
 }
 
+drummer_state band_drummer(const band_state *b)
+{
+    return b->drums == DRUMMER_PLAIN && !sc_style_has_plain_drummer(b->style, b->feel) ? DRUMMER_FULL
+                                                                                       : (drummer_state)b->drums;
+}
+
 /* Testing (--lineup): fills the band to 4, 6 or 8 players, so the Stage can be looked at
  * with each number of chairs. The last of eight is muted. */
 static void lineup_fill(sc_song *song, int n)

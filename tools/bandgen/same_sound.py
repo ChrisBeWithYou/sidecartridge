@@ -89,21 +89,27 @@ def main() -> int:
     ap.add_argument("--against")
     a = ap.parse_args()
     render = str(Path(a.render).resolve())
+    def failed(files: dict[str, dict[str, str]]) -> list[str]:
+        return [n for n, f in files.items() if not f or "" in f]
+
     if a.what == "record":
         styles = style_ids(render)
         got = render_all(render, jobs(styles))
-        bad = [n for n, f in got.items() if not f or "" in f]
+        bad = failed(got)
         Path(a.out).write_text(json.dumps({"styles": styles, "files": got}, indent=0), encoding="utf-8")
         print(f"{len(styles)} styles, {len(got)} renders, {sum(map(len, got.values()))} files; {len(bad)} failed")
         return 1 if bad else 0
     old = json.loads(Path(a.against).read_text(encoding="utf-8"))
     got = render_all(render, jobs(old["styles"]))
+    bad = dict.fromkeys(failed(old["files"]) + failed(got))  # failing twice in the same way is no match
+    for n in list(bad)[:40]:
+        print(f"failed: {n}")
     wrong = [n for n, files in old["files"].items() if got.get(n) != files]
     for n in wrong[:40]:
         print(f"differs: {n}")
     print(f"{len(old['styles'])} styles, {len(got)} renders, {sum(map(len, got.values()))} files: "
-          + (f"{len(wrong)} DIFFER" if wrong else "all identical"))
-    return 1 if wrong else 0
+          + (f"{len(wrong)} DIFFER" if wrong else "all that worked are identical" if bad else "all identical") + (f"; {len(bad)} FAILED" if bad else ""))
+    return 1 if wrong or bad or not got else 0
 
 
 if __name__ == "__main__":

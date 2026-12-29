@@ -183,11 +183,11 @@ class NewStyles:
         for n, f in enumerate(d["feels"]):
             row = {k: v for k, v in f.items() if k != "lane"}
             if n == 0: # the generator takes a first feel from the arrangements
-                ens = {"drums": "on", "bass": "on", "comp": "on", "pad": "on" if d["section"] else "off"}
+                ens = {"drums": "on" if f["drums"] else "off", "bass": "on", "comp": "on", "pad": "on" if d["section"] else "off"}
                 lane = [{"id": "stab", "cell": f["lane"]}] if "lane" in f else []
                 for t, tier in enumerate(TIERS):
                     self.recipes[f"{sid}:default:{tier}"] = {
-                        "picks": {"comp": f["comp"][t], "bass": f["bass"][t], "drums": f["drums"]},
+                        "picks": {"comp": f["comp"][t], "bass": f["bass"][t]} | ({"drums": f["drums"]} if f["drums"] else {}),
                         "ensemble": ens, "extraCompLanes": lane}
                 row = {k: v for k, v in row.items() if k not in ("comp", "bass")} | {"recipe": "default"}
             elif "lane" in f:

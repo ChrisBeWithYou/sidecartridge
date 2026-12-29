@@ -88,7 +88,7 @@ The number of chords went from 16 to 32 before any file was given out, so the ve
 | Version | New |
 |---|---|
 | 1.1 | `hardware`. A file without it has the mode off and sounds as it did, though a new song in the application starts with it on. The section `[kept-chords]` (4.5). A file without it has no chords kept. `melody-frozen`. A file without it has the melody buttons follow the chord |
-| 1.2 | `plain-drummer`. A file without it has the full drummer |
+| 1.2 | `plain-drummer`. A file without it has the full drummer, or none if it says `drummer = no` |
 
 ## 4. Every field
 
