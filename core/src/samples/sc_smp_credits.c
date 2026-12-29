@@ -7,7 +7,5 @@
 #include "sc_smp_bank.h"
 
 const char *const sc_smp_credits[SC_SMP_CREDIT_COUNT] = {
-    /* reed-piano-set */
-    "Samples by Greg Sullivan. Licence: Creative Commons Attribution 3.0 Unported (https://cr"
-    "eativecommons.org/licenses/by/3.0/). Full credit: CREDITS.md, shipped with the app.",
+    "",
 };

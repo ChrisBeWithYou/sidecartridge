@@ -99,7 +99,7 @@ static void line(const char *what, const cost *c)
 int main(void)
 {
     const sc_config cfg = { RATE, BLOCK };
-    static const char *const band[SC_BENCH_MIXED + 1] = { "8-bit", "FM", "wavetable", "6581", "4-bit wave", "mixed" };
+    static const char *const band[SC_BENCH_MIXED + 1] = { "8-bit", "FM", "wavetable", "6581", "4-bit wave", "16-bit sampler", "mixed" };
     char what[64];
     cost c;
     g_size = sc_engine_size(&cfg);

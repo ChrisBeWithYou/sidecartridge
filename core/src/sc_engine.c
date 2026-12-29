@@ -1,5 +1,6 @@
 /* Engine lifecycle, command handling, render loop, mix, limiter and stats. */
 #include "sc_internal.h"
+#include "sc_sampler.h"
 #include "sc_arp.h"
 #include "sc_chip.h"
 #include "sc_fpu.h"
@@ -37,6 +38,7 @@ sc_engine *sc_engine_init(void *mem, size_t size, const sc_config *cfg)
     uintptr_t p = ((uintptr_t)mem + (ENGINE_ALIGN - 1u)) & ~(uintptr_t)(ENGINE_ALIGN - 1u);
     sc_engine *e = (sc_engine *)p;
     memset(e, 0, sizeof *e);
+    sc__sampler_touch();
 
     e->magic = SC_ENGINE_MAGIC;
     e->sample_rate = cfg->sample_rate;

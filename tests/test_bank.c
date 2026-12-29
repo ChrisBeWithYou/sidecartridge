@@ -56,7 +56,8 @@ static void test_ids(void)
         }
         CHECK(own >= 20);
         for (int id = SC_VOICE_TRAVEL_PAD; id <= SC_VOICE_WIDE_STACK; ++id) /* the long wave tables */
-            CHECK((sc_voice_name(e, (uint8_t)id) != NULL) == (e == SC_ENGINE_WAVE));
+            CHECK((sc_voice_name(e, (uint8_t)id) != NULL) ==
+                  (e == SC_ENGINE_WAVE || (e == SC_ENGINE_SAMPLER && id == SC_VOICE_TOWER_BELL))); /* a recorded one */
     }
     sc_seat d;
     sc_seat_default(&d, SC_SEAT_DRUMS);

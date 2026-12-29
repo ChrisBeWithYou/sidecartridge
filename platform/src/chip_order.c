@@ -8,6 +8,7 @@ static const unsigned char order[SC_ENGINE_COUNT] = {
     SC_ENGINE_CHIP, /* 1983 */
     SC_ENGINE_QUAD, /* 1989, but of the 8-bit generation */
     SC_ENGINE_FM,   /* 1988 */
+    SC_ENGINE_SAMPLER, /* 1990 */
     SC_ENGINE_WAVE  /* today: always last */
 };
 

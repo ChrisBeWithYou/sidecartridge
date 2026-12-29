@@ -24,6 +24,7 @@ MANIFEST_JSON = NOTICES_DIR / "manifest.json"
 MANIFEST_MD = NOTICES_DIR / "MANIFEST.md"
 LICENCES_DIR = NOTICES_DIR / "licenses"
 
+OWN_FILE = NOTICES_DIR / "own.toml"
 CREDITS_FILE = NOTICES_DIR / "credits.toml"
 CREDITS_MD = NOTICES_DIR / "CREDITS.md"
 
@@ -126,7 +127,17 @@ CLASSES = {
         "names": ("Attribution 4.0 International", "CC BY 4.0"),
         "credit": ("required",),
     },
+    # Made here by own.py, from our own engines or from cc0 sources (made_of). It is under the
+    # project's own licence and has no texts of its own to keep.
+    "own": {
+        "spdx": "own",
+        "name": "the project's own licence",
+        "url": "LICENSE",
+        "names": (),
+        "credit": ("none",),
+    },
 }
+OWN_QUOTE = "made by tools/samplegen/own.py"
 
 # Words of a condition the rule does not accept. A licence or readme text of a source
 # that has one of them is refused, whatever else it says. Case matters: "ShareAlike" is
@@ -149,6 +160,13 @@ def load_sources(path: Path) -> dict:
     data = load_toml(path)
     sources = data.get("source", {})
     for sid, src in sources.items():
+        if src.get("class") == "own":
+            if src.get("licence_file") or "quote" in src:
+                raise ValueError(f"source {sid}: a source of our own has no licence texts")
+            for other in src.get("made_of", []):
+                if sources.get(other, {}).get("class") != "cc0" or sources[other].get("held"):
+                    raise ValueError(f"source {sid}: made of {other}, which is not a cc0 source we use")
+            src.update({"quote": OWN_QUOTE, "quote_file": "tools/samplegen/README.md", "licence_file": []})
         for key in ("what", "class", "credit", "revision", "quote", "quote_file"):
             if key not in src:
                 raise ValueError(f"source {sid}: missing {key}")
@@ -160,7 +178,7 @@ def load_sources(path: Path) -> dict:
             raise ValueError(f"source {sid}: class {src['class']!r} is not one the rule accepts")
         if src["credit"] not in cls["credit"]:
             raise ValueError(f"source {sid}: credit {src['credit']!r} does not fit class {src['class']}")
-        if not src.get("licence_file"):
+        if not src.get("licence_file") and src["class"] != "own":
             raise ValueError(f"source {sid}: no licence_file entries")
         src["licence"] = cls["spdx"]
         src["licence_name"] = cls["name"]

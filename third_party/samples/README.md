@@ -1,8 +1,8 @@
 # Bundled samples: where they come from
 
 The sample data in `core/src/samples/` is made from recordings other people gave away:
-most to the public domain, a few under a licence that asks only for credit. This folder is
-the record of that: which recording each sample came from, the licence its source states,
+to the public domain, or under a licence that asks only for credit. A few are notes of our own
+engines, and sections mixed here from single players. This folder is the record of that: which recording each sample came from, the licence its source states,
 the licence texts themselves, and the credits.
 
 ## The rule
@@ -32,6 +32,11 @@ with or without credit.** That is two classes, and nothing else:
   A recording of an acoustic or electric instrument being played is fine when the person
   who made the recording released it.
 
+What nobody recorded we make ourselves, as class `own`: notes of this project's engines and
+plain synthesis (`own-notes`), and sections mixed from single players (`own-mixes`). A mix may
+be made of `cc0` recordings only; `own.toml` names each one by its SHA-256. Both are under the
+project's own licence and made by `tools/samplegen/own.py`.
+
 The samples are not sold. They are part of a free, open-source instrument, and one source
 asks that its samples not be sold on their own.
 
@@ -58,7 +63,7 @@ line's SHA-256, so a changed text stops the build), and not in the program.
 ## Names
 
 Our files name no maker and no product. A source is an id of ours (`community-library`,
-`reed-piano-set`) and the commit it was taken at; an original is the SHA-256 and the size
+`old-piano-set`) and the commit it was taken at; an original is the SHA-256 and the size
 of the file. That is enough to find it again, and it keeps other people's names out of our
 code and data.
 
@@ -81,6 +86,7 @@ third-party notices: do not tidy them.
 |---|---|
 | `sources.toml` | the sources: our id, the class, the credit duty, the pinned revision, the sentences the licence texts must contain |
 | `recipe.toml` | how each sample is made from its original, parameter by parameter |
+| `own.toml` | which `cc0` recordings our own sections are mixed from |
 | `credits.toml` | creator and links of each credited source, as its owner writes them, and where its title stands in its saved text |
 | `manifest.json` | generated: one row per shipped sample, every field |
 | `MANIFEST.md` | generated: the same as tables |
@@ -128,7 +134,7 @@ and from each hash to a path (`tools/samplegen/README.md`, "The private map"). W
    pitch, level over time and channel likeness; file names are often an octave out.
 7. **Add zones to `recipe.toml`**, each with `orig = "<SHA-256>"`. Our ids and names stay
    generic: an instrument and a note or a slot (`upright_piano_c3`, `dry_kit_snare`,
-   `reed_piano_c2`), never a maker's or a product's name. One source per instrument.
+   `upright_piano_c2`), never a maker's or a product's name. One source per instrument.
 8. **If the source carries a credit, add it to `credits.toml`**: creator and links as the
    owner writes them, and the lines of its text that ask for credit. Do not type the
    title: give the saved file and the line it stands on, with the SHA-256 of that line

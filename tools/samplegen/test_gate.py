@@ -433,11 +433,28 @@ class Verifier(unittest.TestCase):
             return rep.errors
 
         self.assertEqual(errors(), [])
-        src = man["sources"]["reed-piano-set"]
+        src = man["sources"]["jazz-kit"]
         src["license_files"] = [lf for lf in src["license_files"] if lf["name"] != "LICENSE"]
-        self.assertEqual(errors(), ["source reed-piano-set: the licence files kept are not the ones "
-                                    "the source list ships"])
+        self.assertEqual(errors(), ["source jazz-kit: the licence files kept are not the ones "
+                                    "the source list ships",
+                                    "source jazz-kit: no saved text names Creative Commons CC0 1.0 Universal"])
 
+    def test_what_we_make_ourselves_is_made_of_free_sources_only(self):
+        def load(extra: str) -> dict:
+            text = ("[source.a]\nwhat='x'\nclass='cc0'\ncredit='none'\nrevision='r'\nquote='q'\nquote_file='f'\n"
+                    "licence_file=[{save_as='f'}]\n[source.b]\nwhat='x'\nclass='cc-by-3.0'\ncredit='required'\n"
+                    "revision='r'\nquote='q'\nquote_file='f'\nlicence_file=[{save_as='f'}]\n"
+                    "[source.ours]\nwhat='x'\nclass='own'\nrevision='1'\n" + extra)
+            with tempfile.TemporaryDirectory() as d:
+                p = Path(d) / "sources.toml"
+                p.write_text(text, encoding="utf-8")
+                return sg.load_sources(p)
+
+        self.assertEqual(load("credit='none'\nmade_of=['a']\n")["ours"]["licence"], "own")
+        for bad in ("credit='none'\nmade_of=['b']\n", "credit='none'\nmade_of=['c']\n",
+                    "credit='required'\n", "credit='none'\nlicence_file=[{save_as='f'}]\n"):
+            with self.assertRaises(ValueError):
+                load(bad)
 
 
     def test_a_c_report_must_have_exactly_the_banks_zones(self):

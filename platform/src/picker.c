@@ -407,7 +407,7 @@ int shelf_step_family(const shelf *s, int at, int dir)
 const char *shelf_family_name(int family)
 {
     static const char *const name[SC_FAMILY_COUNT] = {
-        [SC_FAMILY_KEYS] = "KEYS", [SC_FAMILY_MALLET] = "MALLETS", [SC_FAMILY_PLUCK] = "PLUCKED",
+        [SC_FAMILY_KEYS] = "KEYS", [SC_FAMILY_MALLET] = "MALLET", [SC_FAMILY_PLUCK] = "PLUCKS",
         [SC_FAMILY_STRINGS] = "STRINGS", [SC_FAMILY_WIND] = "WINDS", [SC_FAMILY_BASS] = "BASSES",
         [SC_FAMILY_LEAD] = "LEADS"
     };

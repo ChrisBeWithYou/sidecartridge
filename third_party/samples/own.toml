@@ -1,0 +1,134 @@
+# The ensembles of our own: which public-domain notes each is mixed from (tools/samplegen/own.py).
+#
+# part = [source, SHA-256 of the original, its key, the key it plays, cents, delay in seconds, level]
+# seconds: how much of a part is used; length: of the mix, 0 = the shortest part; held: the level is
+# matched on the held note, not on the stroke
+
+[[mix]]
+file = "brass_section/48.wav"
+length = 0.0
+seconds = 5.5
+held = true
+part = [
+  ["chamber-orchestra", "9385dcf9b1a1b32db2d29b696d051fe8fe00aac9bfbd81270ff3570c57970d39", 46.0, 48, 4.0, 0.0, 1.0],
+  ["chamber-orchestra", "aad670ae4e1c97487c000c7e8b47f90486d1b835e6244de4ddad18e06b70465b", 50.0, 48, -5.0, 0.011, 0.9],
+]
+
+[[mix]]
+file = "brass_section/55.wav"
+length = 0.0
+seconds = 5.5
+held = true
+part = [
+  ["chamber-orchestra", "675abd9954c0bb01bd6049cb7f5dcf908f627c673668ac9393226a09ba0fad2a", 53.0, 55, 4.0, 0.0, 1.0],
+  ["chamber-orchestra", "6c331fb59ab6668e4f77ce59c19445fc52d1082f376df853c9282ed518205a5f", 57.0, 55, -5.0, 0.011, 0.9],
+  ["chamber-orchestra", "9385dcf9b1a1b32db2d29b696d051fe8fe00aac9bfbd81270ff3570c57970d39", 46.0, 43, 2.0, 0.006, 0.45],
+]
+
+[[mix]]
+file = "brass_section/62.wav"
+length = 0.0
+seconds = 5.5
+held = true
+part = [
+  ["chamber-orchestra", "8cf8ffb7948c8d787fa9dd2469ff7fc60ad26f079721ed038c9d6a9d6b402318", 63.0, 62, 4.0, 0.0, 1.0],
+  ["chamber-orchestra", "289630ed8e777ff4f2542b010654e2aad372b8f4addb4635ef21ee1536eec615", 63.0, 62, -5.0, 0.011, 0.9],
+  ["chamber-orchestra", "aad670ae4e1c97487c000c7e8b47f90486d1b835e6244de4ddad18e06b70465b", 50.0, 50, 2.0, 0.006, 0.45],
+]
+
+[[mix]]
+file = "brass_section/69.wav"
+length = 0.0
+seconds = 5.5
+held = true
+part = [
+  ["chamber-orchestra", "c931621fae92e22cc73ee43924c0d30ee629764bb37c30cc427b59411198461d", 70.0, 69, 4.0, 0.0, 1.0],
+  ["chamber-orchestra", "e916631d4ef5c7d2afa356b76cb0d3a18ba2702d1229535edf4fb6d73c2e521c", 67.0, 69, -5.0, 0.011, 0.9],
+  ["chamber-orchestra", "ba3760e74edf6c25f96a0deb526bf87eba2bf74be94ba76bf31d0d6592efe687", 60.0, 57, 2.0, 0.006, 0.45],
+]
+
+[[mix]]
+file = "brass_section/76.wav"
+length = 0.0
+seconds = 5.5
+held = true
+part = [
+  ["chamber-orchestra", "4138d1dc994d485f8b7deecbe7811c2152006d5e8cde8d4c1256c72be7179af3", 77.0, 76, 4.0, 0.0, 1.0],
+  ["chamber-orchestra", "71d77fc5c3c43b9453f17293c6039bf8554dec6581ca15c14c45893f8bc57566", 74.0, 76, -5.0, 0.011, 0.9],
+  ["chamber-orchestra", "6f27199604f9f14254ae2fca7368b08cb17039f7401402fa95b9d9e2b7943420", 65.0, 64, 2.0, 0.006, 0.45],
+]
+
+[[mix]]
+file = "sax_section/48.wav"
+length = 0.0
+seconds = 4.0
+held = true
+part = [
+  ["alto-sax-set", "d9a1b9f37e65ead1ebd1f3cab83dd95fbfd5f334209914834de7d80c3b3f88c9", 49.0, 48, 5.0, 0.0, 1.0],
+  ["community-library", "b50739153f4c33357ee6aaed7e151a9c6e4d675e7755627305190e4711a3fa30", 46.0, 48, -5.0, 0.012, 0.95],
+]
+
+[[mix]]
+file = "sax_section/55.wav"
+length = 0.0
+seconds = 4.0
+held = true
+part = [
+  ["alto-sax-set", "46e810a5215344cb31458086958f9bd5d698224f5f9d11b77d0cbade2c4e8241", 55.0, 55, 5.0, 0.0, 1.0],
+  ["community-library", "c40b27a266b8547893834ef79f97ee05c4d78cd198d6d91b27aad7b556f68fda", 56.0, 55, -5.0, 0.012, 0.95],
+  ["bari-sax-set", "10de33a6f9ef9673abac48090a48d71bed469eb2ea3ab89c0e6e9edbbf26e1b1", 43.0, 43, 1.0, 0.007, 0.45],
+]
+
+[[mix]]
+file = "sax_section/62.wav"
+length = 0.0
+seconds = 4.0
+held = true
+part = [
+  ["alto-sax-set", "5757e6947ab37207bc25e205517d5d2c021185f892aef0962293f892c920c388", 63.0, 62, 5.0, 0.0, 1.0],
+  ["community-library", "6324a58060534001081a33b54d6c2dfb290dee31ae82639f8514cdacf83eadee", 62.0, 62, -5.0, 0.012, 0.95],
+  ["bari-sax-set", "580182852cb6882821ce08433424294688a0dad6e2f4ce009354144ff1d67089", 49.0, 50, 1.0, 0.007, 0.45],
+]
+
+[[mix]]
+file = "sax_section/69.wav"
+length = 0.0
+seconds = 4.0
+held = true
+part = [
+  ["alto-sax-set", "bffdd9efa9183f69103d1f272e0152adc33217268385dc918578ac511c4c14c0", 70.0, 69, 5.0, 0.0, 1.0],
+  ["community-library", "ee93e3985c09f84e28dcababc2aadd5daba7568062aac841a9235ddbdd7f6ae7", 68.0, 69, -5.0, 0.012, 0.95],
+  ["bari-sax-set", "e0c745a81fd3722e8e2780cdef4630c0c1da91c93a8f5dd4228e5042480cbdcf", 55.0, 57, 1.0, 0.007, 0.45],
+]
+
+[[mix]]
+file = "sax_section/74.wav"
+length = 0.0
+seconds = 4.0
+held = true
+part = [
+  ["alto-sax-set", "76d59c51d4d7ba96307c697dd68ca5f8d197c400d6ce60ad2b0b2eb96efb794a", 77.0, 74, 5.0, 0.0, 1.0],
+  ["alto-sax-set", "bffdd9efa9183f69103d1f272e0152adc33217268385dc918578ac511c4c14c0", 70.0, 74, -6.0, 0.012, 0.8],
+  ["bari-sax-set", "22d86788704c97ce1b6739462e7ef4882d2416996aac2c936750ca95114c02bc", 61.0, 62, 1.0, 0.007, 0.45],
+]
+
+[[mix]]
+file = "orch_hit/60.wav"
+length = 1.6
+seconds = 1.6
+held = false
+part = [
+  ["chamber-orchestra", "92de035cdbfab6e41f94115b2c23716a9e93554a4c23c1cc4b946f7492d9c927", 36.0, 36, 0.0, 0.0, 0.8],
+  ["chamber-orchestra", "278a14177cd3ffffc5418e403d9583af22778a8ce8fc548f88ea707e044a62d4", 60.0, 60, 4.0, 0.004, 0.8],
+  ["chamber-orchestra", "3b4c0644c38ec7d13e03e3de88bce2dad899eb3c94a6251ec2acc8e6531687a5", 72.0, 72, -4.0, 0.002, 0.7],
+  ["chamber-orchestra", "a14e9795677e0c418f1e18f7b640bc27b8cb3aef4cfef766e18caf38549ffe56", 72.0, 72, 5.0, 0.0, 0.9],
+  ["chamber-orchestra", "d1495f4eaff7b3e4bd8d86b886dc81ccb52b113fb93630e8f68792ed452dc822", 83.0, 84, 0.0, 0.003, 0.6],
+  ["chamber-orchestra", "7ea5a48590310d32b29aa3046f7ca2708b8f233067352001e6043095d6dac1b6", 60.0, 60, -3.0, 0.006, 0.8],
+  ["chamber-orchestra", "5f825bebf5638d1216e50bcad6a265628fc8472e10c52808319a6d0544f75ea5", 46.0, 48, 0.0, 0.004, 0.8],
+  ["chamber-orchestra", "15fc0a2625e4cf3f6f55b4d4e251bb445d52bda4c1b59be49f816168ceec22fb", 62.0, 60, 3.0, 0.008, 0.7],
+  ["chamber-orchestra", "6ee12d20bfc94165d3d900e40274c8d4343e683fed2fee64f1bfcb5e94d99aa4", 60.2, 60, 0.0, 0.005, 0.6],
+  ["chamber-orchestra", "9a66e31c9417825230870e5de2668363a374d0780a06d23b388f096273ee237b", 84.0, 84, -3.0, 0.005, 0.5],
+  ["chamber-orchestra", "8ffdd2adcb4f77136461d437feda1f093920307fc83ea290c14b3664e0a5064b", 34.0, 36, 0.0, 0.002, 0.7],
+  ["chamber-orchestra", "b4b563c46d784d5a136db30d0ecd7d70dbb977f3cd80ad0eb72414afbf481095", 36.0, 36, 0.0, 0.0, 0.9],
+  ["chamber-orchestra", "59a58eb828dc109e3cc7b7744a0f84e47182cadf2cf548a0c0b94ae5581cdc60", 49.6, 48, 0.0, 0.0, 0.6],
+]

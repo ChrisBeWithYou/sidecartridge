@@ -58,7 +58,7 @@ lead is there too, waiting for you.
 <img src="images/band-style.png" width="480" alt="The band page open on the STYLE row, with the name of the style and its drum pattern drawn as a ring.">
 
 1. Tap L1 (`Q`). The band page opens and the band keeps playing.
-2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are five.
+2. On the CHIP row, press Left or Right. The whole band changes chip at the next bar. There are six.
 3. Press Down for the STYLE row, then Right. The next style plays from the next bar, with its own
    sounds, chords, key and tempo. There are 49; hold the direction to run through them.
 4. Still on STYLE, South (`K`) makes the band busier and North (`I`) calmer.
@@ -160,10 +160,10 @@ Only the chords and their mode change. Your key note, tempo and band stay.
 5. Select + West (`Tab` + `J`) goes back to the sound the style gives.
 
 The EFFECTS row below has SPACE, TONE and PUMP: South for more, North for less, West for what the style
-has. PUMP makes the band dip where the kick falls. On the four older chips a new song starts in hardware mode, where players on those chips have no
-TONE and SPACE is only the echo for them. RAW CHIP, the third stop on the row, switches that mode off
-(North) and on (South), from the next bar line: listen to how much rougher the chip gets with it on. Try SPACE
-and TONE on the wavetable chip, or with RAW CHIP off.
+has. PUMP makes the band dip where the kick falls. On the four older chips a new song starts in hardware mode,
+where players on those chips have no TONE and SPACE is only the echo for them. RAW CHIP, the last stop on the
+row, switches that mode off (North) and on (South), from the next bar line: listen to how much rougher the chip
+gets with it on. Try SPACE and TONE on the sampler or the wavetable chip, or with RAW CHIP off.
 
 ## 9. Save the song
 

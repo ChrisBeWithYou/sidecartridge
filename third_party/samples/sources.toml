@@ -13,7 +13,8 @@
 # tools/samplegen/README.md). The licence name and link follow from the class.
 #
 # what        our own description of the source
-# class       cc0 | cc-by-3.0 | cc-by-4.0
+# class       cc0 | cc-by-3.0 | cc-by-4.0 | own (made here by tools/samplegen/own.py, from our own
+#             engines or from cc0 sources, which made_of lists; it has no licence texts of its own)
 # credit      none | courtesy (asked for, not a condition) | required
 # revision    the commit every original and licence text was taken at
 # quote       the sentence copied into every manifest row; it must be found in
@@ -203,26 +204,6 @@ quote_file = "maker-page.html"
 # fetch log) states version 4.0 of the same licence for the same instruments and
 # links to this conversion. Both are attribution alone; the class recorded is the
 # one that travels with the files taken.
-[source.reed-piano-set]
-what = "a reed electric piano"
-class = "cc-by-3.0"
-credit = "required"
-revision = "8c3e581acda3594b553948ff0222d4f84a698376"
-quote = "Creative Commons Attribution 3.0 Unported License"
-quote_file = "README.md"
-quote_partial = true
-  [[source.reed-piano-set.licence_file]]
-  save_as = "LICENSE"
-  require = ["Attribution 3.0 Unported"]
-  ship = true
-  [[source.reed-piano-set.licence_file]]
-  save_as = "README.md"
-  require = ["with the author permission with the request for attribution", "Creative Commons Attribution 3.0 Unported License"]
-  ship = true
-  [[source.reed-piano-set.licence_file]]
-  save_as = "maker-page.html"
-  require = ["All these instruments I host here now have Creative Commons Attribution 4.0 International licensing. (CC BY 4.0)"]
-
 # NOT USED. The licence file at this revision says the samples are under CC BY 4.0
 # (the author changed it to that in the pinned commit). The mapping files that sit
 # beside the samples in the same revision still open with a line that says
@@ -247,3 +228,141 @@ quote_file = "LICENSE"
   [[source.tine-piano-set.licence_file]]
   save_as = "mapping-header.sfz"
   ship = true
+
+[source.alto-sax-set]
+what = "an alto saxophone"
+class = "cc0"
+credit = "none"
+revision = "a4d756b21d2a573aca0d840cce7e71ba5effd4c6"
+quote = "All our free sample libraries are under a Creative Commons Zero license."
+quote_file = "maker-page.html"
+  [[source.alto-sax-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.alto-sax-set.licence_file]]
+  save_as = "readme.txt"
+  require = ["This instrument is open source, and you can do whatever you want with it"]
+  ship = true
+  [[source.alto-sax-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["All our free sample libraries are under a Creative Commons Zero license.", "Weresax"]
+
+[source.bari-sax-set]
+what = "a baritone saxophone"
+class = "cc0"
+credit = "none"
+revision = "7abb3c652525a15dfac80e1b5dfbba9964ee568f"
+quote = "All our free sample libraries are under a Creative Commons Zero license."
+quote_file = "maker-page.html"
+  [[source.bari-sax-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.bari-sax-set.licence_file]]
+  save_as = "readme.txt"
+  require = ["This instrument is open source, and you can do whatever you want with it"]
+  ship = true
+  [[source.bari-sax-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["All our free sample libraries are under a Creative Commons Zero license.", "Bear Sax"]
+
+[source.hollow-guitar-set]
+what = "two hollowbody electric guitars, short notes"
+class = "cc0"
+credit = "none"
+revision = "b3b3249d37dc977a1a297bd2dc053e6d9b6b805c"
+quote = "All our free sample libraries are under a Creative Commons Zero license."
+quote_file = "maker-page.html"
+  [[source.hollow-guitar-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.hollow-guitar-set.licence_file]]
+  save_as = "readme.txt"
+  require = ["Royalty-free for all commercial and non-commercial use."]
+  ship = true
+  [[source.hollow-guitar-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["All our free sample libraries are under a Creative Commons Zero license.", "Black And Green Guitars"]
+
+[source.brush-kit-set]
+what = "a drum kit played with brushes"
+class = "cc0"
+credit = "none"
+revision = "c40dafe0011cb2e54c0c220ff0fa308a11fc60f5"
+quote = "All our free sample libraries are under a Creative Commons Zero license."
+quote_file = "maker-page.html"
+  [[source.brush-kit-set.licence_file]]
+  save_as = "license"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.brush-kit-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["All our free sample libraries are under a Creative Commons Zero license.", "Swirly Drums"]
+
+[source.quiet-piano-set]
+what = "a quiet piano"
+class = "cc0"
+credit = "none"
+revision = "18c6afccb60cff458edbf7c394571783e074e1e9"
+quote = "All our free sample libraries are under a Creative Commons Zero license."
+quote_file = "maker-page.html"
+  [[source.quiet-piano-set.licence_file]]
+  save_as = "LICENSE"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.quiet-piano-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["All our free sample libraries are under a Creative Commons Zero license.", "Osiris Piano"]
+
+[source.driven-guitar-set]
+what = "an electric guitar through a driven amplifier"
+class = "cc0"
+credit = "none"
+revision = "bbae17f0ad16f5edd7ec22178d181f3e3f6696fa"
+quote = "Published under the terms of Creative Commons CC0 public domain dedication:"
+quote_file = "README.txt"
+  [[source.driven-guitar-set.licence_file]]
+  save_as = "LICENSE.txt"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.driven-guitar-set.licence_file]]
+  save_as = "README.txt"
+  require = ["Published under the terms of Creative Commons CC0 public domain dedication"]
+  ship = true
+  [[source.driven-guitar-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["Published under the terms of the Creative Commons CC0 1.0 public domain dedication."]
+
+[source.old-piano-set]
+what = "an old player piano with a honky-tonk tone"
+class = "cc0"
+credit = "none"
+revision = "9707673c65d8a52d7b374af807384005564a89f2"
+quote = "Published under the terms of Creative Commons CC0 public domain dedication:"
+quote_file = "README.txt"
+  [[source.old-piano-set.licence_file]]
+  save_as = "LICENSE.txt"
+  require = ["CC0 1.0 Universal"]
+  ship = true
+  [[source.old-piano-set.licence_file]]
+  save_as = "README.txt"
+  require = ["Published under the terms of Creative Commons CC0 public domain dedication"]
+  ship = true
+  [[source.old-piano-set.licence_file]]
+  save_as = "maker-page.html"
+  require = ["Published under the terms of the Creative Commons CC0 1.0 public domain dedication."]
+
+[source.own-notes]
+what = "notes of this project's own engines, and plain synthesis"
+class = "own"
+credit = "none"
+revision = "1"
+
+[source.own-mixes]
+what = "sections and one hit, mixed here from the public-domain players above"
+class = "own"
+credit = "none"
+revision = "1"
+made_of = ["chamber-orchestra", "alto-sax-set", "bari-sax-set", "community-library"]

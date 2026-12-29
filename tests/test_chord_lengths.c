@@ -10,7 +10,7 @@
 #define CAP  2048
 
 /* The highest note an octave up may bring, by engine (engine_top in band_plan.c). */
-static const int tops[SC_ENGINE_COUNT] = { 91, 98, 96, 96, 91 };
+static const int tops[SC_ENGINE_COUNT] = { 91, 98, 96, 96, 91, 96 };
 
 static sc_band_plan g_plan;
 static sc_note g_n[CAP], g_low[CAP];
@@ -63,7 +63,7 @@ static void test_ticks(void)
 /* What is heard: one chord, from its start to where it is 20 and 40 dB under its loudest. */
 static void test_heard(void)
 {
-    static const char *const names[] = { "8-bit", "FM", "wavetable", "6581", "4-bit" };
+    static const char *const names[] = { "8-bit", "FM", "wavetable", "6581", "4-bit", "sampler" };
     static const struct { int step; const char *name; } hit[] = { { 9, "stab" }, { 0, "cut" }, { 4, "long" } };
     for (int b = 0; b < 2; ++b)
         for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine) {

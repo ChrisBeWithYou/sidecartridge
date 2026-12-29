@@ -67,7 +67,7 @@ MAX_SEAM = 4.0               # step across the wrap, in units of the loop's usua
 MAX_PEAK = 32000             # decoded peak; 32767 would mean clipping
 MIN_LOOP_MATCH = 0.6         # likeness of the two ends before the crossfade
 MIN_ENSEMBLE_MATCH = 0.3     # the same for a section of players (crossfade "matched")
-MAX_BYTES = 1500000          # the whole bank
+MAX_BYTES = 4000000          # the whole bank
 MIN_RATE, MAX_RATE = 15500, 32500   # 16 to 32 kHz, give or take the tuning to the loop
 
 ROW_FIELDS = (
@@ -141,8 +141,9 @@ def check_tables(bank: dict, man: dict, rep: Report) -> dict:
             rep.fail(f"{z['id']}: {len(data)} bytes is not {z['blocks']} blocks")
         if abs(r.get("rate_hz", 0) - z["rate_q16"] / 65536.0) > 0.01:
             rep.fail(f"{z['id']}: rate_hz and rate_q16 disagree")
-        if round(r.get("decay_db_per_s", 0) * 10) != z["decay_cb_s"]:
-            rep.fail(f"{z['id']}: decay hint differs from the manifest")
+        for name in ("decay_cb_s", "level_cb"):
+            if r.get(name) != z[name]:
+                rep.fail(f"{z['id']}: {name} differs from the manifest")
         if not MIN_RATE <= z["rate_q16"] / 65536.0 <= MAX_RATE:
             rep.fail(f"{z['id']}: rate {z['rate_q16'] / 65536.0:.0f} Hz is outside "
                      f"{MIN_RATE} to {MAX_RATE} Hz")
@@ -218,7 +219,13 @@ def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> dict:
         ships = sorted(lf["save_as"] for lf in listed["licence_file"] if lf.get("ship"))
         if sorted(lf["name"] for lf in src["license_files"] if lf["shipped"]) != ships:
             rep.fail(f"source {sid}: the licence files kept are not the ones the source list ships")
-        if not re.fullmatch(r"[0-9a-f]{40}", src["revision"]):
+        own = src["class"] == "own"
+        if own and src.get("made_of", []) != listed.get("made_of", []):
+            rep.fail(f"source {sid}: made of other sources than the source list says")
+        for other in src.get("made_of", []):
+            if man["sources"].get(other, {}).get("class") != "cc0":
+                rep.fail(f"source {sid}: made of {other}, which is not a cc0 source of the manifest")
+        if not own and not re.fullmatch(r"[0-9a-f]{40}", src["revision"]):
             rep.fail(f"source {sid}: revision is not a full commit id")
         for f in NAMING_FIELDS:
             if f in src:
@@ -242,7 +249,9 @@ def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> dict:
                     rep.fail(f"source {sid}: {lf['name']} does not say {need!r}")
             for word in sg.forbidden_in(flat(data)):
                 rep.fail(f"source {sid}: {lf['name']} has {word!r}, a condition the rule refuses")
-        if not texts[sid]:
+        if own:
+            pass  # under the project's own licence
+        elif not texts[sid]:
             rep.fail(f"source {sid}: no licence text saved")
         elif not any(n in flat(d) for d in texts[sid].values() for n in cls["names"]):
             rep.fail(f"source {sid}: no saved text names {cls['name']}")
@@ -275,7 +284,7 @@ def check_provenance(rows: dict, man: dict, root: Path, rep: Report) -> dict:
             rep.fail(f"{zid}: no hash of the original")
         if not isinstance(r.get("original_size"), int) or r["original_size"] <= 0:
             rep.fail(f"{zid}: no size of the original")
-        if not (root / r.get("license_text", "missing")).is_dir():
+        if not (root / r.get("license_text", "missing")).exists():
             rep.fail(f"{zid}: no saved licence text at {r.get('license_text')}")
         if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", r.get("date_downloaded", "")):
             rep.fail(f"{zid}: no download date")
@@ -330,7 +339,7 @@ def check_credits(bank: dict, man: dict, texts: dict, root: Path, rep: Report) -
             rep.fail(f"{mi['id']}: zones from {sorted(zone_sources)}, instrument says {mi['source']}")
         if mi["class"] != src["class"] or mi["credit"] != src["credit"]:
             rep.fail(f"{mi['id']}: class or credit is not its source's")
-        needs = src["class"] != "cc0"
+        needs = src["class"].startswith("cc-by")
         if needs and mi["credit"] != "required":
             rep.fail(f"{mi['id']}: an attribution source without credit = required")
         if mi["credit"] != "required":

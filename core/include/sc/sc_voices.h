@@ -108,9 +108,27 @@ typedef enum {
     SC_VOICE_TUNED_STATIC,
     SC_VOICE_BANK2_END,
     SC_VOICE_ARP_CHORD = SC_VOICE_BANK3,
+    SC_VOICE_GRAND,
+    SC_VOICE_SOFT_PIANO,
+    SC_VOICE_HONKY_PIANO,
+    SC_VOICE_PIPE_ORGAN,
+    SC_VOICE_HARMONICA,
+    SC_VOICE_LOW_STRINGS,
+    SC_VOICE_SHORT_STRINGS,
+    SC_VOICE_PIZZICATO,
+    SC_VOICE_CELLO,
+    SC_VOICE_TROMBONE,
+    SC_VOICE_HORN,
+    SC_VOICE_TUBA,
+    SC_VOICE_SAX_SECTION,
+    SC_VOICE_OBOE,
+    SC_VOICE_BALAFON,
+    SC_VOICE_KALIMBA,
+    SC_VOICE_STEEL_PAN,
+    SC_VOICE_TIMPANI,
     SC_VOICE_BANK3_END
 } sc_voice_id;
-#define SC_VOICE_BANK_COUNT 94 /* all three ranges */
+#define SC_VOICE_BANK_COUNT 112 /* all three ranges */
 
 #define SC_VOICE_IS_INSTRUMENT(id) (((id) >= SC_VOICE_BANK && (id) < SC_VOICE_BANK_END) || \
                                     ((id) >= SC_VOICE_BANK2 && (id) < SC_VOICE_BANK2_END) || \
@@ -134,7 +152,7 @@ typedef enum { SC_KIT_TIGHT, SC_KIT_MACHINE, SC_KIT_BRUSH, SC_KIT_HAND,
 typedef enum { SC_FAMILY_KEYS = 0, SC_FAMILY_MALLET, SC_FAMILY_PLUCK, SC_FAMILY_STRINGS, SC_FAMILY_WIND,
                SC_FAMILY_BASS, SC_FAMILY_LEAD, SC_FAMILY_COUNT } sc_voice_family;
 
-/* Effect sounds, for one-shot prints only: 128 to 143 are given out, 144 to 159 are spare, and the
+/* Effect sounds, for one-shot prints only: 128 to 145 are given out, 146 to 159 are spare, and the
  * instruments go on at 160. The first six are on every engine, the others on the one named. They are no
  * instruments: sc_seat_set_voice() and song files refuse them, sc_voice_name() does not know them and
  * nothing offers them for a seat. See sc_fx_name(). */
@@ -156,6 +174,8 @@ typedef enum {
     SC_FX_CRUNCH, /* 4-bit wave */
     SC_FX_WHOOSH, /* wavetable */
     SC_FX_DROP, /* wavetable */
+    SC_FX_BRAKE, /* 16-bit sampler */
+    SC_FX_RUMBLE, /* 16-bit sampler */
     SC_VOICE_FX_END
 } sc_fx_id;
 #define SC_VOICE_IS_FX(id) ((id) >= SC_VOICE_FX && (id) < SC_VOICE_FX_END)

@@ -406,20 +406,576 @@ zone = [
 # ---------------------------------------------------------------- credited sources
 
 [[instrument]]
-id = "reed_piano"
-name = "Reed piano"
+id = "grand_piano"
+name = "Grand piano"
 kind = "decay"
-range = [28, 96]
-source = "reed-piano-set"
-# An attribution licence: see CREDITS.md. Reeds are harmonic, so the loop tunes itself.
-defaults = { loop_at = 0.5, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17 }
+source = "community-library"
+range = [21, 108]
+defaults = { loop_at = 0.6, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.25, loop_steps = 17, tune_by = "pitch" }
 zone = [
-  { root = 36, rate = 16000, orig = "08718ed4e5056faebe76474b2ab10e438f7cc12b68a7c36d2e7e870bbae7a940" },
-  { root = 47, rate = 16000, orig = "f108bef2502572820e5e0875e55af7269acecb935bd45c5dc5fb461fbb712586" },
-  { root = 56, rate = 18000, orig = "0abe94b5e160be20501e99a0816d14d384d5c414e02a29af4c95cf47b9cd0d89" },
-  { root = 61, rate = 20000, orig = "ee85bf0a9ae66b56e523cca6823f0246fb83d841c4aa84b0ffa0fd8b294f705c" },
-  { root = 68, rate = 22000, orig = "eddec48948d58040c634c8755b2c1c07cb47b25b2b3ed639d64a7880f4cde630" },
-  { root = 73, rate = 24000, orig = "ea800df4e60ec214d53ec3034b72284a70cb6293784bea2f0a62be8892d7c2da", loop_at = 0.35 },
-  { root = 79, rate = 26000, orig = "52e029d9cfaa6f0e0251d66d3e887affadc958f474353b282488a87674624c17", loop_at = 0.25, loop_len = 0.08 },
-  { root = 85, rate = 28000, orig = "ed495b7e8314f498939c6d7904c59eeccd3095ac1b6294744151844457640b7c", loop_at = 0.25, loop_len = 0.08 },
+  { root = 36, loop_len = 0.2, loop_spread = 0.4, loop_steps = 61, rate = 16000, orig = "e6079062e33fcafa1a92f0ec0ef5e7270d94a8b226d6d6ea64f15192ba464adc" },
+  { root = 48, rate = 16000, orig = "ca51988ad4bcdbd8819e95d68fa9cc66fa273a685dbe4de9be7ba9a16effdb60" },
+  { root = 54, loop_len = 0.09, rate = 18000, orig = "edf51fc43d932f03ae0b888a3ff88c6273a0528f9bf170b02ad8ce4de438f84c" },
+  { root = 60, rate = 20000, orig = "00b44abb888e6d56e7f628fc17aff3c93d87f500485ba2ab19100af090f75022" },
+  { root = 66, rate = 22000, orig = "98f5bd554e7a65624fc4c18ec21e43b3b04ec6aa128f159430eddcd5e6259373" },
+  { root = 72, loop_at = 0.5, rate = 22000, orig = "bc110204577a7541984e231774efb24458234fad43dcf6b7d51bdfc13b65c520" },
+  { root = 78, loop_at = 0.4, loop_len = 0.08, rate = 26000, orig = "04ff7c8fa39a62583b915e015be04563c57db6439b553f25d772981b23818baf" },
+  { root = 84, loop_at = 0.35, loop_len = 0.08, rate = 30000, orig = "07186b0ce733a10cc540fc37623cc7cf79d3557a119fea5b79d6b3eba379b930" },
+]
+
+[[instrument]]
+id = "soft_piano"
+name = "Soft piano"
+kind = "decay"
+source = "quiet-piano-set"
+range = [21, 100]
+defaults = { loop_at = 0.6, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.25, loop_steps = 17, tune_by = "pitch" }
+zone = [
+  { root = 36, onset_db = -26.0, rate = 16000, orig = "25981187600e80812b81e0279459a8ce3d93e3e169ca775f2be541bc67610349" },
+  { root = 48, onset_db = -26.0, rate = 16000, orig = "00e61e03792070a64d0618a8cf2cbf17a262df05b01b0e411dca7a14197a7c38" },
+  { root = 55, onset_db = -26.0, rate = 18000, orig = "e1fa5fce0d5cc954cd07a26b218aa4af9ec9a7fb5fda3f649e4c5409d7e8013a" },
+  { root = 60, onset_db = -26.0, rate = 20000, orig = "aec01462ba3824ff951f278d8f868e53d0177a094d69489e439e7c06e208a65f" },
+  { root = 67, onset_db = -26.0, rate = 22000, orig = "473cfad3a2a73dda05311674fabdf7677472a99172c16b3b232661be5e4b2f7a" },
+  { root = 72, onset_db = -26.0, rate = 22000, orig = "3274e58bca72d747b46b377a600d1251ed65c94af9a92e7640557ba3a8871f80" },
+  { root = 84, onset_db = -26.0, loop_at = 0.4, loop_len = 0.08, rate = 30000, orig = "edb8ed2af36c2cfbd908c84edb3093e791c9baffeda398718dfddf1bad60a3d0" },
+]
+
+[[instrument]]
+id = "honky_piano"
+name = "Honky-tonk piano"
+kind = "decay"
+source = "old-piano-set"
+range = [24, 100]
+defaults = { loop_at = 0.6, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.25, loop_steps = 17, tune_by = "pitch", loop_periods = "free" }
+zone = [
+  { root = 33, loop_steps = 61, rate = 16000, orig = "29fd2b34d7d3d171ed65c6d651268397a1f8c0badac1986fd2fbea8d7ae18f7e" },
+  { root = 41, rate = 16000, orig = "a18f1b6b045dd6367e443f104f1efa323e2fda504b4d2ae9c17dc9dec8cec573" },
+  { root = 57, loop_spread = 0.4, loop_steps = 61, rate = 18000, orig = "7e0c6e567a8166b5897287eccf702d241c58c0ff0a8f16722a271ebb1cc877a9" },
+  { root = 64, rate = 20000, orig = "5f2cbcf4c6243fdfeb54ee4caae0f0f047e8b351b233c4e47248f42f210792f7" },
+  { root = 73, loop_at = 0.4, loop_len = 0.08, rate = 22000, orig = "190a61f1beb1197ca01a6e5dbf402429eaa5a407a6f56ef68042af1d895ac9b3" },
+  { root = 84, loop_at = 0.5, loop_len = 0.2, loop_spread = 0.3, loop_steps = 61, rate = 30000, orig = "b8bd52c0a02468918db4cbeb17e45a645d25e46211c08eb949dd9970deb8e1ee" },
+]
+
+[[instrument]]
+id = "tine_piano"
+name = "Tine piano"
+kind = "decay"
+source = "own-notes"
+range = [28, 100]
+defaults = { loop_at = 0.6, loop_len = 0.3, loop_tol = 0.3, xfade = 0.04, loop_spread = 0.35, loop_steps = 61 }
+zone = [
+  { root = 36, rate = 16000, orig = "b2636fc3798adaf5228ff0ed76964d0d0e76faf8944672d5876c7f402fa0cf86" },
+  { root = 48, rate = 16000, orig = "dc688d902486ab5ac3d38a9cf03b490e614a5b97c18801ee90c29f18a6ed1dda" },
+  { root = 55, rate = 18000, orig = "8966967e5052ad2752cb0ef00915274edc1b6d246ce62c149617097ad996dccc" },
+  { root = 62, rate = 20000, orig = "2032782f0b9fec2ab2ac029706ca6a9073eed8c022c04228349b90298965946e" },
+  { root = 69, rate = 22000, orig = "798385cb9c5ebdbba0b97809fe45e8d7042bed814d9e45dc1e41b71b3425eb13" },
+  { root = 76, rate = 26000, orig = "e5586f4db7ddb1d9e133a071910085272f25869e470f7fdb71909b09724fbfd6" },
+  { root = 84, rate = 30000, orig = "6eadb5e97ca08a5d1bb0e569427a4449a7fb2a47421ccd3f804eb3502caba676" },
+]
+
+[[instrument]]
+id = "reed_piano"
+name = "Reed electric piano"
+kind = "decay"
+source = "own-notes"
+range = [28, 100]
+defaults = { loop_at = 0.6, loop_len = 0.3, loop_tol = 0.3, xfade = 0.04, loop_spread = 0.35, loop_steps = 61 }
+zone = [
+  { root = 36, rate = 16000, orig = "bb8a6dd0be03a95851298c996a8f04039ec41e0ce35f60d47e478ce917e78978" },
+  { root = 48, rate = 16000, orig = "c1a36520975fcd03fa584d7942a46a143039eb2512d4d21298949dc45e75f0ed" },
+  { root = 55, rate = 18000, orig = "176745fe4491379018f5e7eba477a53fd895314ecdaf0a454265c416f264aea3" },
+  { root = 62, rate = 20000, orig = "58f30015babb0fb0e797c2c548f30c268f2530ba32c2a55da9e76b142737b66e" },
+  { root = 69, rate = 22000, orig = "1d83c1ddd48bf9b9dd31cffca1d255359f714429af694ca85b93196e2ff7095c" },
+  { root = 76, rate = 26000, orig = "10722e94b0332a85300b9b08d93225be1476b26207b66dc06a4ac27a33c64731" },
+  { root = 84, rate = 30000, orig = "8df2bb6e19b5390f673b1f9599efa66aaef061f6d6f91e2212a12f85346e7a2c" },
+]
+
+[[instrument]]
+id = "clav"
+name = "Clav"
+kind = "decay"
+source = "own-notes"
+range = [29, 88]
+defaults = { loop_at = 0.4, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17 }
+zone = [
+  { root = 36, rate = 16000, orig = "8e25c9bbf1abde3ec57a648e9909eabd5c469ee1047e1c2c0604e7de7cadf560" },
+  { root = 48, rate = 16000, orig = "2c7f542df72a271eada4e2e1a9927f112882156d0d18d278efaad67ec1997bf6" },
+  { root = 60, rate = 20000, orig = "ebad8b544e4d13c1d41c35955e85abe3cfd72819a354817b3a136fed5913dbfa" },
+  { root = 72, rate = 22000, orig = "d2fe233c4d09876cb36fbd666413a99d15778e37974b855149157a4ad77b2cc1" },
+]
+
+[[instrument]]
+id = "drawbar_organ"
+name = "Drawbar organ"
+kind = "sustain"
+source = "own-notes"
+range = [29, 96]
+defaults = { loop_at = 0.5, loop_len = 0.35, loop_tol = 0.4, xfade = 0.12, loop_spread = 0.2, loop_steps = 21, loop_periods = "free" }
+zone = [
+  { root = 36, rate = 16000, orig = "8f36e460dba6d66a747a1ad6b6747b57799fccbc76262318b0a75890867f8cbb" },
+  { root = 48, rate = 16000, orig = "e905bc13152bb84a0e3626d17d02742c7647a9ceb0715782b81d4e9fea0e4ff5" },
+  { root = 60, rate = 20000, orig = "7dd097af980f5f7497be9d7352a43d806ec1a9f08b183ac2248db2b9ea8ac247" },
+  { root = 72, rate = 22000, orig = "4d693dfb88b1f1707509b520c42830f5f3d0381dde24d017e534c1fddbbd53cb" },
+  { root = 84, rate = 30000, orig = "face3f3c081eddde4c2a229e71e7c10bf8bc9e996e2c8078613136e563f1ee62" },
+]
+
+[[instrument]]
+id = "pipe_organ"
+name = "Pipe organ"
+kind = "sustain"
+source = "community-library"
+range = [24, 96]
+defaults = { loop_at = 2.0, loop_len = 0.6, loop_tol = 0.5, xfade = 0.2, loop_spread = 1.4, loop_steps = 181, xfade_curve = "matched", loop_periods = "free", tune_by = "mean" }
+zone = [
+  { root = 36, rate = 16000, orig = "6a45ea670fd525c8d9c6e26c2d0c0cf5248972b3aa9cc98521b826208aba03c7" },
+  { root = 48, rate = 16000, orig = "1524a5631561e898617154a2f1b6bdc6fbdacb383549255d78d14eb53b588f8b" },
+  { root = 60, rate = 20000, orig = "9f3b80ef47d908b8acae4d6e7898a28e8179c3e090d6ee1ff4c326d35ea1d945" },
+  { root = 72, rate = 22000, orig = "abcfa8821cd0ff1279f427b71cfad6467d39b0a56481fda4f164880df8f6ddcc" },
+  { root = 84, rate = 30000, orig = "fcb7ed9e78012eab036f89dfd9529852ba11193afa2f224fd4536fe427f8292b" },
+]
+
+[[instrument]]
+id = "muted_guitar"
+name = "Muted guitar"
+kind = "oneshot"
+source = "hollow-guitar-set"
+range = [34, 88]
+defaults = { len = 0.45, fade = 0.12, tune = true }
+zone = [
+  { root = 40, rate = 18000, orig = "41fc0bb4e913021b8c418dfde0a76bdf2fab81e936b957cc90d3826219eaf2b7" },
+  { root = 47, rate = 20000, orig = "684ad27b649a7a1c5076237cac6c45ba883f089213eaeacfe5bb1c6e0ef276a3" },
+  { root = 54, rate = 22000, orig = "f985f7523f14a83a51ec31d364bdffeed64069abc5171321edf8c693119cfd51" },
+  { root = 61, rate = 24000, orig = "c4db377c100e5e5111a80602ebf4c513bc090c1c0fe5f22125650ba95e87ea67" },
+  { root = 69, rate = 26000, orig = "e0116655216dd7c215310d108c96a8901f319977097c9efd311e998134a83c3a" },
+]
+
+[[instrument]]
+id = "driven_guitar"
+name = "Driven guitar"
+kind = "sustain"
+source = "driven-guitar-set"
+range = [34, 88]
+defaults = { loop_at = 1.4, loop_len = 0.45, loop_tol = 0.5, xfade = 0.18, loop_spread = 1.1, loop_steps = 221, xfade_curve = "matched" }
+zone = [
+  { root = 40, rate = 18000, orig = "d6a61b35d15aeb48661dfe3c6842f38f5538b5181a121fce1602cba4b1b8912a" },
+  { root = 48, rate = 20000, orig = "222408f5cd55e6aaeba2eedaf93bb0e1f39ba305652cecdd67244eb0337cb1d5" },
+  { root = 55, rate = 22000, orig = "02d57fc7f82b5efe5b4c27b8be163bac31ff0eec8817ba47e9285cc5812597b8" },
+  { root = 64, rate = 24000, orig = "202ed63663c2849c9b1008c388ac620475ce9be03b86823105f785ad38dee28f" },
+  { root = 72, rate = 26000, orig = "d4fab107bc39b3a1739d82fd04c6671f4b734fd58e577fc9830b0704b0eba0df" },
+]
+
+[[instrument]]
+id = "steel_guitar"
+name = "Steel guitar"
+kind = "decay"
+source = "own-notes"
+range = [36, 88]
+defaults = { loop_at = 0.6, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17 }
+zone = [
+  { root = 40, rate = 16000, orig = "76819c8f6fb4a13011f0aa606a030596c0d12c7131372c866a3023fda406d0a8" },
+  { root = 50, rate = 16000, orig = "ba3c504e19394845cf3cba50f1a689d773a266e4ebe8c60d4dd8e00115f3526f" },
+  { root = 59, rate = 18000, orig = "c449c34d7bb8f25bf814765a808ae420b80e535cad5fd7defe657ce1d6eea5b0" },
+  { root = 67, rate = 22000, orig = "f5bf5e192699278ce37036be94b223b1ca3372f071ce85af2fce7909464e34d0" },
+  { root = 76, rate = 26000, orig = "cbc8dfedd13ea0facf8f6b3b20624347471c3d583515c636d03442ef1d74c702" },
+]
+
+[[instrument]]
+id = "zither"
+name = "Plucked zither"
+kind = "decay"
+source = "community-library"
+range = [48, 96]
+defaults = { loop_at = 0.5, loop_len = 0.1, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17 }
+zone = [
+  { root = 56, rate = 18000, orig = "a280d0766287b3cbe6fe700b60d9a629c3d864959d870504f819ffff8b69b0d4" },
+  { root = 63, rate = 20000, orig = "2432788259f73fbfc5b1cb2d91938b6e52d88585fc29a1d9200ee65157c70a91" },
+  { root = 68, rate = 22000, orig = "ab589be15e000a0fab45e37c979c4f16c330e95a5c2a5e450a392037d1747985" },
+  { root = 75, rate = 26000, orig = "f851b91afc5b20e85ee22d6a645a6716bd319b3aaf071d3f4d096a13465886c0" },
+  { root = 80, loop_at = 0.35, loop_len = 0.06, rate = 26000, orig = "e83cd250aaae7f1608d4c102ce49eac6bad237560449eec59da9bea5d88991d6" },
+]
+
+[[instrument]]
+id = "slap_bass"
+name = "Slap bass"
+kind = "decay"
+source = "own-notes"
+range = [24, 60]
+defaults = { loop_at = 0.6, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17 }
+zone = [
+  { root = 28, rate = 20000, orig = "e2af2b47901d0a34280025c1837ccc92877ac717d11072cb219eefbcda79597a" },
+  { root = 35, rate = 20000, orig = "6298448f078caffbc2692f10b4c90ab0bb57aaf4cabcf74a4aff90785aa54cd6" },
+  { root = 43, rate = 20000, orig = "d3263419eb9e2d39862fac635422e1b9c086e4149ec9261b0edb61b866dba9f9" },
+]
+
+[[instrument]]
+id = "kick_bass"
+name = "Tuned long kick"
+kind = "decay"
+source = "own-notes"
+range = [24, 60]
+defaults = { loop_at = 0.45, loop_len = 0.1, loop_tol = 0.5, xfade = 0.05, loop_spread = 0.2, loop_steps = 17, hp = 15.0 }
+zone = [
+  { root = 28, rate = 16000, orig = "f7acab140e84ebc5df87a48109db64e55049b981294ccf2e71a2312af4aeb441" },
+  { root = 36, rate = 16000, orig = "190ce92db2e1beb3325875735fe7b253683a33c5dee6b665ceaf91aa30f63421" },
+]
+
+[[instrument]]
+id = "log_drum"
+name = "Log drum bass"
+kind = "decay"
+source = "own-notes"
+range = [24, 72]
+defaults = { loop_at = 0.45, loop_len = 0.1, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17, hp = 15.0 }
+zone = [
+  { root = 33, rate = 16000, orig = "04e673e758b2d3e6b97c9574c5eddd6375d19e9aab8d0eb6a17592f9db6b310e" },
+  { root = 45, rate = 16000, orig = "804d6c59cedebfc8452bb05855841b60637bfa207ef8a00d29e81f541b8ecc23" },
+]
+
+[[instrument]]
+id = "alto_sax"
+name = "Alto sax"
+kind = "sustain"
+source = "alto-sax-set"
+range = [49, 84]
+defaults = { loop_at = 0.5, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.2, loop_steps = 21 }
+zone = [
+  { root = 49, rate = 16000, orig = "d9a1b9f37e65ead1ebd1f3cab83dd95fbfd5f334209914834de7d80c3b3f88c9" },
+  { root = 55, rate = 18000, orig = "46e810a5215344cb31458086958f9bd5d698224f5f9d11b77d0cbade2c4e8241" },
+  { root = 63, rate = 20000, orig = "5757e6947ab37207bc25e205517d5d2c021185f892aef0962293f892c920c388" },
+  { root = 70, rate = 22000, orig = "bffdd9efa9183f69103d1f272e0152adc33217268385dc918578ac511c4c14c0" },
+  { root = 77, rate = 26000, orig = "76d59c51d4d7ba96307c697dd68ca5f8d197c400d6ce60ad2b0b2eb96efb794a" },
+]
+
+[[instrument]]
+id = "bari_sax"
+name = "Baritone sax"
+kind = "sustain"
+source = "bari-sax-set"
+range = [34, 68]
+defaults = { loop_at = 0.5, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.2, loop_steps = 21 }
+zone = [
+  { root = 37, rate = 16000, orig = "98dcf5f101759b6374a3eb022c6878d36936a730e63eb3923fa75577b1eacb5a" },
+  { root = 43, rate = 16000, orig = "10de33a6f9ef9673abac48090a48d71bed469eb2ea3ab89c0e6e9edbbf26e1b1" },
+  { root = 49, rate = 16000, orig = "580182852cb6882821ce08433424294688a0dad6e2f4ce009354144ff1d67089" },
+  { root = 55, rate = 18000, orig = "e0c745a81fd3722e8e2780cdef4630c0c1da91c93a8f5dd4228e5042480cbdcf" },
+  { root = 61, rate = 20000, orig = "22d86788704c97ce1b6739462e7ef4882d2416996aac2c936750ca95114c02bc" },
+]
+
+[[instrument]]
+id = "oboe"
+name = "Oboe"
+kind = "sustain"
+source = "chamber-orchestra"
+range = [56, 94]
+defaults = { loop_at = 0.9, loop_len = 0.5, loop_tol = 0.4, xfade = 0.18, loop_spread = 0.6, loop_steps = 91, loop_periods = "free", tune_by = "mean", xfade_curve = "matched" }
+zone = [
+  { root = 58, rate = 18000, orig = "713a7e20c4ae920ec871107e3b5fdabd0f8ed0539e0a1fe25f19bdc4aeb18434" },
+  { root = 65, rate = 20000, orig = "72ca108efbe96d7e19cb93c5ad2532e91e3372be02afce92dbae5bccc640745f" },
+  { root = 74, rate = 26000, orig = "3d45ff8573ad67eb27406c44d5b2056f7892ecdf35f0aac791a988daf5b70e0f" },
+  { root = 82, rate = 30000, orig = "37ebac8c277c1cee48758448bddbaddc1b2f1664f4c30232eeb74d361e9afdf7" },
+  { root = 89, rate = 30000, orig = "7251e53c56181f2b4eb38cb0b04e557d7909e4a42a1d6a70aa050cd78da6eb97" },
+]
+
+[[instrument]]
+id = "harmonica"
+name = "Harmonica"
+kind = "sustain"
+source = "community-library"
+range = [46, 92]
+defaults = { loop_at = 0.5, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.2, loop_steps = 21 }
+zone = [
+  { root = 48, rate = 16000, orig = "8d144f4becf88e27c3e5cc0d08e274284b80e6c94f85c42c2ad1f5b8ddb594c0" },
+  { root = 55, rate = 18000, orig = "3c85660014d0067a542780c61070a4277a11dad4f0894185ff5cbb2f8228b25f" },
+  { root = 64, rate = 20000, orig = "96ae05be3fb88702e7667c18b5e6542b2bcd3c3b803d59e33d7a398147c4ec71" },
+  { root = 72, rate = 22000, orig = "0486fc4457f2fdce4ba60dba02d3dc6edf76d8225c8aa292416f6624012f60c0" },
+  { root = 79, rate = 26000, orig = "5c3eb795eb8a08f86a8fd2f4e5ac7e1721fc85f01e4075d844cda9490427c0e4" },
+  { root = 88, rate = 30000, orig = "1ee7d1cd99f6a69e12b73491d74a28f513e18bfca4a33249d27fbacba8578b3b" },
+]
+
+[[instrument]]
+id = "tuba"
+name = "Tuba"
+kind = "sustain"
+source = "chamber-orchestra"
+range = [26, 58]
+defaults = { loop_at = 0.5, loop_len = 0.25, loop_tol = 0.4, xfade = 0.08, loop_spread = 0.2, loop_steps = 21 }
+zone = [
+  { root = 34, rate = 16000, orig = "044f31773953d600c2591b78132e7e839cf064c29fbe41b039241de83efce777" },
+  { root = 41, rate = 16000, orig = "e31fda8c91f586ec2c873406efd4c67b0d052e2d82af154667cc0a17aaf91674" },
+  { root = 50, rate = 16000, orig = "005cd575e2d12b54a5a8f305b859cb6ae89cdbc010027b32fa0091aad39fffab" },
+]
+
+[[instrument]]
+id = "brass_section"
+name = "Brass section"
+kind = "sustain"
+source = "own-mixes"
+range = [41, 88]
+defaults = { tune_by = "mean", loop_periods = "free", skip = 0.05, loop_at = 1.1, loop_len = 0.6, loop_tol = 0.4, xfade = 0.25, xfade_curve = "matched", loop_spread = 0.7, loop_steps = 81 }
+zone = [
+  { root = 48, rate = 18000, orig = "89a93b383a7c2d35bb372131439d400351f7ed04898670bd47d8e20822de689e" },
+  { root = 55, rate = 20000, orig = "65ac13c5bec5b0d35dfc5991df7ea44e4238648eed33a5ee7e50e40a76f0ee88" },
+  { root = 62, rate = 22000, orig = "9936e24811304940e24cfac447f0c403372b4bbedf0b6807d3a402093bc2eaaa" },
+  { root = 69, rate = 24000, orig = "41aa7db5ff002ca13f450bf0b5489434fa1812abbbd0ee30daae35b50d463bbb" },
+  { root = 76, rate = 28000, orig = "ae721917e404f765be117c4628fde739104d8fddd7b6744d9dd2d46edc224bfb" },
+]
+
+[[instrument]]
+id = "sax_section"
+name = "Sax section"
+kind = "sustain"
+source = "own-mixes"
+range = [44, 86]
+defaults = { tune_by = "mean", loop_periods = "free", skip = 0.05, loop_at = 1.0, loop_len = 0.6, loop_tol = 0.4, xfade = 0.25, xfade_curve = "matched", loop_spread = 0.6, loop_steps = 81 }
+zone = [
+  { root = 48, rate = 18000, orig = "e13dfe66b8ce2ad78f766c5a21dc1445d57c9f8f01cae2b6fb146edf00975011" },
+  { root = 55, rate = 20000, orig = "324c833d5025958da60dc92ee926459384c2ffe311935f0d0c4e1bd45daf45c8" },
+  { root = 62, rate = 22000, orig = "285015f3bc4f17a4b3bfb1b702df64b38ff88c94880af4590242ef60b6dc8c49" },
+  { root = 69, rate = 24000, orig = "ad855f8cd126ea243726f5444cf52da2463b21d5255c88a822def7e45c0666b8" },
+  { root = 74, rate = 28000, orig = "3d0dd7c349e79b7b25a32d14ae6c2764eb0c5eba75e23a808fc7cd1041fa176e" },
+]
+
+[[instrument]]
+id = "low_strings"
+name = "Low string section"
+kind = "sustain"
+source = "chamber-orchestra"
+range = [28, 64]
+defaults = { tune_by = "mean", loop_periods = "free", skip = 0.3, loop_at = 2.2, loop_len = 0.9, loop_tol = 0.3, xfade = 0.3, xfade_curve = "matched", loop_spread = 1.6, loop_steps = 161 }
+zone = [
+  { root = 36, rate = 16000, orig = "19195ab85ab71626bd11e7100febdaeeba1c237ff5887b934fd0ffd8dfad82cb" },
+  { root = 43, rate = 16000, orig = "e4c61d4ab855ec20ddb69ff608a1c066ff8a779ddd08d1dfe1d534d3a4563ad0" },
+  { root = 50, rate = 16000, orig = "fc946615cd6550570c8f05d61c0d59b9079bf9daba8bf25be7943487fea5a7ae" },
+  { root = 57, rate = 16000, orig = "b7f226f19b9616abe5fa4a27ef50116667e19eb0127f30eacfa6d1a83e9149f0" },
+]
+
+[[instrument]]
+id = "short_strings"
+name = "Short strings"
+kind = "oneshot"
+source = "chamber-orchestra"
+range = [30, 92]
+defaults = { len = 0.55, fade = 0.2, tune = true, tune_at = 0.12 }
+zone = [
+  { root = 36, rate = 16000, orig = "92de035cdbfab6e41f94115b2c23716a9e93554a4c23c1cc4b946f7492d9c927" },
+  { root = 43, rate = 16000, orig = "7f536c013e9e24c0cde3577416bf27111b741fd331a0d041ff75e53eaa6102fa" },
+  { root = 53, rate = 18000, orig = "840ea94753ece4334d62da823cd74a83c3fc8ff28166ff8a71f589d75fc6e591" },
+  { root = 62, rate = 20000, orig = "36105c7bc208181a10b41a468aab1e8ca4f31a9eae43834dd90d8d533a48e650" },
+  { root = 69, rate = 22000, orig = "ce5d025e7c2ac71e220a3f6487c5a2ce431a150e808c93276570f19536568a5e" },
+  { root = 76, rate = 26000, orig = "db063e7e21abb2d3271d0e96068601fbb48a91f2f0bfde8dea773ce1a6bacfb0" },
+  { root = 83, rate = 30000, orig = "d1495f4eaff7b3e4bd8d86b886dc81ccb52b113fb93630e8f68792ed452dc822" },
+]
+
+[[instrument]]
+id = "pizzicato"
+name = "Plucked strings"
+kind = "oneshot"
+source = "chamber-orchestra"
+range = [30, 92]
+defaults = { len = 0.7, fade = 0.25, tune = true, tune_at = 0.08 }
+zone = [
+  { root = 36, rate = 16000, len = 1.0, orig = "eb757d0688c447d609e9583c3943b9b51f5dee3c8b309ef6e03cac0c36910f15" },
+  { root = 43, rate = 16000, len = 1.0, orig = "a12366cff3dd68c4a1622bd504161caa9ed18d23f9d03ed413936a0829188cf1" },
+  { root = 50, rate = 16000, orig = "5f80f5fd2f8f3f2cc33b8e7cdba1c5984b5a8158d6d34cd03fe48ae46b335461" },
+  { root = 55, rate = 18000, orig = "8de544d9df9ced1fc296d8c4589d354112339802f722361f8625a604ccfd556b" },
+  { root = 62, rate = 20000, orig = "772b8e3bf0f0143cd9aa73dbf64607a41776c0f124c62ef3fecb835f3510ce6a" },
+  { root = 69, rate = 22000, orig = "631720219cbd7b11718b393bdacf04eb512ef5071f9e5d0d73d74b3f17179ec2" },
+  { root = 76, rate = 26000, orig = "1e1dcef99c3961a601ed0c8336fbf4819fd432ab783445fe4f44fc488e598993" },
+]
+
+[[instrument]]
+id = "choir"
+name = "Choir"
+kind = "sustain"
+source = "own-notes"
+range = [41, 88]
+defaults = { tune_by = "mean", loop_periods = "free", skip = 0.0, loop_at = 1.4, loop_len = 0.9, loop_tol = 0.4, xfade = 0.3, xfade_curve = "matched", loop_spread = 0.8, loop_steps = 91 }
+zone = [
+  { root = 48, rate = 18000, orig = "9ad8957140c705a35064effaaee545f9e75b2cff342fe86d0ae933a28baf548e" },
+  { root = 55, rate = 20000, orig = "10f8dc59a3656c4358f92cb88eb3d7f3410aa68ff503bb9eb08b7ae2a4c3a0a9" },
+  { root = 62, rate = 22000, orig = "549148dd4ec6db26632aeb15f97a6b424cb62f16dfc3a7f88447805faeb1277b" },
+  { root = 69, rate = 24000, orig = "384d2d6cb16662d7dc5243355ac2999940a54d9789f910e91b9519dfba3b1e75" },
+  { root = 76, rate = 28000, orig = "bfac79f20380cd8c624a68860e03ef0f676c158220d10b0a805ad95cc032e54d" },
+]
+
+[[instrument]]
+id = "warm_pad"
+name = "Warm pad"
+kind = "sustain"
+source = "own-notes"
+range = [36, 96]
+defaults = { tune_by = "mean", loop_periods = "free", skip = 0.0, loop_at = 1.4, loop_len = 1.2, loop_tol = 0.3, xfade = 0.3, xfade_curve = "matched", loop_spread = 0.5, loop_steps = 61 }
+zone = [
+  { root = 48, rate = 16000, orig = "a54747b9ccee664ca932bd5a4da70dbe2d36dc3267000d12f9b1a094b6f8d759" },
+  { root = 60, rate = 20000, orig = "72dfea5ce500d52e792b02271341ba81b4f426b3a57bdb287ccb1db407649a65" },
+  { root = 72, rate = 22000, orig = "98ce6df96ef43d15a0cf1b423b5db20b6c6c7a8a69fc0eab542a71df300cb5f2" },
+]
+
+[[instrument]]
+id = "orch_hit"
+name = "Orchestra hit"
+kind = "oneshot"
+source = "own-mixes"
+range = [36, 84]
+defaults = {  }
+zone = [
+  { root = 60, rate = 20000, len = 1.3, fade = 0.6, orig = "29f0cca7b5e78ce862104e922c58e21ec97f25c27623875f6572e9e1ca034a37" },
+]
+
+[[instrument]]
+id = "glockenspiel"
+name = "Glockenspiel"
+kind = "oneshot"
+source = "community-library"
+range = [72, 108]
+defaults = { rate = 32000, len = 1.6, fade = 0.9, hp = 300.0 }
+zone = [
+  { root = 79, tune_cents = 8, orig = "6c4649b13e24fa01e4634edad8fe8edf18aef33facc5d49fe53097b376bac4da" },
+  { root = 91, tune_cents = 12, orig = "7045c0ef7260e2f1ad11a64406cf7575ed898d1207a91104d33d78caefac63e4" },
+  { root = 96, tune_cents = 15, orig = "e942cbf502cf6731df2925945fe3234c876cb63f047d91007b6929887f9e4904" },
+  { root = 103, tune_cents = 16, orig = "a2ba94e59119cd5272c1161fc8b8fbfb94c7b44de45a9a6cc5973b1c332103af" },
+]
+
+[[instrument]]
+id = "tubular_bells"
+name = "Tubular bells"
+kind = "oneshot"
+source = "community-library"
+range = [53, 84]
+defaults = { rate = 26000, len = 2.6, fade = 1.4, hp = 60.0 }
+zone = [
+  { root = 60, tune_cents = 0, orig = "76d51955e61e70e7a6b46a05865cd0f06f4948aaab97b1925f0f06f193f717f5" },
+  { root = 66, tune_cents = 0, orig = "4664366c705496c3dc5ba9de75ffcd6739610dc669391cadda34a63cbcfa1251" },
+  { root = 72, tune_cents = 0, orig = "50d2c2bff54396a684ce9b29346bb8d43bb55d5d9adb9d736bdd5a713adc424a" },
+]
+
+[[instrument]]
+id = "steel_pan"
+name = "Steel pan"
+kind = "decay"
+source = "own-notes"
+range = [53, 88]
+defaults = { loop_at = 0.45, loop_len = 0.12, loop_tol = 0.5, xfade = 0.04, loop_spread = 0.2, loop_steps = 17, loop_periods = "free" }
+zone = [
+  { root = 60, rate = 20000, orig = "1ab5a264d42f6c713e5d14ab904767c8e7fd7515d13730372d61bf4584863e28" },
+  { root = 68, rate = 22000, orig = "8f02e06c94ca558cb074d3dafed6fe545573e28024cf9768e9fc16fe25d9320a" },
+  { root = 76, rate = 26000, orig = "e5f362235e13be7ebf3f6c4fba5d7034c792ee9c3248267fe897f13cd8aec638" },
+]
+
+[[instrument]]
+id = "balafon"
+name = "Balafon"
+kind = "oneshot"
+source = "community-library"
+range = [53, 90]
+defaults = { rate = 26000, len = 0.6, fade = 0.25 }
+zone = [
+  { root = 61, tune_cents = 9, orig = "5f4d9baadf92e87b43af519e02fab1df0e7129acfdaf00989f242f4c3c96aa87" },
+  { root = 72, tune_cents = -12, orig = "049c4e67f93353d5e38e29d4886a8f4af82cc40d84267ec9262eb569172e4bf5" },
+  { root = 77, tune_cents = 2, orig = "7981fcb2d43ac8413eb78c082244a10f4e720a6841eb50137028670bde44b8c7" },
+  { root = 84, tune_cents = -2, orig = "af44b4e0abd8ad91b889804b8744fc71e6556f3777e3fb1f475aedab04eb1129" },
+]
+
+[[instrument]]
+id = "timpani"
+name = "Timpani"
+kind = "oneshot"
+source = "community-library"
+range = [36, 60]
+defaults = { rate = 16000, len = 1.8, fade = 0.9, hp = 30.0 }
+zone = [
+  { root = 42, tune_cents = -7, orig = "b51d81444425e1ba0c09d94dbdc384a8cd4b4681c42959cc8676ccaf6d6ea793" },
+  { root = 47, tune_cents = -31, orig = "b737b4bde0c2f54f57866ea7cdce79bc2e67162e37906a6820614fbc57324940" },
+  { root = 53, tune_cents = -34, orig = "71161169062458913095b6d87d0eacb1bc344622e28832fef9458c7f142c8860" },
+]
+
+[[instrument]]
+id = "room_kit"
+name = "Room kit"
+kind = "kit"
+source = "jazz-kit"
+defaults = { hp = 25.0, onset_db = -34.0 }
+zone = [
+  { slot = "kick", rate = 16000, len = 0.5, fade = 0.2, channel = "mix", orig = "31826439f3bcfddd88c12ddf3519dec1f8b629de5820b5a06b2fcb525b00926c" },
+  { slot = "snare", rate = 24000, len = 0.5, fade = 0.22, channel = "mix", orig = "c65c8983a32b09d79bb672d4c8ecb98b4254e9521a1fdb60ae3e5c1b46f2ff00" },
+  { slot = "xstick", rate = 24000, len = 0.3, fade = 0.14, channel = "mix", orig = "f14dfd33b8c76759ba75ad3c3070cd5929391ca8ed4713ffe5422cbd92ee5e35" },
+  { slot = "hh_closed", rate = 32000, len = 0.2, fade = 0.1, hp = 150.0, orig = "d9ef9631e5c7d590937ab2b11a2782e5b27818f53a729757d75d0a30da07f444" },
+  { slot = "hh_open", rate = 32000, len = 0.9, fade = 0.4, hp = 150.0, orig = "79563c6c6e707bed32ccc564cbea87333738d121ab4fa8b27412d47fbf758c28" },
+  { slot = "hh_pedal", rate = 32000, len = 0.25, fade = 0.12, hp = 150.0, orig = "83c2e2810faf0baf971e552e890559eb95bde2b20d00a7cbc3ee78368fc98193" },
+  { slot = "ride", rate = 32000, len = 1.6, fade = 0.8, hp = 120.0, orig = "a57744b91cbbda610fffc0b3dee89567dace9c995ebcf1f40a03cf51a0e14fae" },
+  { slot = "crash", rate = 32000, len = 2.2, fade = 1.2, hp = 120.0, orig = "dac4d63573007d3df56b0073f4efe1e59862cad50c42d3fed6afc419144d5a48" },
+  { slot = "tom_low", rate = 16000, len = 0.9, fade = 0.4, channel = "mix", orig = "58c60878a8817f0eecaeab2e6af5b11584bf0cc9debfeb520a76bc7bf435454f" },
+  { slot = "tom_hi", rate = 18000, len = 0.8, fade = 0.35, channel = "mix", orig = "d66c66facbc512ec6d3507e4faed29bce4c6c9d4aee45ad916a109997b7724a2" },
+]
+
+[[instrument]]
+id = "brush_kit"
+name = "Brush kit"
+kind = "kit"
+source = "brush-kit-set"
+defaults = { hp = 30.0, onset_db = -34.0 }
+zone = [
+  { slot = "kick", rate = 16000, len = 0.45, fade = 0.18, orig = "2fcef3c762d21a15c46abe20d21399ea0369d108754b95a62fd58c20938fac3a" },
+  { slot = "snare", rate = 24000, len = 0.35, fade = 0.14, orig = "38c1e0ca91b899c080ba0725841c53d4238322089921475001fae63e0abbd085" },
+  { slot = "xstick", rate = 24000, len = 0.3, fade = 0.12, orig = "61ba02467a9b5309d6f9a38295274fe4106d8380289ce339ac343e5e0c4a045c" },
+  { slot = "hh_closed", rate = 32000, len = 0.18, fade = 0.08, hp = 200.0, orig = "1778fac9b5b20392987d4c2f1247860be045ca8f52f73d94f279e9dccab271c8" },
+  { slot = "hh_open", rate = 32000, len = 0.8, fade = 0.35, hp = 200.0, orig = "a65388325cb14f6e757dae101debaeae7cf2536ed3de494741a9444a4f6435c8" },
+  { slot = "hh_pedal", rate = 32000, len = 0.18, fade = 0.08, hp = 200.0, orig = "408544ad16ca4146beef9040372355fe4e35a87390e850f76a1a263f80cf0ac2" },
+  { slot = "ride", rate = 32000, len = 1.4, fade = 0.7, hp = 150.0, orig = "e1dc40ba3c4b799b9a8f3267175472435ed435ac242c2a6a8d7af1756b2b44bb" },
+  { slot = "crash", rate = 32000, len = 1.8, fade = 1.0, hp = 150.0, orig = "dae0087c184537ab94fa0cefb12e3e09ea6fab3d360a71e3e035af6ee875dd7d" },
+  { slot = "tom_low", rate = 16000, len = 0.7, fade = 0.3, orig = "0bb7b33adcaea00012f56c7f125dd8ec2458371a20699e32f69c212404008b14" },
+  { slot = "tom_hi", rate = 18000, len = 0.6, fade = 0.25, orig = "8c572956d02ed28d279d0a1882104a99daadb088c1326ddec3ca861378ef0847" },
+  { slot = "sweep", rate = 26000, len = 0.9, fade = 0.3, hp = 150.0, skip = 0.3, orig = "6b61f2c97d386e11ae1be7e9c3ba8853a81dce650a4cad504c297bae8785a990" },
+]
+
+[[instrument]]
+id = "dance_kit"
+name = "Dance kit"
+kind = "kit"
+source = "own-notes"
+defaults = { hp = 20.0 }
+zone = [
+  { slot = "kick", rate = 16000, len = 0.45, fade = 0.15, orig = "015feda6ac82f10ad5dec208188ffd836bacba71e20183ef3b482a53b60837a1" },
+  { slot = "snare", rate = 26000, len = 0.35, fade = 0.15, orig = "839abe55b0d820dce971d390b78a2491ee966fc888b86ef0bc805271f1237fca" },
+  { slot = "xstick", rate = 24000, len = 0.12, fade = 0.05, orig = "89deb4be3f8cb0784a716a604438561f7c0a63527e395bd41c5889828ae96b4f" },
+  { slot = "hh_closed", rate = 32000, len = 0.1, fade = 0.04, orig = "05dec18184f4c3189fbe62f86710ea2b5fd72b95a040a9bc194423eabf53fe59" },
+  { slot = "hh_open", rate = 32000, len = 0.5, fade = 0.2, orig = "fccafbb670146884907b35067c2ec6c7571aae4391fe7cc9e89f16dd75cf251c" },
+  { slot = "hh_pedal", rate = 32000, len = 0.12, fade = 0.05, orig = "b5144c0578a21d051c9e3169567550cf0ee289860f87bb6d78ff72241cbb5740" },
+  { slot = "ride", rate = 32000, len = 0.9, fade = 0.4, orig = "20055d20435ad6a2dc11daccebf99a3b80e592b7f583251a2740948386a5e4ef" },
+  { slot = "crash", rate = 32000, len = 1.4, fade = 0.7, orig = "478b9dd06fb6a436d130a0c2a426e9ce187c90d16e666782bf37d29d5aead661" },
+  { slot = "tom_low", rate = 16000, len = 0.5, fade = 0.2, orig = "193cc3519930574fc291f6bf4a7cb37b3fa69dc641e028df337a350d431dcc0d" },
+  { slot = "tom_mid", rate = 16000, len = 0.45, fade = 0.2, orig = "0eff04a66eb8dfaed351160dc6bd2a34cc0ca05f90307d2f6d63f7f9c27ed905" },
+  { slot = "tom_hi", rate = 18000, len = 0.4, fade = 0.2, orig = "f1c69966a72d8eb88d0065c67f080ff587bcd7a6364ed7c843aa213211516272" },
+  { slot = "tom_floor", rate = 16000, len = 0.55, fade = 0.25, orig = "93a770c58cba557b7ff2103fdfa122c3854e15c218690953a5916cb98c87f70d" },
+]
+
+[[instrument]]
+id = "timbales"
+name = "Timbales"
+kind = "kit"
+source = "jazz-kit"
+defaults = { hp = 60.0, onset_db = -34.0 }
+zone = [
+  { slot = "timbale_hi", rate = 26000, len = 0.5, fade = 0.2, orig = "7f4270b73757ccd323c91c0768d6a36644bc39d366758f52706cf1b9d20f4922" },
+  { slot = "timbale_low", rate = 24000, len = 0.55, fade = 0.25, orig = "5fa51b0b8e68bfc26710a11be0cacd63fe24aa7ed1f9192a3db1d2da270822ad" },
+]
+
+[[instrument]]
+id = "latin_perc"
+name = "Latin and hand percussion"
+kind = "kit"
+source = "community-library"
+defaults = { hp = 60.0, onset_db = -30.0 }
+zone = [
+  { slot = "guiro_short", rate = 32000, len = 0.3, fade = 0.1, hp = 300.0, orig = "fb601ba7bf1decb62c6cbe38f4f74807e4067dcdcc967e028bd0ec75053c2c28" },
+  { slot = "guiro_long", rate = 32000, len = 1.1, fade = 0.2, hp = 300.0, orig = "4097a3437503d6a98fa7f0c1070bcc6a0516b834eaa8a999a1f745428544680d" },
+  { slot = "agogo_hi", rate = 30000, len = 0.4, fade = 0.2, orig = "c7f0d2b70c6cee34beea62d7566227da2687ca5c87d72d1245f444fbe2c76b43" },
+  { slot = "agogo_low", rate = 30000, len = 0.5, fade = 0.25, orig = "36fb0e28c0ba39336082902d299a5b2d20b9f5f0cb448cb64e4b13837b896eea" },
+  { slot = "cabasa", rate = 32000, len = 0.25, fade = 0.1, hp = 300.0, orig = "f13cba113f7cc65b2f4949108b3aa3a6d4c64fa2cebb6cf83894bbd20f008f28" },
+  { slot = "triangle_open", rate = 32000, len = 1.5, fade = 0.9, hp = 300.0, orig = "bec62db48c6a052bff1b54f88c11fc6cb6131b9633da2afb35636291754971af" },
+  { slot = "triangle_mute", rate = 32000, len = 0.3, fade = 0.15, hp = 300.0, orig = "260790ef70630f0b05f63f845a775011b020aadb3389c5ca68c9f6cf58f69bfc" },
+  { slot = "woodblock", rate = 26000, len = 0.15, fade = 0.07, orig = "86b690a393ad62d65dc6832948adb0cc164fe22f544a8065809f000c65d615fc" },
+  { slot = "frame_drum", rate = 16000, len = 0.7, fade = 0.35, hp = 30.0, orig = "e0fa5a60d459df12fa2e79080fc2db514e58a70a47d3300c5363d6ad113dfd0c" },
+  { slot = "cajon_low", rate = 18000, len = 0.3, fade = 0.12, hp = 30.0, orig = "d8e232031e14e0f15ac3d1d92ca5e7c18ebe9a1120c0055a661da6d89729cc31" },
+  { slot = "cajon_slap", rate = 24000, len = 0.25, fade = 0.1, hp = 30.0, orig = "be3abbe090a25907177796579442823e9ebb84aab4d616339fb70660eaa43800" },
 ]

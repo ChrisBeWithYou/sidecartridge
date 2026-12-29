@@ -285,7 +285,7 @@ static bool sink(void *user, const float *s, uint32_t n)
     return true;
 }
 
-/* Every feel, the tiers in turn, on every engine in turn: the loop comes round exactly. One feel of
+/* Every feel, the tiers in turn, on the engines in turn: the loop comes round exactly. One feel of
  * each style is printed as well, and that is what is heard: a print starts with four seconds that
  * nobody hears, so it costs more than the loop does. Two bars at 240 BPM each: this runs under
  * emulation too. */
@@ -294,14 +294,17 @@ static void test_exact(void)
     int at = 0;
     unsigned engines = 0, tiers = 0; /* printed */
     for (int k = 0; k < sc_style_count(); ++k)
-        for (int f = 0; f < sc_style_feel_count(k); ++f, ++at) {
+        for (int f = 0; f < sc_style_feel_count(k); ++f, ++at)
+        /* the sampler comes on top, with the feel that is printed: the others stay with the feels they had */
+        for (int more = 0; more < (f == k % sc_style_feel_count(k) ? 2 : 1); ++more) {
+            const int engine = more ? SC_ENGINE_SAMPLER : at % SC_ENGINE_SAMPLER;
             sc_song s;
             sc_print p;
             band(&s, k, f, at % 3, 2, at % 2 != 0);
             for (int i = 0; i < SC_MAX_SEATS; ++i)
                 s.seats[i].print = 1;
             s.tempo_bpm = 240.0f;
-            sc_song_set_engine(&s, (uint8_t)(at % SC_ENGINE_COUNT));
+            sc_song_set_engine(&s, (uint8_t)engine);
             sc_song_compile(&s);
             const size_t loop = (size_t)sc_song_loop_frames(&s, RATE);
             test_engine t = te_make(RATE, 256u);

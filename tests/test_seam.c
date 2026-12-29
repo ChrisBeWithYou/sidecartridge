@@ -36,15 +36,18 @@ static void check_engine(uint8_t engine)
     CHECK(L == 96000);
     CHECK((uint32_t)early < rate * SC_LOOKAHEAD_MS / 1000u);
 
+    size_t lag = 0;
     /* Reference: no offset, so the end of the loop is exactly silent. */
     {
         test_engine t = te_make(rate, 256u);
         te_post_song(&t, &s);
         te_post(&t, SC_CMD_PLAY);
         float *b = te_render(&t, 2 * L, 256);
-        CHECK(first_nonzero(b, 0, L) == 0);
+        /* A recording begins on a zero, or on what rounds to one: the sound is there a frame later, always. */
+        lag = first_nonzero(b, 0, L);
+        CHECK(lag == 0 || (engine == SC_ENGINE_SAMPLER && lag <= 2));
         CHECK_MSG(first_nonzero(b, L - 20000, L) == (size_t)-1, "loop tail not silent");
-        CHECK(first_nonzero(b, L, 2 * L) == L);
+        CHECK(first_nonzero(b, L, 2 * L) == L + lag);
         free(b);
         te_free(&t);
     }
@@ -57,16 +60,16 @@ static void check_engine(uint8_t engine)
         te_post(&t, SC_CMD_PLAY);
         float *b = te_render(&t, 3 * L, 256);
         /* first iteration: bar one cannot sound before play, so it starts at 0 */
-        CHECK(first_nonzero(b, 0, 10) == 0);
+        CHECK(first_nonzero(b, 0, 10) == lag);
         /* beat three arrives early */
         size_t half = L / 2;
-        CHECK_MSG(first_nonzero(b, half - 20000, half) == half - (size_t)early,
+        CHECK_MSG(first_nonzero(b, half - 20000, half) == half - (size_t)early + lag,
                   "beat three at %zu", first_nonzero(b, half - 20000, half));
         /* bar one of the next loop sounds at the end of this one */
         for (int k = 1; k <= 2; ++k) {
             size_t seam = L * (size_t)k;
             size_t at = first_nonzero(b, seam - 20000, seam);
-            CHECK_MSG(at == seam - (size_t)early, "loop %d seam note at %zu, want %zu", k,
+            CHECK_MSG(at == seam - (size_t)early + lag, "loop %d seam note at %zu, want %zu", k,
                       at, seam - (size_t)early);
         }
         free(b);
