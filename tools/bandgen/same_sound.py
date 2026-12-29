@@ -133,11 +133,14 @@ def main() -> int:
     ap.add_argument("--except", dest="out_of_it", action="append", default=[], metavar="STYLE")
     a = ap.parse_args()
     render = str(Path(a.render).resolve())
+    def failed(files: dict[str, dict[str, str]]) -> list[str]:
+        return [n for n, f in files.items() if not f or "" in f]
+
     if a.what == "record":
         styles = style_ids(render)
         plain = with_plain(render)
         got = render_all(render, fill_jobs(styles, plain) if a.fills else jobs(styles))
-        bad = [n for n, f in got.items() if not f or "" in f]
+        bad = failed(got)
         Path(a.out).write_text(json.dumps({"styles": styles, "files": got, "fills": a.fills, "plain": sorted(plain)}, indent=0), encoding="utf-8")
         print(f"{len(styles)} styles, {len(got)} renders, {sum(map(len, got.values()))} files; {len(bad)} failed")
         return 1 if bad else 0
@@ -145,12 +148,16 @@ def main() -> int:
     styles = {s: n for s, n in old["styles"].items() if s not in a.out_of_it}
     todo = fill_jobs(styles, set(old["plain"])) if old.get("fills") else jobs(styles)
     got = render_all(render, [(n, args + a.also) for n, args in todo])
-    wrong = [n for n, files in old["files"].items() if n.split("/")[0] in styles and got.get(n) != files]
+    before = {n: f for n, f in old["files"].items() if n.split("/")[0] in styles}
+    bad = dict.fromkeys(failed(before) + failed(got))  # failing twice in the same way is no match
+    for n in list(bad)[:40]:
+        print(f"failed: {n}")
+    wrong = [n for n, files in before.items() if got.get(n) != files]
     for n in wrong[:40]:
         print(f"differs: {n}")
     print(f"{len(styles)} styles, {len(got)} renders, {sum(map(len, got.values()))} files: "
-          + (f"{len(wrong)} DIFFER" if wrong else "all identical"))
-    return 1 if wrong else 0
+          + (f"{len(wrong)} DIFFER" if wrong else "all that worked are identical" if bad else "all identical") + (f"; {len(bad)} FAILED" if bad else ""))
+    return 1 if wrong or bad or not got else 0
 
 
 if __name__ == "__main__":

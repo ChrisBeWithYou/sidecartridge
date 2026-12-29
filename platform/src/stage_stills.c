@@ -22,7 +22,7 @@ static const char *const chip_id[SC_ENGINE_COUNT] = { "chip", "fm", "wave", "sid
 static gfx g; /* large */
 static offline_band band;
 
-/* The styles asked for, by number. */
+/* The styles asked for, by number. None that was named is there: says so, -1. */
 static int styles_of(const char *which, int out[STYLES])
 {
     int n = 0;
@@ -36,6 +36,10 @@ static int styles_of(const char *which, int out[STYLES])
         }
         if (wanted)
             out[n++] = i;
+    }
+    if (which[0] && !n) {
+        fprintf(stderr, "no style is called %s\n", which);
+        return -1;
     }
     return n;
 }
@@ -81,6 +85,8 @@ int stage_stills(const char *dir, const char *which, int w, int h, int frames)
 {
     int style[STYLES], bad = 0;
     const int n = styles_of(which, style);
+    if (n < 0)
+        return 1;
     SDL_Surface *s = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_ARGB8888);
     if (!s || art_make(SDL_CreateSoftwareRenderer(s))) {
         fprintf(stderr, "stills: no picture: %s\n", SDL_GetError());
@@ -148,6 +154,8 @@ int stage_cost(const char *which, int w, int h)
     static double ms[FRAMES], base[SC_ENGINE_COUNT];
     int style[STYLES + 1];
     const int n = styles_of(which, style + 1) + 1;
+    if (n < 1)
+        return 1;
     SDL_Window *win = SDL_CreateWindow("cost", 0, 0, w, h, SDL_WINDOW_HIDDEN);
     SDL_Renderer *ren = win ? SDL_CreateRenderer(win, -1, SDL_RENDERER_ACCELERATED) : NULL;
     SDL_Texture *to = ren ? SDL_CreateTexture(ren, SDL_PIXELFORMAT_ARGB8888, SDL_TEXTUREACCESS_TARGET, w, h) : NULL;
@@ -162,7 +170,7 @@ int stage_cost(const char *which, int w, int h)
             const int s = i ? style[i] : -1; /* first the plain flower, on the plain demo's band */
             uint32_t tris = 0, calls = 0, px;
             const SDL_Rect dot = { 0, 0, 1, 1 };
-            if (offline_band_open(&band, s < 0 ? 0 : s, e, 8) != 0)
+            if (offline_band_open(&band, s, e, 8) != 0)
                 return 1;
             for (int f = -20; f < FRAMES; ++f) {
                 offline_band_to(&band, band.ms + STEP, STEP);

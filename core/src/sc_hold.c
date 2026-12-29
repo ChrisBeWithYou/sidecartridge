@@ -185,6 +185,7 @@ static void change_at(sc_engine *e, const sc_held_chord *chord, int64_t at)
         catch_up(e, &h->now, was, at, false);
     }
     h->next.id = 0;
+    h->again = 0;
     if (chord) {
         h->next.buf = (uint8_t)(h->now.id ? h->now.buf ^ 1u : 0u);
         h->next.id = new_id(h);
@@ -214,10 +215,12 @@ static void hold_over(sc_engine *e, int64_t line)
     sc_hold *h = &e->hold;
     if (h->at != NO_CHANGE && h->next.id == 0)
         return; /* the loop comes back there anyway */
+    const bool again = h->at == NO_CHANGE || h->again;
     const sc_hold_part *part = h->at != NO_CHANGE ? &h->next : &h->now;
     if (part->id) {
         const sc_held_chord c = part->chord;
         change_at(e, &c, line);
+        h->again = again;
     }
 }
 
@@ -252,6 +255,7 @@ void sc__hold_due(sc_engine *e, int64_t pos)
     h->from = h->at;
     h->at = NO_CHANGE;
     h->next.id = 0;
+    h->again = 0;
     let_go(e, pos);
     sc__ui_live(e, SC_UI_CHORD, 0, h->now.id != 0, pos, 0);
     const int64_t line = song_line(e);
@@ -310,8 +314,11 @@ void sc__hold_command(sc_engine *e, const sc_cmd *c)
     if (!running(e))
         return;
     sc__played_chord(e, c, 0);
-    if (h->at != NO_CHANGE) /* a short stab: it lands, and then lasts for its bar */
-        return;
+    if (h->at != NO_CHANGE) {
+        if (h->again) /* heard already: over where the new song comes in */
+            change_at(e, NULL, h->at);
+        return; /* a short stab: it lands, and then lasts for its bar */
+    }
     if (h->now.id) {
         const sc_spot now = sc__spot_at(e, e->cursor);
         int64_t line = sc__spot_frame(e, &now, sc__spot_line(e, &now, SC_TICKS_PER_BAR));

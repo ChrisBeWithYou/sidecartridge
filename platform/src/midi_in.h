@@ -24,6 +24,7 @@ typedef struct midi_in {
     midi_event   queue[MIDI_QUEUE];
     SDL_atomic_t head, tail;   /* written by the thread, by the main thread */
     SDL_atomic_t lost;         /* the queue was full */
+    SDL_atomic_t connected;    /* keyboards, right also when the queue lost something */
     SDL_atomic_t quit, over;
     SDL_Thread  *thread;
     midi_ports   ports;        /* the thread's */
@@ -43,6 +44,8 @@ int  midi_in_take(midi_in *m, midi_event *e);
 /* In place of midi_in_start(): plays the lines of a script that are bytes of a keyboard (midi_line()), on
  * the same thread and in the same way. start_us: where its times count from. */
 void midi_in_play(midi_in *m, const char *path, uint64_t start_us);
+/* Whether a script has such lines. */
+int  midi_in_scripted(const char *path);
 
 /* ---- For the system's part, on the thread --------------------------------------- */
 
