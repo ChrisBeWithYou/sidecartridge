@@ -32,7 +32,7 @@ static void usage(FILE *f)
         "  --no-face-swap\n"
         "  --tap-ms N               a shoulder button let go within N ms is a tap, longer is\n"
         "                           a hold (80..600, default 250)\n"
-        "  --engine ID              start with this chip: chip, fm, wave, sid, quad, sampler or disc\n"
+        "  --engine ID              start with this chip: chip, fm, wave, sid, quad, sampler, disc or opl\n"
         "  --style ID               start with this band style (see the HUD's style line)\n"
         "                           (chip, style or progression given here: not with the last song)\n"
         "  --fast-input             read buttons every millisecond instead of once per\n"
@@ -200,7 +200,7 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "title_sound")) return parse_bool(val, &o->title_sound);
     if (!strcmp(key, "title_seed"))  return parse_int(val, 0, 1000000000, &o->title_seed);
     if (!strcmp(key, "engine")) {
-        static const char *const names[] = { "chip", "fm", "wave", "sid", "quad", "sampler", "disc" }; /* as in sc_render */
+        static const char *const names[] = { "chip", "fm", "wave", "sid", "quad", "sampler", "disc", "opl" }; /* as in sc_render */
         for (int i = 0; i < (int)(sizeof names / sizeof names[0]); ++i)
             if (!strcmp(val, names[i])) { o->engine = i; return 0; }
         return -1;

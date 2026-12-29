@@ -16,6 +16,13 @@ static const title_line table[] = {
     { SC_ENGINE_CHIP,   "punk",       0, "punk_three_chord_shove",        176 },
     { SC_ENGINE_CHIP,   "jungle",     0, "jungle_home_four_five",         164 },
 
+    { SC_ENGINE_OPL,    "rock",       2, "rock_wide_flat_three",         126 },
+    { SC_ENGINE_OPL,    "electro",    0, "electro_low_six_seven",        128 },
+    { SC_ENGINE_OPL,    "reggae",     0, "reggae_major_four",             80 },
+    { SC_ENGINE_OPL,    "prog",       0, "prog_triads_over_tonic_pedal", 112 },
+    { SC_ENGINE_OPL,    "boogie",     3, "boogie_machine_punches",       114 },
+    { SC_ENGINE_OPL,    "punk",       3, "punk_cold_two_chords",         136 },
+
     { SC_ENGINE_FM,     "soul",       2, "soul_minor_walk_down",          124 },
     { SC_ENGINE_FM,     "funk",       0, "funk_minor_to_four_nine",       102 },
     { SC_ENGINE_FM,     "boogie",     0, "boogie_ninth_to_thirteen",      108 },

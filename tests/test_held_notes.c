@@ -235,9 +235,9 @@ static void test_heard(void)
             float *b = te_render(&t, 3 * n, 512);
             CHECK(!memcmp(b + 2 * n, b + 4 * n, 2 * n * sizeof *b));
             const float early = rms(b, bar, bar), late = rms(b, 7 * bar, bar);
-            /* the basses of the FM, the wavetable engine and the samplers are plucked and die away under a long note */
+            /* the basses of the FM engines, the wavetable engine and the samplers are plucked and die away under a long note */
             const bool plucked = !k && (engine == SC_ENGINE_FM || engine == SC_ENGINE_WAVE || engine == SC_ENGINE_SAMPLER ||
-                                       engine == SC_ENGINE_DISC);
+                                       engine == SC_ENGINE_DISC || engine == SC_ENGINE_OPL);
             CHECK_MSG(early > 0.01f && (plucked || late > 0.7f * early), "engine %d seat %d: %.4f after a bar, %.4f after seven",
                       engine, seat, (double)early, (double)late);
             const float seam = step(b, n - 480, 4800), start = step(b, 1, 4800), usual = step(b, bar, 4 * bar);

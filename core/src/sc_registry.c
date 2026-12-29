@@ -7,6 +7,7 @@
 #include "sc_quad.h"
 #include "sc_sampler.h"
 #include "sc_disc.h"
+#include "sc_opl.h"
 
 static void clean_init(void *cs, uint32_t sample_rate)
 {
@@ -32,7 +33,8 @@ static const sc_engine_api *const k_engines[SC_ENGINE_COUNT] = {
     [SC_ENGINE_SID] = &sc_sid_engine,
     [SC_ENGINE_QUAD] = &sc_quad_engine,
     [SC_ENGINE_SAMPLER] = &sc_sampler_engine,
-    [SC_ENGINE_DISC] = &sc_disc_engine
+    [SC_ENGINE_DISC] = &sc_disc_engine,
+    [SC_ENGINE_OPL]  = &sc_opl_engine
 };
 
 const sc_engine_api *sc_engine_api_get(uint8_t engine_id)
@@ -52,6 +54,7 @@ const sc_character_api *sc_character_api_get(uint8_t character_id)
     case SC__CHAR_QUAD:  return &sc_quad_character;
     case SC__CHAR_SAMPLER: return &sc_sampler_character;
     case SC__CHAR_DISC: return &sc_disc_character;
+    case SC__CHAR_OPL: return &sc_opl_character;
     case SC_CHAR_CLEAN:
     case SC_CHAR_NATIVE: return &sc_clean_character;
     default:             return NULL;

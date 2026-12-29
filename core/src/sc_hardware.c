@@ -16,6 +16,7 @@
  *      16-bit FM   each voice in 9 bits with a hole around zero, so tails end in a buzz; a dull low-pass
  *      6581 style  each waveform through a converter with uneven bits, an amplifier that leans, a low-pass
  *      4-bit wave  quieter waves have fewer levels, and every note starts with the knock of its channel
+ *      2-op FM     levels move in the chip's steps; ten bits that slide with the loudness; a dull low-pass
  *    A sampled drum goes the way of the other voices, or the way a sample got out of that chip.
  *    There is no hiss: nobody has a figure for it that could be trusted.
  *    None of it remembers a note that is over. A converter is a function of the sample; the filters of a
@@ -46,7 +47,8 @@ static const uint8_t k_old_chip[SC_ENGINE_COUNT] = {
     [SC_ENGINE_CHIP] = 1,
     [SC_ENGINE_FM]   = 1,
     [SC_ENGINE_SID]  = 1,
-    [SC_ENGINE_QUAD] = 1
+    [SC_ENGINE_QUAD] = 1,
+    [SC_ENGINE_OPL]  = 1
 };
 
 bool sc_engine_has_hardware(uint8_t engine)

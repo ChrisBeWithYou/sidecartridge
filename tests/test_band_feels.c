@@ -295,8 +295,8 @@ static void test_exact(void)
     unsigned engines = 0, tiers = 0; /* printed */
     for (int k = 0; k < sc_style_count(); ++k)
         for (int f = 0; f < sc_style_feel_count(k); ++f, ++at)
-        /* the two samplers come on top, with the feel that is printed: the others stay with the feels they had */
-        for (int more = 0; more < (f == k % sc_style_feel_count(k) ? 3 : 1); ++more) {
+        /* the later engines come on top, with the feel that is printed: the others stay with the feels they had */
+        for (int more = 0; more < (f == k % sc_style_feel_count(k) ? 4 : 1); ++more) {
             const int engine = more ? SC_ENGINE_SAMPLER + more - 1 : at % SC_ENGINE_SAMPLER;
             sc_song s;
             sc_print p;

@@ -43,9 +43,11 @@ static void check_engine(uint8_t engine)
         te_post_song(&t, &s);
         te_post(&t, SC_CMD_PLAY);
         float *b = te_render(&t, 2 * L, 256);
-        /* A recording begins on a zero, or on what rounds to one: the sound is there a frame later, always. */
+        /* A recording begins on a zero, or on what rounds to one: the sound is there a frame later, always.
+         * The two-operator engine climbs out of 96 dB of nothing in its first tick. */
         lag = first_nonzero(b, 0, L);
-        CHECK(lag == 0 || ((engine == SC_ENGINE_SAMPLER || engine == SC_ENGINE_DISC) && lag <= 2));
+        CHECK(lag == 0 || ((engine == SC_ENGINE_SAMPLER || engine == SC_ENGINE_DISC) && lag <= 2) ||
+              (engine == SC_ENGINE_OPL && lag <= 6));
         CHECK_MSG(first_nonzero(b, L - 20000, L) == (size_t)-1, "loop tail not silent");
         CHECK(first_nonzero(b, L, 2 * L) == L + lag);
         free(b);

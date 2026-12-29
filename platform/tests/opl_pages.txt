@@ -1,0 +1,45 @@
+# The two-operator look on every page. Ends stopped, so the self-test report says FAIL.
+#   sidecartridge --screen stage --engine quad --script opl_pages.txt
+# The two-operator chip is one step to the right of the 4-bit wave chip.
+100 Start
+400 L1
+700 Right
+790 shot opl-chip-swap.bmp
+5000 shot opl-chip.bmp
+5100 Down
+5700 shot opl-style.bmp
+5800 Down
+6400 shot opl-chords.bmp
+6500 Down
+7100 shot opl-players.bmp
+7200 East
+7300 shot opl-closing.bmp
+10000 shot opl-stage-1.bmp
+10120 shot opl-stage-2.bmp
+10400 shot opl-stage-3.bmp
+10900 shot opl-stage-4.bmp
+11300 shot opl-stage-5.bmp
+12000 L1+
+12300 Up
+12500 Right
+12600 shot opl-mute-page.bmp
+12700 L1-
+14800 shot opl-muted.bmp
+15000 Select+
+15100 L1
+15200 Select-
+17500 R1+
+17900 shot opl-melody.bmp
+18000 South+
+18060 shot opl-melody-note.bmp
+18300 South-
+18400 R1-
+19000 R2+
+19500 shot opl-fill-1.bmp
+19900 shot opl-fill-2.bmp
+20000 R2-
+23000 R1
+23600 shot opl-print.bmp
+23700 R1
+24500 Start
+25500 shot opl-stopped.bmp

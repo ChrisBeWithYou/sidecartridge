@@ -160,7 +160,7 @@ Only the chords and their mode change. Your key note, tempo and band stay.
 5. Select + West (`Tab` + `J`) goes back to the sound the style gives.
 
 The EFFECTS row below has SPACE, TONE and PUMP: South for more, North for less, West for what the style
-has. PUMP makes the band dip where the kick falls. On the four older chips a new song starts in hardware mode,
+has. PUMP makes the band dip where the kick falls. On the five older chips a new song starts in hardware mode,
 where players on those chips have no TONE and SPACE is only the echo for them. RAW CHIP, the last stop on the
 row, switches that mode off (North) and on (South), from the next bar line: listen to how much rougher the chip
 gets with it on. Try SPACE and TONE on the sampler, the 32-bit disc chip or the wavetable chip,

@@ -201,6 +201,7 @@ static const struct { const material *mat; float (*trait)(const sc_seat *s); } l
     [SC_ENGINE_SID]  = { &material_cell, filter_open },
     [SC_ENGINE_SAMPLER] = { &material_cut, NULL },
     [SC_ENGINE_DISC] = { &material_facet, NULL },
+    [SC_ENGINE_OPL]  = { &material_cycle, NULL },
 };
 
 const material *material_of(int engine)

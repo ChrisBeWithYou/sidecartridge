@@ -34,7 +34,9 @@ static const fx_info k_fx[SC_FX_ROWS] = {
     FX(BRAKE)   = { "BRAKE",   SC_ENGINE_SAMPLER, 1, 60 },
     FX(RUMBLE)  = { "RUMBLE",  SC_ENGINE_SAMPLER, 1, 40 },
     FX(SHATTER) = { "SHATTER", SC_ENGINE_DISC, 1, 72 },
-    FX(BOOM)    = { "BOOM",    SC_ENGINE_DISC, 1, 28 }
+    FX(BOOM)    = { "BOOM",    SC_ENGINE_DISC, 1, 28 },
+    FX(LASER)   = { "LASER",   SC_ENGINE_OPL,  1, 60 },
+    FX(GROWL)   = { "GROWL",   SC_ENGINE_OPL,  1, 28 }
 };
 
 const char *sc_fx_name(uint8_t engine, uint8_t id)
