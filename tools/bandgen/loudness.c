@@ -136,7 +136,7 @@ int main(int argc, char **argv)
                     done[bass][pat] = true;
                     printf("%s %s %.0f\n", bass ? "bass" : "comp",
                            bass ? sc_band_bass_figures[pat].id : sc_band_comp_patterns[pat].id,
-                           measure(style, feel, tier % 3, role, pat, part == 2, mem, size));
+                           measure(style, feel, tier == 3 ? SC_TIER_GROOVE : tier, role, pat, part == 2, mem, size));
                     fflush(stdout);
                 }
     }

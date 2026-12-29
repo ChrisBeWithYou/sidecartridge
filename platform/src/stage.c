@@ -460,6 +460,18 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
     if (moving && beat_u >= 0.0 && beat_u < 1.0)
         p.phase = beat_u;
 
+    flower_time time;
+    memset(&time, 0, sizeof time);
+    time.now = now;
+    time.beat_ms = v->beat_ms;
+    time.at = v->pos.at / (double)SC_PPQ;
+    time.since = v->pos.since / (double)SC_PPQ;
+    time.swing = v->song->swing_grid == 8 ? 0.01 * (double)v->song->swing_pct : 0.5;
+    time.steps = p.mat->steps;
+    time.playing = v->playing;
+    time.m = m;
+    double pulse = v->motion == MOTION_OFF ? 0.0 : p.mat->pose(flower_pulse(look, &time));
+
     if (place) {
         painter_ground(&p, place->ground(m->cur.hue));
         if (place->backing)
@@ -530,17 +542,6 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         draw_plates(&p, place, &l, m->cur.hue);
 
     /* the flower: swells and turns on its pulse, breathes when stopped */
-    flower_time time;
-    memset(&time, 0, sizeof time);
-    time.now = now;
-    time.beat_ms = v->beat_ms;
-    time.at = v->pos.at / (double)SC_PPQ;
-    time.since = v->pos.since / (double)SC_PPQ;
-    time.swing = v->song->swing_grid == 8 ? 0.01 * (double)v->song->swing_pct : 0.5;
-    time.steps = p.mat->steps;
-    time.playing = v->playing;
-    time.m = m;
-    double pulse = v->motion == MOTION_OFF ? 0.0 : p.mat->pose(flower_pulse(look, &time));
     float swell = 1.0f, turn = 0.0f, strain = 1.0f;
     if (v->motion != MOTION_OFF) {
         const float half = v->motion == MOTION_CALM ? 0.5f : 1.0f;

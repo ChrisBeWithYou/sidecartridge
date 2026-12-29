@@ -156,7 +156,7 @@ Only the chords and their mode change. Your key note, tempo and band stay.
 
 1. On the PLAYERS row, press Left or Right to pick a chair.
 2. South (`K`) and North (`I`) change who sits there: keys, bass, arp, lead, pad, drums or nobody.
-3. West (`J`) gives that player the next sound. Tap L2 (`W`) for the next family of sounds.
+3. West (`J`) gives that player the next sound. L2 (`W`) and R2 (`O`) go to the family of sounds before and after.
 4. Hold L2 to put that player alone on another chip.
 5. Select + West (`Tab` + `J`) goes back to the sound the style gives.
 
@@ -189,8 +189,8 @@ A live print plays out loud while your sampler records.
 4. The band comes in on the first beat. The screen shows where it is.
 5. When the screen tells you to, stop the sampler. Cut the silence off the front and you have the loop.
 
-Start stops a live print; every other button does nothing, except that you can hold R1 (`P`) and play.
-Your melody is then in the print. A note you strike just before the first beat and hold starts on the
+Start stops a live print; every other button does nothing, except that you can hold R1 (`P`) and play, with
+L1, L2 and Select as on the Stage. Your melody is then in the print. A note you strike just before the first beat and hold starts on the
 beat. Afterwards the `prints` folder has the print as you heard it and, beside it, your line alone
 (`..._lead.wav`), as long and in step. If all eight chairs are taken and none is a lead, the melody
 shares the chords player's chair, and while he is in the print only the print is saved. A print you stop is
@@ -221,7 +221,8 @@ Further along the WHAT row:
   below it puts them into one file of equal slices instead.
 - **PERCUSSION** gives eight more in the same way: clap, shaker, tambourine, cowbell, clave and congas.
 - **EFFECT HITS** gives eight effect sounds of the chip you are on in the same way, among them a riser and a
-  fall of one bar. Press West (`J`) to hear them first.
+  fall of one bar. As one file they make two: the six short ones, then the riser and the fall. Press West (`J`)
+  to hear them first.
 - **CHORD HITS** gives the different chords of the song, held, and as stabs too if there are no more
   than eight. Every slice is the same length, with room for the echo to die away.
 

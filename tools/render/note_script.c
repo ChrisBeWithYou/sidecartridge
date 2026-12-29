@@ -6,6 +6,7 @@
 #include <string.h>
 
 #define FIRST_MELODY_KEY 60
+#define MS_MAX 1.0e9 /* either way; eleven days */
 
 typedef struct state {
     note_script *n;
@@ -151,6 +152,29 @@ static bool event(state *s, char *text, char why[160])
     return bytes(s, text);
 }
 
+static bool blank(char c) { return c == ' ' || c == '\t' || !c; }
+
+/* Reads a line and takes the comment and the blanks at its end away. 0: there is none; -1: too long. */
+static int next_line(char *line, int size, FILE *f)
+{
+    bool comment = false;
+    if (!fgets(line, size, f))
+        return 0;
+    const bool whole = strchr(line, '\n') != NULL;
+    line[strcspn(line, "\r\n")] = 0;
+    for (char *p = line; !comment && *p; ++p) { /* as in a song file: "#4" and "#11" belong to a chord */
+        comment = *p == '#' && (p == line + strspn(line, " \t") || (blank(p[-1]) && blank(p[1])));
+        if (comment)
+            *p = 0;
+    }
+    for (size_t k = strlen(line); k > 0 && blank(line[k - 1]); --k)
+        line[k - 1] = 0;
+    bool more = false;
+    for (int c; !whole && (c = fgetc(f)) != EOF && c != '\n';)
+        more = true;
+    return more && !comment ? -1 : 1;
+}
+
 bool note_script_read(note_script *n, FILE *f, char why[160])
 {
     char line[256];
@@ -158,17 +182,15 @@ bool note_script_read(note_script *n, FILE *f, char why[160])
     memset(&s, 0, sizeof s);
     memset(n, 0, sizeof *n);
     s.n = n;
-    double last = -1e9;
-    for (int number = 1; fgets(line, sizeof line, f); ++number) {
+    double last = -MS_MAX;
+    for (int number = 1, got; (got = next_line(line, sizeof line, f)) != 0; ++number) {
         char say[160] = "not an event, or too many of them";
-        line[strcspn(line, "#\r\n")] = 0;
-        for (size_t k = strlen(line); k > 0 && (line[k - 1] == ' ' || line[k - 1] == '\t'); --k)
-            line[k - 1] = 0;
         char *text = line + strspn(line, " \t"), *end;
         if (!*text)
             continue;
         s.ms = strtod(text, &end);
-        const char *bad = end == text || (*end != ' ' && *end != '\t') ? "a line starts with a time in ms"
+        const char *bad = got < 0 ? "the line is too long" : end == text || (*end != ' ' && *end != '\t') ? "a line starts with a time in ms"
+                          : !(s.ms >= -MS_MAX && s.ms <= MS_MAX) ? "a time that cannot be" /* nan too */
                           : s.ms < last ? "the times go back" : NULL;
         if (!bad && !event(&s, end + strspn(end, " \t"), say))
             bad = say;

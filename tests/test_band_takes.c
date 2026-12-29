@@ -129,9 +129,12 @@ static void test_styles(void)
     /* least share for six takes of eight, and the most any take may reach, against take 0. A move
      * in the A bars is heard twice in a phrase, so a comp of few hits gets a little over half */
     static const double least[3] = { 0.03, 0.03, 0.02 }, most[3] = { 0.55, 0.50, 0.30 };
+    for (int i = 0; i < SC_BAND_STYLE_COUNT * 9; ++i)
+        g_mean[i / 9][i / 3 % 3][i % 3] = -1.0; /* not looked at: under an emulator most are not */
     FOR_PLAYED_STYLES(k, 0)
         for (int tier = 0; tier < 3; ++tier)
             for (int r = 0; r < 3; ++r) {
+                g_mean[k][tier][r] = 0.0;
                 for (int which = 0; which < SONGS; ++which) {
                     int seat = -1, lo = 127, hi = 0;
                     bool still = false, blocks = false;
