@@ -6,9 +6,9 @@
 
 #include "sc/sc.h"
 
-#define LATE_CMDS 64 /* more than all the notes that can be played at once */
+#define LATE_CMDS 128 /* ends of notes, one for each: more than there are keys */
 
-typedef struct late_cmds { sc_cmd cmd[LATE_CMDS]; int n; } late_cmds;
+typedef struct late_cmds { sc_cmd cmd[LATE_CMDS + 1]; int n; } late_cmds; /* there is always room for the chord */
 
 /* 1: it is in the queue or waits here; 0: it is lost. */
 int  late_post(late_cmds *l, sc_engine *e, const sc_cmd *c);
