@@ -103,7 +103,8 @@ def read_blocks(path: Path) -> list[list[tuple[str, str, int]]]:
 def read_clips(path: Path) -> list[dict]:
     """The groups of the list, each with its clips."""
     groups: list[dict] = []
-    seen: set[str] = set()
+    seen: set[str] = set()      # every id, groups included
+    earlier: set[str] = set()   # clips only: what a level may name
     allowed = {
         "group": {"group", "title", "text"},
         "clip": {"clip", "title", "caption", "chip", "args", "level", "pads"},
@@ -140,13 +141,14 @@ def read_clips(path: Path) -> list[dict]:
             raise Problem(f"{where}: leave -o and --out-dir out of args; the script names the file")
         item["argv"] = args
         item["line"] = "sc_render " + item["args"] + f" -o {ident}.wav"
-        if "level" in item and item["level"] not in seen - {ident}:
+        if "level" in item and item["level"] not in earlier:
             raise Problem(f"{where}: level names '{item['level']}', which is not an earlier clip")
         if "pads" in item:
             if not item["pads"].isdigit() or not 2 <= int(item["pads"]) <= 64:
                 raise Problem(f"{where}: pads must be a number from 2 to 64")
             item["pads"] = int(item["pads"])
         groups[-1]["clips"].append(item)
+        earlier.add(ident)
     if not any(g["clips"] for g in groups):
         raise Problem(f"{path.name}: no clips")
     return groups
@@ -421,6 +423,7 @@ def main() -> int:
         shutil.rmtree(out)
     (out / "audio").mkdir(parents=True)
     (out / "images").mkdir()
+    write(out / "clips.txt", MARK + "\n")  # now, so that a build that stops half way can be run again
 
     build_dir = opts.build_dir.resolve()
     render = opts.render.resolve() if opts.render else build_renderer(build_dir)
