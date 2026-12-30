@@ -50,9 +50,13 @@ The installed files end up in `roms/ports/sidecartridge/`, next to a script call
 
 ## 3. Run it
 
-Select **sidecartridge** in Ports. The app opens on a test readout: audio driver, buffer size
-and timing, output levels and button timing. Tap Select to switch to the Stage, and press
-Start to play.
+Select **sidecartridge** in Ports. The app opens on the start screen. Press any button: the
+band starts and the window opens up to the Stage. Start stops and starts the band from there.
+
+Several checks below read the test readout: audio driver, buffer size and timing, output levels
+and button timing. It is hidden in normal use. To see it, put `debug = 1` in
+`conf/sidecartridge.cfg` (copy `sidecartridge.cfg.example` there first). The app then opens on
+the readout, and a Select tap switches between it and the Stage.
 
 Hold Select for half a second on any screen for a list of every button. The same list is in
 the port's `sidecartridge.md`, next to the app.
@@ -98,6 +102,24 @@ Handheld model and firmware version: ____________________
 
 Exit shortcut that worked (Menu + Start, Select + Start, other): ____________________
 
+Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
+
+0. **Start screen.** Without `debug`, start the app. Does the cartridge drop in smoothly, and
+   can you read the choices along the bottom? Press a button once it stands still, and in another run while it still falls: does the band start
+   at once, and does the window open without a stutter? The log line starting `title:` says how
+   long the first note took, the one starting `gfx: run total TITLE` what the frames cost.
+   Leave it alone for half a minute: do all five cartridges come round smoothly, at a good pace?
+   Then tap R1 in a rhythm: does each tap change the cartridge at once, and does it stay when you
+   stop? With the D-pad go to START and press Start: does the band play on that chip? (CONTINUE would bring
+   your last song's own chip.) Quit, start again, go to another chip and
+   choose CONTINUE: does the song's own cartridge going in look intended?
+   Choose START again and flip through a few styles on the band page (L1): each brings its own chords,
+   key and tempo. Do the new chords come in well at the bar line? They should start
+   from their first one there; a chord you write must not move the loop. Change one chord (Select + R1): from
+   then on chords, key and tempo stay whatever the style. START once more and change only the tempo (Up on
+   the Stage): the same. Does that feel right?
+   Result: ____________________
+
 1. **Sound plays.** Press Start: the demo loop plays from the speaker and from
    headphones.
    Result: ____________________
@@ -130,11 +152,51 @@ Exit shortcut that worked (Menu + Start, Select + Start, other): _______________
    it listed in the log's `audio:` device lines? Did you need `conf/sidecartridge.cfg`?
    Result: ____________________
 
-7. **USB MIDI devices appear.** Plug a USB MIDI keyboard in before launching. The app
-   does not use MIDI yet. The log section printed before the app's first line (the
-   contents of `/proc/asound` and `/dev/snd`) should show the keyboard, and entries
-   named `midiC1D0` or similar under `/dev/snd`.
-   Result: ____________________
+7. **USB MIDI keyboard.** The port must be the one that takes devices (USB host); if the keyboard
+   has another plug, use an adapter for connecting devices, not a charging cable. Start the app, press
+   Start so the band plays, then plug the keyboard in.
+   - A small keyboard appears at the top left of the Stage. Keys from middle C up play the melody.
+   - Hold one key below middle C: from the next beat the band plays that chord, and its name is shown with
+     a line under it. The key itself is silent. Hold three or four for a chord of your own. Let go: the
+     chord lasts to the end of the bar, then the loop is back where it would have been.
+   - Change chords on the beat for a minute, as you would when playing. Does each land on the beat you
+     meant? If one comes a beat late, was it played late?
+   - Hold a chord with the band stopped: it sounds while you hold it.
+   - Does a note start the instant you press? Does soft and hard playing sound different?
+   - Hold a high key and pull the plug: the note must end. Plug it in again: it must play again.
+   - Hold ten keys at once, then play fast for a minute. Does the sound ever crackle?
+   - Quit and look at `log.txt` for the lines that start with `midi:`:
+
+   | Line | What it means |
+   |---|---|
+   | `the sequencer is open` | the firmware can do it |
+   | `/dev/snd/seq: No such file or directory` | this firmware's kernel has no MIDI sequencer |
+   | `/dev/snd/seq: Permission denied` | it has one, but not for the user the app runs as |
+   | `keyboard 1: NAME` | found; the lines after it show each key. For what was played see the lines that start with `play:`, which are written with `--log-input` |
+   | `ignored, it also plays sound: NAME` | it has a sound output too; set `midi_audio_devices = 1` in `conf/sidecartridge.cfg` and start again |
+   | `keyboard 1 is gone` | unplugged, or the port gave it too little power |
+   | only `the sequencer is open` | the firmware does not see the keyboard: go on below |
+
+   If the keyboard does not show up, log in over SSH with it plugged in and run these:
+
+   ```sh
+   id; ls -l /dev/snd            # want: seq, and a midiC1D0 or similar for the keyboard
+   cat /proc/asound/cards        # want: the keyboard's name as a card of its own
+   cat /proc/asound/seq/clients  # want: a "Client" with its name, marked Kernel
+   cat /proc/asound/card*/midi0  # its byte count must grow while keys are pressed and the app runs
+   dmesg | tail -30              # what happened when it was plugged in
+   ```
+
+   No new card, and nothing in `dmesg`: the port is not in host mode, or the adapter is the wrong kind.
+   `over-current`, or a card that comes and goes: too little power, so try a hub with its own power
+   supply. A card, but no `seq` and no client: the kernel lacks the sequencer, so report the
+   firmware's name and version.
+
+   Then the same through a hub, together with a USB sound device or your sampler: does the sound still
+   go to that device, and is the keyboard found? The log should say that the other device is ignored.
+   With `midi_audio_devices = 1` its pads should play too.
+   Result: port ____________, adapter or hub ____________, longest time "after the key" ____ ms,
+   notes ____________________
 
 8. **Input timing log captured.** Press each button a few times, including fast
    repeated taps, quit, and check that `conf/input-log.csv` has one line per press and
@@ -155,6 +217,67 @@ Exit shortcut that worked (Menu + Start, Select + Start, other): _______________
     and does the handheld return to the menu?
     Result: ____________________
 
+12. **Songs come back.** On the start screen choose NEW, put in four chords, go to the Stage
+    (Select + R1) and press Start, pick a chip and a style (tap L1), mute a player. Wait until the
+    SONG row says SAVED, quit, and start again: is CONTINUE chosen, and is everything as you left
+    it, the muted player too? Then choose LOAD: is the song in the list? Does the picture or
+    the sound ever stutter when a song saves itself (about two seconds after a change)? The log lines
+    starting `songs:` say how long the card took. Then choose START, mute somebody and quit: nothing
+    of that may be in the list, and CONTINUE must still have your song. On the CHORDS row press South:
+    are your songs in the list, the newest first? (A handheld without a clock may get that order wrong.)
+    Result: ____________________
+
+12a. **Flipping through chords.** While the band plays, tap L1, go to the CHORDS row and press Left and
+    Right. Does each progression start from its first chord at the next bar line, and do quick presses
+    end on the last one asked for? Write a chord of your own (North), come back and flip on: is YOUR OWN
+    still there with Left, and with one press of West? On the Stage, does Select + Down show the name of
+    the next one until you hear it? Save the song, flip to another stop, wait until the SONG row says SAVED,
+    quit and open it again: is YOUR OWN still there? On the STYLE row South makes the band busier and North calmer, as South
+    is more on the EFFECTS row: does that feel the right way round?
+    Result: ____________________
+
+12b. **Back to the start screen.** While the band plays with some SPACE on, tap L1, go to the SONG row
+    and choose TITLE (the last one, one step to the left of OPEN). Does the sound stop at once, without
+    a click and with no echo left over? Is the cartridge the chip you had, and is CONTINUE chosen? Press
+    a button: does your song start from its beginning? Go back and forth a few times. Then choose EXIT:
+    does the handheld return to the menu, as with Menu + Start?
+    Result: ____________________
+
+12c. **The RAW CHIP switch.** Choose START, tap L1, go to the EFFECTS row and press Left once. While the
+    band plays, turn the switch off (North) and on (South): is the difference clear from the next bar
+    line, in headphones and over the speaker, and without a click? Which one would you rather sample?
+    Does the name say what you hear? On the wavetable chip the switch must say NOT HERE.
+    Result: ____________________
+
+13. **Pulling the power.** Change something, count to ten, and switch the handheld off the hard way
+    (hold the power button). Start it again: the song must be there with the change. Do it once more
+    without waiting: the change may be lost, but the song must open as it was before. A song that
+    says "cannot be read" is a fault: keep the `songs` folder and send it. Try this with songs you
+    can miss.
+    Result: ____________________
+
+14. **Long progressions.** On the Chords screen put in more than 16 chords: does the page turn when you
+    expect it, and do you always know which half you are in? While it plays, is the beating line on
+    the tab of the other page enough to follow the band? Then Select, tap L2, go right to BARS, hold
+    South and press Up and Down: does the band change at the next bar line, in time?
+    Result: ____________________
+
+15. **On a TV over HDMI.** Connect the TV before switching the handheld on, and start the app after
+    that. Restart the app after plugging or unplugging the cable: on some firmwares a running app
+    is not told that the screen has changed.
+    - Size: does the picture fill the TV, and can you read the bottom line from where you sit? In
+      `log.txt` the `display:` lines show the size that was asked for and the real one. Send both.
+    - Edges: is anything cut off at the top left (the chord) or on the bottom line? If so, look on
+      the TV for a setting that shows the whole picture. If there is none, set `edge_margin = 3` in
+      `conf/sidecartridge.cfg`, then 5, and start again. At 720x480 this moves only the sides.
+    - Shape: is the chip's round player round, or wide?
+    - Sound: where does it come out, at the TV, the headphone jack or a USB device? Is that where
+      you expected it? Does it still come out of the handheld after unplugging and a restart?
+    - Speed: does the Stage move as smoothly as on the built-in screen? Try the 16-bit FM and the
+      wavetable chip too.
+
+    TV size and refresh rate, edges, sound output: ____________________
+
 ## What has and has not been tested
 
 - **Tested on one device:** an H700-based handheld running Knulli at 640x480. The package
@@ -162,5 +285,6 @@ Exit shortcut that worked (Menu + Start, Select + Start, other): _______________
   USB audio device, and the Stage runs smoothly on the 8-bit chip's look.
 - **Tested off the device:** the desktop build on Windows, and the aarch64 build with every
   test run under emulation.
-- **Not tested:** other firmwares, other screen sizes on a device, and the frame rate of the
+- **Not tested:** a TV or monitor over HDMI; saved songs on a device, how long its card takes, and switching it off while a song
+  is being saved; other firmwares, other screen sizes on a device, and the frame rate of the
   16-bit look on a device.

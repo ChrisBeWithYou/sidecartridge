@@ -29,10 +29,50 @@
 # picture may tear on some screens. Try it if notes feel late.
 #fast_input = 0
 
+# A USB MIDI keyboard holds chords for the band below middle C and plays the melody above. 0 does not listen for one.
+#midi = 1
+
+# 1 also plays notes from USB devices that carry sound as well. They are ignored otherwise: a
+# hardware sampler that is plugged in for its sound sends its pads as notes too. Set this for a
+# keyboard with sounds of its own, or to play from the sampler's pads. Read when the app starts.
+#midi_audio_devices = 0
+
 # 1 also keeps every live print as a WAV file in the captures folder in the port folder: what
 # was sent to the sound output, the silence before the downbeat included. An older file is
 # never replaced. A long print takes a lot of memory while it runs.
 #capture_prints = 0
 
-# Force the cell size in pixels (16, 24 or 32). 0 chooses automatically.
+# 1 opens the app on the test readout (audio driver, buffer, timing, output levels, button
+# timing), and a Select tap then switches between it and the Stage. Without it no button leads
+# there.
+#debug = 0
+
+# The screen the app opens on: title, or stage to go straight to the Stage with your last song.
+#screen = title
+
+# Songs are kept in the songs folder in the port folder. There is nothing to set for them.
+
+# The chip the start screen shows first when there is no last song: sid (6581 style), chip (8-bit),
+# quad (4-bit waves), fm (16-bit FM) or wave (wavetable). It changes by itself and with L1 and
+# R1; START and NEW take the one you see.
+#engine = chip
+
+# The style a new song starts with, by its id: soul, funk, blues... Without one there is no style.
+#style = soul
+
+# 1 lets the start screen play the first chord, one note after another, when it appears.
+#title_sound = 0
+
+# How much the picture moves: full, calm or off. With off the start screen stands still and the
+# Stage follows at once.
+#motion = full
+
+# For a TV that cuts off the edges of the picture: keeps it this many percent inside the screen
+# on each side (0 to 10). Try 3, then 5. Look for a setting on the TV first that shows the whole
+# picture. At 720x480 there is only room at the sides, and at 1920x1080 more than 5 makes everything
+# half as large.
+#edge_margin = 0
+
+# Force the cell size in pixels (16, 24 or 32), without enlarging the picture on big screens.
+# 0 chooses automatically.
 #cell = 0

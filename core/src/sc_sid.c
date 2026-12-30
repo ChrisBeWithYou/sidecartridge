@@ -18,7 +18,10 @@
  *    sum goes through one more soft clip and the roll-off of an output stage.
  *  - The playing tricks of the time are part of a patch and run on a 50 Hz frame counted from
  *    note on: octave arpeggios, a first moment of noise, pulse width that never stands still.
- *    A voice does not know the chord, so an arpeggio holds octaves only.
+ *    A voice does not know the chord, so an arpeggio holds octaves, or an open fifth.
+ *  - A patch may give oscillator 1 a program: up to eight frames, each with a waveform, a width,
+ *    a pitch and a way through or around the filter, played once or round and round. That is how
+ *    one voice of the chip was a snare for three frames and a bass for the rest of the note.
  *
  * Aliasing: saw, pulse, sync resets and ring flips have their edges corrected (polyBLEP); the
  * combined waves come band limited from a table (sc_sid_waves.h). The plain triangle is left as
@@ -43,6 +46,8 @@
 #include "sc_chip.h" /* SC__CHAR_SID */
 #include "sc_sid.h"
 #include "sc_sid_waves.h"
+#include "sc_fx.h"
+#include "sc_pcm.h"
 #include "band_tables.h" /* sc_band_drum_voice: the ids a drums seat receives */
 
 #include <string.h>
@@ -73,6 +78,19 @@ typedef enum {
 
 enum { LOW = 1, BAND = 2, HIGH = 4 }; /* filter outputs */
 enum { THRU = 0, AROUND = 1 };        /* the filter */
+enum { OF_NOTE = 0, OF_KEY = 1 };     /* what a frame's pitch counts from: the note, or key 0 */
+
+#define SID_FRAMES 8
+
+/* One frame of oscillator 1's program. */
+typedef struct sid_frame {
+    uint8_t wave;               /* sid_wave */
+    uint8_t width;              /* pulse width in percent, 0: the moving one of the patch */
+    int8_t  semi;
+    uint8_t from;               /* OF_NOTE, OF_KEY */
+    uint8_t around;
+    uint8_t level;              /* percent of the oscillator's, 0: all of it */
+} sid_frame;
 
 typedef struct sid_osc {
     uint8_t wave;               /* sid_wave */
@@ -105,6 +123,9 @@ typedef struct sid_patch {
     int8_t  arp[4];                        /* semitones, one per frame */
     uint8_t arps, arp_loop;                /* 0 or 1 = none; go round, or stay on the last */
     float   tone_mid, shape_mid;           /* neutral values; 0 = the engine lacks it */
+    sid_frame frame[SID_FRAMES];           /* oscillator 1 before it settles on its own wave, */
+    uint8_t frames, frame_loop;            /* or, with frame_loop, for the whole note */
+    float   lead_semi, lead_motion;        /* leaders of level 0: by the filter envelope, the LFO */
 } sid_patch;
 
 /* The level envelope: an 8-bit count. */
@@ -119,12 +140,17 @@ typedef struct sid_voice {
     float    sr;
     float    last_out;          /* last sample this voice added to the mix */
     float    declick, declick_step;
-    uint32_t phase[SID_OSCS], inc[SID_OSCS]; /* inc at the nominal pitch */
-    uint32_t now[SID_OSCS];     /* in this tick */
-    uint32_t width[SID_OSCS];
-    float    carry[SID_OSCS];   /* edge correction owed to the next sample */
+    union {
+        struct {
+            uint32_t phase[SID_OSCS], inc[SID_OSCS]; /* inc at the nominal pitch */
+            uint32_t now[SID_OSCS];     /* in this tick */
+            uint32_t width[SID_OSCS];
+            float    carry[SID_OSCS];   /* edge correction owed to the next sample */
+        };
+        sc_pcm_voice pcm;       /* a sampled drum */
+    };
     uint32_t lfsr[2];           /* oscillator 1, and the others */
-    uint32_t tick_phase, tick_inc; /* oscillator 1 in its first moment; tick_inc 0 = over */
+    uint32_t tick_phase, tick_inc; /* oscillator 1 off the note's pitch; tick_inc 0: on it */
     sid_env  env[2];            /* the second only for the body of a drum */
     float    up, down, off;     /* counts per tick: attack, decay, release (drum: each decay) */
     float    out, out_step;     /* level behind the filter, ramping */
@@ -135,7 +161,11 @@ typedef struct sid_voice {
     float    cut;               /* octaves above 1 kHz before anything that moves */
     float    env_up, env_fall, env_mul;
     float    lfo, sway;         /* cycles */
-    float    slide, slide_mul;  /* semitones away from the note */
+    float    slide;             /* semitones away from the note */
+    union {
+        float    slide_mul;
+        uint32_t span;          /* a timed effect, which has no slide: frames in all */
+    };
     uint32_t age;               /* ticks since note on */
     int16_t  cut_step;          /* where the filter stands */
     uint16_t macros[SC_MACROS];
@@ -145,6 +175,9 @@ typedef struct sid_voice {
     uint8_t  sustain;           /* 0..255 */
     uint8_t  left;              /* samples left in this tick */
     uint8_t  falling, released, landing, ended;
+    uint8_t  is_pcm;
+    uint8_t  hardware;          /* its oscillators go through the uneven converter */
+    uint8_t  frame;             /* of the program, from 1; 0 = none, or over */
 } sid_voice;
 
 _Static_assert(sizeof(sid_voice) <= SC_VOICE_STATE_MAX, "voice state too large");
@@ -213,6 +246,9 @@ static const sid_patch k_patch[SC_SEAT_ROLE_COUNT] = {
  *   Space   length up to x1.8
  *
  * Drums are one-shots and ignore note off, except the open hat, which note off chokes.
+ *
+ * The sampled kits take kick, snare and toms from sc_pcm.c, on sixteen levels: that is what came of
+ * moving the chip's volume register fast enough. They go around the filter. The rest is a kit here.
  */
 #define DRUM_STEPS 3
 
@@ -278,6 +314,16 @@ static const sid_drum k_kit[KIT_COUNT] = {
 };
 
 #include "sc_sid_bank.h"
+
+/* An effect sound: a one-shot that ignores note off. In a timed one `open` moves the filter. */
+typedef struct sid_fx {
+    uint8_t    hit;                /* 1: `d` instead of `p` */
+    sc_fx_ride ride;
+    sid_patch  p;
+    sid_drum   d;
+} sid_fx;
+
+#include "sc_fx_sid.h"
 
 /* ---- Small maths ------------------------------------------------------------------- */
 
@@ -383,6 +429,7 @@ static const sid_drum *kit_for(uint8_t voice, uint8_t id)
 {
     if (id >= SC_BAND_DV_COUNT)
         return &k_kit[KIT_UNKNOWN];
+    voice = sc__pcm_base(voice);
     return SC_VOICE_IS_KIT(voice) ? &k_kits[voice - SC_VOICE_KIT][id] : &k_kit[id];
 }
 
@@ -495,8 +542,15 @@ static void sid_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity
     for (int i = 0; i < SC_MACROS; ++i)
         v->macros[i] = macro_store(macros[i]);
 
-    if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role)) {
-        v->d = kit_for(role, pitch);
+    const sid_fx *fx = SC_VOICE_IS_FX(role) ? &k_fx[role - SC_VOICE_FX] : NULL;
+    if (role == SC_SEAT_DRUMS || SC_VOICE_IS_KIT(role) || (fx && fx->hit)) {
+        v->d = fx ? &fx->d : kit_for(role, pitch);
+        const sc_pcm_hit *hit = sc__pcm_hit(role, pitch);
+        if (hit) {
+            v->is_pcm = 1;
+            sc__pcm_start(&v->pcm, hit, SC_PCM_HELD4, v->sr, velocity, macros);
+            return;
+        }
         v->lfsr[1] ^= (uint32_t)(pitch < SC_BAND_DV_COUNT ? pitch : SC_BAND_DV_COUNT) * 0x01249u;
         v->env_up = 1.0f;
         v->falling = 1;
@@ -505,19 +559,23 @@ static void sid_note_on(void *vs, uint8_t role, uint8_t pitch, uint16_t velocity
         apply_hit(v);
         return;
     }
-    const sid_patch *p = v->p = patch_for(role);
+    const sid_patch *p = v->p = fx ? &fx->p : patch_for(role);
     const bool glide = legato && p->glide_ms > 0.0f;
     v->slide = glide ? from : p->slide_semi;
     v->slide_mul = fall_factor(glide ? p->glide_ms : p->slide_ms, v->sr);
     for (int k = 0; k < SID_OSCS; ++k)
         v->phase[k] = start_of(p->osc[k].wave) + (p->osc[k].cents != 0.0f ? apart[k] : 0u);
-    v->tick_phase = start_of(p->tick_wave);
+    v->tick_phase = start_of(p->frames ? p->frame[0].wave : p->tick_wave);
+    if (SC_FX_TIMED(role))
+        v->span = 2u * (uint32_t)v->sr;
     apply_note(v);
 }
 
 static void sid_note_off(void *vs)
 {
     sid_voice *v = (sid_voice *)vs;
+    if (SC_VOICE_IS_FX(v->role))
+        return;
     if (v->d) {
         if (v->pitch != SC_BAND_DV_HH_OPEN)
             return;
@@ -529,6 +587,11 @@ static void sid_note_off(void *vs)
     v->released = v->falling = 1;
     v->off = count_rate(FALL_COUNTS, ms < 1000.0f * RELEASE_MAX_S ? ms : 1000.0f * RELEASE_MAX_S,
                         v->sr);
+}
+
+static void sid_set_span(void *vs, uint32_t frames)
+{
+    ((sid_voice *)vs)->span = frames;
 }
 
 static void sid_set_macro(void *vs, uint8_t macro, float value)
@@ -572,6 +635,15 @@ static void move_filter(sid_voice *v, float oct, uint8_t res)
             v->c[i] = to[i];
         v->c_step[i] = (to[i] - v->c[i]) * (1.0f / (float)SID_TICK);
     }
+}
+
+/* Which frame of oscillator 1's program plays now, from 1; 0 once it is over. */
+static uint8_t program(const sid_patch *p, float seconds)
+{
+    uint32_t k = (uint32_t)(seconds * FRAME_HZ);
+    if (p->frame_loop && p->frames)
+        k %= p->frames;
+    return k < p->frames ? (uint8_t)(k + 1u) : 0u;
 }
 
 /* Settles towards 0 and returns where it was. */
@@ -640,6 +712,11 @@ static void note_tick(sid_voice *v)
     const sid_patch *p = v->p;
     const float dt = (float)SID_TICK / v->sr, seconds = (float)v->age * dt;
     const float motion = macro_get(v, SC_MACRO_MOTION);
+    const uint8_t before = v->wave[0];
+    sc_fx_now now = { 0.0f, 0.0f, 1.0f, 1.0f };
+    if (SC_FX_TIMED(v->role)) /* on zero at the last tick that ends within the span */
+        sc__fx_at(&k_fx[v->role - SC_VOICE_FX].ride, (v->age + 1u) * SID_TICK, v->span > SID_TICK ? v->span - SID_TICK : 0u,
+                  (uint32_t)v->sr, &now);
 
     /* Envelopes. */
     sid_env *e = &v->env[0];
@@ -661,7 +738,13 @@ static void note_tick(sid_voice *v)
     }
     if (v->falling && e->level == 0)
         v->landing = 1;
-    v->out_step = ((float)e->level * (1.0f / 255.0f) * v->level - v->out) * (1.0f / (float)SID_TICK);
+    if (SC_FX_TIMED(v->role)) {
+        if (now.land <= 0.0f)
+            v->landing = 1;
+        v->out_step = (now.level * now.land * v->level - v->out) * (1.0f / (float)SID_TICK);
+    } else {
+        v->out_step = ((float)e->level * (1.0f / 255.0f) * v->level - v->out) * (1.0f / (float)SID_TICK);
+    }
     if (v->env_up < 1.0f) {
         const float a = p->env_attack_ms * 0.001f > dt ? v->env_up + dt / (p->env_attack_ms * 0.001f) : 1.0f;
         v->env_up = a < 1.0f ? a : 1.0f;
@@ -672,7 +755,7 @@ static void note_tick(sid_voice *v)
     const float env = v->env_up < 1.0f ? v->env_up : p->env_hold + (1.0f - p->env_hold) * v->env_fall;
 
     /* Pitch: slide, arpeggio, vibrato. */
-    float semi = v->slide != 0.0f ? take_slide(v) : 0.0f, lfo = 0.0f, lin = 0.0f;
+    float semi = v->slide != 0.0f ? take_slide(v) : now.semi, lfo = 0.0f, lin = 0.0f;
     if (p->arps > 1) {
         uint32_t k = (uint32_t)(seconds * FRAME_HZ);
         k = p->arp_loop ? k % p->arps : k < p->arps ? k : p->arps - 1u;
@@ -697,6 +780,10 @@ static void note_tick(sid_voice *v)
             const float s = p->sync_semi * env + p->sync_motion * motion * lfo;
             if (s != 0.0f) b *= sid_exp2(s * (1.0f / 12.0f));
         }
+        if (p->osc[k].level == 0.0f && v->wave[k] != OSC_OFF) {
+            const float s = p->lead_semi * env + p->lead_motion * motion * lfo;
+            if (s != 0.0f) b *= sid_exp2(s * (1.0f / 12.0f));
+        }
         v->now[k] = b == 1.0f ? v->inc[k] : bent(v->inc[k], b);
         /* the widths of two pulses walk against each other */
         v->width[k] = width_of(p->pw * thin + depth * sway(v->sway + (k == 1 ? 0.5f : k == 2 ? 0.25f : 0.0f)));
@@ -706,13 +793,26 @@ static void note_tick(sid_voice *v)
         v->wave[0] = p->tick_wave;
         v->tick_inc = bent(v->now[0], sid_exp2(p->tick_semi * (1.0f / 12.0f)));
     }
+    v->frame = program(p, seconds);
+    if (v->frame) { /* a frame off the note's pitch has a phase of its own: the note's runs on unheard,
+              * so that it comes back in step with the other oscillators */
+        const sid_frame *f = &p->frame[v->frame - 1];
+        v->wave[0] = f->wave;
+        if (f->width) v->width[0] = width_of((float)f->width * 0.01f);
+        if (f->from == OF_KEY)
+            v->tick_inc = phase_inc(pitch_hz((uint8_t)f->semi), v->sr);
+        else if (f->semi)
+            v->tick_inc = bent(v->now[0], sid_exp2((float)f->semi * (1.0f / 12.0f)));
+    }
+    if (p->frames && v->wave[0] != before)
+        v->carry[0] = 0.0f;
     v->sway += p->pw_hz * dt;
     if (v->sway >= 1.0f) v->sway -= 1.0f;
 
     float oct = v->cut + p->env_oct * env + (p->lfo_cut + p->lfo_cut_motion * motion) * lfo;
     if (v->released)
         oct += (2.2f * macro_get(v, SC_MACRO_SPACE) - 1.2f) * (1.0f - (float)e->level * (1.0f / 255.0f));
-    move_filter(v, oct, p->res);
+    move_filter(v, SC_FX_TIMED(v->role) ? oct + now.open : oct, p->res);
     v->age++;
 }
 
@@ -910,9 +1010,14 @@ static uint32_t run_osc(sid_voice *v, int k, float *x, uint32_t n, float gain)
         v->carry[k] = run_ring(x, n, p, inc, v->phase[lead], v->now[lead], v->carry[k], gain);
         break;
     case OSC_SYNC_SAW:
-    case OSC_SYNC_PULSE:
-        return run_sync(x, n, p, inc, v->phase[lead], v->now[lead], wave == OSC_SYNC_SAW, v->width[k],
-                        &v->carry[k], gain);
+    case OSC_SYNC_PULSE: {
+        const uint32_t at = run_sync(x, n, p, inc, v->phase[lead], v->now[lead], wave == OSC_SYNC_SAW,
+                                     v->width[k], &v->carry[k], gain);
+        if (!first)
+            return at;
+        v->tick_phase = at;
+        return v->phase[0] + v->now[0] * n;
+    }
     default: break;
     }
     if (first) {
@@ -920,6 +1025,38 @@ static uint32_t run_osc(sid_voice *v, int k, float *x, uint32_t n, float gain)
         return v->phase[0] + v->now[0] * n;
     }
     return p + inc * n;
+}
+
+/* Hardware mode: the converter of a waveform.
+ *
+ * The 6581 makes a voltage of an oscillator's 12 bits with a ladder of resistors that do not match
+ * (2.2 to 1 where 2 to 1 is needed, and the last one missing). So the bits do not weigh what they should,
+ * and where a high one takes over from all those below it the output falls back: by 3 % of its range in
+ * the middle, half as much at the quarters. A saw or a triangle gets kinks at fixed heights, however
+ * loud it is played, and they go into the filter with it. A pulse has two values and stays a pulse.
+ * Worked out for that ladder and put into the 16 steps of its upper four bits, each a straight piece. */
+#define LADDER_SLOPE 1.1084f
+static const float k_ladder[16] = {
+    0.1102f, 0.1045f, 0.0906f, 0.0849f, 0.0553f, 0.0496f, 0.0358f, 0.0301f,
+    -0.0301f, -0.0358f, -0.0496f, -0.0553f, -0.0849f, -0.0906f, -0.1045f, -0.1102f
+};
+
+static float ladder(float x)
+{
+    const int k = (int)((x + 1.0f) * 8.0f); /* x below -1: rounds towards 0 or is clamped */
+    return x * LADDER_SLOPE + k_ladder[k < 0 ? 0 : k > 15 ? 15 : k];
+}
+
+static uint32_t run_converted(sid_voice *v, int k, float *x, uint32_t n, float gain)
+{
+    const uint8_t wave = v->wave[k];
+    if (!v->hardware || wave == OSC_PULSE || wave == OSC_SYNC_PULSE || wave == OSC_OFF)
+        return run_osc(v, k, x, n, gain);
+    float y[SID_TICK] = { 0.0f };
+    const uint32_t at = run_osc(v, k, y, n, 1.0f);
+    for (uint32_t i = 0; i < n; ++i)
+        x[i] += ladder(y[i]) * gain;
+    return at;
 }
 
 /* Renders inside one tick, n <= SID_TICK. */
@@ -932,15 +1069,18 @@ static void sid_run(sid_voice *v, float *buf, uint32_t n)
     bool around = d != NULL;
 
     if (d) { /* the body goes around the filter, the noise through it */
-        next[0] = v->env[1].level || v->dir != 0.0f ? run_osc(v, 0, direct, n, 1.0f) : v->phase[0];
-        next[1] = run_osc(v, 1, x, n, 1.0f);
+        next[0] = v->env[1].level || v->dir != 0.0f ? run_converted(v, 0, direct, n, 1.0f) : v->phase[0];
+        next[1] = run_converted(v, 1, x, n, 1.0f);
         next[2] = v->phase[2] + v->now[2] * n;
     } else {
         for (int k = 0; k < SID_OSCS; ++k) {
             const sid_osc *o = &p->osc[k];
+            const sid_frame *f = k == 0 && v->frame ? &p->frame[v->frame - 1] : NULL;
             if (o->level > 0.0f) {
-                around = around || o->around;
-                next[k] = run_osc(v, k, o->around ? direct : x, n, o->level);
+                const bool past = (f ? f->around : o->around) != 0;
+                const float part = f && f->level ? (float)f->level * 0.01f : 1.0f;
+                around = around || past;
+                next[k] = run_converted(v, k, past ? direct : x, n, o->level * part);
             } else {
                 next[k] = v->phase[k] + v->now[k] * n;
             }
@@ -993,6 +1133,10 @@ static bool sid_render(void *vs, float *buf, uint32_t frames)
     sid_voice *v = (sid_voice *)vs;
     float *const start = buf;
     uint32_t left = frames;
+    if (v->is_pcm && !v->ended) {
+        v->ended = !sc__pcm_render(&v->pcm, buf, frames, &v->last_out);
+        left = 0;
+    }
     while (left > 0 && !v->ended) {
         if (v->left == 0) {
             if (v->landing) { /* the last ramp has reached zero */
@@ -1030,6 +1174,34 @@ static bool sid_render(void *vs, float *buf, uint32_t frames)
     return !v->ended || v->declick != 0.0f;
 }
 
+/* Hardware mode: a sample never was an oscillator. It was played on the volume control, whose four bits
+ * have a ladder of the same kind, so its sixteen levels come out uneven in the same way. */
+static bool sid_out(void *vs, float *buf, uint32_t frames)
+{
+    sid_voice *v = (sid_voice *)vs;
+    if (!v->hardware || !v->is_pcm)
+        return sid_render(vs, buf, frames);
+    const float gain = v->pcm.gain, inv = gain > 0.0f ? 1.0f / gain : 0.0f;
+    bool more;
+    do {
+        float x[SC_CHUNK];
+        const uint32_t n = frames < SC_CHUNK ? frames : SC_CHUNK;
+        memset(x, 0, sizeof x);
+        more = sid_render(vs, x, n);
+        for (uint32_t i = 0; i < n; ++i)
+            if (x[i] != 0.0f)
+                buf[i] += ladder(x[i] * inv) * gain;
+        buf += n;
+        frames -= n;
+    } while (more && frames > 0);
+    return more;
+}
+
+static void sid_set_hardware(void *vs, bool on)
+{
+    ((sid_voice *)vs)->hardware = on ? 1u : 0u;
+}
+
 const sc_engine_api sc_sid_engine = {
     "sid",
     sizeof(sid_voice),
@@ -1039,7 +1211,9 @@ const sc_engine_api sc_sid_engine = {
     sid_note_on,
     sid_note_off,
     sid_set_macro,
-    sid_render
+    sid_out,
+    sid_set_hardware,
+    sid_set_span
 };
 
 /* ---- Native character: the way out ----------------------------------------------------
@@ -1051,10 +1225,21 @@ const sc_engine_api sc_sid_engine = {
 #define LP_CUTOFF_HZ  14000.0f
 #define HEADROOM      1.6f      /* the clip is flat at this level */
 
+/* Hardware mode. The amplifier at the output leans: it rests away from the middle of its range, so one
+ * half of a wave is bent before the other, and more so the louder the seat plays. The filter behind it is
+ * two parts on the board, a high-pass and a low-pass that is higher than the one above really is. */
+#define BOARD_LEAN    0.30f
+#define BOARD_HP_HZ   16.0f
+#define BOARD_LP_HZ   15900.0f
+#define BOARD_GAIN    1.03f     /* back to the loudness without all this */
+
 typedef struct sid_char {
     float dc_pole, lp;
     float x1, y1;      /* DC blocker */
     float z;           /* low-pass */
+    /* hardware mode */
+    float in, pole_board, lp_board;
+    uint8_t hardware;
 } sid_char;
 
 _Static_assert(sizeof(sid_char) <= SC_CHAR_STATE_MAX, "character state too large");
@@ -1066,11 +1251,51 @@ static void sid_char_init(void *cs, uint32_t sample_rate)
     memset(c, 0, sizeof *c);
     c->dc_pole = 1.0f - 2.0f * PI_F * DC_CUTOFF_HZ / (float)sample_rate;
     c->lp = w / (w + 1.0f);
+    c->pole_board = 1.0f - sc__hardware_pole(BOARD_HP_HZ, sample_rate);
+    c->lp_board = sc__hardware_pole(BOARD_LP_HZ, sample_rate);
+}
+
+static float sid_amplifier(float x)
+{
+    const float rest = BOARD_LEAN - BOARD_LEAN * BOARD_LEAN * BOARD_LEAN * (4.0f / 27.0f);
+    return (clip(x * (1.0f / HEADROOM) + BOARD_LEAN) - rest) * (HEADROOM * BOARD_GAIN);
+}
+
+static void sid_char_board(sid_char *c, float *buf, uint32_t frames)
+{
+    const float pole = c->pole_board, lp = c->lp_board;
+    float x1 = c->x1, y1 = c->y1, z = c->z;
+    for (uint32_t i = 0; i < frames; ++i) {
+        const float x = sid_amplifier(buf[i]);
+        y1 = x - x1 + pole * y1;
+        x1 = x;
+        z += lp * (y1 - z);
+        buf[i] = z;
+    }
+    c->x1 = x1;
+    c->y1 = y1;
+    c->z = z;
+}
+
+/* The filters keep what they hold; the last input is bent the new way, so nothing jumps. */
+static void sid_char_set_hardware(void *cs, bool on)
+{
+    sid_char *c = (sid_char *)cs;
+    if (on == (c->hardware != 0))
+        return;
+    c->hardware = on ? 1u : 0u;
+    c->x1 = on ? sid_amplifier(c->in) : clip(c->in * (1.0f / HEADROOM)) * HEADROOM;
 }
 
 static void sid_char_process(void *cs, float *buf, uint32_t frames)
 {
     sid_char *c = (sid_char *)cs;
+    if (frames > 0)
+        c->in = buf[frames - 1];
+    if (c->hardware) {
+        sid_char_board(c, buf, frames);
+        return;
+    }
     const float pole = c->dc_pole, lp = c->lp;
     float x1 = c->x1, y1 = c->y1, z = c->z;
     for (uint32_t i = 0; i < frames; ++i) {
@@ -1089,5 +1314,6 @@ const sc_character_api sc_sid_character = {
     "sid native",
     sizeof(sid_char),
     sid_char_init,
-    sid_char_process
+    sid_char_process,
+    sid_char_set_hardware
 };

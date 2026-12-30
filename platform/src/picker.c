@@ -1,8 +1,11 @@
 /* The band picker's state. See picker.h. No SDL. */
 #include "picker.h"
+#include "font.h"
+#include "chip_order.h"
 #include "motion.h"
 #include "stage_model.h"
 
+#include <stdio.h>
 #include <string.h>
 
 void label_slide_reset(label_slide *s, int at)
@@ -36,12 +39,51 @@ int label_slide_at(const label_slide *s, double now, double span, double *old_dx
     return 1;
 }
 
+slide_room slide_room_make(int from, int next)
+{
+    const slide_room r = { from, next - SLIDE_GAP };
+    return r;
+}
+
+int slide_shown(slide_room r, int x, int wide, int dx, int *x0, int *x1)
+{
+    *x0 = x + dx < r.from ? r.from : x + dx;
+    *x1 = x + dx + wide > r.to ? r.to : x + dx + wide;
+    return *x1 > *x0;
+}
+
+slide_room player_who_room(int w)
+{
+    return slide_room_make(PLAYER_VALUE_X - SLIDE_GAP, w - PLAYER_NEXT_W);
+}
+
+slide_room player_sound_room(int w, int sounds)
+{
+    return slide_room_make(PLAYER_VALUE_X - SLIDE_GAP, w - 10 - 8 * sounds);
+}
+
+void place_text(int at, int count, char *out, size_t cap)
+{
+    if (at < 0)
+        out[0] = '\0';
+    else
+        snprintf(out, cap, "%d OF %d", at + 1, count);
+}
+
+int style_step(int style, int dir)
+{
+    const int n = sc_style_count(), to = style + (dir < 0 ? -1 : 1);
+    return to < 0 ? n - 1 : to >= n ? 0 : to;
+}
+
 void picker_init(picker *p)
 {
     memset(p, 0, sizeof *p);
+    p->row = p->from = ROW_CHIP;
     p->t_open = p->t_row = p->t_nudge = -1e9;
     label_slide_reset(&p->cart, 0);
     label_slide_reset(&p->crate, 0);
+    label_slide_reset(&p->chords, 0);
     label_slide_reset(&p->who, 0);
     label_slide_reset(&p->sound, 0);
     label_slide_reset(&p->amount, 0);
@@ -74,10 +116,14 @@ static void ask(picker_request *out, int type, int dir, int seat)
 
 int picker_change(picker *p, int dir, double now, picker_request *out)
 {
-    static const uint8_t type[ROW_COUNT] = { REQ_ENGINE, REQ_STYLE, REQ_DENSITY, REQ_NONE, REQ_NONE };
+    static const uint8_t type[ROW_COUNT] = { REQ_NONE, REQ_ENGINE, REQ_STYLE, REQ_CHORDS, REQ_NONE, REQ_NONE };
     dir = dir < 0 ? -1 : 1;
     p->nudge = dir;
     p->t_nudge = now;
+    if (p->row == ROW_SONG) {
+        p->act = (p->act + SONG_ACTS + dir) % SONG_ACTS;
+        return 0;
+    }
     if (p->row == ROW_PLAYERS) {
         p->chair = (p->chair + SC_MAX_SEATS + dir) % SC_MAX_SEATS;
         label_slide_reset(&p->who, 0);
@@ -85,12 +131,24 @@ int picker_change(picker *p, int dir, double now, picker_request *out)
         return 0;
     }
     if (p->row == ROW_EFFECTS) {
-        p->fx = (p->fx + FX_COUNT + dir) % FX_COUNT;
+        p->fx = (p->fx + FX_STOPS + dir) % FX_STOPS;
         label_slide_reset(&p->amount, 0);
         p->t_amount = p->t_end = -1e9;
         return 0;
     }
+    if (p->row == ROW_CHORDS) {
+        label_slide_go(&p->chords, 0, dir, now);
+        p->chords.len = T_S;
+    }
     ask(out, type[p->row], dir, 0);
+    return 1;
+}
+
+int picker_busy(picker *p, int dir, picker_request *out)
+{
+    if (p->row != ROW_STYLE)
+        return 0;
+    ask(out, REQ_DENSITY, dir, 0);
     return 1;
 }
 
@@ -137,15 +195,46 @@ void picker_effect_refused(picker *p)
     label_slide_reset(&p->amount, 0);
 }
 
+/* ---- The song --------------------------------------------------------------------- */
+
+const char *song_act_name(int act)
+{
+    static const char *const name[SONG_ACTS] = { "OPEN", "SAVE", "COPY", "NEW", "NAME", "TITLE" };
+    return name[act < 0 || act >= SONG_ACTS ? 0 : act];
+}
+
+const char *song_act_about(int act)
+{
+    static const char *const about[SONG_ACTS] = {
+        "another song you have saved", "into this song's file, now", "go on in a copy, keep this one",
+        "a blank song, to write chords in", "give this song another name",
+        "stop here, back to the start screen"
+    };
+    return about[act < 0 || act >= SONG_ACTS ? 0 : act];
+}
+
+void song_act_place(int act, int w, int *x, int *wide)
+{
+    int words = 0, before = 0;
+    for (int i = 0; i < SONG_ACTS; ++i) {
+        const int n = font_measure(FONT_UI_M, song_act_name(i));
+        words += n;
+        before += i < act ? n : 0;
+    }
+    const int air = (w - words) / SONG_ACTS;
+    *x = (w - words - air * SONG_ACTS) / 2 + before + act * air;
+    *wide = font_measure(FONT_UI_M, song_act_name(act)) + air;
+}
+
 /* ---- Layout --------------------------------------------------------------------- */
 
 #define EDGE    16  /* to the sides of the screen */
 #define TOP     8
-#define GAP     6
+#define GAP     4
 #define BAR     24  /* the hint bar and a gap */
 #define TALL    720 /* from here on the players stand below the rows */
 #define ROOM    140 /* for them, numbers and hint bar included */
-#define STRIP   44
+#define STRIP   36  /* a line of the large face and no more: six rows, and the tall one needs 248 */
 
 int picker_shows_players(int h)
 {
@@ -155,7 +244,7 @@ int picker_shows_players(int h)
 void picker_layout(const picker *p, int w, int h, double now, int still, picker_box out[ROW_COUNT])
 {
     int bottom = h - (picker_shows_players(h) ? ROOM : BAR);
-    int strip = picker_shows_players(h) ? STRIP + 6 : STRIP;
+    int strip = picker_shows_players(h) ? STRIP + 8 : STRIP;
     int spare = bottom - TOP - (ROW_COUNT - 1) * GAP - ROW_COUNT * strip; /* the tall row's */
     double u = still ? 1.0 : ease_out(motion_progress(now, p->t_row, T_M));
     int grown = p->row == p->from ? spare : (int)((double)spare * u);
@@ -187,6 +276,13 @@ int picker_mute_seat(int button)
         if (mute_button[i] == button)
             return i;
     return -1;
+}
+
+void mutes_send(uint32_t *left, uint32_t want, int (*send)(void *to, int seat, int on), void *to)
+{
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (((*left >> i) & 1u) && send(to, i, (int)((want >> i) & 1u)))
+            *left &= ~(1u << i);
 }
 
 int picker_home_role(int seat)
@@ -232,7 +328,7 @@ static void add_family(shelf *s, int engine, int family, int first)
     const int from = s->count;
     if (first >= 0)
         s->voice[s->count++] = (uint8_t)first;
-    for (int id = 0; id < SC_VOICE_BANK2_END; ++id)
+    for (int id = 0; id < 256; ++id) /* unknown ones have no family */
         if (id != first && sc_voice_family_of((uint8_t)id) == family && sc_voice_name((uint8_t)engine, (uint8_t)id))
             s->voice[s->count++] = (uint8_t)id;
     if (s->count > from) {
@@ -255,7 +351,7 @@ void shelf_make(shelf *s, int engine, int role, int style)
         if (first != SC_SEAT_DRUMS)
             s->voice[s->count++] = SC_SEAT_DRUMS;
         for (int id = SC_VOICE_KIT; id < SC_VOICE_KIT + SC_KIT_COUNT; ++id)
-            if (id != first)
+            if (id != first && sc_voice_name((uint8_t)engine, (uint8_t)id)) /* not every chip plays samples */
                 s->voice[s->count++] = (uint8_t)id;
         s->family[0] = SHELF_KITS;
         s->start[1] = (uint8_t)s->count;
@@ -314,7 +410,7 @@ static int holds(const sound_pick *p, const sc_seat *seat, int style)
  * hand is left. */
 static void change_chip(sound_pick *p, const sc_seat *seat, int engine, int style)
 {
-    const int next = (seat->patch.engine + 1) % SC_ENGINE_COUNT;
+    const int next = chip_step(seat->patch.engine, 1);
     if (!holds(p, seat, style)) {
         p->role = seat->role;
         p->style = (int8_t)style;
@@ -433,6 +529,74 @@ int fx_change(uint8_t pick[FX_COUNT], int which, int dir, int home)
         return 0;
     pick[which] = (uint8_t)next;
     return 1;
+}
+
+int hard_who(const sc_song *song, int melody)
+{
+    int all = melody != FX_NO_MELODY, old = all && sc_engine_has_hardware((uint8_t)melody);
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        if (song->seats[i].enabled) {
+            ++all;
+            old += sc_engine_has_hardware(song->seats[i].patch.engine);
+        }
+    return !old ? HARD_NONE : old < all ? HARD_SOME : HARD_ALL;
+}
+
+int hard_all(const sc_song *song, int melody)
+{
+    return song->hardware && hard_who(song, melody) == HARD_ALL;
+}
+
+int hard_change(int *hardware, int who, int dir)
+{
+    const int next = dir > 0;
+    if (dir == 0 || who == HARD_NONE || (*hardware != 0) == next)
+        return 0;
+    *hardware = next;
+    return 1;
+}
+
+int fx_heard(const sc_song *song, int melody, int which)
+{
+    if (which == FX_HARD)
+        return hard_who(song, melody) != HARD_NONE;
+    return which != FX_TONE || !hard_all(song, melody);
+}
+
+const char *fx_name(int which)
+{
+    static const char *const name[FX_STOPS] = { "SPACE", "TONE", FX_HARD_NAME };
+    return which >= 0 && which < FX_STOPS ? name[which] : "";
+}
+
+const char *fx_about(const sc_song *song, int melody, int which)
+{
+    const int who = hard_who(song, melody), mode = song->hardware ? who : HARD_NONE;
+    if (which == FX_SPACE)
+        return mode == HARD_ALL ? "one echo, no room" : mode == HARD_SOME ? "echo, and a room for some" : "echo and a room";
+    if (which == FX_TONE)
+        return mode == HARD_ALL ? "not heard with " FX_HARD_NAME " on"
+                                : mode == HARD_SOME ? "filter and drive for some" : "filter and drive";
+    if (who == HARD_NONE)
+        return song->hardware ? "ON again with an old chip" : "OFF with an old chip too";
+    return who == HARD_SOME ? "for those on an old chip" : "as the old chips sounded";
+}
+
+const char *fx_state(const sc_song *song, int melody, int which, int set, int style)
+{
+    if (which == FX_HARD)
+        return hard_who(song, melody) == HARD_NONE ? "nobody here plays an old chip"
+                                           : song->hardware ? "no room or filter, wide left and right" : "room and filter, the style's places";
+    if (!fx_heard(song, melody, which))
+        return "waits until " FX_HARD_NAME " is off";
+    return set ? "stays as you set it" : style < 0 ? "nobody has set it" : "goes along with the style";
+}
+
+int fx_waits(const sc_song *want, int melody, const sc_song *heard, int melody_heard, int which)
+{
+    if (which == FX_HARD ? !want->hardware != !heard->hardware : fx_now(want, which) != fx_now(heard, which))
+        return which != FX_HARD || fx_heard(want, melody, which) || fx_heard(heard, melody_heard, which);
+    return strcmp(fx_about(want, melody, which), fx_about(heard, melody_heard, which)) != 0;
 }
 
 void fx_apply(const uint8_t pick[FX_COUNT], sc_song *song)

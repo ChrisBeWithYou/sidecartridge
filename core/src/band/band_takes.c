@@ -657,13 +657,15 @@ void sc_band_take_comp(sc_band_comp_edits *out, uint8_t pattern, uint32_t seed, 
     }
 }
 
-uint16_t sc_band_take_turns(uint32_t seed, uint8_t seat, int slots)
+_Static_assert(SC_MAX_CHORDS <= 32, "a mask of chords has 32 bits");
+
+uint32_t sc_band_take_turns(uint32_t seed, uint8_t seat, int slots)
 {
-    uint16_t mask = 0;
+    uint32_t mask = 0;
     if (!sc_band_is_home_take(seed))
         for (int i = 0; i < slots && i < SC_MAX_CHORDS; ++i)
             if (one_of_two(seed ^ 0x7u, seat, i, slots))
-                mask = (uint16_t)(mask | 1u << i);
+                mask |= 1u << i;
     return mask;
 }
 

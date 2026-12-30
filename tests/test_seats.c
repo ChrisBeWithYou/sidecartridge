@@ -271,7 +271,7 @@ static void test_timeline(void)
         sum += len[i];
     }
     CHECK(sum == 122880);
-    /* the first slot's push takes the tail of the last sounding slot, not of slot 15 */
+    /* the first slot's push takes the tail of the last sounding slot, not of the last one */
     s.chords[0].push = SC_PUSH_QUARTER;
     sc__chord_windows(&s, st, len);
     CHECK(st[0] == 122880 - 960 && len[0] == 15360 + 960 && len[7] == 15360 - 960);

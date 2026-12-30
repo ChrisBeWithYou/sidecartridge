@@ -39,7 +39,7 @@ typedef struct sc_band_seat_plan {
     uint8_t keys;       /* the keys voicing stands in for chord and shell hits */
     uint8_t vel_pct;    /* velocity scale of the density tier (sc_feel.busy) */
     uint8_t varied;     /* not the home take: some voicings are turned over */
-    uint16_t turned;    /* comp: slots whose shells are turned over */
+    uint32_t turned;    /* comp: slots whose shells are turned over */
     uint8_t variant[SC_MAX_LOOP_BARS];      /* comp */
     sc_band_voicing voicing[SC_MAX_CHORDS]; /* comp and pad: notes per chord slot */
     sc_band_drummer drummer;                /* drums */
@@ -78,6 +78,12 @@ int sc_band_fit_interval(const sc_harmony_frame *f, int iv, bool strong);
  * Not for a seat that plays the placeholder. Returns the count. */
 int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, int64_t from,
                        int64_t to, uint32_t sample_rate, sc_note *out, int max);
+
+/* What a chords, section or bass seat strikes at `tick`, on a beat, because the chord changes there while
+ * its part has nothing: its voicing or root, held to its next own note or the end of the chord. Not
+ * swung, else as its other notes. Placeholders included. Returns the count. */
+int sc_band_strike(const sc_band_plan *plan, const sc_song *song, int seat, int64_t tick,
+                   uint32_t sample_rate, sc_note *out, int max);
 
 /* A fill on demand by the drummer on seat `seat`, read from the song alone (no plan). Loop
  * ticks: the hits written from `from` on, the fill's first 16th at `first`, landing at `end`.

@@ -6,10 +6,12 @@ set(SC_TESTS
   test_demo
   test_determinism
   test_loop
+  test_many_chords
   test_live
   test_ring
   test_chords
   test_chord_model
+  test_chord_find
   test_seats
   test_band_tables
   test_band_timeline
@@ -31,14 +33,17 @@ set(SC_TESTS
   test_chip
   test_chip_drums
   test_fm
+  test_fm_signature
   test_wave
   test_sid
   test_quad
   test_throughput
   test_events
   test_print
+  test_single_notes
   test_voice
   test_bank
+  test_effects
   test_echo
   test_ensemble
   test_stereo
@@ -57,6 +62,94 @@ foreach(t IN LISTS SC_TESTS)
   add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+# Songs as files. With sc_render to try it as a program, so not when that was built for another
+# machine; the test then also renders less, because it runs under an emulator.
+add_executable(test_song_file test_song_file.c)
+target_link_libraries(test_song_file PRIVATE sc_song_file sc_core sc_core_internal sc_warnings)
+target_compile_definitions(test_song_file PRIVATE
+  SONG_EXAMPLE="${PROJECT_SOURCE_DIR}/docs/design/song-example.song")
+if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
+  add_test(NAME test_song_file COMMAND test_song_file $<TARGET_FILE:sc_render>)
+  add_dependencies(test_song_file sc_render)
+else()
+  add_test(NAME test_song_file COMMAND test_song_file)
+endif()
+
+# The files of played notes that sc_render takes.
+add_executable(test_note_script test_note_script.c ${PROJECT_SOURCE_DIR}/tools/render/note_script.c)
+target_include_directories(test_note_script PRIVATE ${PROJECT_SOURCE_DIR}/tools/render)
+target_link_libraries(test_note_script PRIVATE sc_song_file sc_core sc_warnings)
+add_test(NAME test_note_script COMMAND test_note_script)
+
+# The progressions of the styles, through song files too. Under an emulator it renders every fourth style.
+add_executable(test_style_progs test_style_progs.c)
+target_link_libraries(test_style_progs PRIVATE sc_song_file sc_style_notes sc_core sc_core_internal sc_warnings)
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_style_progs COMMAND test_style_progs)
+else()
+  add_test(NAME test_style_progs COMMAND test_style_progs all)
+endif()
+
+# A song that starts from its top. Under an emulator it tries a sample of the engines and styles.
+add_executable(test_from_top test_from_top.c)
+target_link_libraries(test_from_top PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_from_top PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_from_top COMMAND test_from_top)
+else()
+  add_test(NAME test_from_top COMMAND test_from_top all)
+endif()
+
+# The sampled drums. Under an emulator the whole loops are fewer and shorter; the hits are all there.
+add_executable(test_pcm test_pcm.c)
+target_link_libraries(test_pcm PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_pcm PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_pcm COMMAND test_pcm)
+else()
+  add_test(NAME test_pcm COMMAND test_pcm all)
+endif()
+
+# Hardware mode, the same way.
+add_executable(test_hardware test_hardware.c)
+target_link_libraries(test_hardware PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_hardware PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_hardware COMMAND test_hardware)
+else()
+  add_test(NAME test_hardware COMMAND test_hardware all)
+endif()
+
+# Notes played during a live print. Under an emulator a sample of the engines and styles.
+add_executable(test_print_live test_print_live.c)
+target_link_libraries(test_print_live PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_print_live PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_print_live COMMAND test_print_live)
+else()
+  add_test(NAME test_print_live COMMAND test_print_live all)
+endif()
+
+# Held chords and stamped commands. Under an emulator a sample of the engines and styles.
+add_executable(test_hold test_hold.c)
+target_link_libraries(test_hold PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_hold PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_hold COMMAND test_hold)
+else()
+  add_test(NAME test_hold COMMAND test_hold all)
+endif()
+
 set_tests_properties(test_throughput PROPERTIES LABELS informational)
 
 # --list marks the feel a style starts with under --drums-next where that is not feel 0.
@@ -69,6 +162,23 @@ if(TARGET sc_render)
                        PASS_REGULAR_EXPRESSION "Bluegrass [^\n]*120-160 [(][+] 104-160[)]")
 endif()
 
+# What the program behind the drum samples is asked for has to be there: nothing is cut down to a byte first.
+if(TARGET sc_hit)
+  add_test(NAME test_hit_plain COMMAND sc_hit 1 0 0 60000 4)
+  set(wrong_engine 256 0 0 60000 4)
+  set(wrong_text kick 0 0 60000 4)
+  set(wrong_kit 1 63 0 60000 4)
+  set(wrong_drum 1 0 256 60000 4)
+  set(wrong_velocity 1 0 0 65536 4)
+  set(wrong_tail 1 0 0 60000x 4)
+  set(wrong_sign 1 0 0 -1 4)
+  set(wrong_frames 1 0 0 60000 0)
+  foreach(w engine text kit drum velocity tail sign frames)
+    add_test(NAME test_hit_wrong_${w} COMMAND ${CMAKE_COMMAND} "-DSAYS=sc_hit: [A-Z]+ is "
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/expect_refusal.cmake -- ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:sc_hit> ${wrong_${w}})
+  endforeach()
+endif()
+
 # The bundled samples: data, tables, manifest, licence texts and credits, checked by a
 # script that needs the Python standard library alone (3.11 or later), reads only the
 # checkout and uses neither the cache of originals nor the network. Left out when no
@@ -79,6 +189,14 @@ if(NOT CMAKE_CROSSCOMPILING)
   if(Python3_Interpreter_FOUND)
     add_test(NAME samples_verify
       COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/samplegen/verify.py --no-cache)
+    if(TARGET sc_hit) # the drum samples, made again from what they are made of
+      add_test(NAME pcm_tables
+        COMMAND ${Python3_EXECUTABLE} -I -B ${PROJECT_SOURCE_DIR}/tools/pcmgen/gen_pcm.py --check --hit $<TARGET_FILE:sc_hit>)
+    endif()
+    if(TARGET sc_prog_read) # the generator of the styles' progressions, on made-up files
+      add_test(NAME test_gen_style_progs
+        COMMAND ${Python3_EXECUTABLE} -I -B ${CMAKE_CURRENT_SOURCE_DIR}/test_gen_style_progs.py $<TARGET_FILE:sc_prog_read>)
+    endif()
   else()
     find_package(Python3 3.9 COMPONENTS Interpreter QUIET)
   endif()

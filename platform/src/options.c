@@ -21,7 +21,10 @@ static void usage(FILE *f)
         "  --buffer N               requested buffer in frames (default 256)\n"
         "Display\n"
         "  --size WxH               window size on the desktop (default 640x480)\n"
-        "  --cell N                 force the cell size in pixels (8..64, multiple of 8)\n"
+        "  --cell N                 force the cell size in pixels (8..64, multiple of 8), and\n"
+        "                           do not enlarge the picture on big screens\n"
+        "  --edge-margin N          keep the picture N percent inside the screen on each side,\n"
+        "                           for a TV that cuts off the edges (0..10, default 0)\n"
         "  --fullscreen             fill the screen (used on handhelds)\n"
         "  --windowed               use a window even if the config says fullscreen\n"
         "Input\n"
@@ -29,11 +32,21 @@ static void usage(FILE *f)
         "  --no-face-swap\n"
         "  --tap-ms N               a shoulder button let go within N ms is a tap, longer is\n"
         "                           a hold (80..600, default 250)\n"
+        "  --engine ID              start with this chip: chip, fm, wave, sid or quad\n"
         "  --style ID               start with this band style (see the HUD's style line)\n"
+        "                           (chip, style or progression given here: not with the last song)\n"
         "  --fast-input             read buttons every millisecond instead of once per\n"
         "                           frame (turns vsync off; may tear on some screens)\n"
         "  --keyboard, --no-keyboard  accept keyboard input and Escape to quit (default on)\n"
-        "  --log-input FILE         log every button event with a microsecond timestamp\n"
+        "  --log-input FILE         log every button event with a microsecond timestamp, and what\n"
+        "                           a MIDI keyboard sends in the lines that start with midi:\n");
+    fprintf(f, /* in parts: the language promises no longer strings */
+        "MIDI keyboards (plugged in at any time; middle C and up is the melody)\n"
+        "  --midi, --no-midi        listen for them or not (default: yes, except in tests)\n"
+        "  --midi-audio-devices     also play notes from devices that carry sound as well, such as\n"
+        "                           a hardware sampler with its pads. Default: those are ignored\n"
+        "  --no-midi-audio-devices\n");
+    fprintf(f,
         "Testing\n"
         "  --self-test              open audio and video, play the demo for a few\n"
         "                           seconds, print statistics and exit (0 = pass)\n"
@@ -43,20 +56,35 @@ static void usage(FILE *f)
         "  --screenshot FILE.bmp    with --self-test: save the last frame\n"
         "  --gfx-shots DIR          quiet self-test that saves the graphics demo, the swap\n"
         "                           and Stage screenshots into DIR\n"
-        "  --progression ID         start with this chord progression (default: the demo)\n"
+        "  --progression ID         start with this chord progression (default: the demo), a general one\n"
+        "                           or one of a style's: that brings its style, key and tempo along\n"
         "  --lineup 4|6|8           fill the band to this many players\n"
         "  --script FILE            a muted self-test that replays buttons and takes\n"
         "                           screenshots. Each line is a time in ms and one of:\n"
-        "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp\n"
-        "Screens (Select tap switches HUD and Stage)\n"
-        "  --screen NAME            start screen: hud (default), demo, bloom or stage\n"
+        "                           Up+ (press), Up- (release), Up (tap), shot PATH.bmp,\n"
+        "                           size WxH (resize the window), reset (rebuild the textures),\n"
+        "                           90 3C 64 (bytes in hex from a MIDI keyboard), gone (it is\n"
+        "                           unplugged)\n"
+        "Screens\n"
+        "  --screen NAME            start screen: title (default), stage, chords, hud, demo or\n"
+        "                           bloom. hud is the test readout, and the default of self-tests\n"
+        "                           and scripts\n"
+        "  --debug, --no-debug      a Select tap switches between the Stage and the test readout;\n"
+        "                           the app opens on the readout (default off)\n"
+        "  --title-sound            the start screen plays the first chord (default off)\n"
         "  --gfx-demo, --bloom      the same as --screen demo, --screen bloom\n"
         "  --motion full|calm|off   how much the Stage moves (default full)\n"
-        "  --theme light|dark       editing-screen theme (default light)\n"
+        "  --theme light|dark       colours of the demo screen (default light)\n"
         "Other\n"
         "  --prints-dir DIR         where file prints go (default: prints/ beside the program)\n"
+        "  --songs-dir DIR          where songs are kept (default: songs/ beside the program). Tests\n"
+        "                           and scripts read and write none unless this is given\n"
         "  --bench                  time the heaviest band the engine can play (all seats, all\n"
         "                           effects, full voice pool), print the result and exit\n"
+        "  --stills DIR             save the Stage of every style that has a flower of its own, on every\n"
+        "                           chip, as pictures in this folder and exit (--size, --style)\n"
+        "  --still-frames N         and N more of each as a run, 40 ms apart\n"
+        "  --stage-cost             time drawing them and exit (--size, --style)\n"
         "  --capture-prints         also keep every live print as a WAV file: what was sent to\n"
         "                           the sound output, silence included\n"
         "  --captures-dir DIR       where those go (default: captures/ beside the program)\n"
@@ -65,8 +93,9 @@ static void usage(FILE *f)
         "  --version, -h, --help\n"
         "\n"
         "Config file keys (key = value, # starts a comment): audio_device, audio_driver,\n"
-        "sample_rate, buffer, size, cell, fullscreen, face_swap, tap_ms, fast_input, style, keyboard, log_input, screen,\n"
-        "theme, motion, capture_prints, bench.\n");
+        "sample_rate, buffer, size, cell, edge_margin, fullscreen, face_swap, tap_ms, fast_input, engine, style, keyboard, log_input,\n"
+        "midi, midi_audio_devices,\n"
+        "screen, debug, title_sound, theme, motion, capture_prints, bench.\n");
 }
 
 static void copy_str(char *dst, size_t cap, const char *src)
@@ -134,6 +163,7 @@ static int apply(app_options *o, const char *key, const char *val)
         o->cell = c;
         return 0;
     }
+    if (!strcmp(key, "edge_margin")) return parse_int(val, 0, EDGE_MARGIN_MAX, &o->edge_margin);
     if (!strcmp(key, "fullscreen")) return parse_bool(val, &o->fullscreen);
     if (!strcmp(key, "face_swap"))  return parse_bool(val, &o->face_swap);
     if (!strcmp(key, "tap_ms"))
@@ -143,10 +173,21 @@ static int apply(app_options *o, const char *key, const char *val)
     if (!strcmp(key, "bench"))      return parse_bool(val, &o->bench);
     if (!strcmp(key, "style")) { snprintf(o->style, sizeof o->style, "%s", val); return 0; }
     if (!strcmp(key, "keyboard"))   return parse_bool(val, &o->keyboard);
+    if (!strcmp(key, "midi"))       return parse_bool(val, &o->midi);
+    if (!strcmp(key, "midi_audio_devices")) return parse_bool(val, &o->midi_audio_devices);
     if (!strcmp(key, "screen")) {
-        static const char *const names[] = { "hud", "demo", "bloom", "stage" };
-        for (int i = 0; i < 4; ++i)
+        static const char *const names[] = { "hud", "demo", "bloom", "stage", "chords" };
+        for (int i = 0; i < (int)(sizeof names / sizeof names[0]); ++i)
             if (!strcmp(val, names[i])) { o->start_screen = i; return 0; }
+        if (!strcmp(val, "title")) { o->start_screen = START_TITLE; return 0; }
+        return -1;
+    }
+    if (!strcmp(key, "debug"))       return parse_bool(val, &o->debug);
+    if (!strcmp(key, "title_sound")) return parse_bool(val, &o->title_sound);
+    if (!strcmp(key, "engine")) {
+        static const char *const names[] = { "chip", "fm", "wave", "sid", "quad" }; /* as in sc_render */
+        for (int i = 0; i < 5; ++i)
+            if (!strcmp(val, names[i])) { o->engine = i; return 0; }
         return -1;
     }
     if (!strcmp(key, "theme")) {
@@ -205,14 +246,34 @@ static void load_config(app_options *o, const char *path, int must_exist)
     fclose(f);
 }
 
+/* What was left open about the screens. The app opens on the title, and nothing leads from there
+ * to the test readout. With the debug setting it opens on the readout; so do self-tests and
+ * scripts, and for them Select goes there as well unless they ask for the title. */
+static void settle_screens(app_options *o)
+{
+    const int said_no = o->debug == 0; /* by name: left open it is below zero */
+    if (o->start_screen == START_UNSET)
+        o->start_screen = o->debug > 0 || o->self_test ? 0 : START_TITLE;
+    if (o->debug < 0)
+        o->debug = o->self_test && o->start_screen != START_TITLE;
+    if (o->start_screen == 0) {
+        if (said_no) /* the readout is the debug screen: say that the two do not go together */
+            fprintf(stderr, "sidecartridge: the test readout needs the debug setting, so it stays on\n");
+        o->debug = 1;
+    }
+}
+
 int options_parse(app_options *o, int argc, char **argv)
 {
     memset(o, 0, sizeof *o);
+    o->start_screen = START_UNSET;
+    o->debug = -1;
     o->sample_rate = 48000;
     o->buffer_frames = 256;
     o->win_w = 640;
     o->win_h = 480;
     o->keyboard = 1;
+    o->midi = -1;
     o->self_test_seconds = 2.0;
     o->motion = 2;
     o->tap_ms = PRESS_TAP_MS;
@@ -259,6 +320,8 @@ int options_parse(app_options *o, int argc, char **argv)
             bad = apply(o, "size", argv[++i]);
         } else if (!strcmp(a, "--cell") && next) {
             bad = apply(o, "cell", argv[++i]);
+        } else if (!strcmp(a, "--edge-margin") && next) {
+            bad = apply(o, "edge_margin", argv[++i]);
         } else if (!strcmp(a, "--fullscreen")) {
             o->fullscreen = 1;
         } else if (!strcmp(a, "--windowed")) {
@@ -273,6 +336,14 @@ int options_parse(app_options *o, int argc, char **argv)
             o->keyboard = 1;
         } else if (!strcmp(a, "--no-keyboard")) {
             o->keyboard = 0;
+        } else if (!strcmp(a, "--midi")) {
+            o->midi = 1;
+        } else if (!strcmp(a, "--no-midi")) {
+            o->midi = 0;
+        } else if (!strcmp(a, "--midi-audio-devices")) {
+            o->midi_audio_devices = 1;
+        } else if (!strcmp(a, "--no-midi-audio-devices")) {
+            o->midi_audio_devices = 0;
         } else if (!strcmp(a, "--log-input") && next) {
             bad = apply(o, "log_input", argv[++i]);
         } else if (!strcmp(a, "--self-test")) {
@@ -296,8 +367,16 @@ int options_parse(app_options *o, int argc, char **argv)
             o->quiet = 1;
         } else if (!strcmp(a, "--prints-dir") && next) {
             copy_str(o->prints_dir, sizeof o->prints_dir, argv[++i]);
+        } else if (!strcmp(a, "--songs-dir") && next) {
+            copy_str(o->songs_dir, sizeof o->songs_dir, argv[++i]);
         } else if (!strcmp(a, "--bench")) {
             o->bench = 1;
+        } else if (!strcmp(a, "--stills") && next) {
+            copy_str(o->stills, sizeof o->stills, argv[++i]);
+        } else if (!strcmp(a, "--still-frames") && next) {
+            bad = parse_int(argv[++i], 0, 999, &o->still_frames);
+        } else if (!strcmp(a, "--stage-cost")) {
+            o->stage_cost = 1;
         } else if (!strcmp(a, "--capture-prints")) {
             o->capture_prints = 1;
         } else if (!strcmp(a, "--captures-dir") && next) {
@@ -306,13 +385,25 @@ int options_parse(app_options *o, int argc, char **argv)
             bad = apply(o, "tap_ms", argv[++i]);
         } else if (!strcmp(a, "--screen") && next) {
             bad = apply(o, "screen", argv[++i]);
+        } else if (!strcmp(a, "--debug")) {
+            o->debug = 1;
+        } else if (!strcmp(a, "--no-debug")) {
+            o->debug = 0;
+        } else if (!strcmp(a, "--title-sound")) {
+            o->title_sound = 1;
+        } else if (!strcmp(a, "--engine") && next) {
+            bad = apply(o, "engine", argv[++i]);
+            o->fresh = 1;
         } else if (!strcmp(a, "--style") && next) {
             bad = apply(o, "style", argv[++i]);
+            o->fresh = 1;
         } else if (!strcmp(a, "--motion") && next) {
             bad = apply(o, "motion", argv[++i]);
         } else if (!strcmp(a, "--progression") && next) {
             copy_str(o->progression, sizeof o->progression, argv[++i]);
+            o->fresh = 1;
         } else if (!strcmp(a, "--lineup") && next) {
+            o->fresh = 1;
             bad = parse_int(argv[++i], 4, 8, &o->lineup) || o->lineup % 2;
         } else if (!strcmp(a, "--gfx-demo")) {
             o->start_screen = 1;
@@ -330,14 +421,17 @@ int options_parse(app_options *o, int argc, char **argv)
             return 2;
         }
     }
+    settle_screens(o);
+    if (o->midi < 0)
+        o->midi = !o->self_test;
     return 0;
 }
 
 void options_print(const app_options *o, FILE *f)
 {
-    fprintf(f, "options: rate %d, buffer %d, size %dx%d, cell %s%d, %s, face_swap %d, "
+    fprintf(f, "options: rate %d, buffer %d, size %dx%d, cell %s%d, edge_margin %d, %s, face_swap %d, "
                "keyboard %d, audio_device '%s', audio_driver '%s'\n",
             o->sample_rate, o->buffer_frames, o->win_w, o->win_h,
-            o->cell ? "" : "auto/", o->cell, o->fullscreen ? "fullscreen" : "windowed",
+            o->cell ? "" : "auto/", o->cell, o->edge_margin, o->fullscreen ? "fullscreen" : "windowed",
             o->face_swap, o->keyboard, o->audio_device, o->audio_driver);
 }

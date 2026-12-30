@@ -1,0 +1,58 @@
+# From the Stage back to the start screen and on again, and out by EXIT: the app ends by itself there, so
+# the last picture must not be made (and the log says FAIL: nothing plays any more). With an empty folder of its own:
+#   sidecartridge --screen title --songs-dir songs-home --script home_pages.txt
+1500 shot home-01-first-time.bmp
+1600 South
+# the ready band, somebody muted: one word, and the second press goes
+4000 L1+
+4300 Up
+4600 L1-
+4900 L1
+5100 Up
+5300 Left
+5900 shot home-02-song-row.bmp
+6000 South
+6400 shot home-03-said-once.bmp
+6500 South
+6560 shot home-04-stopped.bmp
+6720 shot home-05-arriving.bmp
+8200 shot home-06-nothing-kept.bmp
+# another chip, a song of it
+8300 R1
+9000 South
+11000 L1
+11100 Up
+11300 Right
+11600 South
+12000 shot home-07-saved.bmp
+12100 Down
+12300 Right
+14500 Up
+14700 Left
+14900 Left
+# changed since: it is saved on the way
+15100 South
+16600 shot home-08-continue.bmp
+16700 South
+18700 shot home-09-its-stage.bmp
+# not while a file is written
+18800 R1
+18900 Right
+18960 Right
+19020 Down
+19080 Right
+19140 L1
+19200 Up
+19260 Left
+19320 R1
+19380 South
+19431 L1
+19482 South
+19600 shot home-10-not-in-a-print.bmp
+23000 South
+24500 shot home-11-again.bmp
+24600 Left
+24700 Left
+25100 shot home-12-exit.bmp
+25200 South
+27000 shot home-13-still-here.bmp

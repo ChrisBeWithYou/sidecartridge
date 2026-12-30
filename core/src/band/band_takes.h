@@ -58,7 +58,7 @@ void sc_band_take_walk(sc_band_bass_plan *plan, const sc_band_bass_plan *again,
                        const sc_band_timeline *tl, const sc_harmony_frame *frames, uint32_t seed);
 
 /* Chord slots whose voicing this take turns over, bit per slot: one of every pair. */
-uint16_t sc_band_take_turns(uint32_t seed, uint8_t seat, int slots);
+uint32_t sc_band_take_turns(uint32_t seed, uint8_t seat, int slots);
 
 /* Turns a voicing over: one voice moves an octave (the top down, the lowest up, or the second
  * from the top down; `first` picks which is tried first). The lowest `keep` notes stay. The

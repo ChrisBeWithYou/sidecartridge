@@ -1,11 +1,15 @@
 /* The picker over the Stage. See overlay.h. */
 #include "overlay.h"
+#include "chip_order.h"
 #include "bindings.h"
 #include "fx_art.h"
+#include "chord_edit.h"
 #include "keys.h"
 #include "material.h"
 #include "motion.h"
+#include "song_view.h"
 #include "stage.h"
+#include "style_prog_notes.h"
 #include "theme.h"
 
 #include <math.h>
@@ -25,7 +29,7 @@
 #define CONTACTS_H  16
 
 static const char *const density_name[3] = { "SPARSE", "GROOVE", "FULL" };
-static const char *const row_name[ROW_COUNT] = { "CHIP", "STYLE", "BUSY", "PLAYERS", "EFFECTS" };
+static const char *const row_name[ROW_COUNT] = { "SONG", "CHIP", "STYLE", "CHORDS", "PLAYERS", "EFFECTS" };
 
 /* ---- Words ------------------------------------------------------------------------- */
 
@@ -47,7 +51,7 @@ static void label_text(const char *utf8, char *out, size_t cap)
     out[n] = '\0';
 }
 
-static void style_name(int style, char *out, size_t cap)
+void style_name(int style, char *out, size_t cap)
 {
     if (style < 0)
         snprintf(out, cap, "NO STYLE");
@@ -148,20 +152,6 @@ static int disc_r(const SDL_Rect *in)
     return r > in->w * 9 / 40 ? in->w * 9 / 40 : r;
 }
 
-/* One of the three ways to be busy, and how large its flower is. */
-static SDL_Rect busy_panel(const SDL_Rect *in, int d)
-{
-    const int gap = 12, w = (in->w - 2 * gap) / 3;
-    SDL_Rect q = { in->x + d * (w + gap), in->y + 34, w, in->h - 34 - 8 };
-    return q;
-}
-
-static float busy_scale(const SDL_Rect *q)
-{
-    int room = q->h - 70 - 26;
-    return 0.46f * (float)(room < q->w - 8 ? room : q->w - 8) / FLOWER_R;
-}
-
 static int slide(const label_slide *s, const overlay_view *v, double span, int *old_dx, int *new_dx)
 {
     double a = 0.0, b = 0.0;
@@ -175,7 +165,7 @@ int overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
 {
     SDL_Rect r[ROW_COUNT];
     int a, b;
-    if (!p->open || p->row == ROW_PLAYERS || p->row == ROW_EFFECTS || !rows_now(p, v, r))
+    if (!p->open || p->row == ROW_SONG || p->row == ROW_CHORDS || p->row == ROW_PLAYERS || p->row == ROW_EFFECTS || !rows_now(p, v, r))
         return 0;
     SDL_Rect in = inside(&r[p->row]);
     if (in.h < 60)
@@ -186,12 +176,6 @@ int overlay_flower(const picker *p, const overlay_view *v, overlay_window *out)
         out->cx = (float)(q.x + q.w / 2 + b);
         out->cy = (float)(q.y + q.h / 2);
         out->scale = 0.5f * (float)(q.h < q.w ? q.h : q.w) / FLOWER_R;
-    } else if (p->row == ROW_BUSY) {
-        SDL_Rect q = busy_panel(&in, v->density < 0 ? 0 : v->density > 2 ? 2 : v->density);
-        out->clipped = 0;
-        out->cx = (float)(q.x + q.w / 2);
-        out->cy = (float)(q.y + 70 + (q.h - 96) / 2);
-        out->scale = busy_scale(&q);
     } else {
         int R = disc_r(&in);
         out->clipped = slide(&p->crate, v, in.w, &a, &b);
@@ -395,6 +379,59 @@ static void smooth_era(gfx *g, int x, int cy, int max_w, uint32_t ink, uint32_t 
     big_name(g, x, cy - 8, max_w, tint, *cut == ' ' ? cut + 1 : cut);
 }
 
+/* What the arrows point at stands on the line about it: a tab w wide around cx from `top` down to
+ * the line, which runs along the row. */
+static void tab_on_line(gfx *g, const SDL_Rect *in, int cx, int w, int top, int line)
+{
+    const uint32_t c = theme_dark.focus;
+    gfx_rect(g, cx - w / 2, top, w, line - top, SC_ALPHA(c, 26));
+    gfx_rect(g, cx - w / 2, top, w, 3, c);
+    gfx_rect(g, cx - w / 2, top, 3, line - top, c);
+    gfx_rect(g, cx + w / 2 - 3, top, 3, line - top, c);
+    gfx_rect(g, in->x, line - 3, cx - w / 2 + 3 - in->x, 3, c);
+    gfx_rect(g, cx + w / 2 - 3, line - 3, in->x + in->w - cx - w / 2 + 3, 3, c);
+}
+
+/* ---- The song -------------------------------------------------------------------------- */
+
+static const char *song_name(const overlay_view *v)
+{
+    return v->songs->name[0] ? v->songs->name : v->songs->on && v->songs->loose ? "not saved" : "new song";
+}
+
+/* Name, what is in it, and what can be done with it: the chosen thing stands on the line that
+ * explains it. */
+static void tall_song(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in)
+{
+    const theme *th = &theme_dark;
+    const file_state state = session_state(v->songs);
+    const sc_song *s = v->want;
+    char key[SC_SYMBOL_MAX], style[32], line[96], bars[32];
+    heading(g, ROW_SONG, in->x, in->y + 9, in->x + in->w, session_word(state));
+
+    const int air = in->h > 260 ? (in->h - 236) / 3 : 0, y = in->y + 34 + air;
+    text_cut(g, FONT_UI_L, in->x, y, in->w, th->ink, song_name(v));
+    chord_key_name((chord_key){ s->key_root, s->key_mode }, key);
+    style_name(v->style, style, sizeof style);
+    snprintf(line, sizeof line, "%s %s   %d BPM   %s", key, chord_mode_name(s->key_mode), (int)(s->tempo_bpm + 0.5f), style);
+    gfx_text(g, FONT_UI_M, in->x, y + 40, th->ink, line);
+    bars_text(chord_loop_16ths(s->chords, s->chord_count), bars, sizeof bars);
+    snprintf(line, sizeof line, "%d %s in %s", s->chord_count, s->chord_count == 1 ? "chord" : "chords", bars);
+    gfx_text(g, FONT_UI_M, in->x, y + 60, th->sec, s->chord_count ? line : "no chords yet");
+
+    const int top = y + 92 + air, foot = top + 40;
+    int x, wide;
+    for (int i = 0; i < SONG_ACTS; ++i) {
+        song_act_place(i, in->w, &x, &wide);
+        gfx_text_center(g, FONT_UI_M, in->x + x + wide / 2, top + 12, i == p->act ? th->ink : th->sec, song_act_name(i));
+    }
+    song_act_place(p->act, in->w, &x, &wide);
+    tab_on_line(g, in, in->x + x + wide / 2, wide, top, foot);
+    gfx_rect(g, in->x, foot, in->w, 52, SC_ALPHA(th->focus, 26));
+    keys_draw(g, 1u << BTN_SOUTH, in->x + 12, foot + 12, 28, th->focus, th->sec);
+    gfx_text(g, FONT_UI_M, in->x + 54, foot + 17, th->ink, song_act_about(p->act));
+}
+
 static void chip_label(gfx *g, const overlay_view *v, const SDL_Rect *in, int engine, int dx)
 {
     const theme *th = &theme_dark;
@@ -482,8 +519,37 @@ static void tall_chip(gfx *g, const picker *p, const overlay_view *v, const SDL_
     chip_label(g, v, in, p->cart.to, b);
     SDL_Rect q = chip_window(in);
     const int engines = SC_ENGINE_COUNT;
-    snprintf(buf, sizeof buf, "%d OF %d", p->cart.to + 1, engines);
+    snprintf(buf, sizeof buf, "%d OF %d", chip_place(p->cart.to) + 1, engines);
     heading(g, ROW_CHIP, q.x + q.w + 24, in->y + 9, in->x + in->w - 14, buf);
+}
+
+/* What slides on a line is cut at the ends of its room (picker.h), x0 being where the line begins. While it
+ * stands still there is nothing to cut. */
+typedef struct slide_cut { SDL_Rect was; int on, was_on; } slide_cut;
+static slide_cut cut_begin(gfx *g, int dx, slide_room room, int x0, int y, int h)
+{
+    slide_cut c = { g->clip, dx != 0, g->clip_on };
+    SDL_Rect r = { x0 + room.from, y, room.to - room.from, h };
+    if (c.on) {
+        if (c.was_on && !SDL_IntersectRect(&c.was, &r, &r))
+            r.w = r.h = 0;
+        gfx_clip(g, &r);
+    }
+    return c;
+}
+
+static void cut_end(gfx *g, const slide_cut *c)
+{
+    if (c->on)
+        gfx_clip(g, c->was_on ? &c->was : NULL);
+}
+
+/* A button and what it does, on a card. Returns the width. */
+static int card_key(gfx *g, int button, const char *word, int x, int y, int lit)
+{
+    const theme *th = &theme_dark;
+    const int k = keys_draw(g, 1u << button, x, y, KEYS_S, lit ? th->focus : th->sec, th->sec) + 5;
+    return k + gfx_text(g, FONT_UI_M, x + k, y, lit ? th->ink : th->sec, word);
 }
 
 static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in, int front)
@@ -503,13 +569,13 @@ static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL
         style_name(style, name, sizeof name);
         big_name(g, x + (k ? b : a), cy - 44, right - x, landed(th->ink, style == v->style_heard, v->playing), name);
     }
-    if (p->crate.to >= 0)
-        snprintf(buf, sizeof buf, "%d OF %d", p->crate.to + 1, sc_style_count());
-    else
-        snprintf(buf, sizeof buf, "OF %d", sc_style_count());
+    place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
     heading(g, ROW_STYLE, x, in->y + 9, right, buf);
     if (v->playing && p->crate.to != v->style_heard) {
         gfx_text(g, FONT_UI_M, x, cy + 44, th->focus, "FROM THE NEXT BAR");
+    } else if (p->crate.to < 0) { /* nothing is pressed into the record */
+        snprintf(buf, sizeof buf, "%d styles to pick from", sc_style_count());
+        gfx_text(g, FONT_UI_M, x, cy + 44, th->ink, buf);
     } else { /* what the three rings are */
         const sleeve_colours *pal = sleeve_of(p->crate.to);
         static const char *const part[3] = { "kick", "snare", "hats" };
@@ -520,34 +586,69 @@ static void tall_style(gfx *g, const picker *p, const overlay_view *v, const SDL
             pen += gfx_text(g, FONT_UI_M, pen, cy + 44, th->ink, part[i]) + 14;
         }
     }
+    /* how much it plays */
+    const int d = v->density < 0 ? 0 : v->density > 2 ? 2 : v->density;
+    pips(g, x, cy + 73, 10, d, landed(th->ink, d == v->density_heard, v->playing), th->sec);
+    gfx_text(g, FONT_UI_M, x + 54, cy + 68, landed(th->ink, d == v->density_heard, v->playing), density_name[d]);
+    a = x + card_key(g, BTN_NORTH, "calmer", x, cy + 91, d > 0) + 14;
+    card_key(g, BTN_SOUTH, "busier", a, cy + 91, d < 2);
 }
 
-static void tall_busy(gfx *g, const overlay_view *v, const SDL_Rect *in, int front)
+/* The chords by name, the one that sounds lit; what they are called; which style's they are and why. */
+static void tall_chords(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect *in)
 {
-    static const char *const say[3] = { "fewer notes", "the usual", "more notes" };
     const theme *th = &theme_dark;
-    if (front)
-        heading(g, ROW_BUSY, in->x, in->y + 9, in->x + in->w,
-                v->playing && v->density != v->density_heard ? "FROM THE NEXT BAR" : "HOW MUCH THE BAND PLAYS");
-    for (int d = 0; d < 3; ++d) {
-        int sel = d == v->density;
-        SDL_Rect q = busy_panel(in, d);
-        int cx = q.x + q.w / 2;
-        if (!front) {
-            uint32_t c = material_of(v->engine)->accent;
-            gfx_rect(g, q.x, q.y, q.w, q.h, sel ? material_mix(c, SC_RGB(0x08090C), 0.78) : SC_ALPHA(0x000000, 120));
-            if (sel)
-                gfx_rect_outline(g, q.x, q.y, q.w, q.h, 3, th->ink);
-            else /* the chosen one's flower is the living one */
-                stage_draw_density(g, v->engine, (float)cx, (float)(q.y + 70 + (q.h - 96) / 2),
-                                   0.9f * busy_scale(&q), d, v->model->cur.hue);
-            continue;
-        }
-        if (!sel)
-            gfx_rect(g, q.x, q.y, q.w, q.h, SC_ALPHA(0x08090C, 110));
-        gfx_text_center(g, FONT_UI_L, cx, q.y + 5, sel ? th->ink : th->sec, density_name[d]);
-        pips(g, cx - 28, q.y + 46, 14, d, sel ? th->focus : th->sec, th->sec);
-        gfx_text_center(g, FONT_UI_M, cx, q.y + q.h - 25, sel ? th->ink : th->sec, say[d]);
+    const flip_words *f = v->words;
+    const int right = in->x + in->w, foot = in->y + in->h - FLIP_FOOT, wait = v->chords_wait;
+    const char *note = style_prog_note(f->source), *rest = note;
+    char bars[32] = "", from[40], style[32], part[200];
+    sc_style_prog own;
+    flip_spots s;
+    int a, b, notes = 0;
+    heading(g, ROW_CHORDS, in->x, in->y + 9, right, f->count);
+    (void)slide(&p->chords, v, SLIDE_SPAN, &a, &b);
+
+    if (v->chords->now.count) {
+        bars_text(chord_edit_bars16(v->chords), bars, sizeof bars);
+        gfx_text_right(g, FONT_UI_M, right, in->y + FLIP_NAME_Y, wait ? th->focus : th->ink, wait ? "FROM THE NEXT BAR" : bars);
+    }
+    const int right_w = wait || bars[0] ? font_measure(FONT_UI_M, wait ? "FROM THE NEXT BAR" : bars) : 0;
+    slide_cut cut = cut_begin(g, b, flip_name_room(in->w, right_w), in->x, in->y + FLIP_NAME_Y - 4, 26);
+    const int name_w = text_cut(g, FONT_UI_M, in->x + b, in->y + FLIP_NAME_Y,
+                                in->w - font_measure(FONT_UI_M, "FROM THE NEXT BAR") - 14, th->ink, f->name);
+    if (sc_style_prog_info(f->source, &own) && own.style != v->style) {
+        style_name(own.style, style, sizeof style);
+        snprintf(from, sizeof from, "from %s", style);
+        const int room = flip_from_room(in->w, name_w, right_w);
+        if (room)
+            text_cut(g, FONT_UI_M, in->x + b + name_w + FLIP_FROM_GAP, in->y + FLIP_NAME_Y, room, th->sec, from);
+    }
+    cut_end(g, &cut);
+
+    for (; rest && *rest && notes < FLIP_NOTE_LINES; ++notes)
+        for (rest += font_line(FONT_UI_M, rest, in->w); *rest == ' '; ++rest) {}
+    flip_spots_make(&s, v->chords, in->w, flip_chords_h(in->h, notes));
+    cut = cut_begin(g, b, (slide_room){ 0, in->w }, in->x, in->y, in->h);
+    for (int i = 0; i < s.count; ++i) {
+        const int cx = in->x + b + s.x[i], cy = in->y + FLIP_CHORDS_Y + s.y[i], on = i == v->sounding && !wait;
+        if (s.x[i] < 0)
+            break;
+        if (on)
+            gfx_rect(g, cx - 5, cy, font_measure(s.face, s.name[i]) + 10, s.line_h - 2, th->focus);
+        gfx_text(g, s.face, cx, cy + (s.face == FONT_UI_L ? -2 : 1), on ? th->label_ink : landed(th->ink, !wait, v->playing), s.name[i]);
+    }
+    cut_end(g, &cut);
+
+    int y = foot - 4 - notes * FLIP_NOTE_LINE;
+    for (int i = 0; i < notes; ++i, y += FLIP_NOTE_LINE) {
+        note = font_line_take(FONT_UI_M, note, in->w, part, sizeof part);
+        gfx_text(g, FONT_UI_M, in->x, y, th->sec, part);
+    }
+    gfx_text(g, FONT_UI_M, in->x, foot, v->following ? th->sec : th->focus,
+             !v->chords->now.count ? "write some, or flip to the style's" : v->following ? "go along with the style" : "stay with any style");
+    if (chord_flipped(v->chords)) {
+        const char *word = "as before";
+        card_key(g, BTN_WEST, word, right - KEYS_S - 5 - font_measure(FONT_UI_M, word), foot, 1);
     }
 }
 
@@ -571,34 +672,22 @@ static void chair(gfx *g, const overlay_view *v, int i, int cx, int feet, int si
                       muted, hit);
 }
 
-/* What the arrows point at stands on the line about it: a tab w wide around cx from `top` down to
- * the line, which runs along the row. */
-static void tab_on_line(gfx *g, const SDL_Rect *in, int cx, int w, int top, int line)
-{
-    const uint32_t c = theme_dark.focus;
-    gfx_rect(g, cx - w / 2, top, w, line - top, SC_ALPHA(c, 26));
-    gfx_rect(g, cx - w / 2, top, w, 3, c);
-    gfx_rect(g, cx - w / 2, top, 3, line - top, c);
-    gfx_rect(g, cx + w / 2 - 3, top, 3, line - top, c);
-    gfx_rect(g, in->x, line - 3, cx - w / 2 + 3 - in->x, 3, c);
-    gfx_rect(g, cx + w / 2 - 3, line - 3, in->x + in->w - cx - w / 2 + 3, 3, c);
-}
-
 /* One of the two lines about the chosen chair: its name, its button, and a value that slides
- * sideways when it is changed. Returns where the value ends. */
+ * sideways in its room when it is changed. */
 #define LINE_H   58
-#define VALUE_AT 126
-static int player_line(gfx *g, const overlay_view *v, const SDL_Rect *r, const char *name,
-                       uint32_t buttons, const label_slide *s, const char *value, int dy, uint32_t ink)
+#define VALUE_AT PLAYER_VALUE_X
+static void player_line(gfx *g, const overlay_view *v, const SDL_Rect *r, const char *name, uint32_t buttons,
+                        const label_slide *s, slide_room room, const char *value, int dy, uint32_t ink)
 {
     const theme *th = &theme_dark;
     int a, b;
-    (void)slide(s, v, 40.0, &a, &b);
+    (void)slide(s, v, SLIDE_SPAN, &a, &b);
     gfx_rect(g, r->x, r->y, r->w, r->h, SC_ALPHA(th->focus, 26));
     gfx_text(g, FONT_UI_M, r->x + 10, r->y + r->h / 2 - 9, th->focus, name);
-    keys_draw(g, buttons, r->x + 86, r->y + r->h / 2 - 14, 28, th->focus, th->sec);
-    return r->x + VALUE_AT + b +
-           gfx_text(g, FONT_UI_L, r->x + VALUE_AT + b, r->y + dy, ink, value);
+    keys_draw(g, buttons, r->x + PLAYER_KEYS_X, r->y + r->h / 2 - 14, 28, th->focus, th->sec);
+    const slide_cut cut = cut_begin(g, b, room, r->x, r->y, r->h);
+    gfx_text(g, FONT_UI_L, r->x + VALUE_AT + b, r->y + dy, ink, value);
+    cut_end(g, &cut);
 }
 
 /* The sound: its name and the family as dots, the style's own with a frame; below, which family
@@ -615,8 +704,8 @@ static void player_sound(gfx *g, const picker *p, const overlay_view *v, const S
     shelf_make(&sh, s->patch.engine, s->role, v->style);
     const int at = shelf_find(&sh, voice), f = shelf_family(&sh, at);
     const int from = sh.start[f], n = sh.start[f + 1] - from;
-    (void)player_line(g, v, r, "SOUND", 1u << BTN_WEST, &p->sound, name ? name : "", 3,
-                      landed(th->ink, !waiting, v->playing));
+    player_line(g, v, r, "SOUND", 1u << BTN_WEST, &p->sound, player_sound_room(r->w, n), name ? name : "", 3,
+                landed(th->ink, !waiting, v->playing));
 
     int x = r->x + VALUE_AT;
     if (sh.families > 1)
@@ -698,11 +787,11 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
     }
 
     /* who: the one before and the one after beside it, with the button that brings them */
-    (void)player_line(g, v, &who, "WHO", (1u << BTN_NORTH) | (1u << BTN_SOUTH), &p->who,
-                      role_name(role), 10, landed(th->ink, role == sits(v->heard, seat), v->playing));
+    player_line(g, v, &who, "WHO", (1u << BTN_NORTH) | (1u << BTN_SOUTH), &p->who, player_who_room(who.w),
+                role_name(role), 10, landed(th->ink, role == sits(v->heard, seat), v->playing));
     for (int k = -1; k <= 1; k += 2) {
         const char *name = role_name(picker_next_role(role, home, k));
-        int cx = who.x + who.w - (k < 0 ? 208 : 100), cy = who.y + 21;
+        int cx = who.x + who.w - (k < 0 ? PLAYER_NEXT_W : 100), cy = who.y + 21;
         keys_draw(g, 1u << (k < 0 ? BTN_NORTH : BTN_SOUTH), cx, cy - 1, KEYS_S, th->focus, th->sec);
         gfx_text(g, FONT_UI_M, cx + KEYS_S + 5, cy - 1, th->sec, name);
     }
@@ -717,9 +806,6 @@ static void tall_players(gfx *g, const picker *p, const overlay_view *v, const S
 
 /* ---- Effects -------------------------------------------------------------------------- */
 
-static const char *const fx_name[FX_COUNT] = { "SPACE", "TONE" };
-static const char *const fx_about[FX_COUNT] = { "echo and a room", "filter and drive" };
-
 /* The style's mark: what it asks for stands above it. */
 static void fx_caret(gfx *g, int cx, int y, int rows, uint32_t c)
 {
@@ -727,11 +813,19 @@ static void fx_caret(gfx *g, int cx, int y, int rows, uint32_t c)
         gfx_rect(g, cx - 1 - 2 * i, y + 2 * i, 2 + 4 * i, 2, c);
 }
 
+/* The switch: a frame with a knob at one end or the other, w x h. on -1: nobody has a use for it. */
+static void fx_switch(gfx *g, int x, int y, int w, int h, int on, uint32_t c)
+{
+    gfx_rect_outline(g, x, y, w, h, 2, on > 0 ? c : theme_dark.sec);
+    if (on >= 0)
+        gfx_rect(g, on ? x + w / 2 : x + 4, y + 4, w / 2 - 4, h - 8, on ? c : theme_dark.sec);
+}
+
 static void strip_effects(gfx *g, const overlay_view *v, const SDL_Rect *r, int cy)
 {
     const theme *th = &theme_dark;
     for (int e = 0; e < FX_COUNT; ++e) {
-        const int x = r->x + fx_strip_x(v->w, e), n = fx_step_of(fx_now(v->want, e));
+        const int x = r->x + fx_strip_x(v->w, e), n = fx_heard(v->want, v->melody, e) ? fx_step_of(fx_now(v->want, e)) : 0;
         const int home = fx_step_of(fx_home(v->want, e));
         fx_art_small(g, v->engine, e, n > 0, x, cy - 14);
         gfx_rect(g, x + 34, cy, 4, 2, n ? th->sec : th->ink);
@@ -740,8 +834,12 @@ static void strip_effects(gfx *g, const overlay_view *v, const SDL_Rect *r, int 
                 gfx_rect(g, x + 41 + 11 * i, cy - 5, 8, 8, th->ink);
             else
                 gfx_rect_outline(g, x + 41 + 11 * i, cy - 5, 8, 8, 2, th->sec);
-        fx_caret(g, home ? x + 45 + 11 * (home - 1) : x + 36, cy + 6, 2, th->focus);
+        if (fx_heard(v->want, v->melody, e))
+            fx_caret(g, home ? x + 45 + 11 * (home - 1) : x + 36, cy + 6, 2, th->focus);
     }
+    const int x = r->x + fx_strip_x(v->w, FX_HARD), can = fx_heard(v->want, v->melody, FX_HARD), on = can && v->want->hardware;
+    fx_art_small(g, v->engine, FX_HARD, on, x, cy - 14);
+    fx_switch(g, x + 41, cy - 8, 36, 16, can ? on : -1, th->ink);
 }
 
 /* One effect: picture, name, amount and the style's mark. */
@@ -750,8 +848,10 @@ static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_R
 {
     const theme *th = &theme_dark;
     const int sel = e == p->fx, x = in->x + at->panel_x[e], y = in->y;
-    const int now = fx_now(v->want, e), was = fx_now(v->heard, e), n = fx_step_of(now), heard = fx_step_of(was);
-    const int wait = v->playing && now != was, side = FX_UNITS * at->unit;
+    const int knob = e == FX_HARD, can = fx_heard(v->want, v->melody, e); /* what cannot be heard waits, dim */
+    const int n = knob ? can && v->want->hardware : fx_step_of(fx_now(v->want, e));
+    const int heard = knob ? n : fx_step_of(fx_now(v->heard, e));
+    const int wait = v->playing && fx_waits(v->want, v->melody, v->heard, v->melody_heard, e), side = FX_UNITS * at->unit;
     const int fresh = sel && v->now - p->t_amount < T_S, stop = sel && v->now - p->t_end < T_S;
     fx_pose pose;
     fx_pose_rest(&pose);
@@ -760,20 +860,25 @@ static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_R
         const double hit = chords < 0 ? 0.0 : stage_hit(v->now, v->model->t_seat[chords], v->beat_ms);
         fx_pose_at(&pose, v->step, v->beat_ms, hit, v->motion == MOTION_CALM);
     }
-    fx_art_draw(g, v->engine, e, n, x + at->picture_x, y + at->picture_y, at->unit, &pose,
+    fx_art_draw(g, v->engine, e, can ? n : 0, hard_all(v->want, v->melody), x + at->picture_x, y + at->picture_y, at->unit, &pose,
                 v->degrade && !sel);
     if (wait && !fresh) /* at 60 % until it is heard */
         gfx_rect(g, x + at->picture_x, y + at->picture_y, side, side, SC_ALPHA(0x08090C, 102));
-    gfx_text_center(g, FONT_UI_M, x + at->panel_w / 2, y + at->name_y, sel ? th->ink : th->sec, fx_name[e]);
+    gfx_text_center(g, FONT_UI_M, x + at->panel_w / 2, y + at->name_y, sel ? th->ink : th->sec, fx_name(e));
 
     const int px = x + at->pips_x, py = y + at->pips_y;
+    if (knob) {
+        fx_switch(g, x + at->panel_w / 2 - 26, py - 2, 52, 18, can ? n : -1,
+                  fresh ? th->flash : wait ? SC_ALPHA(th->ink, 153) : th->ink);
+        return;
+    }
     gfx_rect(g, x + at->zero_x, py + 9, 6, 2, n == 0 && !stop ? th->ink : th->sec);
     for (int i = 0; i < FX_STEPS; ++i) {
         const int cx = px + FX_PIP_PITCH * i;
         const int on = i < n, moving = i < n ? i >= heard : i < heard; /* picked, or on its way out */
         if (on && fresh && p->fx_dir > 0 && i == n - 1)
             gfx_rect(g, cx, py, FX_PIP, FX_PIP, th->flash);
-        else if (on && stop && i == n - 1)
+        else if (on && (!can || (stop && i == n - 1)))
             gfx_rect(g, cx, py, FX_PIP, FX_PIP, th->sec);
         else if (on || (wait && moving))
             gfx_rect(g, cx, py, FX_PIP, FX_PIP, wait && moving ? SC_ALPHA(th->ink, on ? 153 : 90) : th->ink);
@@ -781,7 +886,8 @@ static void fx_panel(gfx *g, const picker *p, const overlay_view *v, const SDL_R
             gfx_rect_outline(g, cx, py, FX_PIP, FX_PIP, 2, th->sec);
     }
     const int home = fx_step_of(fx_home(v->want, e));
-    fx_caret(g, home ? px + FX_PIP_PITCH * (home - 1) + FX_PIP / 2 : x + at->zero_x + 3, py + 14, 3, th->focus);
+    if (can)
+        fx_caret(g, home ? px + FX_PIP_PITCH * (home - 1) + FX_PIP / 2 : x + at->zero_x + 3, py + 14, 3, th->focus);
 }
 
 /* The effects side by side, the chosen one standing on the line about it. */
@@ -791,29 +897,34 @@ static void tall_effects(gfx *g, const picker *p, const overlay_view *v, const S
     picker_box settled[ROW_COUNT]; /* the pictures do not grow with the row, it uncovers them */
     fx_places at;
     picker_layout(p, v->w, v->h, v->now, 1, settled);
-    fx_layout(in->w, settled[ROW_EFFECTS].h - 6, FX_COUNT, &at);
-    const int e = p->fx, now = fx_now(v->want, e), wait = v->playing && now != fx_now(v->heard, e);
-    const int n = fx_step_of(now), set = (int)((v->fx_set >> e) & 1u), y = in->y + at.line_y;
+    fx_layout(in->w, settled[ROW_EFFECTS].h - 6, FX_STOPS, &at);
+    const int e = p->fx, knob = e == FX_HARD, can = fx_heard(v->want, v->melody, e);
+    const int wait = v->playing && fx_waits(v->want, v->melody, v->heard, v->melody_heard, e);
+    const int n = knob ? v->want->hardware != 0 : fx_step_of(fx_now(v->want, e)), most = knob ? 1 : FX_STEPS;
+    const int set = !knob && can && ((v->fx_set >> e) & 1u), y = in->y + at.line_y;
+    const int less = can && n > 0, more = can && n < most;
     int a, b;
 
     gfx_text(g, FONT_UI_M, in->x, in->y + 9, th->focus, row_name[ROW_EFFECTS]);
     gfx_text_right(g, FONT_UI_M, in->x + in->w, in->y + 9, wait ? th->focus : th->ink,
-                   wait ? "FROM THE NEXT BAR" : fx_about[e]);
+                   wait ? "FROM THE NEXT BAR" : fx_about(v->want, v->melody, e));
     tab_on_line(g, in, in->x + at.panel_x[e] + at.panel_w / 2, at.panel_w, in->y + at.panel_y, y);
-    for (int i = 0; i < FX_COUNT; ++i)
+    for (int i = 0; i < FX_STOPS; ++i)
         fx_panel(g, p, v, in, &at, i);
 
     gfx_rect(g, in->x, y, in->w, FX_LINE_H, SC_ALPHA(th->focus, 26));
-    (void)slide(&p->amount, v, 40.0, &a, &b);
-    gfx_text(g, FONT_UI_L, in->x + 10 + b, y + 3, landed(th->ink, !wait, v->playing), fx_word(n));
+    const int kx = in->x + in->w - 174; /* the way the pips grow: less, then more */
+    (void)slide(&p->amount, v, SLIDE_SPAN, &a, &b);
+    const slide_cut cut = cut_begin(g, b, slide_room_make(0, kx - in->x), in->x, y, FX_LINE_H);
+    gfx_text(g, FONT_UI_L, in->x + 10 + b, y + 3, can ? landed(th->ink, !wait, v->playing) : th->sec,
+             !can ? knob ? "NOT HERE" : "NOT HEARD" : knob ? n ? "ON" : "OFF" : fx_word(n));
+    cut_end(g, &cut);
     gfx_text(g, FONT_UI_M, in->x + 10, y + 37, set ? th->focus : th->sec,
-             set ? "stays as you set it" : v->style < 0 ? "nobody has set it" : "goes along with the style");
-    /* the way the pips grow: less, then more */
-    const int kx = in->x + in->w - 174;
-    keys_draw(g, 1u << BTN_NORTH, kx, y + 8, KEYS_S, n ? th->focus : th->sec, th->sec);
-    gfx_text(g, FONT_UI_M, kx + 21, y + 8, n ? th->ink : th->sec, "less");
-    keys_draw(g, 1u << BTN_SOUTH, kx + 80, y + 8, KEYS_S, n < FX_STEPS ? th->focus : th->sec, th->sec);
-    gfx_text(g, FONT_UI_M, kx + 101, y + 8, n < FX_STEPS ? th->ink : th->sec, "more");
+             fx_state(v->want, v->melody, e, set, v->style));
+    keys_draw(g, 1u << BTN_NORTH, kx, y + 8, KEYS_S, less ? th->focus : th->sec, th->sec);
+    gfx_text(g, FONT_UI_M, kx + 21, y + 8, less ? th->ink : th->sec, knob ? "off" : "less");
+    keys_draw(g, 1u << BTN_SOUTH, kx + 80, y + 8, KEYS_S, more ? th->focus : th->sec, th->sec);
+    gfx_text(g, FONT_UI_M, kx + 101, y + 8, more ? th->ink : th->sec, knob ? "on" : "more");
     if (set) {
         keys_draw(g, 1u << BTN_WEST, kx, y + 37, KEYS_S, th->focus, th->sec);
         gfx_text(g, FONT_UI_M, kx + 21, y + 37, th->ink, "as the style");
@@ -829,29 +940,49 @@ static void strip(gfx *g, const picker *p, const overlay_view *v, int row, const
     char buf[32];
     gfx_text(g, FONT_UI_M, r->x + LABEL_X, cy - 10, th->ink, row_name[row]);
     switch (row) {
+    case ROW_SONG: {
+        const char *state = session_word(session_state(v->songs));
+        gfx_rect_outline(g, ax - 13, cy - 11, 26, 22, 2, th->sec); /* a cartridge on its side */
+        gfx_rect(g, ax - 8, cy - 6, 16, 7, th->ink);
+        text_cut(g, FONT_UI_L, vx, cy - 19, right - vx - 12 - font_measure(FONT_UI_M, state), th->ink, song_name(v));
+        gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, state);
+        break;
+    }
     case ROW_CHIP: {
         const int engines = SC_ENGINE_COUNT;
-        stage_draw_emblem(g, p->cart.to, (float)ax, (float)cy, 19.0f, 0.39f);
+        stage_draw_emblem(g, p->cart.to, (float)ax, (float)cy, 17.0f, 0.35f);
         if (is_smooth(p->cart.to))
             gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, sc_engine_label((uint8_t)p->cart.to));
         else
             material_name(g, material_of(p->cart.to), 4, vx, cy - 14, th->ink, sc_engine_label((uint8_t)p->cart.to));
-        snprintf(buf, sizeof buf, "%d OF %d", p->cart.to + 1, engines);
+        snprintf(buf, sizeof buf, "%d OF %d", chip_place(p->cart.to) + 1, engines);
         gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
         break;
     }
     case ROW_STYLE:
-        record(g, v, p->crate.to, (float)ax, (float)cy, 19.0f, 1);
+        record(g, v, p->crate.to, (float)ax, (float)cy, 17.0f, 1);
         style_name(p->crate.to, buf, sizeof buf);
-        gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
-        snprintf(buf, sizeof buf, "%d OF %d", p->crate.to + 1, sc_style_count());
-        if (p->crate.to >= 0)
-            gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
+        if (vx + font_measure(FONT_UI_L, buf) <= right - 154) /* clear of the busy marks */
+            gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, buf);
+        else
+            gfx_text(g, FONT_UI_M, vx, cy - 10, th->ink, buf);
+        place_text(p->crate.to, sc_style_count(), buf, sizeof buf);
+        gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, buf);
+        pips(g, right - 144, cy - 5, 10, v->density, th->ink, th->sec); /* left of the widest count */
         break;
-    case ROW_BUSY:
-        pips(g, ax - 17, cy - 5, 10, v->density, th->ink, th->sec);
-        gfx_text(g, FONT_UI_L, vx, cy - 19, th->ink, density_name[v->density < 0 ? 0 : v->density > 2 ? 2 : v->density]);
+    case ROW_CHORDS: {
+        const flip_words *f = v->words;
+        char syms[96];
+        for (int i = 0; i < 4; ++i) /* four pads, one of them pressed */
+            gfx_rect(g, ax - 11 + 12 * (i & 1), cy - 11 + 12 * (i >> 1), 10, 10, i ? th->sec : th->ink);
+        gfx_text_right(g, FONT_UI_M, right, cy - 10, th->ink, f->count);
+        const int end = right - (f->count[0] ? font_measure(FONT_UI_M, f->count) + 14 : 0);
+        const int x = vx + text_cut(g, FONT_UI_M, vx, cy - 10, end - vx, th->ink, f->name) + 14;
+        chord_symbols(chord_edit_key(v->chords), v->chords->now.chord, v->chords->now.count, syms, sizeof syms);
+        if (end - x >= 60)
+            text_cut(g, FONT_UI_M, x, cy - 10, end - x, th->sec, syms);
         break;
+    }
     case ROW_EFFECTS:
         strip_effects(g, v, r, cy);
         break;
@@ -883,8 +1014,10 @@ static void tall(gfx *g, const picker *p, const overlay_view *v, const SDL_Rect 
         tall_chip(g, p, v, &in, front);
     else if (p->row == ROW_STYLE)
         tall_style(g, p, v, &in, front);
-    else if (p->row == ROW_BUSY)
-        tall_busy(g, v, &in, front);
+    else if (front && p->row == ROW_CHORDS)
+        tall_chords(g, p, v, &in);
+    else if (front && p->row == ROW_SONG)
+        tall_song(g, p, v, &in);
     else if (front && p->row == ROW_PLAYERS)
         tall_players(g, p, v, &in);
     else if (front)

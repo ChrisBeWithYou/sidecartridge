@@ -1,6 +1,8 @@
 /* Prints into a callback (file prints, sessions, one-shots) and their file names. Runs on the
  * caller's thread with an engine of its own; the audio path is the live print's. */
 #include "sc_internal.h"
+#include "sc_chord_model.h"
+#include "sc_fx.h"
 
 #include <math.h>
 #include <string.h>
@@ -8,6 +10,7 @@
 #define BLOCK        256u
 #define WARM_MS      4000   /* a wrapped start runs whole loops for at least this long */
 #define SHOT_FADE_MS 10
+#define NOTE_VELOCITY 52000u /* of single notes: what the application plays a melody at */
 #define DRUM_SLICE_S 2u
 #define SHOT_PEAK    0.6f   /* loudest sample of a one-shot set */
 #define SHOT_CEILING 0.94f /* no channel past this, just under the limiter's */
@@ -135,19 +138,151 @@ static int chord_shots(const sc_band_plan *plan, const sc_song *song, int seat,
     return n;
 }
 
-static int chord_bank(int chords) { return chords > 8 ? 16 : chords > 4 ? 8 : 4; }
+_Static_assert(SC_MAX_CHORDS <= 32, "every different chord needs a slice");
+static int chord_bank(int chords) { return chords > 16 ? 32 : chords > 8 ? 16 : chords > 4 ? 8 : 4; }
 
-/* A seat to play the kit on: the song's drums seat, or a default one with the band's engine. */
-static int kit_seat(sc_song *s)
+static bool single_notes(uint8_t kind) { return kind == SC_SHOTS_LEAD_NOTES || kind == SC_SHOTS_CHORD_NOTES; }
+
+/* The lowest note of this pitch class that a print of single notes starts on. */
+static int note_low(int pc) { return SC_SHOTS_NOTE_LOW + sc__mod12(pc - SC_SHOTS_NOTE_LOW); }
+
+/* The low tonic is a note to come to rest on. The other way to sixteen, the tonic an octave above the
+ * top one, would be a shrill note (91 to 102) after a leap. */
+#define LEAD_NOTES 16
+static void lead_notes(const sc_song *s, uint8_t pitch[LEAD_NOTES])
 {
-    int seat = -1;
+    const uint8_t *scale = sc__scale[s->key_mode < SC_MODE_COUNT ? s->key_mode : SC_MODE_MAJOR];
+    const int tonic = note_low(s->key_root);
+    pitch[0] = (uint8_t)(tonic - 12);
+    for (int i = 0; i < LEAD_NOTES - 1; ++i)
+        pitch[1 + i] = (uint8_t)(tonic + 12 * (i / 7) + scale[i % 7]);
+}
+
+/* Eight, so that two chords fill sixteen pads. */
+#define CHORD_NOTES 8
+typedef struct note_set { uint8_t slot, pitch[CHORD_NOTES]; } note_set;
+
+static void chord_notes(const sc_harmony_frame *f, uint8_t pitch[CHORD_NOTES])
+{
+    const unsigned stated = f->stated_mask & 0xFFFu;
+    unsigned added = (unsigned)(f->avail_mask | f->add_mask[SC_RICHNESS_LEVELS - 1]) & f->lead_mask & ~stated;
+    const int root = note_low(f->root_pc);
+    int n = 0;
+    for (int iv = 0; iv < 12; ++iv)
+        n += (int)(2u * ((stated >> iv) & 1u) + ((added >> iv) & 1u));
+    if (n < CHORD_NOTES)
+        added = f->lead_mask & ~stated;
+    n = 0;
+    for (int part = 0; part < 4; ++part) /* the last is for the root alone, over a thin chord in a dark scale */
+        for (int iv = 0; iv < 12 && n < CHORD_NOTES; ++iv)
+            if (((part == 1 ? added : stated) >> iv) & 1u)
+                pitch[n++] = (uint8_t)(root + iv + (part > 1 ? 12 * (part - 1) : 0));
+    while (n < CHORD_NOTES) /* no chord is a single tone, but nothing here depends on it */
+        pitch[n++] = (uint8_t)root;
+}
+
+/* The chords that differ in their notes, in song order. The song is compiled. */
+static int note_sets(const sc_song *s, note_set out[SC_MAX_CHORDS])
+{
+    int n = 0;
+    for (int i = 0; i < sc__song_chord_count(s); ++i) {
+        if (s->chords[i].length_16ths == 0)
+            continue;
+        bool fresh = true;
+        out[n].slot = (uint8_t)i;
+        chord_notes(&s->frames[i], out[n].pitch);
+        for (int k = 0; k < n && fresh; ++k)
+            fresh = memcmp(out[k].pitch, out[n].pitch, CHORD_NOTES) != 0;
+        n += fresh;
+    }
+    return n;
+}
+
+int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pitch[SC_SHOTS_NOTES_MAX],
+                   int *slot)
+{
+    if (!song || !pitch || !single_notes(kind))
+        return 0;
+    if (slot)
+        *slot = -1;
+    if (kind == SC_SHOTS_LEAD_NOTES) {
+        if (file == 0)
+            lead_notes(song, pitch);
+        return file == 0 ? LEAD_NOTES : 0;
+    }
+    note_set set[SC_MAX_CHORDS];
+    sc_song s = *song;
+    if (s.frames_sig != sc__song_frames_sig(&s))
+        sc_song_compile(&s);
+    if (file >= (uint32_t)note_sets(&s, set))
+        return 0;
+    memcpy(pitch, set[file].pitch, CHORD_NOTES);
+    if (slot)
+        *slot = set[file].slot;
+    return CHORD_NOTES;
+}
+
+/* ---- Effect sounds: a set of them, or one by its id */
+
+static bool effects(uint8_t kind) { return kind == SC_SHOTS_EFFECTS || kind == SC_SHOTS_TIMED || SC_VOICE_IS_FX(kind); }
+static bool in_bars(uint8_t kind) { return kind != SC_SHOTS_DRUMS && kind != SC_SHOTS_EFFECTS &&
+                                           (!SC_VOICE_IS_FX(kind) || SC_FX_TIMED(kind)); }
+static uint32_t effect_slices(uint8_t kind) { return kind == SC_SHOTS_EFFECTS ? 8u : kind == SC_SHOTS_TIMED ? 4u : 1u; }
+
+/* The effect in slice k; 0: it is silent, or the engine does not have it. */
+static uint8_t effect_in(uint8_t kind, uint8_t engine, uint32_t k)
+{
+    static const uint8_t brief[6] = { 0, 1, 2, 3, 6, 7 }; /* of the eight */
+    if (SC_VOICE_IS_FX(kind))
+        return sc_fx_name(engine, kind) ? kind : 0u;
+    if (kind == SC_SHOTS_TIMED)
+        return k < 2u ? sc__fx_of(engine, 4 + (int)k) : 0u;
+    return k < 6u ? sc__fx_of(engine, brief[k]) : 0u;
+}
+
+/* The notes a sparkle runs through, going up: the stated tones of the first chord from its root, and the root
+ * again. The song is compiled. */
+#define SPARKLE_LOW   72
+#define SPARKLE_NOTES 24 /* one every two frames of 60 Hz */
+static int sparkle_notes(const sc_song *s, uint8_t pitch[13])
+{
+    const uint8_t *scale = sc__scale[s->key_mode < SC_MODE_COUNT ? s->key_mode : SC_MODE_MAJOR];
+    unsigned mask = 1u | (1u << scale[2]) | (1u << scale[4]);
+    int root = s->key_root, n = 0;
+    for (int i = 0; i < sc__song_chord_count(s); ++i)
+        if (s->chords[i].length_16ths > 0) {
+            mask = s->frames[i].stated_mask & 0xFFFu;
+            root = s->frames[i].root_pc;
+            break;
+        }
+    root = SPARKLE_LOW + sc__mod12(root - SPARKLE_LOW);
+    for (int iv = 0; iv < 12; ++iv)
+        if ((mask >> iv) & 1u)
+            pitch[n++] = (uint8_t)(root + iv);
+    pitch[n++] = (uint8_t)(root + 12);
+    return n;
+}
+
+/* A seat to play the kit or the single notes on: the song's drums seat or the melody's, or a default one
+ * with the band's engine on the last free chair. The last of all gives way only when every one is taken,
+ * which happens to the kit and to an effect sound: the melody then has a seat of the song, but one of
+ * another role, and an effect sound is played on a lead seat only. */
+static int own_seat(sc_song *s, uint8_t kind)
+{
+    const uint8_t role = kind == SC_SHOTS_DRUMS ? SC_SEAT_DRUMS : SC_SEAT_LEAD;
+    int seat = role == SC_SEAT_LEAD ? sc_song_melody_seat(s) : -1;
+    if (effects(kind) && seat >= 0 && s->seats[seat].role != role)
+        seat = -1;
     for (int i = 0; i < SC_MAX_SEATS && seat < 0; ++i)
-        if (s->seats[i].role == SC_SEAT_DRUMS)
+        if (s->seats[i].role == role)
             seat = i;
     if (seat < 0) {
         const uint8_t engine = s->seats[0].patch.engine;
-        seat = SC_MAX_SEATS - 1;
-        sc_seat_default(&s->seats[seat], SC_SEAT_DRUMS);
+        for (seat = SC_MAX_SEATS - 1; seat > 0 && s->seats[seat].enabled; --seat)
+            ;
+        if (s->seats[seat].enabled)
+            seat = SC_MAX_SEATS - 1;
+        sc_seat_default(&s->seats[seat], role);
         s->seats[seat].patch.engine = engine;
     }
     return seat;
@@ -160,14 +295,21 @@ static int kit_seat(sc_song *s)
 static int shots_song(const sc_song *song, uint8_t kind, sc_song *s)
 {
     *s = *song;
-    const int seat = kind == SC_SHOTS_DRUMS ? kit_seat(s) : sc_song_find_seat(s, SC_SEAT_CHORDS);
+    const int seat = kind == SC_SHOTS_CHORDS ? sc_song_find_seat(s, SC_SEAT_CHORDS)
+                                             : own_seat(s, kind);
     if (seat < 0)
         return -1;
     s->seats[seat].enabled = 1;
-    if (kind == SC_SHOTS_DRUMS)
+    if (kind != SC_SHOTS_CHORDS) /* the voicings of the chords depend on who is muted */
         s->seats[seat].muted = 0;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         s->seats[i].sweep = 0;
+    if (effects(kind)) { /* neutral, however the lead is set; and the blips of a sparkle may overlap */
+        s->seats[seat].voice_cap = 0;
+        s->seats[seat].patch.macros[SC_MACRO_TONE] = 0.3f;
+        s->seats[seat].patch.macros[SC_MACRO_SHAPE] = 0.25f;
+        s->seats[seat].patch.macros[SC_MACRO_MOTION] = s->seats[seat].patch.macros[SC_MACRO_SPACE] = 0.0f;
+    }
     return seat;
 }
 
@@ -184,7 +326,7 @@ static int64_t shots_tail(const sc_song *made, int seat, uint32_t rate)
                                                        : sc__room_span(&s, mask, rate);
     if (sc__echo_config(&s, mask, rate, &echo) && sc__echo_span(&echo) > tail)
         tail = sc__echo_span(&echo);
-    if (sc__ens_voicing(&s.seats[seat]))
+    if (!sc__hardware(&s, seat) && sc__ens_voicing(&s.seats[seat]))
         tail += (int64_t)rate * SC_ENS_REACH_US / 1000000 + 1;
     return tail;
 }
@@ -192,33 +334,49 @@ static int64_t shots_tail(const sc_song *made, int seat, uint32_t rate)
 bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
                         sc_shots_plan *out)
 {
-    if (!song || !out || sample_rate == 0 || kind >= SC_SHOTS_COUNT)
+    if (!song || !out || sample_rate == 0 || (kind >= SC_SHOTS_COUNT && !SC_VOICE_IS_FX(kind)))
         return false;
     memset(out, 0, sizeof *out);
+    out->files = 1;
     sc_song made;
     const int player = shots_song(song, kind, &made);
     const int64_t tail = player < 0 ? 0 : shots_tail(&made, player, sample_rate);
-    if (kind == SC_SHOTS_DRUMS) {
-        out->slices = out->hits = DRUM_SLICES;
+    if (effects(kind)) {
+        out->slices = effect_slices(kind);
+        for (uint32_t k = 0; k < out->slices; ++k)
+            out->hits += effect_in(kind, made.seats[player].patch.engine, k) != 0;
+        if (out->hits == 0)
+            out->slices = 0;
+    }
+    if (!in_bars(kind)) {
+        if (kind == SC_SHOTS_DRUMS)
+            out->slices = out->hits = DRUM_SLICES;
         out->hit_frames = (uint64_t)sample_rate * DRUM_SLICE_S;
         out->slice_frames = out->hit_frames + (uint64_t)tail;
     } else {
         const int seat = sc_song_find_seat(song, SC_SEAT_CHORDS);
         sc_band_plan plan;
         sc_band_voicing v[SC_MAX_CHORDS];
+        note_set set[SC_MAX_CHORDS];
         sc_song s = *song;
         if (s.frames_sig != sc__song_frames_sig(&s))
             sc_song_compile(&s);
         int n = 0;
-        if (seat >= 0) {
+        if (effects(kind)) {
+            /* counted above */
+        } else if (kind == SC_SHOTS_LEAD_NOTES) {
+            out->slices = out->hits = LEAD_NOTES;
+        } else if (kind == SC_SHOTS_CHORD_NOTES) {
+            const uint32_t files = (uint32_t)note_sets(&s, set);
+            out->slices = out->hits = files * CHORD_NOTES;
+            out->files = files ? files : 1u;
+        } else if (seat >= 0) {
             sc_band_plan_build(&plan, &s);
             n = chord_shots(&plan, &s, seat, v);
         }
         if (n > 0) {
             const int bank = chord_bank(n);
-            out->slices = 16u;
-            if (bank < 16)
-                out->slices = 2u * (uint32_t)bank;
+            out->slices = (uint32_t)(bank < 16 ? 2 * bank : bank);
             out->hits = (uint32_t)(bank < 16 ? 2 * n : n);
         }
         const int64_t bar = sc__tick_frames(&s, sample_rate, SC_TICKS_PER_BAR);
@@ -232,19 +390,40 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
     return true;
 }
 
-static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length,
-                      int8_t place)
+static void push_shot_at(sc_engine *e, int64_t after, int seat, uint8_t pitch, uint16_t velocity, int64_t length,
+                         int8_t place)
 {
     sc_event ev;
     memset(&ev, 0, sizeof ev);
     ev.type = SC_EV_NOTE;
-    ev.frame = e->cursor;
-    ev.off_frame = length > 0 ? e->cursor + length : INT64_MAX;
+    ev.frame = e->cursor + after;
+    ev.off_frame = length > 0 ? ev.frame + length : INT64_MAX;
     ev.seat = (uint8_t)seat;
     ev.pitch = pitch;
     ev.velocity = velocity;
     ev.place = place;
     (void)sc_queue_push(&e->queue, &ev);
+}
+
+static void push_shot(sc_engine *e, int seat, uint8_t pitch, uint16_t velocity, int64_t length, int8_t place)
+{
+    push_shot_at(e, 0, seat, pitch, velocity, length, place);
+}
+
+/* An effect from the first frame of its slice. The sparkle is its patch 24 times, round and round the
+ * chord while it fades: fast enough to be heard as a shimmer. */
+static void push_effect(sc_engine *e, int seat, uint8_t id, int64_t bar)
+{
+    const sc_song *s = &e->songs[e->play_slot];
+    if (id != SC_FX_SPARKLE) {
+        push_shot(e, seat, sc__fx_pitch(id, s->key_root), NOTE_VELOCITY, SC_FX_TIMED(id) ? bar : 0, 0);
+        return;
+    }
+    uint8_t pitch[13];
+    const int n = sparkle_notes(s, pitch);
+    for (int k = 0; k < SPARKLE_NOTES; ++k)
+        push_shot_at(e, (2 * k * (int64_t)e->sample_rate + 30) / 60, seat, pitch[k % n],
+                     (uint16_t)(NOTE_VELOCITY - (uint32_t)k * (NOTE_VELOCITY - 6000u) / (SPARKLE_NOTES - 1u)), 0, 0);
 }
 
 /* How much of the side may stay when a set is made `gain` times as loud: its mono sum goes up to `peak`,
@@ -274,6 +453,13 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     sc_band_voicing chord[SC_MAX_CHORDS];
     const int chords = kind == SC_SHOTS_CHORDS
                            ? chord_shots(&e->gen.plan, &e->songs[e->play_slot], seat, chord) : 0;
+    note_set set[SC_MAX_CHORDS];
+    uint8_t scale[LEAD_NOTES];
+    uint32_t met[4] = { 0, 0, 0, 0 }; /* a bit per note measured */
+    if (kind == SC_SHOTS_CHORD_NOTES)
+        (void)note_sets(&e->songs[e->play_slot], set);
+    else if (kind == SC_SHOTS_LEAD_NOTES)
+        lead_notes(&e->songs[e->play_slot], scale);
     const uint32_t bank = (uint32_t)chord_bank(chords);
     const int64_t slice = (int64_t)plan.slice_frames, hit = (int64_t)plan.hit_frames;
     const int64_t fade = (int64_t)e->sample_rate * SHOT_FADE_MS / 1000;
@@ -285,7 +471,12 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
      * always were. A pass with them on then finds what is left of the peak, and the last one brings it
      * back up. The middle sets the gain, so a wide print is the mono one with a side added. Where that
      * would push a channel past the ceiling, the whole set is made narrower (room_for), so the limiter
-     * has nothing to do: first by the width the hits are mixed with, then for what tape and vinyl did. */
+     * has nothing to do: first by the width the hits are mixed with, then for what tape and vinyl did.
+     * Not in hardware mode: a chord wired to one speaker is all side, and would be drawn back to the
+     * centre where the band never had it. There the set is made quieter instead, by just what the louder
+     * channel needs, and nothing is narrowed. That holds for both gains: a limiter that narrows the hits on
+     * their way to tape and vinyl cannot be undone by the last one. */
+    const bool wired = sc__hardware(&s, seat);
     sc_song *const play = &e->songs[e->play_slot];
     const uint8_t tape = play->tape, vinyl = play->vinyl;
     const uint32_t rounds = tape || vinyl ? 3u : 2u;
@@ -295,27 +486,44 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
     for (uint32_t pass = 0; pass < rounds * plan.slices; ++pass) {
         const bool measuring = pass < (rounds - 1u) * plan.slices;
         const uint32_t k = pass % plan.slices;
+        if (wired && pass > 0 && k == 0)
+            peak = fmaxf(peak, loud * (SHOT_PEAK / SHOT_CEILING)); /* the gain puts `loud` at the ceiling */
         if (pass == plan.slices) {
             if (peak > 0.0f) {
                 *level = SHOT_TRIAL * SHOT_PEAK / peak;
-                width = room_for(peak, loud, SHOT_PEAK / peak);
+                width = wired ? 1.0f : room_for(peak, loud, SHOT_PEAK / peak);
             }
             play->tape = tape;
             play->vinyl = vinyl;
             peak = loud = 0.0f;
         } else if (pass == 2u * plan.slices && peak > 0.0f) {
             trim = SHOT_PEAK / peak;
-            keep = room_for(peak, loud, trim);
+            keep = wired ? 1.0f : room_for(peak, loud, trim);
         }
+        const uint8_t note = kind == SC_SHOTS_LEAD_NOTES ? scale[k]
+                             : kind == SC_SHOTS_CHORD_NOTES ? set[k / CHORD_NOTES].pitch[k % CHORD_NOTES] : 0;
+        if (pass < plan.slices && note) { /* without tape and record a note is the same in every slice */
+            if ((met[note / 32] >> (note % 32)) & 1u)
+                continue;
+            met[note / 32] |= 1u << (note % 32);
+        }
+        const uint8_t effect = effects(kind) ? effect_in(kind, play->seats[seat].patch.engine, k) : 0u;
         sc__engine_cut(e);
         e->slice.from = e->cursor;
         e->slice.len = (int32_t)slice;
         e->slice.number = k;
-        e->slice.turning = kind == SC_SHOTS_DRUMS || k % bank < (uint32_t)chords; /* a spare one is silent */
+        e->slice.turning = effects(kind) ? effect != 0
+                           : kind != SC_SHOTS_CHORDS || k % bank < (uint32_t)chords; /* a spare one is silent */
         e->slice.keep = width;
+        e->slice.effect = effect;
         sc__engine_snap_gains(e);
-        if (kind == SC_SHOTS_DRUMS) {
+        if (effects(kind)) {
+            if (effect)
+                push_effect(e, seat, effect, hit);
+        } else if (kind == SC_SHOTS_DRUMS) {
             push_shot(e, seat, k_drum_shot[k].id, k_drum_shot[k].velocity, 0, 0); /* a drum knows its place */
+        } else if (note) {
+            push_shot(e, seat, note, NOTE_VELOCITY, hit / 2, 0);
         } else if (k % bank < (uint32_t)chords) {
             const sc_band_voicing *v = &chord[k % bank];
             for (int i = 0; i < v->count; ++i) /* held three beats of the bar, or an 8th */
@@ -347,8 +555,15 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
                 }
             }
             at += n;
-            if (measuring)
+            if (measuring && at < slice)
                 continue;
+            if (measuring) {
+                if (sink(user, buf, 0))
+                    continue;
+                memset(&e->slice, 0, sizeof e->slice);
+                sc__engine_cut(e);
+                return 0;
+            }
             delivered += n;
             if (!sink(user, buf, n)) {
                 memset(&e->slice, 0, sizeof e->slice);
@@ -364,7 +579,7 @@ uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_pri
 
 /* ---- File names -------------------------------------------------------------------- */
 
-typedef struct text { char s[64]; int n; } text;
+typedef struct text { char s[96]; int n; } text;
 
 static void put(text *t, const char *s)
 {
@@ -397,7 +612,27 @@ static void put_word(text *t, const char *s, int max)
     }
 }
 
-static void name_fields(text *t, const sc_print_name *n, bool compact)
+/* A chord symbol as sc.h says it is written in names. */
+static void chord_word(text *t, const char *s)
+{
+    static const char *const flat[7] = { "Bb", "C", "Db", "Eb", "F", "Gb", "Ab" }; /* A# to G# */
+    t->n = 0;
+    t->s[0] = '\0';
+    for (int i = 0; s[i]; ++i) {
+        const char c = s[i];
+        const bool root = c >= 'A' && c <= 'G';
+        const bool plain = root || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+        const char one[2] = { plain ? c : c == '#' ? 's' : '-', '\0' };
+        if (root && s[i + 1] == '#')
+            put(t, flat[s[i++] - 'A']);
+        else if (plain || c == '#' || (c != ')' && t->n > 0 && t->s[t->n - 1] != '-'))
+            put(t, one);
+    }
+    while (t->n > 0 && t->s[t->n - 1] == '-')
+        t->s[--t->n] = '\0';
+}
+
+static void name_fields(text *t, const sc_print_name *n, const text *chord, bool compact)
 {
     static const char *const root[12] = { "C", "Db", "D", "Eb", "E", "F",
                                           "Gb", "G", "Ab", "A", "Bb", "B" };
@@ -420,9 +655,17 @@ static void name_fields(text *t, const sc_print_name *n, bool compact)
         put_num(t, n->slices % 1000u);
         put(t, "sl");
     }
+    if (n->hand)
+        put(t, "_hand");
     if (n->seat) {
         put(t, "_");
-        put_word(t, n->seat, 6);
+        put_word(t, n->seat, 7);
+    }
+    if (chord->n) {
+        put(t, n->place % 100u < 10u ? "_0" : "_");
+        put_num(t, n->place % 100u);
+        put(t, "-");
+        put(t, chord->s);
     }
     if (n->take >= 0) {
         put(t, compact ? "_t" : "_take");
@@ -432,11 +675,19 @@ static void name_fields(text *t, const sc_print_name *n, bool compact)
 
 int sc_print_name_make(char out[SC_PRINT_NAME_MAX], const sc_print_name *n)
 {
-    text t, all = { { 0 }, 0 };
+    text t, chord = { { 0 }, 0 }, all = { { 0 }, 0 };
     const char *style = n->style && n->style[0] ? n->style : "loop";
-    name_fields(&t, n, false);
+    if (n->chord)
+        chord_word(&chord, n->chord);
+    name_fields(&t, n, &chord, false);
     if ((int)strlen(style) + t.n > SC_PRINT_NAME_LEN)
-        name_fields(&t, n, true);
+        name_fields(&t, n, &chord, true);
+    const int over = t.n + 3 - SC_PRINT_NAME_LEN;
+    if (chord.n && over > 0) {
+        chord.n = chord.n - over > 1 ? chord.n - over : 1;
+        chord.s[chord.n] = '\0';
+        name_fields(&t, n, &chord, true);
+    }
     put_word(&all, style, SC_PRINT_NAME_LEN - t.n);
     put(&all, t.s);
     if (all.n > SC_PRINT_NAME_LEN) /* an unusually long seat word */

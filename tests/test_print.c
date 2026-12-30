@@ -14,7 +14,8 @@ static bool collect(void *user, const float *s, uint32_t n)
         b->x = realloc(b->x, b->cap * 2 * sizeof(float));
         if (!b->x) exit(2);
     }
-    memcpy(b->x + 2 * b->n, s, (size_t)n * 2 * sizeof(float));
+    if (n) /* one-shots first call without frames, when there is no buffer yet */
+        memcpy(b->x + 2 * b->n, s, (size_t)n * 2 * sizeof(float));
     b->n += n;
     return true;
 }
@@ -397,13 +398,21 @@ static void check_shots(uint8_t engine)
     for (uint8_t kind = 0; kind < SC_SHOTS_COUNT; ++kind) {
         sc_shots_plan q;
         CHECK(sc_shots_plan_make(&s, kind, 44100u, &q));
-        CHECK(q.slices == (kind == SC_SHOTS_DRUMS ? 16u : 8u) && q.frames == q.slices * q.slice_frames);
+        CHECK(q.slices == (kind == SC_SHOTS_DRUMS || kind == SC_SHOTS_LEAD_NOTES ? 16u
+                           : kind == SC_SHOTS_CHORDS || kind == SC_SHOTS_EFFECTS ? 8u
+                           : kind == SC_SHOTS_TIMED ? 4u : 32u) && q.frames == q.slices * q.slice_frames);
+        const bool effects = kind == SC_SHOTS_EFFECTS || kind == SC_SHOTS_TIMED; /* the last two slices are spare */
+        CHECK(q.hits == q.slices - (effects ? 2u : 0u));
         test_engine t = te_make(44100u, 256u);
         take_buf b = { NULL, 0, 0 };
         CHECK(sc_shots_render(t.e, &s, kind, collect, &b) == q.frames && b.n == q.frames);
         const size_t R = (size_t)q.slice_frames;
         for (size_t k = 0; k < q.slices; ++k) {
             const float *x = b.x + 2 * R * k;
+            if (k >= q.hits) {
+                CHECK(buf_peak(x, 2 * R) == 0.0f);
+                continue;
+            }
             CHECK_MSG(first_sound(x, 0, R) < 200, "kind %u slice %zu opens at %zu", kind, k, first_sound(x, 0, R));
             CHECK(x[2 * R - 1] == 0.0f);
             CHECK_MSG(buf_peak(x + 2 * (R - R / 50), 2 * (R / 50)) < 0.004f, "kind %u slice %zu still sounds", kind, k);
@@ -513,9 +522,8 @@ static void check_commands(void)
     CHECK(st.print_frames_to_go == 7u * 96000 - 512);
     const uint32_t serial = st.song_serial;
 
-    /* A song and notes sent during a print do not touch it. */
+    /* A song sent during a print does not touch it. For notes see test_print_live. */
     te_post_song(&t, &b);
-    te_post_note(&t, SC_CMD_NOTE_ON, 0, 60, 60000);
     float *x = te_render(&t, 7u * 96000 - 512, 512);
     take_buf f = file_print(48000u, &a, &p);
     CHECK(first_diff(x, f.x + 2 * (96000 + 512), 7u * 96000 - 512) == (size_t)-1);

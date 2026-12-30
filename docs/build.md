@@ -6,7 +6,7 @@ application (`sidecartridge`). CMake 3.20 or newer is required.
 | Option | Default | Meaning |
 |---|---|---|
 | `SC_BUILD_APP` | ON | Build the SDL2 application in `platform/` |
-| `SC_BUILD_TOOLS` | ON | Build `sc_render` |
+| `SC_BUILD_TOOLS` | ON | Build `sc_render`, and `sc_prog_read` for `tools/bandgen/` |
 | `SC_BUILD_TESTS` | ON | Build and register the tests |
 | `SC_FETCH_SDL2` | OFF | Download SDL2 2.32.10 (pinned by SHA-256) and link it statically |
 | `SC_WERROR` | OFF | Treat warnings as errors |
@@ -37,8 +37,16 @@ ctest --test-dir build/linux
 build/linux/platform/sidecartridge --self-test-quiet
 ```
 
+MIDI keyboards are read through the kernel's sequencer, `/dev/snd/seq`, with plain system calls; no
+ALSA library or package is needed. On Windows it is WinMM, on macOS nothing yet.
+
 Without a system SDL2, add `-DSC_FETCH_SDL2=ON`. For a check without a screen or sound
 card, set `SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=disk SDL_DISKAUDIOFILE=/dev/null`.
+
+`bash tools/ci/linux-local.sh` runs the hosted Linux job in a container before a push: its system and
+compiler, `-Werror`, the build and the tests. A newer compiler warns about more than the handheld's, so
+a branch that builds for the handheld can still fail there. `--keep-going` shows the errors of every
+file at once, `--jobs N` runs tests side by side. The system is named in `tools/ci/linux.Dockerfile`.
 
 macOS should work with an SDL2 from a package manager or with `-DSC_FETCH_SDL2=ON`,
 but nobody has built it yet.
@@ -54,15 +62,31 @@ but nobody has built it yet.
 - `--rate 48000|32000`: sets the sample rate.
 - `--buffer N`: sets the requested buffer size in frames.
 - `--size WxH`: sets the window size on the desktop. Use it to imitate 640x480, 720x480,
-  720x720, 1024x768 or 1280x720 screens.
-- `--cell N`: forces the cell size.
+  720x720, 1024x768, 1280x720 or larger screens.
+- `--cell N`: forces the cell size and keeps the picture from being enlarged.
+- `--edge-margin N`: keeps the picture N percent (0 to 10) inside the screen on each side, for
+  a TV that cuts off the edges. Config key `edge_margin`.
 - `--face-swap`: swaps the face-button layout.
 - `--style ID`: starts with a band style instead of the plain demo. On the debug screen
   L1/R1 step through the styles; the bottom lines of that screen list the other band
   controls.
 - `--fast-input`: reads buttons every millisecond instead of once per frame. It turns
   vsync off, so the picture may tear. Not yet tried on a handheld.
-- `--log-input FILE`: writes a button timing log.
+- `--log-input FILE`: writes a button timing log. Every message of a MIDI keyboard then goes to
+  the app's own log too, in the lines that start with `midi:`.
+- `--midi`, `--no-midi`: listens for USB MIDI keyboards or not. Without either it does, except in
+  self-tests and scripts. Config key `midi`.
+- `--midi-audio-devices`: also plays notes from devices that carry sound as well, such as a hardware
+  sampler with its pads; they are ignored otherwise. Config key `midi_audio_devices`. Both are read
+  when the app starts.
+- `--script FILE` also takes the bytes of a keyboard that is not there: `1500 90 3C 64` presses middle C
+  after 1.5 seconds, `2000 gone` pulls the plug. `platform/tests/midi_pages.txt` is an example,
+  `midi_chords.txt` another that holds chords, also in a
+  live print; the tests `midi_script` and `midi_chords` run them. The lines that start with `play:` say
+  what was made of the keys: the chord, how long after its first key it was posted, and when it was
+  heard; for a note the frame it was posted for and the one it sounded at. With
+  `SDL_AUDIODRIVER=dummy` the times of a script count the sound that was rendered, not the wall clock,
+  and the sound waits for the script: every press is at the same frame on every machine, however slow.
 - `--capture-prints`: also keeps every live print as a WAV file in `captures/` beside the
   program (`--captures-dir DIR` for another folder): what was sent to the sound output,
   silence included. Config key `capture_prints`.
@@ -211,10 +235,32 @@ What the pieces are:
 ### Display size
 
 The launcher's `DISPLAY_WIDTH`x`DISPLAY_HEIGHT` is passed as `--size` and logged, but the
-app uses the size SDL reports for the real output. If the two differ, the log says so.
-From that size the app picks the largest cell of 32, 24 or 16 pixels that still fits a
-40x30 grid. Leftover pixels become margins. Below 640x480 the app shows a "screen too
-small" message.
+app uses the size SDL reports for the real output. The log shows both on a `display:` line; on
+a TV they can differ. From the real size `layout.c` works out, in this order:
+
+1. **Scale.** The picture is doubled for as long as a screen of half the size would still hold
+   640x480: twice at 1920x1080 and 2560x1440, four times at 3840x2160. The renderer scales every
+   shape as it is drawn, so there is no second copy of the screen.
+2. **Edge margin.** `edge_margin` percent stays free on each side, but never so much that less
+   than 640x480 is left. Where the margin leaves no room for the scale, the next smaller whole
+   number that fits is used.
+3. **Widest and tallest.** The picture is at most 16:9 wide and at most square in height, in the
+   middle of the screen. Bars in the background colour fill the rest.
+4. **Cell.** The largest of 32, 24 or 16 picture pixels that still fits a 40x30 grid.
+
+| Screen | Picture | Scale | Cell | Grid |
+|--|--|--|--|--|
+| 640x480 | 640x480 | 1 | 16 | 40x30 |
+| 720x480 | 720x480 | 1 | 16 | 45x30 |
+| 720x576 | 720x576 | 1 | 16 | 45x36 |
+| 720x720 | 720x720 | 1 | 16 | 45x45 |
+| 1280x720 | 1280x720 | 1 | 24 | 53x30 |
+| 1920x1080 | 960x540 | 2 | 16 | 60x33 |
+| 2560x1440 | 1280x720 | 2 | 24 | 53x30 |
+| 3840x2160 | 960x540 | 4 | 16 | 60x33 |
+| 2560x1080 | 960x540 | 2 | 16 | 60x33 |
+
+Leftover pixels become margins. Below 640x480 the app shows a "screen too small" message.
 
 ### Before submitting to PortMaster
 

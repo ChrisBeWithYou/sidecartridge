@@ -1,0 +1,8 @@
+sidecartridge song 1.0
+tempo = 100
+key = C major
+
+[chords]
+chord = 1
+chord = H
+end

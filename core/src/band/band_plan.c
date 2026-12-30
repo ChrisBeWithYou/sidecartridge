@@ -247,7 +247,7 @@ static void turn_voicings(sc_band_plan *plan, const sc_song *song, int seat)
     const bool pad = sp->play == SC_BAND_PLAY_PAD;
     if (!pad && song->seats[seat].feel.voicing != 0)
         return;
-    uint16_t turns = sc_band_take_turns(seed, (uint8_t)seat, slots);
+    const uint32_t turns = sc_band_take_turns(seed, (uint8_t)seat, slots);
     for (int i = 0; i < slots; ++i) {
         const sc_harmony_frame *f = &song->frames[i];
         sc_band_voicing *v = &sp->voicing[i], comp;
@@ -862,6 +862,60 @@ int sc_band_seat_notes(const sc_band_plan *plan, const sc_song *song, int seat, 
     sc_band_touch_notes(&sp->touch, out, n, sample_rate); /* reads ticks as written */
     if (swings || triplets)
         swing_notes(plan, song, triplets, &plan->tl, out, n);
+    for (int i = 0; i < n; ++i)
+        out[i].seat = (uint8_t)seat;
+    sc_feel_dynamics(&st->feel, out, n);
+    return n;
+}
+
+/* Where the seat plays by itself again after `tick`, at most `end`. */
+static int64_t next_note(const sc_band_plan *plan, const sc_song *song, int seat, int64_t tick,
+                         int64_t end, uint32_t sample_rate)
+{
+    sc_note note[SC_MAX_CHORD_NOTES * 4];
+    for (int64_t t = tick + SC_STEP_TICKS; t < end; t += SC_STEP_TICKS)
+        if (sc_band_seat_notes(plan, song, seat, t, t + SC_STEP_TICKS, sample_rate, note,
+                               SC_MAX_CHORD_NOTES * 4) > 0)
+            return note[0].tick < end ? note[0].tick : end;
+    return end;
+}
+
+int sc_band_strike(const sc_band_plan *plan, const sc_song *song, int seat, int64_t tick,
+                   uint32_t sample_rate, sc_note *out, int max)
+{
+    const sc_band_seat_plan *sp = &plan->seat[seat];
+    const sc_seat *st = &song->seats[seat];
+    const int w = sc_band_window_at(&plan->tl, tick);
+    if (w < 0 || sp->play == SC_BAND_PLAY_REST)
+        return 0;
+    const int slot = plan->tl.win[w].slot;
+    int64_t end = plan->tl.win[w].end;
+    sc_band_voicing v = { 0, { 0 } };
+    const bool own = sp->play == SC_BAND_PLAY_PLACEHOLDER;
+    if (st->role == SC_SEAT_BASS) {
+        v.count = 1;
+        v.midi[0] = (uint8_t)(own ? plan->placeholder.bass_root[slot]
+                                  : sc_band_bass_root(song->frames[slot].bass_pc, 0));
+    } else if (own && st->role == SC_SEAT_CHORDS) {
+        v.count = plan->placeholder.voice_count[slot];
+        memcpy(v.midi, plan->placeholder.voicing[slot], sizeof v.midi);
+    } else if (!own) {
+        v = sp->voicing[slot];
+    }
+    if (own) { /* it plays by halves and bars, counted from its chord */
+        const int64_t every = st->role == SC_SEAT_BASS ? 2 * SC_PPQ : SC_TICKS_PER_BAR;
+        const int64_t start = plan->tl.win[w].slot_start, line = start + ((tick - start) / every + 1) * every;
+        end = line < end ? line : end;
+        const int n = put_chord(&v, (int32_t)tick, (int32_t)(end - tick), 0, 1, out, 0, max);
+        for (int i = 0; i < n; ++i)
+            out[i].seat = (uint8_t)seat;
+        sc_feel_apply(&st->feel, out, n, st->take_seed, sample_rate);
+        return n;
+    }
+    end = next_note(plan, song, seat, tick, end, sample_rate);
+    const int pct = st->role == SC_SEAT_SECTION ? PAD_VEL_PCT : sc_band_vel_tier_pct[1];
+    const int n = put_chord(&v, (int32_t)tick, (int32_t)(end - tick), velocity(pct, sp->vel_pct), 1, out, 0, max);
+    sc_band_touch_notes(&sp->touch, out, n, sample_rate);
     for (int i = 0; i < n; ++i)
         out[i].seat = (uint8_t)seat;
     sc_feel_dynamics(&st->feel, out, n);

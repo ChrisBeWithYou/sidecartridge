@@ -9,8 +9,13 @@
 #define BENCH_LEVEL   0.12f
 #define HELD_NOTES    24     /* live notes held on top of the band */
 
+/* A chord is pressed so late that it only just lands at once: the most notes to make over again. */
+#define PRESS_LATE_MS 80u  /* under a quarter of a beat at BENCH_TEMPO */
+
 static const char *const k_names[SC_BENCH_VARIANTS] = { "8-bit", "16-bit FM", "wavetable", "6581",
-                                                      "4-bit wave", "mixed" };
+                                                      "4-bit wave", "mixed", "8-bit hw", "FM hw",
+                                                      "6581 hw", "4-bit hw", "8-bit +ch", "FM +ch",
+                                                      "wave +ch", "6581 +ch", "4-bit +ch", "mixed +ch" };
 
 /* Who sits where: the usual six and a second chords and section player. */
 static const uint8_t k_roles[SC_MAX_SEATS] = {
@@ -19,24 +24,40 @@ static const uint8_t k_roles[SC_MAX_SEATS] = {
 };
 
 /* The most expensive sounds of each engine by seat (sc_patch.voice, 0 = the role's own), found by
- * trying every sound on every seat. When a costlier one comes in, seat it here. */
+ * trying every sound on every seat. When a costlier one comes in, seat it here. A sampled kit is on the
+ * 8-bit engine, whose one-bit way is the dearest of them; on the others it is cheaper than their own. */
 static const uint8_t k_sounds[SC_ENGINE_COUNT][SC_MAX_SEATS] = {
-    [SC_ENGINE_CHIP] = { SC_VOICE_FLUTE, SC_VOICE_FLUTE, SC_VOICE_MARIMBA, SC_VOICE_WHISTLE,
-                         SC_VOICE_FLUTE, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_WHISTLE,
+    [SC_ENGINE_CHIP] = { SC_VOICE_FLUTE, SC_VOICE_KICK_BASS, SC_VOICE_TIN_BUZZ, SC_VOICE_WHISTLE,
+                         SC_VOICE_FLUTE, SC_VOICE_KIT + SC_KIT_REAL, SC_VOICE_WHISTLE,
                          1 + SC_SEAT_BASS },
     [SC_ENGINE_FM]   = { SC_VOICE_STRINGS, 0, SC_VOICE_SUB, SC_VOICE_WHISTLE,
                          0, 0, SC_VOICE_SYNTH_BASS, SC_VOICE_STRINGS },
-    [SC_ENGINE_WAVE] = { 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS, 1 + SC_SEAT_CHORDS,
+    [SC_ENGINE_WAVE] = { SC_VOICE_WIDE_STACK, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS, 1 + SC_SEAT_CHORDS,
                          SC_VOICE_STRINGS, 0, SC_VOICE_STRINGS, 1 + SC_SEAT_CHORDS },
-    [SC_ENGINE_SID]  = { SC_VOICE_PAD, SC_VOICE_PWM_PAD, SC_VOICE_PWM_PAD, SC_VOICE_SQUEEZE,
-                         SC_VOICE_PWM_PAD, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_PAD, SC_VOICE_PAD },
-    [SC_ENGINE_QUAD] = { 1 + SC_SEAT_SECTION, SC_VOICE_CHOIR, SC_VOICE_WAVE_CRAWL, SC_VOICE_PAD,
-                         SC_VOICE_FLUTE, 0, SC_VOICE_FLUTE, SC_VOICE_VOX_LEAD }
+    [SC_ENGINE_SID]  = { SC_VOICE_HIT_BASS, SC_VOICE_PWM_PAD, SC_VOICE_PWM_PAD, SC_VOICE_SQUEEZE,
+                         SC_VOICE_PWM_PAD, SC_VOICE_KIT + SC_KIT_MACHINE, SC_VOICE_HIT_BASS, SC_VOICE_SWEEP_LEAD },
+    [SC_ENGINE_QUAD] = { 1 + SC_SEAT_SECTION, SC_VOICE_CHOIR, SC_VOICE_TUNED_STATIC, SC_VOICE_PAD,
+                         SC_VOICE_STAIR_BASS, 0, SC_VOICE_TUNED_STATIC, SC_VOICE_VOX_LEAD }
 };
+
+/* Not here: the effect sounds (sc_fx_id), since no seat of a song can hold one. The riser and the fall cost
+ * a little more per voice than what is seated above on the 8-bit and the FM engine. */
 
 /* The style and feel with the most notes per bar at the full tier, counted over all of them. */
 #define BENCH_STYLE "disco"
 #define BENCH_FEEL  "slow"
+
+/* The engine of a variant that has one for everybody. */
+static int engine_of(sc_bench_variant v)
+{
+    switch (v) {
+    case SC_BENCH_CHIP_HW: return SC_ENGINE_CHIP;
+    case SC_BENCH_FM_HW:   return SC_ENGINE_FM;
+    case SC_BENCH_SID_HW:  return SC_ENGINE_SID;
+    case SC_BENCH_QUAD_HW: return SC_ENGINE_QUAD;
+    default:               return (int)v;
+    }
+}
 
 static int busy_style(int *feel)
 {
@@ -55,6 +76,7 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
 {
     int feel;
     const int style = busy_style(&feel);
+    v = (sc_bench_variant)(v % SC_BENCH_HOLD);
     sc_song_demo(song);
     sc_song_apply_style(song, style, feel, BENCH_TIER, false);
     for (int i = 0; i < SC_MAX_SEATS; ++i) {
@@ -68,7 +90,7 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
         st->richness = 4;
         if (st->level < BENCH_LEVEL)
             st->level = BENCH_LEVEL;
-        st->patch.engine = (uint8_t)(v == SC_BENCH_MIXED ? i % SC_ENGINE_COUNT : (int)v);
+        st->patch.engine = (uint8_t)(v == SC_BENCH_MIXED ? i % SC_ENGINE_COUNT : engine_of(v));
         (void)sc_seat_set_voice(st, k_sounds[st->patch.engine][i]);
         /* Every effect, on every seat, as far up as it goes. Add new ones here. */
         st->echo = 100;
@@ -81,7 +103,17 @@ void sc_bench_song(sc_song *song, sc_bench_variant v)
     }
     song->width = 100;
     song->tape = song->vinyl = 100;
+    /* Hardware mode takes out the room, the ensemble, the filter, the spread and all repeats but one, and
+     * puts a converter in every voice and a board behind every seat. So far that is the cheaper way on every
+     * chip; it has variants of its own so that this is seen and not assumed. */
+    song->hardware = v >= SC_BENCH_CHIP_HW;
     song->tempo_bpm = BENCH_TEMPO;
+    /* The longest loop with as many chords as a song holds: the same ones over and over, a bar each. */
+    for (int i = song->chord_count; i < SC_MAX_CHORDS; ++i)
+        song->chords[i] = song->chords[i % song->chord_count];
+    for (int i = 0; i < SC_MAX_CHORDS; ++i)
+        song->chords[i].length_16ths = 16;
+    song->chord_count = SC_MAX_CHORDS;
     sc_song_compile(song);
 }
 
@@ -102,22 +134,51 @@ static void post_note(sc_engine *e, int k, bool on)
     sc_engine_post(e, &c);
 }
 
-bool sc_bench_run(sc_bench_variant v, uint32_t rate, uint32_t block, double seconds,
-                  void *mem, size_t mem_size, float *scratch, double *times, size_t times_cap,
-                  double (*now_us)(void), sc_bench_result *out)
+/* Another chord of the key every time, stated in full: four tones and two tensions. */
+static void post_chord(sc_engine *e, const sc_song *song, uint32_t k, uint64_t pressed)
+{
+    sc_slot f;
+    sc_cmd c;
+    memset(&f, 0, sizeof f);
+    memset(&c, 0, sizeof c);
+    f.degree = (uint8_t)(k * 3u % 7u);
+    f.seventh_auto = 1;
+    f.tensions = SC_TEN_9 | SC_TEN_13;
+    c.type = SC_CMD_HOLD_CHORD;
+    sc_slot_pack(c.u.hold.h, &f);
+    c.u.hold.key_root = song->key_root;
+    c.u.hold.key_mode = song->key_mode;
+    c.u.hold.late_ms = SC_LATE_MS;
+    c.u.hold.pressed = (int64_t)pressed;
+    sc_engine_post(e, &c);
+}
+
+uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, double seconds,
+                       void *mem, size_t mem_size, float *scratch, double *times, uint8_t *pressed,
+                       size_t times_cap, double (*now_us)(void), sc_bench_result *out)
 {
     static sc_song song; /* large; one thread at a time */
     sc_config cfg;
     cfg.sample_rate = rate;
     cfg.max_block = block;
-    if (v >= SC_BENCH_VARIANTS || !mem || !scratch || !times || !now_us || !out || block == 0 ||
+    if (!k || (unsigned)k->v >= SC_BENCH_VARIANTS || k->bars < 1 || k->bars > SC_MAX_CHORDS || k->seats < 1 ||
+        k->seats > SC_MAX_SEATS || !mem || !scratch || !times || !now_us || !out || block == 0 ||
         mem_size < sc_engine_size(&cfg))
-        return false;
+        return 0;
+    const uint32_t warm = rate / block; /* one second */
+    const uint32_t total = warm + (uint32_t)(seconds * (double)rate / (double)block);
+    if ((size_t)(total - warm) > times_cap)
+        return 0;
     sc_engine *e = sc_engine_init(mem, mem_size, &cfg);
     if (!e)
-        return false;
+        return 0;
 
-    sc_bench_song(&song, v);
+    sc_bench_song(&song, k->v);
+    for (int i = k->seats; i < SC_MAX_SEATS; ++i)
+        song.seats[i].enabled = 0;
+    song.chord_count = (uint8_t)k->bars;
+    sc_song_set_take(&song, k->take);
+    sc_song_compile(&song);
     sc_cmd c;
     memset(&c, 0, sizeof c);
     c.type = SC_CMD_SONG;
@@ -127,13 +188,8 @@ bool sc_bench_run(sc_bench_variant v, uint32_t rate, uint32_t block, double seco
     c.type = SC_CMD_PLAY;
     sc_engine_post(e, &c);
 
-    const uint32_t warm = rate / block; /* one second */
-    const uint32_t total = warm + (uint32_t)(seconds * (double)rate / (double)block);
-    if ((size_t)(total - warm) > times_cap)
-        return false;
-
     memset(out, 0, sizeof *out);
-    out->name = k_names[v];
+    out->name = k_names[k->v];
     out->rate = rate;
     out->block = block;
     out->budget_us = 1.0e6 * (double)block / (double)rate;
@@ -141,19 +197,24 @@ bool sc_bench_run(sc_bench_variant v, uint32_t rate, uint32_t block, double seco
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         out->seats = (uint8_t)(out->seats + (song.seats[i].enabled ? 1 : 0));
 
-    double sum = 0.0;
-    uint32_t n = 0;
+    const double beat = 60.0 * (double)rate / (double)BENCH_TEMPO;
+    const uint64_t late = (uint64_t)rate * PRESS_LATE_MS / 1000u;
+    uint32_t n = 0, chords = 0;
     int held = 0;
     for (uint32_t b = 0; b < total; ++b) {
         /* A few live notes per block, so the command queue never fills; then every half second
          * one is let go and struck again, which keeps releases and stealing in the picture. */
-        for (int k = 0; k < 4 && held < HELD_NOTES; ++k)
+        for (int i = 0; i < 4 && held < HELD_NOTES; ++i)
             post_note(e, held++, true);
         if (held == HELD_NOTES && b % (warm / 2 + 1) == 0) {
-            const int k = (int)(b / (warm / 2 + 1)) % HELD_NOTES;
-            post_note(e, k, false);
-            post_note(e, k, true);
+            const int i = (int)(b / (warm / 2 + 1)) % HELD_NOTES;
+            post_note(e, i, false);
+            post_note(e, i, true);
         }
+        const uint64_t at = (uint64_t)(beat * chords) + late;
+        const bool press = k->v >= SC_BENCH_HOLD && (uint64_t)b * block >= at;
+        if (press)
+            post_chord(e, &song, chords++, at);
         const double t0 = now_us();
         sc_engine_render(e, scratch, block);
         const double us = now_us() - t0;
@@ -162,19 +223,34 @@ bool sc_bench_run(sc_bench_variant v, uint32_t rate, uint32_t block, double seco
         sc_engine_stats(e, &st);
         if (b < warm)
             continue;
+        if (pressed)
+            pressed[n] = press ? 1u : 0u;
         times[n++] = us;
-        sum += us;
-        if (us > out->worst_us) out->worst_us = us;
-        if (us > out->budget_us) out->over++;
-        if (us > out->budget_us * 0.5) out->over_half++;
         if (st.voices_active > out->voices_max) out->voices_max = st.voices_active;
         out->voices_stolen = st.voices_stolen;
         for (int ch = 0; ch < SC_CHANNELS; ++ch)
             if (st.peak[ch] > out->peak) out->peak = st.peak[ch];
     }
     out->blocks = n;
+    return n;
+}
+
+bool sc_bench_run(sc_bench_variant v, uint32_t rate, uint32_t block, double seconds,
+                  void *mem, size_t mem_size, float *scratch, double *times, size_t times_cap,
+                  double (*now_us)(void), sc_bench_result *out)
+{
+    const sc_bench_case k = { v, SC_MAX_CHORDS, SC_MAX_SEATS, 0 };
+    const uint32_t n = sc_bench_play(&k, rate, block, seconds, mem, mem_size, scratch, times, NULL,
+                                     times_cap, now_us, out);
     if (n == 0)
         return false;
+    double sum = 0.0;
+    for (uint32_t i = 0; i < n; ++i) {
+        sum += times[i];
+        if (times[i] > out->worst_us) out->worst_us = times[i];
+        if (times[i] > out->budget_us) out->over++;
+        if (times[i] > out->budget_us * 0.5) out->over_half++;
+    }
     out->avg_us = sum / (double)n;
     qsort(times, n, sizeof times[0], cmp_double);
     out->p99_us = times[(size_t)((double)(n - 1) * 0.99)];

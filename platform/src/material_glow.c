@@ -353,6 +353,33 @@ static void glow_back(gfx *g, const mat_scene *c)
     }
 }
 
+/* A soft light over the horizon, and the dark below it. */
+static void glow_sky(gfx *g, const mat_sky *s)
+{
+    const float w = (float)s->w, hz = s->horizon;
+    const float top[4] = { 0.0f, 0.0f, w, 0.0f }, mid[4] = { 0.0f, hz, w, hz }, low[4] = { 0.0f, (float)s->h, w, (float)s->h };
+    gfx_clear(g, s->night);
+    if (!g->geometry)
+        return;
+    gfx_shade(g, top, mid, 2, 0, s->night, s->far);
+    gfx_shade(g, mid, low, 2, 0, s->far, s->night);
+}
+
+/* Dark glass with a thin edge that has the whole colour. */
+static void glow_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
+{
+    float in[2 * GLOW_PTS], out[2 * GLOW_PTS];
+    if (land || !g->geometry || n > GLOW_PTS) {
+        gfx_poly(g, pts, n, argb);
+        return;
+    }
+    gfx_poly(g, pts, n, material_mix(argb, ground, 0.22));
+    glow_offset(pts, n, -glow_inset(pts, n, 1.5f), in);
+    glow_offset(pts, n, FEATHER, out);
+    gfx_shade(g, pts, in, n, 1, argb, faded(argb, 0));
+    gfx_shade(g, pts, out, n, 1, argb, faded(argb, 0));
+}
+
 /* ---- Effects ------------------------------------------------------------------------- */
 
 /* A thin tube of light along the sides of a room. */
@@ -369,9 +396,9 @@ static void lit_room(gfx *g, const mat_effect *e, const fx_square *q)
 static void glow_space(gfx *g, const mat_effect *e)
 {
     const float u = (float)e->unit;
-    for (int i = fx_space_rooms(e->n) - 1; i >= 0; --i)
+    for (int i = e->rooms - 1; i >= 0; --i)
         lit_room(g, e, &fx_space_room[i]);
-    for (int k = e->n; k >= 0; --k) {
+    for (int k = e->repeats; k >= 0; --k) {
         const fx_square *q = &fx_space_shape[k];
         const float r = 0.5f * (float)q->size * u, cx = (float)e->x + (float)q->x * u + r;
         const float cy = (float)e->y + (float)q->y * u + r - (k ? 0.0f : 4.0f * u * (float)e->jump);
@@ -464,5 +491,5 @@ static void glow_effect(gfx *g, const mat_effect *e)
 
 const material material_glow = {
     "glow", glow_pose, glow_fill, glow_edge, glow_ring, glow_burst, glow_back, glow_shadow,
-    glow_chosen, glow_ray, glow_dot, NULL, glow_effect, glow_effect_small, LETTERS_SMOOTH, PLATE_LIT, SC_RGB(0x12161C), ACCENT
+    glow_chosen, glow_ray, glow_dot, NULL, glow_effect, glow_effect_small, glow_sky, glow_flat, 0, LETTERS_SMOOTH, PLATE_LIT, SC_RGB(0x12161C), ACCENT
 };

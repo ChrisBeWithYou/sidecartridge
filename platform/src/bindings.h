@@ -6,34 +6,57 @@
 
 #include "app.h"
 
+#define HINT_BAR_H 18 /* the hint bar at the foot of every screen, in pixels */
+
 #include <stddef.h>
 
 /* Where a binding holds: the screens in the order of ui_screen, then the rows of the picker
- * in the order of picker_row, then the Print page. */
+ * in the order of picker_row, then the Print page, then the Chords screen and its detail view, then
+ * the song sheets, then a live print under way, and the start screen last. */
 typedef enum {
     CTX_HUD = 0, CTX_DEMO, CTX_BLOOM, CTX_STAGE,
-    CTX_CHIP, CTX_STYLE, CTX_BUSY, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
+    CTX_SONG, CTX_CHIP, CTX_STYLE, CTX_FLIP, CTX_PLAYERS, CTX_EFFECTS, CTX_PRINT,
+    CTX_CHORDS, CTX_DETAIL,
+    CTX_SONGS, CTX_LIST, /* the sheets with the saved songs and with the progressions (song_sheet.h) */
+    CTX_DELETE, CTX_NAME, /* and those with the question and with the name */
+    CTX_SWITCH, /* the EFFECTS row pointing at its switch and not at an amount */
+    CTX_PRINTING, /* until its end is heard; after that any button leaves its screen */
+    CTX_TITLE,
     CTX_COUNT
 } binding_context;
 
 typedef enum {
     ACT_NONE = 0,
     /* the interface's own */
-    ACT_SCREEN, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
+    ACT_SCREEN, ACT_STAGE, ACT_HELP, ACT_SWAP_PREV, ACT_SWAP_NEXT, ACT_THEME,
     ACT_PICKER, ACT_PRINT,           /* opens this page over the Stage, or closes it */
     ACT_ROW_PREV, ACT_ROW_NEXT, ACT_PREV, ACT_NEXT, ACT_SIT_PREV, ACT_SIT_NEXT,
     ACT_SOUND, ACT_FAMILY, ACT_CHIP, ACT_STYLE_SOUND,
     ACT_FX_LESS, ACT_FX_MORE, ACT_FX_STYLE,
+    ACT_BUSIER, ACT_CALMER,          /* how much the band plays, on the STYLE row */
     ACT_OCTAVE,                      /* works while it is held (melody.h) */
+    ACT_WRITE,                       /* between the Stage and the Chords screen */
+    ACT_GO_UP, ACT_GO_DOWN, ACT_GO_LEFT, ACT_GO_RIGHT, ACT_ERASE, /* on a song sheet */
+    ACT_ASK_DELETE, ACT_SHEET_BACK,
+    ACT_CHOOSE, ACT_PLUG_PREV, ACT_PLUG_NEXT, /* on the start screen (title_shape.h) */
     /* main.c's: they change the band, the transport or the sound output */
     ACT_FOR_MAIN,
     ACT_PLAY = ACT_FOR_MAIN, ACT_NOTE, ACT_TEMPO_UP, ACT_TEMPO_DOWN,
     ACT_LESS, ACT_MORE,              /* how much the band plays; without a style, the tone */
     ACT_STYLE_PREV, ACT_STYLE_NEXT, ACT_OUT_PREV, ACT_OUT_NEXT,
-    ACT_TAKE, ACT_RICH_LESS, ACT_RICH_MORE, ACT_DRUMS, ACT_CHORDS, ACT_TEST_PREV, ACT_TEST_NEXT,
+    ACT_TAKE, ACT_RICH_LESS, ACT_RICH_MORE, ACT_DRUMS, ACT_FLIP, ACT_TEST_PREV, ACT_TEST_NEXT,
     ACT_MUTE, ACT_FILL, ACT_HOME, ACT_MELODY,
+    ACT_FREEZE,                      /* the melody follows the chord, or keeps the key's scale (melody.h) */
+    /* the Chords screen; ui_state.gesture says which button and what was held with it */
+    ACT_PLACE, ACT_SLOT, ACT_PART, ACT_BANK, ACT_DELETE, ACT_UNDO, ACT_REDO,
+    ACT_DETAIL, ACT_POINT, ACT_VALUE, ACT_HALF, ACT_AUTO, ACT_COPY, ACT_KEY_LINE,
     ACT_PRINT_GO,                    /* starts the print the page shows, or stops a file print */
-    ACT_PRINT_STOP,                  /* any button during a live print; not in the table */
+    ACT_PRINT_STOP,                  /* ends a live print, or leaves its last screen */
+    ACT_SONG,                        /* what the SONG row points at */
+    ACT_FLIP_BACK, ACT_LIST,         /* on the CHORDS row: before the flipping, and the list of all */
+    ACT_SHEET_GO,                    /* what the open sheet points at */
+    ACT_UNDELETE,
+    ACT_BEGIN,                       /* what the start screen points at (title_shape.h) */
     ACT_QUIT                         /* shown only: main.c watches the function button itself */
 } binding_action;
 
@@ -42,14 +65,19 @@ typedef enum {
 #define KEY_LONG 0x80 /* held alone for PRESS_LONG_US */
 #define KEY_BUTTON(k) ((k) & 0x3F)
 
+/* Any button at all: the start screen. */
+#define KEY_ANY 0x3F
+
 /* The function button, only ever shown. */
 #define BTN_MENU BTN_COUNT
+/* For ui_binding.hold: any one of the four directions. */
+#define HOLD_DPAD (BTN_COUNT + 1)
 
-typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND } binding_alt;
+typedef enum { ALT_NEVER = 0, ALT_PLAYING, ALT_BAND, ALT_FROZEN } binding_alt;
 
 typedef struct ui_binding {
-    uint16_t    where;   /* a bit per binding_context */
-    int8_t      hold;    /* L1, R1 or Select it is pressed with, -1 = none */
+    uint32_t    where;   /* a bit per binding_context */
+    int8_t      hold;    /* the button it is pressed with, or HOLD_DPAD; -1 = none */
     uint8_t     key;     /* app_button, perhaps with KEY_TAP or KEY_LONG */
     uint8_t     action;
     uint16_t    show;    /* buttons drawn for it, a bit each; 0 = told by the entry before */
@@ -62,16 +90,22 @@ typedef struct ui_binding {
 
 extern const ui_binding ui_bindings[];
 int binding_count(void);
+/* The way to the test readout is only in the table with the debug setting; off until then. */
+void bindings_debug(int on);
 
 /* The binding of a key in a context, pressed inside the hold of `with` (-1 = none). First
  * match wins; NULL when nothing is bound. */
 const ui_binding *binding_find(int ctx, int key, int with);
+/* What a press comes to while a live print has the screen: what CTX_PRINTING has for it, and once the
+ * end has been heard (`over`) the way out, whatever the button and whatever is held. */
+int binding_printing(int button, int with, int over);
 /* The entry shown at place n (from 1) of the hint bar, or NULL. */
 const ui_binding *binding_hint(int ctx, int n);
 /* The n-th entry (from 0) that holds while `with` is held, for the hint bar meanwhile. */
 const ui_binding *binding_layer(int ctx, int with, int n);
 /* The i-th entry of a context that has something to show, or NULL past the last. */
 const ui_binding *binding_shown(int ctx, int i);
+/* band: bit 0, there is a style; bit 1, the melody's scale is frozen. */
 const char *binding_label(const ui_binding *b, int playing, int band);
 /* The keys in words, for the debug readout: "L1", "hold Select", "Select+Up". */
 void binding_keys(const ui_binding *b, char *out, size_t cap);

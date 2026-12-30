@@ -1,0 +1,122 @@
+# 32 slots in two pages, the limits, lengths, and the whole loop doubled and halved. With an empty folder
+# of its own:
+#   sidecartridge --screen stage --songs-dir songs-32 --script chord32_pages.txt
+600 Select+
+640 R1
+760 Select-
+840 L2+
+880 R2
+1000 L2-
+1080 L2+
+1120 R2
+1240 L2-
+1320 L2+
+1360 R2
+1480 L2-
+1560 L2+
+1600 R2
+1720 L2-
+2250 shot c32-01-empty.bmp
+2330 South
+2850 shot c32-02-one.bmp
+2930 North
+3000 West
+3070 East
+3140 South
+3210 North
+3280 West
+3350 East
+3870 shot c32-03-eight.bmp
+3950 South
+4470 shot c32-04-nine.bmp
+4550 North
+4620 West
+4690 East
+4760 South
+4830 North
+4900 West
+4970 East
+5490 shot c32-05-sixteen.bmp
+5570 South
+6090 shot c32-06-seventeen.bmp
+6170 Up
+6710 shot c32-07-up-is-page-one.bmp
+6790 Down
+6880 North
+6950 West
+7020 East
+7090 South
+7160 North
+7230 West
+7300 East
+7370 South
+7440 North
+7510 West
+7580 East
+7650 South
+7720 North
+7790 West
+7860 East
+8380 shot c32-08-thirty-two.bmp
+8460 South
+8680 shot c32-09-full.bmp
+8760 Select
+9460 shot c32-10-detail-end.bmp
+9540 Left
+9630 South+
+9670 Up
+9790 South-
+10020 shot c32-11-32-bars-is-the-most.bmp
+10100 L2
+10300 Left
+10400 South+
+10440 Down
+10560 South-
+10840 shot c32-12-halved.bmp
+10920 South+
+10960 Down
+11080 Down
+11200 Down
+11320 Down
+11440 South-
+11720 shot c32-13-16ths.bmp
+11800 South+
+11840 Down
+11960 South-
+12190 shot c32-14-no-half.bmp
+12270 South+
+12310 Up
+12430 Up
+12550 South-
+12630 L2
+13280 shot c32-15-detail-lengths.bmp
+13360 Select
+13610 Up
+13710 Up
+13810 Up
+14360 shot c32-16-short-chords.bmp
+14440 Start
+25790 shot c32-17-playing-other-page.bmp
+25870 Start
+26170 Select+
+27070 shot c32-18-help.bmp
+27150 Select-
+27350 East
+27650 Select
+27900 Select+
+28800 shot c32-19-detail-help.bmp
+28880 Select-
+29080 East
+29380 Select
+29680 L1
+30180 Up
+30930 shot c32-20-song-row.bmp
+31010 L1
+31410 R1
+31910 Right
+32060 Right
+32210 Right
+32360 Right
+32960 shot c32-21-chord-hits.bmp
+33040 R1
+33440 Start

@@ -78,21 +78,62 @@ add_executable(sidecartridge
   src/glow_shape.c
   src/stage_model.c
   src/stage.c
+  src/stage_flower.c
+  src/flower_look.c
+  src/flower_table.c
+  src/flower_world.c
+  src/offline_band.c
+  src/stage_stills.c
   src/press.c
   src/bindings.c
   src/keys.c
+  src/keys_shape.c
   src/picker.c
+  src/chip_order.c
+  src/chord_list.c
   src/fx_shape.c
   src/fx_art.c
   src/melody.c
+  src/chord_edit.c
+  src/chord_flip.c
+  src/chord_keys.c
+  src/chords_shape.c
+  src/chords_view.c
+  src/band_state.c
+  src/follow.c
+  src/from_top.c
+  src/song_session.c
+  src/song_job.c
+  src/song_worker.c
+  src/song_sheet.c
+  src/song_view.c
   src/print_page.c
   src/print_view.c
   src/printer.c
   src/overlay.c
-  src/ui.c)
+  src/title_shape.c
+  src/title.c
+  src/ui.c
+  src/midi_event.c
+  src/midi_keys.c
+  src/midi_ports.c
+  src/midi_in.c
+  src/chord_hand.c
+  src/late_cmds.c
+  src/desk.c)
+
+# MIDI keyboards: one reader per system, and none where there is no reader yet.
+if(WIN32)
+  target_sources(sidecartridge PRIVATE src/midi_win.c)
+  target_link_libraries(sidecartridge PRIVATE winmm cfgmgr32)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  target_sources(sidecartridge PRIVATE src/midi_linux.c)
+else()
+  target_sources(sidecartridge PRIVATE src/midi_none.c)
+endif()
 
 target_compile_definitions(sidecartridge PRIVATE SC_APP_VERSION="${PROJECT_VERSION}")
-target_link_libraries(sidecartridge PRIVATE sc_print_file sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
+target_link_libraries(sidecartridge PRIVATE sc_print_file sc_song_file sc_style_notes sc_bench sc_core ${SC_SDL2_LIBS} sc_warnings)
 if(NOT WIN32)
   target_link_libraries(sidecartridge PRIVATE m)
 endif()
@@ -122,11 +163,21 @@ if(SC_BUILD_TESTS)
   # material's geometry. No SDL.
   add_executable(test_stage tests/test_stage.c src/stage_model.c src/block_shape.c src/motion.c)
   target_include_directories(test_stage PRIVATE src)
-  target_link_libraries(test_stage PRIVATE sc_core sc_warnings)
+  target_link_libraries(test_stage PRIVATE sc_core sc_core_internal sc_warnings)
   if(NOT WIN32)
     target_link_libraries(test_stage PRIVATE m)
   endif()
   add_test(NAME test_stage COMMAND test_stage)
+
+  # The chord flower of every style: its table, geometry, motion, and the world behind it. No SDL.
+  add_executable(test_flower tests/test_flower.c src/flower_look.c src/flower_table.c src/flower_world.c
+    src/stage_model.c src/motion.c)
+  target_include_directories(test_flower PRIVATE src)
+  target_link_libraries(test_flower PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_flower PRIVATE m)
+  endif()
+  add_test(NAME test_flower COMMAND test_flower)
 
   # The glow material's geometry. No SDL.
   add_executable(test_glow tests/test_glow.c src/glow_shape.c)
@@ -155,9 +206,18 @@ if(SC_BUILD_TESTS)
   endif()
   add_test(NAME test_fx COMMAND test_fx)
 
+  # The start screen: places, letters, timeline, what a press does. No SDL.
+  add_executable(test_title tests/test_title.c src/title_shape.c src/chip_order.c src/stage_model.c src/motion.c)
+  target_include_directories(test_title PRIVATE src)
+  target_link_libraries(test_title PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_title PRIVATE m)
+  endif()
+  add_test(NAME test_title COMMAND test_title)
+
   # The press grammar (tap or hold), the band picker's state, the binding table behind the
   # hints and the help page, and which sound output is put back at exit. No SDL.
-  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/bindings.c
+  add_executable(test_picker tests/test_picker.c src/press.c src/picker.c src/chip_order.c src/bindings.c src/keys_shape.c
     src/route.c src/stage_model.c src/motion.c src/font.c src/font_data.c)
   target_include_directories(test_picker PRIVATE src)
   target_link_libraries(test_picker PRIVATE sc_core sc_warnings)
@@ -172,10 +232,90 @@ if(SC_BUILD_TESTS)
   target_link_libraries(test_melody PRIVATE sc_core sc_warnings)
   add_test(NAME test_melody COMMAND test_melody)
 
+  # MIDI keyboards: messages, what the keys mean, and which ports are listened to. No SDL.
+  add_executable(test_midi tests/test_midi.c src/midi_event.c src/midi_keys.c src/midi_ports.c)
+  target_include_directories(test_midi PRIVATE src)
+  target_link_libraries(test_midi PRIVATE sc_warnings)
+  add_test(NAME test_midi COMMAND test_midi)
+
+  # What waits when the engine's queue is full: notes still end. No SDL.
+  add_executable(test_late_cmds tests/test_late_cmds.c src/late_cmds.c)
+  target_include_directories(test_late_cmds PRIVATE src)
+  target_link_libraries(test_late_cmds PRIVATE sc_core sc_warnings)
+  add_test(NAME test_late_cmds COMMAND test_late_cmds)
+
+  # When a chord held on the low keys is read, and what replaces what. No SDL.
+  add_executable(test_chord_hand tests/test_chord_hand.c src/chord_hand.c src/midi_keys.c)
+  target_include_directories(test_chord_hand PRIVATE src)
+  target_link_libraries(test_chord_hand PRIVATE sc_core sc_warnings)
+  add_test(NAME test_chord_hand COMMAND test_chord_hand)
+  if(NOT CMAKE_CROSSCOMPILING) # the whole app, with no screen, no sound and a scripted keyboard
+    add_test(NAME midi_script COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_pages.txt -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_script.cmake)
+    set_tests_properties(midi_script PROPERTIES TIMEOUT 60)
+    add_test(NAME midi_chords COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_chords.txt -DDIR=${CMAKE_CURRENT_BINARY_DIR}/midi_chords
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/midi_chords.cmake)
+    set_tests_properties(midi_chords PROPERTIES TIMEOUT 150)
+    add_test(NAME freeze_keys COMMAND ${CMAKE_COMMAND} -DAPP=$<TARGET_FILE:sidecartridge>
+      -DSCRIPT=${CMAKE_CURRENT_SOURCE_DIR}/tests/freeze_keys_pages.txt -DDIR=${CMAKE_CURRENT_BINARY_DIR}/freeze_keys
+      -P ${CMAKE_CURRENT_SOURCE_DIR}/tests/freeze_keys.cmake)
+    set_tests_properties(freeze_keys PROPERTIES TIMEOUT 60)
+  endif()
+
+  # Writing a progression: the model with its undo, and what a press means there. No SDL.
+  add_executable(test_chord_edit tests/test_chord_edit.c src/chord_edit.c src/chord_keys.c)
+  target_include_directories(test_chord_edit PRIVATE src)
+  target_link_libraries(test_chord_edit PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_chord_edit PRIVATE m)
+  endif()
+  add_test(NAME test_chord_edit COMMAND test_chord_edit)
+
+  # Flipping through chords: the stops and their order, what is kept, the way back, and that the open row
+  # has room for every progression. No SDL.
+  add_executable(test_chord_flip tests/test_chord_flip.c src/chord_flip.c src/band_state.c src/chord_edit.c src/chord_list.c src/from_top.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
+    src/follow.c src/font.c src/font_data.c)
+  target_include_directories(test_chord_flip PRIVATE src)
+  target_link_libraries(test_chord_flip PRIVATE sc_song_file sc_style_notes sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_chord_flip PRIVATE m)
+  endif()
+  add_test(NAME test_chord_flip COMMAND test_chord_flip)
+
+  # Whether the song goes along with the style after START, and what makes it the player's. No SDL.
+  add_executable(test_follow tests/test_follow.c src/follow.c src/chord_edit.c src/band_state.c src/picker.c
+    src/chip_order.c src/stage_model.c src/motion.c src/font.c src/font_data.c)
+  target_include_directories(test_follow PRIVATE src)
+  target_link_libraries(test_follow PRIVATE sc_song_file sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_follow PRIVATE m)
+  endif()
+  add_test(NAME test_follow COMMAND test_follow)
+
+  # Which changes make the band start the loop from its first chord. No SDL.
+  add_executable(test_from_top_flag tests/test_from_top_flag.c src/from_top.c src/follow.c src/chord_edit.c)
+  target_include_directories(test_from_top_flag PRIVATE src)
+  target_link_libraries(test_from_top_flag PRIVATE sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_from_top_flag PRIVATE m)
+  endif()
+  add_test(NAME test_from_top_flag COMMAND test_from_top_flag)
+
+  # Where things are on its screen, and that every text fits. No SDL.
+  add_executable(test_chords_shape tests/test_chords_shape.c src/chords_shape.c src/chord_edit.c src/chord_list.c
+    src/font.c src/font_data.c)
+  target_include_directories(test_chords_shape PRIVATE src)
+  target_link_libraries(test_chords_shape PRIVATE sc_song_file sc_style_notes sc_core sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_chords_shape PRIVATE m)
+  endif()
+  add_test(NAME test_chords_shape COMMAND test_chords_shape)
+
   # The Print page: rows, summary, progress, and files compared with those of sc_render, with
   # sounds picked as on the band page. That one is run as a program, so not when it was built for another machine. No SDL.
-  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/picker.c
-    src/stage_model.c src/motion.c)
+  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/picker.c src/chip_order.c
+    src/stage_model.c src/motion.c src/chord_edit.c src/font.c src/font_data.c)
   target_include_directories(test_print_page PRIVATE src)
   target_link_libraries(test_print_page PRIVATE sc_print_file sc_warnings)
   if(NOT WIN32)
@@ -186,5 +326,34 @@ if(SC_BUILD_TESTS)
     add_dependencies(test_print_page sc_render)
   else()
     add_test(NAME test_print_page COMMAND test_print_page)
+  endif()
+
+  # The worker behind file prints. It has SDL's threads, so it is not run when built for another machine.
+  add_executable(test_printer tests/test_printer.c src/printer.c src/print_page.c src/font.c src/font_data.c)
+  target_include_directories(test_printer PRIVATE src)
+  target_compile_definitions(test_printer PRIVATE SDL_MAIN_HANDLED)
+  target_link_libraries(test_printer PRIVATE sc_print_file sc_core ${SC_SDL2_LIBS} sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_printer PRIVATE m)
+  endif()
+  if(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME test_printer COMMAND test_printer)
+  endif()
+
+  # Songs: when and where one is saved, the sheets, the band behind a song, and real files: saved,
+  # opened and printed, by this code and by sc_render (not when that was built for another machine). No SDL.
+  add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c src/chord_list.c
+    src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
+    src/print_page.c src/font.c src/font_data.c)
+  target_include_directories(test_songs PRIVATE src)
+  target_link_libraries(test_songs PRIVATE sc_song_file sc_print_file sc_warnings)
+  if(NOT WIN32)
+    target_link_libraries(test_songs PRIVATE m)
+  endif()
+  if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME test_songs COMMAND test_songs $<TARGET_FILE:sc_render>)
+    add_dependencies(test_songs sc_render)
+  else()
+    add_test(NAME test_songs COMMAND test_songs)
   endif()
 endif()

@@ -464,7 +464,7 @@ static void print_cost(void)
     s.chord_count = SC_MAX_CHORDS;
     for (int i = 0; i < SC_MAX_CHORDS; ++i) {
         s.chords[i] = s.chords[i % 4];
-        s.chords[i].length_16ths = 32;
+        s.chords[i].length_16ths = 16;
         s.chords[i].push = SC_PUSH_8TH;
     }
     s.seats[2] = s.seats[SC_SEAT_CHORDS];

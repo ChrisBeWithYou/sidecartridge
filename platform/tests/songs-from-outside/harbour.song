@@ -1,0 +1,15 @@
+sidecartridge song 1.0
+# Typed on a computer: only the chords. Any band can play them.
+name = Harbour lights
+tempo = 92
+key = D minor
+
+[chords]
+# the step of the scale, then what differs from a plain chord of the key; length 16 is one bar
+chord = 1 seventh=key            # Dm7
+chord = 6 seventh=maj7           # Bbmaj7
+chord = 4 length=8               # Gm, half a bar
+chord = 5 triad=maj seventh=b7 length=8 # A7, half a bar
+chord = 1
+
+end

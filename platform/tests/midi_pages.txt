@@ -1,0 +1,43 @@
+# A MIDI keyboard that is not there: a melody, chord keys, the pedal, and the plug pulled out. The log's
+# midi: lines say what came of it; the ctest "midi_script" compares them.
+#   sidecartridge --screen stage --script midi_pages.txt
+100 Start
+# two melody notes, the second with running status and a clock byte inside
+500 90 3C 64
+600 F8 40 F8 50
+700 80 3C 00
+750 90 40 00
+# a chord, a bit rolled, then one more key on top; lifting says nothing until the last key
+1000 90 30 64
+1010 90 34 64 37 64
+1200 90 3A 64
+1400 90 30 00 34 00
+1500 90 37 00 3A 00
+# one key alone
+# each line starts with the status or a clock byte; within it the status can be left out
+1700 90 29 64
+1900 90 29 00
+# the pad channel, a controller and a bend are nothing
+2000 99 24 7F B0 01 40 E0 00 50
+# the pedal holds a note
+2100 B0 40 7F 90 43 64 43 00
+2300 B0 40 00
+# pulled out with a melody key and a chord key down
+2500 90 48 64 30 64
+2600 gone
+2800 90 3E 64
+2900 90 3E 00
+3000 gone
+3100 Start
+# and on again: a script whose band is not playing at its end counts as failed
+3400 Start
+# a button and a key hold the same note: it ends with the last of the two
+3600 South+
+3700 90 45 64
+3800 90 45 00
+3900 South-
+4000 90 45 64
+4100 South+
+4200 South-
+4300 90 45 00
+4400 gone

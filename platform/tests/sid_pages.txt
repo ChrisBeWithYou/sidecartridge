@@ -1,13 +1,14 @@
+# The 6581-style look on every page. Ends stopped, so the self-test report says FAIL.
+#   sidecartridge --screen stage --script sid_pages.txt
 100 Start
 400 L1
-550 Left
 700 Left
 790 shot sid-chip-swap.bmp
 5000 shot sid-chip.bmp
 5100 Down
 5700 shot sid-style.bmp
 5800 Down
-6400 shot sid-busy.bmp
+6400 shot sid-chords.bmp
 6500 Down
 7100 shot sid-players.bmp
 7200 East

@@ -1,6 +1,8 @@
-/* Interface screens on top of the drawing layer: the Stage, the graphics demo
- * (cartridges, type, the swap) and BLOOM, alongside the debug HUD that main.c still
- * draws. Select switches the HUD and the Stage; the other two only open by option.
+/* Interface screens on top of the drawing layer: the Stage with the title over it at the start,
+ * the Chords screen, where the progression is written, the graphics demo (cartridges, type, the
+ * swap) and BLOOM, alongside the debug HUD that main.c still draws. Select with R1 switches the Stage
+ * and the chords. With the debug setting Select switches the HUD and the Stage; the other two only
+ * open by option, and there a Select tap leads to the Stage.
  *
  * The interface never touches engine state. It reads sc_stats snapshots and the
  * audio-to-interface event ring, delays events to when they are heard, and
@@ -13,6 +15,9 @@
 #include "bindings.h"
 #include "bloom.h"
 #include "cart.h"
+#include "chord_edit.h"
+#include "chord_flip.h"
+#include "chord_keys.h"
 #include "gfx.h"
 #include "input.h"
 #include "melody.h"
@@ -20,11 +25,17 @@
 #include "press.h"
 #include "print_page.h"
 #include "print_view.h"
+#include "song_session.h"
+#include "song_sheet.h"
+#include "chord_list.h"
+#include "stage.h"
 #include "stage_model.h"
+#include "title_shape.h"
 #include "sc/sc.h"
 #include "sc/sc_events.h"
 
-typedef enum { SCREEN_HUD = 0, SCREEN_DEMO, SCREEN_BLOOM, SCREEN_STAGE, SCREEN_COUNT } ui_screen;
+typedef enum { SCREEN_HUD = 0, SCREEN_DEMO, SCREEN_BLOOM, SCREEN_STAGE, SCREEN_CHORDS,
+               SCREEN_COUNT } ui_screen;
 
 #define UI_PENDING 1024
 
@@ -46,6 +57,7 @@ typedef struct ui_posted {
     int      style_i;    /* its number, -1 without one */
     int      density;    /* 0 sparse, 1 groove, 2 full */
     int      engine;     /* of the band; single players may have another */
+    int      melody;     /* chip of the melody's player where no lead sits (picker.h) */
 } ui_posted;
 
 /* The band as it is being edited; what is heard follows at a bar line. */
@@ -57,9 +69,16 @@ typedef struct ui_band {
     int            lead;       /* seat that plays the melody */
     const char    *lead_sound; /* what it sounds like */
     int            lead_hidden; /* nobody sits there: only the sound is there */
+    int            keys;       /* MIDI keyboards: KEYS_* (stage.h), 0 = none */
+    int            hand_lost;  /* the low keys held make no chord */
+    int            hand_alone; /* `hand` sounds by itself: it is held and the band is stopped */
+    sc_held_chord  hand;
+    int            melody_chip; /* of that player; FX_NO_MELODY when the melody is on a seat */
     unsigned       fx_set;     /* effects set by hand, a bit per fx_id */
     unsigned       melody;     /* slots of melody.h being held */
+    int            frozen;     /* they play the key's scale, whatever the chord */
     const print_status *print;
+    const sc_song *print_song; /* what the Print page shows and prints */
 } ui_band;
 
 #define UI_REQUESTS 16
@@ -79,6 +98,18 @@ typedef struct ui_state {
     uint64_t   now_us;       /* of the frame, on the clock of the button events */
     int        out_h;        /* of the screen */
 
+    /* the Chords screen */
+    const chord_edit *chords; /* main.c's; it makes every change */
+    chord_keys keys;
+    chord_press gesture;     /* the last press that meant something there */
+    const song_session *songs; /* main.c's as well */
+    const int *style;        /* of the band, -1 = none: main.c's too */
+    const struct chord_flip *flip; /* the chords one can flip through; main.c's */
+    const int *following;    /* the chords go along with it (follow.h); main.c's */
+    const char *songs_dir;   /* where they are, to show */
+    song_sheet sheet;        /* a song sheet, from the band page or over the start screen */
+    title_state title;       /* the start screen over the Stage */
+
     /* the help page lies over any screen; any button closes it */
     int        help;
     uint32_t   eaten;        /* shoulders whose press closed it: their tap means nothing */
@@ -92,10 +123,13 @@ typedef struct ui_state {
 
     print_page print;        /* the Print page, never open with the picker */
     print_summary sum;       /* what it would make now */
-    int        printing;     /* a live print has the screen: any button ends it */
+    int        printing;     /* a live print has the screen: CTX_PRINTING */
+    int        print_over;   /* its end has been heard: any button goes back */
 
     char       note[56];     /* a line over the players for a moment */
     double     t_note;
+    double     note_ms;                  /* how long it stays */
+    int        tip;                      /* it goes with the first press */
 
     /* chords-part cartridge and its swap */
     int        family, from_family, swap_dir, swap_quick;
@@ -117,6 +151,20 @@ typedef struct ui_state {
     double     beat_frame, beat_tick;     /* the last beat heard: where and when */
     uint32_t   heard_mutes;               /* seats muted live, as heard */
 
+    /* the chord held on the low keys of a keyboard (sc.h, "Held chords") */
+    int        hand_heard;                /* it is what one hears, in place of the loop's */
+    sc_held_chord hand;
+    sc_harmony_frame hand_frame;
+    double     hand_at;                   /* ms, since when */
+    int        hand_alone;                /* or by itself, with the band stopped */
+    int        hand_log;                  /* a landing to write to the log */
+    int        hand_count;                /* landings so far */
+    uint8_t    chord_waits;               /* as in sc_stats */
+    sc_held_chord chord_next;
+    uint64_t   chord_at;
+    sc_song    hand_song;                 /* what is drawn meanwhile: the band, that chord and the one after it */
+    int        log_notes;                 /* where live notes sounded, for the log */
+
     /* the Stage */
     stage_model stage;
     stage_levels level;                   /* smoothed, for the scenery */
@@ -130,6 +178,7 @@ typedef struct ui_state {
     /* timing */
     ui_timing  tm[SCREEN_COUNT];   /* current log window */
     ui_timing  tot[SCREEN_COUNT];  /* whole run */
+    ui_timing  title_tm;           /* the frames of the title */
     uint64_t   last_frame_us, log_us;
     int        over_budget_run, degrade;
     double     frame_budget_ms;
@@ -148,19 +197,41 @@ void ui_attach(ui_state *u, sc_engine *e, int sample_rate, int buffer_frames);
 /* Tells the interface about a song just posted to the engine. serial: the value
  * sc_stats.song_serial takes when it becomes audible. The song is copied. */
 void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density,
-                    int engine);
+                    int engine, int melody_chip);
 /* The chord being heard, compiled; of `fallback` before any song has been heard. */
 const sc_harmony_frame *ui_heard_frame(const ui_state *u, const sc_song *fallback);
+/* And the song it is in, whose key may still be another than the one just picked. */
+const sc_song *ui_heard_song(const ui_state *u, const sc_song *fallback);
 /* The octave L1 and L2 ask for while R1 is held: -1, 0 or 1. */
 int  ui_octave(const ui_state *u);
 /* Shows a line over the players for a moment. */
 void ui_say(ui_state *u, const char *text);
+/* The same for somebody who is new: it stays longer, and goes with the first press. */
+void ui_tip(ui_state *u, const char *text);
 /* Takes the next change the picker asks for. Returns 0 when there is none. Ask after every
  * button and once per frame. */
 int  ui_take_request(ui_state *u, picker_request *out);
 /* Feeds a button event. Returns the binding_action that is left for main.c to carry out
  * (ACT_FOR_MAIN and up), or ACT_NONE. held = input_state.mask after the event. */
 int  ui_button(ui_state *u, const input_event *e, uint32_t held);
+/* Opens a song sheet, its list at the song or the progression that is there. */
+void ui_sheet(ui_state *u, int kind);
+/* What the CHORDS list points at. */
+chord_line ui_chord_line(const ui_state *u);
+/* The lists' chosen lines by what they are, for when the lists change under them: mark before, find
+ * after. */
+typedef struct sheet_mark { char song[SONG_FILE_MAX], chords[SONG_FILE_MAX]; int source; } sheet_mark;
+void ui_mark(const ui_state *u, sheet_mark *m);
+void ui_find(ui_state *u, const sheet_mark *m);
+/* Closes every page and sheet and shows this screen. */
+void ui_show(ui_state *u, int screen);
+/* 1 while the start screen waits for a button. */
+int  ui_title(const ui_state *u);
+/* Back to it: every page closes and the cartridge arrives as it does when the app starts. Then
+ * title_chips and title_offer. */
+void ui_home(ui_state *u);
+/* The notes of the first chord it plays now, a bit each from the lowest (title_sound). */
+unsigned ui_title_notes(const ui_state *u);
 /* Runs every frame. Processes heard events, then draws the active screen.
  * Returns 0 when the debug HUD is the active screen (main.c draws it). */
 int  ui_frame(ui_state *u, const layout *l, const ui_band *band, const sc_stats *st,

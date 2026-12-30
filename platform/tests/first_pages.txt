@@ -1,0 +1,17 @@
+# The start screen the first time, with an empty folder: START is pointed at, NEW leads to the Chords
+# screen, and a song written there is saved as the app quits.
+#   sidecartridge --screen title --songs-dir songs-first --script first_pages.txt
+1800 shot first-01-start.bmp
+2000 Right
+2300 shot first-02-new.bmp
+2400 South+
+2480 shot first-03-opening.bmp
+2600 South-
+3000 shot first-04-chords.bmp
+3100 South
+3300 West
+3500 North
+3700 East
+4200 shot first-05-written.bmp
+4300 Start
+6000 shot first-06-playing.bmp

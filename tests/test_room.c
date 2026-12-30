@@ -477,6 +477,45 @@ static void check_drums_do_not_choose(void)
     CHECK(sc__room_span(&s, 0xFFu, RATE) == other);
 }
 
+/* The drums' room taken away while the band plays: its tail goes on stepping back for the drums until it
+ * is over, and not only to the end of the span in which the last was sent. */
+static void check_drums_leave(void)
+{
+    static const uint32_t blocks[] = { 256u, 1u, 77u, 512u };
+    for (uint8_t engine = 0; engine < SC_ENGINE_COUNT; ++engine) {
+        sc_song a, b;
+        sc_song_demo(&a);
+        CHECK(sc_song_apply_style(&a, 5, 0, SC_TIER_FULL, false));
+        sc_song_set_engine(&a, engine);
+        const int kit = sc_song_find_seat(&a, SC_SEAT_DRUMS);
+        CHECK(kit >= 0);
+        if (kit < 0)
+            return;
+        a.seats[kit].room = 70;
+        a.tempo_bpm = 127.3f;
+        b = a;
+        b.seats[kit].room = 0;
+        const size_t at = 20000u, n = 32000u * 4u;
+        float *first = NULL;
+        for (int k = 0; k < 4; ++k) {
+            test_engine t = te_make(32000u, 512u);
+            te_post_song(&t, &a);
+            te_post(&t, SC_CMD_PLAY);
+            free(te_render(&t, at, blocks[k]));
+            te_post_song(&t, &b);
+            float *x = te_render(&t, n, blocks[k]);
+            te_free(&t);
+            if (first)
+                CHECK_MSG(memcmp(first, x, n * 2u * sizeof(float)) == 0, "engine %u, block %u", engine, blocks[k]);
+            else
+                first = x;
+            if (first != x)
+                free(x);
+        }
+        free(first);
+    }
+}
+
 int main(void)
 {
     const sc_config cfg = { RATE, 512u };
@@ -493,5 +532,6 @@ int main(void)
         check_loop(engine, rate[engine % 3]);
         check_prints(engine);
     }
+    check_drums_leave();
     return test_finish("test_room");
 }

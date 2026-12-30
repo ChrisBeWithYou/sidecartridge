@@ -32,18 +32,10 @@ static bool running(const sc_engine *e)
 
 /* ---- Position ---------------------------------------------------------------- */
 
-typedef struct place {
-    const sc_song *song;
-    int64_t base;  /* frame the loop pass being heard began at */
-    int64_t rel;   /* pos from there */
-    int64_t tick;  /* last tick at or before pos */
-    int64_t total;
-} place;
-
 /* The song heard from frame `pos` on. One whose bar line is this very frame counts already. */
-static place locate(const sc_engine *e, int64_t pos)
+sc_spot sc__spot_at(const sc_engine *e, int64_t pos)
 {
-    place p;
+    sc_spot p;
     uint8_t slot = e->play_slot;
     int64_t origin = e->play_origin;
     for (uint32_t i = 0; i < e->queue.count && e->queue.ev[i].frame <= pos; ++i)
@@ -60,13 +52,13 @@ static place locate(const sc_engine *e, int64_t pos)
     return p;
 }
 
-static int64_t tick_frame(const sc_engine *e, const place *p, int64_t tick)
+int64_t sc__spot_frame(const sc_engine *e, const sc_spot *p, int64_t tick)
 {
     return p->base + sc__tick_frames(p->song, e->sample_rate, tick);
 }
 
 /* First multiple of `every` ticks at or after the place, at most the loop end. */
-static int64_t line_after(const sc_engine *e, const place *p, int64_t every)
+int64_t sc__spot_line(const sc_engine *e, const sc_spot *p, int64_t every)
 {
     int64_t t = p->tick / every * every;
     if (sc__tick_frames(p->song, e->sample_rate, t) < p->rel)
@@ -123,7 +115,7 @@ static void add_hit(sc_live *l, const sc_event *ev)
 static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy)
 {
     sc_live *l = &e->live;
-    const place p = locate(e, pos);
+    const sc_spot p = sc__spot_at(e, pos);
     const int seat = drummer_seat(l, p.song);
     if (seat < 0) {
         refuse_fill(e, pos);
@@ -135,7 +127,7 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         line = p.total;
     if (length == SC_FILL_ONE_BAR && (fill_playing(l) || p.tick - bar >= SC_STEP_TICKS)) {
         l->seat = (uint8_t)seat;
-        l->armed = tick_frame(e, &p, line);
+        l->armed = sc__spot_frame(e, &p, line);
         l->armed_energy = energy;
         return;
     }
@@ -161,14 +153,14 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
     cancel_fills(e, pos);
     l->seat = (uint8_t)seat;
     l->start = pos;
-    l->end = tick_frame(e, &p, end);
+    l->end = sc__spot_frame(e, &p, end);
     l->land_mask = 0;
     for (int i = 0; i < n; ++i) {
         const sc_note *nt = &note[i];
         sc_event ev;
         memset(&ev, 0, sizeof ev);
         ev.type = SC_EV_NOTE;
-        ev.grid = tick_frame(e, &p, nt->tick);
+        ev.grid = sc__spot_frame(e, &p, nt->tick);
         if (ev.grid < pos || (pos == l->landed && ev.grid == pos && (l->landed_mask >> nt->pitch & 1u)))
             continue; /* gone by, or the fill before this one has just played it */
         ev.frame = ev.grid + nt->offset_frames;
@@ -180,7 +172,7 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         }
         if (ev.frame < pos)
             ev.frame = pos;
-        ev.off_frame = tick_frame(e, &p, nt->tick + nt->length_ticks);
+        ev.off_frame = sc__spot_frame(e, &p, nt->tick + nt->length_ticks);
         if (ev.off_frame <= ev.frame)
             ev.off_frame = ev.frame + 1;
         ev.seat = nt->seat;
@@ -188,6 +180,72 @@ static void start_fill(sc_engine *e, int64_t pos, uint8_t length, uint8_t energy
         ev.velocity = nt->velocity;
         add_hit(l, &ev);
     }
+}
+
+/* ---- Notes that wait ----------------------------------------------------------------- */
+
+static int64_t line_ticks(uint8_t quantize)
+{
+    return quantize == SC_QUANT_16TH ? SC_STEP_TICKS : quantize == SC_QUANT_BEAT ? SC_PPQ : SC_TICKS_PER_BAR;
+}
+
+bool sc__live_hold(sc_engine *e, uint8_t seat, uint8_t pitch, const sc_cmd *c)
+{
+    sc_live *l = &e->live;
+    const uint8_t q = c->u.live.quantize;
+    const bool preroll = e->print.phase == SC_PRINT_PREROLL;
+    if (e->print.phase == SC_PRINT_TAIL || e->print.phase == SC_PRINT_DONE)
+        return true; /* the last bar is over: nothing new begins while a sampler may still run */
+    if (!preroll && (q == SC_QUANT_NOW || q > SC_QUANT_BAR || !e->playing || !e->has_song))
+        return false;
+    sc__live_unhold(e, seat, pitch);
+    if (l->notes == SC_LIVE_NOTES)
+        return true;
+    int64_t at = SC_NEVER; /* until sc__live_strike() */
+    if (!preroll) {
+        const sc_spot p = sc__spot_at(e, e->cursor);
+        at = sc__spot_frame(e, &p, sc__spot_line(e, &p, line_ticks(q)));
+    }
+    l->note[l->notes].at = at;
+    l->note[l->notes].velocity = c->u.live.velocity;
+    l->note[l->notes].seat = seat;
+    l->note[l->notes].pitch = pitch;
+    l->note[l->notes].length_16ths = c->u.live.length_16ths;
+    l->notes++;
+    return true;
+}
+
+void sc__live_unhold(sc_engine *e, uint8_t seat, uint8_t pitch)
+{
+    sc_live *l = &e->live;
+    int keep = 0;
+    for (int i = 0; i < l->notes; ++i)
+        if (seat != SC_MAX_SEATS && (l->note[i].seat != seat || l->note[i].pitch != pitch))
+            l->note[keep++] = l->note[i];
+    l->notes = keep;
+}
+
+void sc__live_strike(sc_engine *e, int64_t pos)
+{
+    for (int i = 0; i < e->live.notes; ++i) {
+        e->live.note[i].at = pos;
+        sc__played_struck(e, e->live.note[i].seat, e->live.note[i].pitch, e->live.note[i].velocity,
+                          e->live.note[i].length_16ths);
+    }
+}
+
+static void play_held(sc_engine *e, int64_t pos)
+{
+    sc_live *l = &e->live;
+    int keep = 0;
+    for (int i = 0; i < l->notes; ++i) {
+        if (l->note[i].at > pos)
+            l->note[keep++] = l->note[i];
+        else
+            sc__engine_live_note(e, l->note[i].seat, l->note[i].pitch, l->note[i].velocity,
+                                 l->note[i].length_16ths, pos);
+    }
+    l->notes = keep;
 }
 
 /* ---- Mutes ---------------------------------------------------------------------- */
@@ -257,6 +315,7 @@ void sc__live_clear(sc_engine *e)
     }
     l->armed = SC_NEVER;
     l->landed = INT64_MIN;
+    sc__hold_clear(e);
 }
 
 void sc__live_command(sc_engine *e, const sc_cmd *c)
@@ -272,13 +331,11 @@ void sc__live_command(sc_engine *e, const sc_cmd *c)
             set_mute(e, seat, c->u.mute.on != 0, pos, INT64_MIN);
             return;
         }
-        const place p = locate(e, pos);
+        const sc_spot p = sc__spot_at(e, pos);
         l->want = with_bit(l->want, seat, c->u.mute.on != 0);
         l->at[seat] = bit(l->want, seat) == bit(l->muted, seat)
                           ? SC_NEVER /* takes back a change that was waiting */
-                          : tick_frame(e, &p, line_after(e, &p, q == SC_QUANT_16TH ? SC_STEP_TICKS
-                                                              : q == SC_QUANT_BEAT ? SC_PPQ
-                                                                                   : SC_TICKS_PER_BAR));
+                          : sc__spot_frame(e, &p, sc__spot_line(e, &p, line_ticks(q)));
     } else if (c->type == SC_CMD_FILL) {
         l->armed = SC_NEVER;
         if (running(e))
@@ -296,6 +353,7 @@ void sc__live_settle(sc_engine *e)
 {
     sc_live *l = &e->live;
     cancel_fills(e, e->cursor);
+    l->notes = 0;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (l->at[i] != SC_NEVER)
             set_mute(e, i, bit(l->want, i), e->cursor, INT64_MIN);
@@ -310,8 +368,13 @@ int64_t sc__live_next(const sc_engine *e)
             next = l->at[i];
     if (l->next < l->count && l->ev[l->next].frame < next)
         next = l->ev[l->next].frame;
+    for (int i = 0; i < l->notes; ++i)
+        if (l->note[i].at < next)
+            next = l->note[i].at;
     return next;
 }
+
+static void play_fill(sc_engine *e, int64_t pos);
 
 void sc__live_due(sc_engine *e, int64_t pos)
 {
@@ -320,13 +383,13 @@ void sc__live_due(sc_engine *e, int64_t pos)
         if (l->at[i] <= pos)
             set_mute(e, i, bit(l->want, i), pos, l->at[i]);
     if (l->armed <= pos) {
-        sc__live_play(e, pos); /* the landing of the fill before it */
+        play_fill(e, pos); /* the landing of the fill before it; notes that wait come after the queue */
         l->armed = SC_NEVER;
         start_fill(e, pos, SC_FILL_ONE_BAR, l->armed_energy);
     }
 }
 
-void sc__live_play(sc_engine *e, int64_t pos)
+static void play_fill(sc_engine *e, int64_t pos)
 {
     sc_live *l = &e->live;
     while (l->next < l->count && l->ev[l->next].frame <= pos) {
@@ -346,11 +409,18 @@ void sc__live_play(sc_engine *e, int64_t pos)
     }
 }
 
+void sc__live_play(sc_engine *e, int64_t pos)
+{
+    play_fill(e, pos);
+    if (e->live.notes > 0)
+        play_held(e, pos);
+}
+
 bool sc__live_drops(const sc_engine *e, const sc_event *ev)
 {
     const sc_live *l = &e->live;
     if (sc__printing(e) && !e->print.fading)
-        return false;
+        return bit(e->print.joined, ev->seat); /* its player was left out and stays out */
     if (seat_out(e, ev->seat, ev->grid))
         return true;
     if (ev->seat != l->seat)

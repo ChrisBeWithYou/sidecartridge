@@ -19,7 +19,7 @@ static unsigned long long tsc(void) { return 0; }
 
 /* Cost of the band on the audio thread: the plan, built when a song is adopted, and the
  * notes of one 16th step. Every seat plays: two chords seats, two bass lines, two pads, a
- * drummer; 16 chords in 32 bars. The demo with a style is the usual case. */
+ * drummer; a chord in each of 32 bars. The demo with a style is the usual case. */
 static void band_cost(void)
 {
     static sc_band_plan plan;
@@ -31,7 +31,7 @@ static void band_cost(void)
             s.chord_count = SC_MAX_CHORDS;
             for (int i = 0; i < SC_MAX_CHORDS; ++i) {
                 s.chords[i] = s.chords[i % 4];
-                s.chords[i].length_16ths = 32;
+                s.chords[i].length_16ths = 16;
                 s.chords[i].push = SC_PUSH_8TH;
             }
             s.seats[2] = s.seats[SC_SEAT_CHORDS];

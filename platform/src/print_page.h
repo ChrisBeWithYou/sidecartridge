@@ -14,7 +14,8 @@ typedef enum {
 } print_row;
 
 typedef enum {
-    WHAT_LOOP = 0, WHAT_CHOPS, WHAT_SESSION, WHAT_DRUM_SHOTS, WHAT_CHORD_SHOTS, WHAT_COUNT
+    WHAT_LOOP = 0, WHAT_CHOPS, WHAT_SESSION, WHAT_DRUM_SHOTS, WHAT_CHORD_SHOTS,
+    WHAT_LEAD_NOTES, WHAT_CHORD_NOTES, WHAT_COUNT
 } print_what;
 
 #define PRINT_FILE_RATE 44100u /* what samplers run at */
@@ -43,6 +44,11 @@ void print_page_change(print_page *p, int dir, double now_ms);
 int  print_row_applies(const print_page *p, int row);
 /* Sessions and one-shots are always files. */
 int  print_page_to_file(const print_page *p);
+/* One hit or note per slice: drum hits, chord hits, lead notes, chord notes. */
+int  print_page_shots(const print_page *p);
+/* Single notes in the sound of the melody. The song to show and to print then needs whoever plays that,
+ * also when nobody sits in the lead's chair. */
+int  print_page_notes(const print_page *p);
 
 const char *print_row_name(const print_page *p, int row);
 /* The row's value in a word or two, and a few words about it. */
@@ -66,10 +72,11 @@ typedef struct print_summary {
     float    fitted;         /* the one printed at */
     int      moved;          /* the two differ, if only in the fourth decimal: shown, not hidden */
     double   bars;           /* of one loop */
-    int      loops;          /* loops, takes, or slices of a one-shot print */
+    int      loops;          /* loops, takes, or slices of a one-shot print, in each of its files */
+    int      files;          /* 1, or one per different chord for chord notes; `seconds` is all of them */
     double   seconds;        /* from the downbeat to the end */
     uint8_t  seat[SC_MAX_SEATS]; /* print_seat */
-    char     name[SC_PRINT_NAME_MAX]; /* a file's, without extension */
+    char     name[SC_PRINT_NAME_MAX]; /* a file's, the first one's, without extension */
 } print_summary;
 
 /* rate: of the audio device; files are PRINT_FILE_RATE. */
@@ -100,6 +107,17 @@ typedef struct live_print {
  * sc_stats; downbeat 0 = not known yet. */
 void print_live_at(const sc_print_plan *plan, int count_in, uint64_t downbeat, uint64_t end,
                    double heard, live_print *out);
+/* A live print is being stopped: its whole bars so far, in 16ths; 0 = not one, or it is not in its
+ * loops. Asks the engine where it is now, because `st` is from the last frame drawn and a bar may have
+ * ended since; `st` is brought up to date. */
+uint32_t print_live_cut(sc_engine *e, const sc_print_plan *plan, sc_stats *st);
+
+/* What South on the Print page comes to. `saving`: a worker is writing files; `take`: they are those of
+ * a live print somebody played in; `waiting`: such a print was stopped and is about to be saved. What was
+ * played cannot be played again, so nothing calls that off and no other print begins meanwhile: the press
+ * is dropped, not kept for later. */
+typedef enum { PRINT_PRESS_NOTHING = 0, PRINT_PRESS_START, PRINT_PRESS_STOP } print_press;
+print_press print_page_press(int saving, int take, int waiting);
 
 /* ---- Files ------------------------------------------------------------------------------ */
 
@@ -115,6 +133,13 @@ typedef struct save_job {
     print_job job;
     sc_song   song;          /* its own copy */
     char      style[48];     /* what job.style points at */
+    /* A live print somebody played in (save_job_live): the print as it was heard, with the chords
+     * that were held, and if there was a melody that line alone. */
+    int       live;
+    uint32_t  rate;          /* the audio device's */
+    int       played_n;
+    sc_played played[SC_PLAYED_MAX];
+    print_hand hand;         /* the held chords as they came out */
     char      dir[PRINT_PATH_MAX - 64];
     /* Told now and then how far it is, 0..1. Return 0 to stop. May be NULL. */
     int     (*progress)(void *user, double done);
@@ -122,14 +147,29 @@ typedef struct save_job {
 
     /* result */
     save_result result;
-    char      name[SC_PRINT_NAME_MAX + 16]; /* with counter and extension */
+    int       no_note;       /* the file is there, but its line could not be written */
+    char      name[SC_PRINT_NAME_MAX + 16]; /* with counter and extension; of several files the first */
+    int       files;         /* how many there are, the played line's not counted */
+    char      line[SC_PRINT_NAME_MAX + 16]; /* the file of the played line, "" if there is none */
 } save_job;
 
 void save_job_set(save_job *s, const print_page *p, const sc_song *edit, uint32_t muted,
                   const char *style, const char *dir);
+/* Sets up the files of a live print that is over. `job` and `song` are what the engine had, `n` what
+ * sc_engine_played() said with `s->played` filled by it. One that was stopped has job->cut_16ths, and
+ * what was played after that is left away. Returns 0 if there is nothing to save. */
+int save_job_live(save_job *s, const print_job *job, const sc_song *song, uint32_t rate, int n,
+                  const char *style, const char *dir);
 /* Renders and writes the file; takes as long as it takes, so call it from a worker. Makes the
  * folder, never replaces a file (a counter is added: name-2.wav), and leaves no half-written
- * file behind. */
+ * file behind. A print of several files has the same counter on all, and either all of them are there
+ * in the end or none. A file that is complete gets its line in PRINT_NOTES (print_file.h). */
 save_result save_job_run(save_job *s);
+
+/* Silence at once: a print that never gets past its silent beginning. The engine fades what sounds in 5
+ * ms and clears everything that would ring on; SC_CMD_STOP once hush_done ends it. The band does not
+ * play afterwards. */
+void hush_begin(sc_cmd *c);
+int  hush_done(const sc_stats *st);
 
 #endif /* SC_PRINT_PAGE_H */

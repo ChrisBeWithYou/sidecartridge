@@ -8,6 +8,7 @@
  * material.h. */
 #include "material.h"
 #include "cell_shape.h"
+#include "block_shape.h"
 #include "theme.h"
 
 #include <math.h>
@@ -25,6 +26,8 @@
 static struct {
     atlas_rect solid[CELL_PIECES], woven[CELL_PIECES], edge[CELL_PIECES], weave;
 } art;
+/* The night behind the world that is being drawn, and the inside of its border. */
+static struct { int night, x1, y1; } field;
 
 int material_cell_build(gfx *g)
 {
@@ -340,6 +343,112 @@ static void cell_shadow(gfx *g, float cx, float feet, float size, float lift)
     weave(g, (int)cx - cells * CELL / 2, (int)feet - CELL + 2, cells, 2, pal(CELL_NIGHT));
 }
 
+/* The palette's nearest to a dark colour that is not much brighter. */
+static int dark_like(uint32_t argb)
+{
+    static const uint8_t from[] = { CELL_NIGHT, CELL_BLUE, CELL_BROWN, CELL_RED, CELL_TEAL, CELL_LAVENDER };
+    const int most = (int)(((argb >> 16) & 255u) * 2u + ((argb >> 8) & 255u) * 5u + (argb & 255u));
+    int at = CELL_NIGHT;
+    long best = -1;
+    for (int i = 0; i < (int)sizeof from; ++i) {
+        const uint32_t c = pal(from[i]);
+        long d = 0;
+        if ((int)(((c >> 16) & 255u) * 2u + ((c >> 8) & 255u) * 5u + (c & 255u)) > most + most / 8)
+            continue;
+        for (int sh = 0; sh <= 16; sh += 8) {
+            const long x = (long)((argb >> sh) & 255u) - (long)((c >> sh) & 255u);
+            d += x * x;
+        }
+        if (best < 0 || d < best) {
+            best = d;
+            at = from[i];
+        }
+    }
+    return at;
+}
+
+/* The night in the same border as ever, and one slow bar in the colour of the land. */
+static void cell_sky(gfx *g, const mat_sky *s)
+{
+    static const uint8_t low[4] = { CELL_NIGHT, CELL_NIGHT, CELL_BLUE, CELL_BLUE }, high[4] = { CELL_BLUE, CELL_BLUE, CELL_NIGHT, CELL_NIGHT };
+    const uint8_t *const bars[1] = { s->lifted ? high : low };
+    const uint32_t line = pal(CELL_LAVENDER);
+    const int floor_y = s->feet + 6;
+    field.night = s->lifted ? CELL_BLUE : CELL_NIGHT;
+    field.x1 = s->w - BORDER;
+    field.y1 = s->h;
+    gfx_clear(g, pal(field.night));
+    raster_bars(g, BORDER, s->w - 2 * BORDER, 116, (int)s->horizon, BAR_LINE, bars, 1, 0.5 * s->beats);
+    gfx_rect(g, 0, 0, s->w, BORDER, line);
+    gfx_rect(g, 0, BORDER, BORDER, floor_y - BORDER, line);
+    gfx_rect(g, s->w - BORDER, BORDER, BORDER, floor_y - BORDER, line);
+}
+
+/* A rectangle as far as it lies inside the border. */
+static void inside(gfx *g, int x, int y, int w, int h, uint32_t c)
+{
+    const int x1 = x + w < field.x1 ? x + w : field.x1, y1 = y + h < field.y1 ? y + h : field.y1;
+    if (x < BORDER) x = BORDER;
+    if (y < BORDER) y = BORDER;
+    if (x1 > x && y1 > y)
+        gfx_rect(g, x, y, x1 - x, y1 - y, c);
+}
+
+/* One colour and the night woven into it; the largest go in rows of cells instead of a grid. */
+static void cell_flat(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land)
+{
+    float x0 = pts[0], x1 = x0, y0 = pts[1], y1 = y0;
+    for (int i = 1; i < n; ++i) {
+        const float x = pts[2 * i], y = pts[2 * i + 1];
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (y < y0) y0 = y;
+        if (y > y1) y1 = y;
+    }
+    int c = dark_like(argb);
+    (void)ground;
+    if (c == field.night && !land) /* it still has to be seen */
+        c = c == CELL_NIGHT ? CELL_BLUE : CELL_NIGHT;
+    const uint32_t body = pal(c);
+    if (y1 - y0 < (float)CELL || x1 - x0 < (float)CELL) { /* a line: too thin for a cell */
+        if (n == 4 && pts[1] == pts[3] && pts[0] == pts[6])
+            inside(g, (int)x0, (int)y0, (int)(x1 - x0 + 0.5f), (int)(y1 - y0 + 0.5f), body);
+        else
+            gfx_poly(g, pts, n, body);
+        return;
+    }
+    if (land || x1 - x0 > (float)(CELL * CELL_MAX) || y1 - y0 > (float)(CELL * CELL_MAX)) {
+        block_rows rows;
+        block_rect q[BLOCK_MAX_RECTS];
+        block_style st;
+        memset(&st, 0, sizeof st);
+        st.tiers = 1;
+        block_cover(pts, n, CELL, &rows);
+        const int count = block_fill(&rows, &st, q, BLOCK_MAX_RECTS);
+        for (int i = 0; i < count; ++i)
+            inside(g, q[i].x, q[i].y, q[i].w, q[i].h, body);
+        return;
+    }
+    cell_grid q;
+    cell_cover(pts, n, x1 - x0 <= SMALL && y1 - y0 <= SMALL ? CELL / 2 : CELL, 0, &q);
+    const int px = q.cell / CELL_TEXELS;
+    for (int r = 0; r < q.h; ++r)
+        for (int k = 0; k < q.w;) {
+            const int p = q.piece[r][k], x = q.x + k * q.cell, y = q.y + r * q.cell;
+            int run = 1;
+            if (p == CELL_FULL) {
+                while (k + run < q.w && q.piece[r][k + run] == CELL_FULL)
+                    ++run;
+                inside(g, x, y, run * q.cell, q.cell, body);
+                if (c != CELL_NIGHT && (r & 1) && x >= BORDER && x + run * q.cell <= field.x1)
+                    weave(g, x, y, run, px, pal(CELL_NIGHT));
+            } else if (p && x >= BORDER && x + q.cell <= field.x1) {
+                whole(g, &art.solid[p], x, y, px, body);
+            }
+            k += run;
+        }
+}
+
 /* ---- Effects ------------------------------------------------------------------------- */
 
 /* A block of fat pixels with its corners off, s units each way, light at its head: whole colours
@@ -364,7 +473,7 @@ static void cell_block(gfx *g, int x, int y, int s, int u, const uint8_t *ramp, 
 /* Rooms as fields inside a border, the further the darker. */
 static void cell_space(gfx *g, const mat_effect *e)
 {
-    const int u = e->unit, rooms = fx_space_rooms(e->n);
+    const int u = e->unit, rooms = e->rooms;
     for (int i = 0; i < rooms; ++i) {
         const fx_square *q = &fx_space_room[i];
         const int x = e->x + q->x * u, y = e->y + q->y * u, s = q->size * u;
@@ -375,7 +484,7 @@ static void cell_space(gfx *g, const mat_effect *e)
             gfx_rect(g, x, y, s, s, pal(CELL_NIGHT));
         gfx_rect_outline(g, x, y, s, s, i ? u : 2 * u, pal(CELL_LAVENDER));
     }
-    for (int k = e->n; k >= 0; --k) {
+    for (int k = e->repeats; k >= 0; --k) {
         const fx_square *q = &fx_space_shape[k];
         const int up = k ? 0 : (int)(2.0 * e->jump + 0.5) * 2 * u;
         const uint8_t *ramp = cell_ramp(k ? cell_palette[CELL_SKY] : theme_dark.ink);
@@ -430,5 +539,5 @@ static void cell_effect(gfx *g, const mat_effect *e)
 
 const material material_cell = {
     "cell", cell_pose, cell_fill, cell_edge, cell_ring, cell_burst, cell_back, cell_shadow,
-    cell_chosen, cell_ray, cell_dot, cell_window, cell_effect, NULL, LETTERS_WIDE, PLATE_CELLS, CELL_GROUND, CELL_ACCENT
+    cell_chosen, cell_ray, cell_dot, cell_window, cell_effect, NULL, cell_sky, cell_flat, 4, LETTERS_WIDE, PLATE_CELLS, CELL_GROUND, CELL_ACCENT
 };

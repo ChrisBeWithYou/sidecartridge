@@ -1,10 +1,12 @@
-/* The band picker's state: one page over the Stage with five rows, which row is highlighted,
+/* The band picker's state: one page over the Stage with six rows, which row is highlighted,
  * and where its sliding labels are. No drawing, no SDL, unit tested.
  *
  * Up and Down move between the rows, Left and Right change the highlighted one:
+ *   SONG     the song and its file: Left and Right pick what to do with it, South does it
  *   CHIP     the sound of the whole band
- *   STYLE    what kind of band it is
- *   BUSY     how much it plays
+ *   STYLE    what kind of band it is, and with North and South how much it plays
+ *   CHORDS   the player's own chords and the style's progressions: Left and Right flip, South opens the
+ *            list of all, North the Chords screen, West goes back to before the flipping (chord_flip.h)
  *   PLAYERS  who sits where and how they sound: Left and Right pick a chair, South and North
  *            change who is in it, West the player's sound, L2 the family of sounds; L2 held gives
  *            this one player another chip
@@ -20,21 +22,33 @@
 #include "fx_shape.h"
 #include "sc/sc.h"
 
-typedef enum { ROW_CHIP = 0, ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
+typedef enum { ROW_SONG = 0, ROW_CHIP, ROW_STYLE, ROW_CHORDS, ROW_PLAYERS, ROW_EFFECTS, ROW_COUNT } picker_row;
+
+/* What the SONG row offers. */
+typedef enum { SONG_OPEN = 0, SONG_SAVE, SONG_COPY, SONG_NEW, SONG_RENAME, SONG_HOME, SONG_ACTS } song_act;
+const char *song_act_name(int act);
+const char *song_act_about(int act);
+/* Where it stands on a row w wide: each has its word and the same air around it. */
+void song_act_place(int act, int w, int *x, int *wide);
+
+/* Tells the engine about every seat marked in *left: muted or not, as `want` has it. A seat stays marked
+ * when `send` cannot (it returns 0: the queue is full), for the next time. */
+void mutes_send(uint32_t *left, uint32_t want, int (*send)(void *to, int seat, int on), void *to);
 
 /* ---- Requests to the band ------------------------------------------------------ */
 
 typedef enum {
     REQ_NONE = 0,
     REQ_ENGINE,  /* dir: next or previous cartridge */
-    REQ_DENSITY, /* dir: steps through sparse, groove, full and round again */
+    REQ_DENSITY, /* dir: busier or calmer, sparse, groove and full; the ends are ends */
+    REQ_CHORDS,  /* dir: flips to the next or previous chords */
     REQ_PLAYER,  /* seat, dir: somebody else sits there */
     REQ_SOUND,   /* seat: the next sound of the family for whoever sits there */
     REQ_FAMILY,  /* seat: the next family of sounds */
     REQ_CHIP,    /* seat: the next chip for this player alone */
     REQ_STYLE_SOUND, /* seat: back to the sound the style gives, on the band's chip */
     REQ_STYLE,   /* dir: next or previous sleeve */
-    REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it */
+    REQ_FX       /* seat: an fx_id; dir: 1 more, -1 less, 0 as the style has it. FX_HARD: 1 on, -1 off */
 } picker_request_type;
 
 typedef struct picker_request {
@@ -59,6 +73,28 @@ void label_slide_go(label_slide *s, int to, int dir, double now_ms);
 int  label_slide_at(const label_slide *s, double now_ms, double span, double *old_dx,
                     double *new_dx);
 
+/* A value that slides beside things that stand still shows only in a room of its own, however far off it is:
+ * from the left end to a little before what stands at the right, `next`. It comes out from behind their edge.
+ * Standing still it is as wide as the room at most, so that nothing is cut then. */
+#define SLIDE_SPAN 40
+#define SLIDE_GAP  8
+typedef struct slide_room { int from, to; } slide_room;
+slide_room slide_room_make(int from, int next);
+/* What shows of something at x, `wide` wide, that is dx off its place: x0 to before x1. Returns 0 for nothing. */
+int        slide_shown(slide_room r, int x, int wide, int dx, int *x0, int *x1);
+/* The PLAYERS row's two lines, w wide: the value, with the buttons before it, and what stands after it: who
+ * comes next, or a dot for each of the family's sounds. */
+#define PLAYER_KEYS_X  86
+#define PLAYER_VALUE_X 126
+#define PLAYER_NEXT_W  208
+slide_room player_who_room(int w);
+slide_room player_sound_room(int w, int sounds);
+
+/* "13 OF 31" for the 12th from 0; nothing for one that has no place there: a song without a style. */
+void place_text(int at, int count, char *out, size_t cap);
+/* The style after or before this one, round. Without a style (-1): the first one, or the last. */
+int  style_step(int style, int dir);
+
 /* ---- The page ------------------------------------------------------------------ */
 
 typedef struct picker {
@@ -70,8 +106,10 @@ typedef struct picker {
     int         nudge;        /* the last Left (-1) or Right (1), for its arrow */
     double      t_nudge;
     label_slide cart, crate;  /* of engine numbers and of style numbers */
+    label_slide chords;       /* the name on the CHORDS row */
     label_slide who, sound;   /* the chosen chair's two lines */
-    int         fx;           /* fx_id the EFFECTS row points at */
+    int         act;          /* song_act the SONG row points at */
+    int         fx;           /* fx_id the EFFECTS row points at, or FX_HARD */
     label_slide amount;       /* its word */
     double      t_amount;     /* when its amount was changed, and whether up (1) or down (-1) */
     int         fx_dir;
@@ -79,7 +117,7 @@ typedef struct picker {
 } picker;
 
 void picker_init(picker *p);
-/* Opens on the row that was last highlighted, or closes. */
+/* Opens on the row that was last highlighted, at first the chip, or closes. */
 void picker_toggle(picker *p, double now_ms);
 /* dir < 0: the row above. Goes round. */
 void picker_move_row(picker *p, int dir, double now_ms);
@@ -91,6 +129,9 @@ int  picker_sit(picker *p, int dir, double now_ms, picker_request *out);
 /* Another sound for the chosen chair, one of REQ_SOUND to REQ_STYLE_SOUND. Returns 0 on the
  * other rows. */
 int  picker_sound(picker *p, int type, double now_ms, picker_request *out);
+
+/* The STYLE row's second thing: busier (dir 1) or calmer (-1). Returns 0 on the other rows. */
+int  picker_busy(picker *p, int dir, picker_request *out);
 
 /* The chosen effect: dir 1 more, -1 less, 0 as the style has it. Returns 0 on the other rows. */
 int  picker_effect(picker *p, int dir, double now_ms, picker_request *out);
@@ -170,6 +211,27 @@ void sound_picks_join(sound_pick *p, int count);
 int         fx_step_of(int amount);  /* the nearest step; 0 only for 0 */
 int         fx_amount_of(int step);  /* 0..100 */
 const char *fx_word(int step);
+/* How many of those one can hear play a chip that hardware mode does something for: who sits in the
+ * band, and the player of the melody. Where no lead sits, that one is only in the engine's copy of the
+ * song, so its chip is given beside the song: `melody`, FX_NO_MELODY when it is among the seats. */
+#define FX_NO_MELODY (-1)
+typedef enum { HARD_NONE = 0, HARD_SOME, HARD_ALL } hard_players;
+int         hard_who(const sc_song *song, int melody);
+/* 1 when the mode is on and everybody plays that way. */
+int         hard_all(const sc_song *song, int melody);
+/* Turns the switch, dir 1 on and -1 off. Returns 0 when it stands there or nobody has a use for it: it
+ * then keeps what the song has, for when somebody does. */
+int         hard_change(int *hardware, int who, int dir);
+/* 1 when what is set for a stop of the row can be heard: no TONE in hardware mode, no switch
+ * without an old chip. */
+int         fx_heard(const sc_song *song, int melody, int which);
+/* What the row says of a stop, true for this song: what it is, and how it is set. `set`: by hand. */
+const char *fx_name(int which);
+const char *fx_about(const sc_song *song, int melody, int which);
+const char *fx_state(const sc_song *song, int melody, int which, int set, int style);
+/* Another state was picked than is heard. */
+int         fx_waits(const sc_song *want, int melody, const sc_song *heard, int melody_heard, int which);
+
 /* What a song has now, and what its style gives it: 0..100. */
 int         fx_now(const sc_song *song, int which);
 int         fx_home(const sc_song *song, int which);

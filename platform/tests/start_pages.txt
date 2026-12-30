@@ -1,0 +1,26 @@
+# The start screen with saved songs, after song_pages.txt and with its folder:
+#   sidecartridge --screen title --songs-dir songs-test --script start_pages.txt
+1800 shot start-01-continue.bmp
+2000 Left
+2300 shot start-02-start.bmp
+2400 Left
+2550 shot start-03-exit.bmp
+2600 Left
+2750 shot start-03-new.bmp
+2800 Left
+3100 shot start-04-load.bmp
+3200 South
+3600 shot start-05-list.bmp
+3700 East
+3900 shot start-06-back.bmp
+4000 Right
+4100 Right
+4200 Right
+4250 Right
+4310 South+
+4420 shot start-07-opening.bmp
+4500 South-
+5600 shot start-08-last-song.bmp
+7200 L1
+7400 Up
+7800 shot start-09-song-row.bmp

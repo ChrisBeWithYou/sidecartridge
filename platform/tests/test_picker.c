@@ -2,8 +2,10 @@
  * exit. Plain C, no SDL. */
 #include "bindings.h"
 #include "font.h"
+#include "keys_shape.h"
 #include "motion.h"
 #include "picker.h"
+#include "chip_order.h"
 #include "press.h"
 #include "route.h"
 #include "stage_model.h"
@@ -123,6 +125,11 @@ static void test_press(void)
     REPLAY("L1+ Select+/L1 Select-/L1 L1-", { 0, BTN_L1, 1 }, { 30, BTN_SELECT, 1 },
            { 60, BTN_SELECT, 0 }, { 90, BTN_L1, 0 });
 
+    REPLAY("R1+ Select+/R1 Select-/R1 S+/R1 S-/R1 R1-", { 0, BTN_R1, 1 }, { 30, BTN_SELECT, 1 },
+           { 60, BTN_SELECT, 0 }, { 80, BTN_SOUTH, 1 }, { 95, BTN_SOUTH, 0 }, { 110, BTN_R1, 0 });
+    REPLAY("Select+ R1+ S+/- S-/- R1- Select-", { 0, BTN_SELECT, 1 }, { 30, BTN_R1, 1 }, { 60, BTN_SOUTH, 1 },
+           { 80, BTN_SOUTH, 0 }, { 95, BTN_R1, 0 }, { 110, BTN_SELECT, 0 });
+
     /* L2 has a tap too, however slow, and only with nothing pressed meanwhile; a button on its way
      * up when it goes down does not matter. Inside a layer or with Select it is only a button. */
     REPLAY("L2+ L2- L2!", { 0, BTN_L2, 1 }, { 60, BTN_L2, 0 });
@@ -234,6 +241,37 @@ static void test_hold_or_tap(void)
     CHECK(!press_long(&s, BTN_L2, 17000000u) && press_feed(&s, BTN_L2, 0, 17000000u, out) == 1);
 }
 
+/* ---- Mutes ----------------------------------------------------------------------- */
+
+typedef struct ring { int room, sent; uint32_t on; } ring;
+
+static int into(void *to, int seat, int on)
+{
+    ring *r = to;
+    if (r->room == 0)
+        return 0;
+    --r->room;
+    ++r->sent;
+    r->on = (r->on & ~(1u << seat)) | ((uint32_t)on << seat);
+    return 1;
+}
+
+/* A song's mutes arrive, off as well as on, also when the queue has no room for all of them at once. */
+static void test_mutes_sent(void)
+{
+    for (int room = 0; room <= SC_MAX_SEATS; ++room) {
+        ring r = { room, 0, 0xFFu };
+        uint32_t left = 0xFFu;
+        mutes_send(&left, 0x25u, into, &r);
+        CHECK(r.sent == room && left == (0xFFu & ~((1u << room) - 1u)));
+        r.room = 100;
+        mutes_send(&left, 0x25u, into, &r);
+        CHECK(!left && r.sent == SC_MAX_SEATS && r.on == 0x25u);
+        mutes_send(&left, 0u, into, &r);
+        CHECK(r.sent == SC_MAX_SEATS); /* nothing twice */
+    }
+}
+
 /* ---- Picker ---------------------------------------------------------------------- */
 
 static void test_rows(void)
@@ -245,20 +283,39 @@ static void test_rows(void)
     picker_toggle(&p, 10.0);
     CHECK(p.open && p.t_open == 10.0 && p.row == ROW_CHIP);
 
-    /* down through all five and round to the first, and up the other way */
-    static const int down[6] = { ROW_STYLE, ROW_BUSY, ROW_PLAYERS, ROW_EFFECTS, ROW_CHIP, ROW_STYLE };
-    for (int i = 0; i < 6; ++i) {
+    /* down through all six and round to the first, and up the other way */
+    static const int down[7] = { ROW_STYLE, ROW_CHORDS, ROW_PLAYERS, ROW_EFFECTS, ROW_SONG, ROW_CHIP, ROW_STYLE };
+    for (int i = 0; i < 7; ++i) {
         int was = p.row;
         picker_move_row(&p, 1, 20.0 + i);
         CHECK(p.row == down[i] && p.from == was && p.t_row == 20.0 + i);
     }
     picker_move_row(&p, -1, 30.0);
     picker_move_row(&p, -1, 31.0);
+    CHECK(p.row == ROW_SONG); /* the song on top of the chip */
+    /* there Left and Right only choose what South would do */
+    r.type = REQ_NONE;
+    CHECK(p.act == SONG_OPEN && picker_change(&p, -1, 32.0, &r) == 0 && p.act == SONG_ACTS - 1);
+    for (int i = 0; i < SONG_ACTS; ++i) {
+        CHECK(picker_change(&p, 1, 33.0, &r) == 0 && p.act == i && r.type == REQ_NONE);
+        CHECK(song_act_about(i)[0]);
+        /* side by side on the narrowest page, the words well apart, and all of it on wider ones */
+        for (int w = 640 - 132; w <= 720 - 132; w += 80) {
+            int x, wide, before = 0, was = 0;
+            song_act_place(i, w, &x, &wide);
+            if (i)
+                song_act_place(i - 1, w, &before, &was);
+            CHECK(i ? x == before + was : x >= 0 && x < SONG_ACTS);
+            CHECK(x + wide <= w && wide >= font_measure(FONT_UI_M, song_act_name(i)) + 18);
+        }
+    }
+    CHECK(!strcmp(song_act_name(SONG_ACTS - 1), "TITLE")); /* the last one, a step to the left of the first */
+    picker_move_row(&p, -1, 34.0);
     CHECK(p.row == ROW_EFFECTS); /* one step up from the top */
 
     /* each row changes its own thing, in the direction pressed; the request does not move it */
     static const struct { int row, type; } want[3] = {
-        { ROW_CHIP, REQ_ENGINE }, { ROW_STYLE, REQ_STYLE }, { ROW_BUSY, REQ_DENSITY }
+        { ROW_CHIP, REQ_ENGINE }, { ROW_STYLE, REQ_STYLE }, { ROW_CHORDS, REQ_CHORDS }
     };
     for (int i = 0; i < 3; ++i)
         for (int dir = -1; dir <= 1; dir += 2) {
@@ -270,6 +327,15 @@ static void test_rows(void)
             CHECK(picker_sit(&p, dir, 50.0, &r) == 0); /* the face buttons are the players row's */
             CHECK(picker_effect(&p, dir, 50.0, &r) == 0);
             CHECK(picker_sound(&p, REQ_SOUND, 50.0, &r) == 0 && picker_sound(&p, REQ_CHIP, 50.0, &r) == 0);
+        }
+
+    /* how much the band plays is the STYLE row's too, and only there */
+    for (int row = 0; row < ROW_COUNT; ++row)
+        for (int dir = -1; dir <= 1; dir += 2) {
+            p.row = row;
+            memset(&r, 0, sizeof r);
+            CHECK(picker_busy(&p, dir, &r) == (row == ROW_STYLE));
+            CHECK(row == ROW_STYLE ? r.type == REQ_DENSITY && r.dir == dir : r.type == REQ_NONE);
         }
 
     /* on the players row Left and Right only point, round at both ends */
@@ -294,7 +360,7 @@ static void test_rows(void)
     /* on the effects row they point too, and the faces change what they point at */
     p.row = ROW_EFFECTS;
     CHECK(p.fx == FX_SPACE);
-    for (int i = 0; i < FX_COUNT; ++i) {
+    for (int i = 0; i < FX_STOPS; ++i) {
         CHECK(picker_sit(&p, 1, 80.0, &r) == 0 && picker_sound(&p, REQ_SOUND, 80.0, &r) == 0);
         for (int dir = -1; dir <= 1; ++dir) {
             CHECK(picker_effect(&p, dir, 80.0, &r) == 1);
@@ -302,9 +368,33 @@ static void test_rows(void)
         }
         picker_effect_refused(&p); /* at its end: the word stays put, the end is shown */
         CHECK(p.t_end == 80.0 && p.t_amount < 0.0 && !label_slide_at(&p.amount, 81.0, 40.0, &(double){ 0 }, &(double){ 0 }));
-        CHECK(picker_change(&p, 1, 81.0, &r) == 0 && p.fx == (i + 1) % FX_COUNT);
+        CHECK(picker_change(&p, 1, 81.0, &r) == 0 && p.fx == (i + 1) % FX_STOPS);
     }
-    CHECK(picker_change(&p, -1, 82.0, &r) == 0 && p.fx == FX_COUNT - 1);
+    CHECK(picker_change(&p, -1, 82.0, &r) == 0 && p.fx == FX_STOPS - 1);
+}
+
+/* A song without a style has no place among them, and one press leads to a real one. */
+static void test_no_style(void)
+{
+    const int n = sc_style_count();
+    char a[32] = "x", b[32];
+    place_text(-1, n, a, sizeof a);
+    CHECK(!a[0]);
+    CHECK(style_step(-1, 1) == 0 && style_step(-1, -1) == n - 1);
+    for (int i = 0; i < n; ++i) {
+        CHECK(style_step(i, 1) == (i + 1) % n && style_step(style_step(i, 1), -1) == i);
+        place_text(i, n, a, sizeof a);
+        snprintf(b, sizeof b, "%d OF %d", i + 1, n);
+        CHECK(!strcmp(a, b));
+        /* on the narrowest strip the name, the busy marks and the count stand apart (overlay.c) */
+        char name[48];
+        size_t k = 0;
+        for (const char *s = sc_style_label(i); *s && *s != '/' && k + 1 < sizeof name; ++s)
+            name[k++] = (char)(*s >= 'a' && *s <= 'z' ? *s - 32 : *s);
+        name[k] = '\0';
+        const int large = font_measure(FONT_UI_L, name) <= 280;
+        CHECK(font_measure(large ? FONT_UI_L : FONT_UI_M, name) <= 280 && font_measure(FONT_UI_M, b) <= 94);
+    }
 }
 
 static void test_reopen(void)
@@ -348,26 +438,95 @@ static void test_row_layout(void)
                 picker_layout(&p, w, h, t, 0, q);
                 int ok = q[0].y >= 8, small = 0;
                 for (int i = 0; i < ROW_COUNT; ++i) {
-                    ok &= q[i].x == 16 && q[i].w == w - 32 && q[i].h >= 44; /* always readable */
+                    ok &= q[i].x == 16 && q[i].w == w - 32 && q[i].h >= 36; /* a line of the large face */
                     ok &= i == 0 || q[i].y >= q[i - 1].y + q[i - 1].h + 4;
                     small += i != row && 3 * q[i].h < q[row].h;
                 }
                 /* clear of the hint bar, or of the players where they stand below */
                 ok &= q[ROW_COUNT - 1].y + q[ROW_COUNT - 1].h <= h - (picker_shows_players(h) ? 40 + 88 : 20);
+                /* what is said for a moment stands in the bar's place, so it covers no row */
+                ok &= q[ROW_COUNT - 1].y + q[ROW_COUNT - 1].h <= h - HINT_BAR_H;
                 CHECK(ok);
                 if (t >= T_M)
                     CHECK(small == ROW_COUNT - 1); /* one row stands out */
                 picker_box s[ROW_COUNT];
                 picker_layout(&p, w, h, t, 1, s);
+                CHECK(s[row].h >= 248); /* all eight chairs with their words */
                 CHECK(s[row].h > 200); /* without motion it is there at once */
             }
 }
 
 /* ---- Bindings: input, hints and help are the same table ---------------------------- */
 
+/* The place an action has among the hints that fit, 0 = none. */
+static int hinted_at(int ctx, int w, int playing, int action)
+{
+    int wide;
+    for (int i = hint_count(ctx, w, playing, 1, &wide); i > 0; --i)
+        if (binding_hint(ctx, i)->action == action)
+            return i;
+    return 0;
+}
+
+static int melody_button_of(int k)
+{
+    return (k >= BTN_UP && k <= BTN_RIGHT) || (k >= BTN_NORTH && k <= BTN_WEST);
+}
+
 static void test_bindings(void)
 {
+    /* the test readout is out of reach until the debug setting puts Select's tap in the table; on the
+     * Chords screen and its detail view that tap is theirs and opens or closes the detail */
     for (int c = 0; c < CTX_COUNT; ++c) {
+        const ui_binding *s = binding_find(c, KEY_TAP | BTN_SELECT, -1);
+        /* from the two screens that only an option opens, that tap leads to the Stage */
+        const int art = c == CTX_DEMO || c == CTX_BLOOM;
+        CHECK(art ? s && s->action == ACT_STAGE && s->hint
+                  : !s || ((c == CTX_CHORDS || c == CTX_DETAIL) && s->action != ACT_SCREEN));
+        for (int k = 0; (s = binding_shown(c, k)) != NULL; ++k)
+            CHECK(s->action != ACT_SCREEN);
+        for (int k = 1; (s = binding_hint(c, k)) != NULL; ++k)
+            CHECK(s->action != ACT_SCREEN);
+    }
+    bindings_debug(1);
+    CHECK(binding_find(CTX_STAGE, KEY_TAP | BTN_SELECT, -1)->action == ACT_SCREEN);
+    CHECK(binding_find(CTX_HUD, KEY_TAP | BTN_SELECT, -1)->action == ACT_SCREEN);
+
+    /* the start screen: the D-pad chooses, any other button goes, and the way out */
+    CHECK(binding_find(CTX_TITLE, KEY_ANY, -1)->action == ACT_BEGIN && binding_place(CTX_TITLE)[0]);
+    CHECK(binding_hint(CTX_TITLE, 1)->action == ACT_CHOOSE && binding_hint(CTX_TITLE, 3)->action == ACT_BEGIN);
+    CHECK(binding_hint(CTX_TITLE, 2)->action == ACT_PLUG_PREV && !binding_hint(CTX_TITLE, 4));
+    CHECK(binding_find(CTX_TITLE, BTN_R1, -1)->action == ACT_PLUG_NEXT);
+    CHECK(binding_find(CTX_TITLE, BTN_START, BTN_MENU)->action == ACT_QUIT);
+    for (int b = 0; b < BTN_COUNT; ++b)
+        CHECK(!binding_find(CTX_TITLE, b, -1) == (b > BTN_RIGHT && b != BTN_L1 && b != BTN_R1) && !binding_find(CTX_TITLE, KEY_TAP | b, -1));
+
+    /* R1 held, Select switches the melody's layout wherever it is played, a live print included. The other
+     * way round it is the way to the chords, and with a Select held first the shoulder is no layer. */
+    for (int c = CTX_STAGE; c <= CTX_PRINTING; ++c) {
+        const ui_binding *f = binding_find(c, BTN_SELECT, BTN_R1);
+        CHECK(!f == !binding_find(c, BTN_SOUTH, BTN_R1) && (!f || f->action == ACT_FREEZE));
+        CHECK(!binding_find(c, BTN_SELECT, BTN_L1) && !binding_find(c, BTN_SELECT, -1));
+    }
+    const ui_binding *freeze = binding_find(CTX_STAGE, BTN_SELECT, BTN_R1);
+    CHECK(!strcmp(binding_label(freeze, 1, 1), "freeze scale") && !strcmp(binding_label(freeze, 0, 3), "follow chord"));
+
+    /* a live print: Start ends it whatever shoulder is held, R1 plays as on the Stage, no other button
+     * does anything, and the way out is the usual one */
+    for (int with = -1; with <= PRESS_SPENT; ++with)
+        for (int k = 0; k < 256; ++k) {
+            const ui_binding *p = binding_find(CTX_PRINTING, k, with), *s = binding_find(CTX_STAGE, k, with);
+            const int stop = k == BTN_START && (with == -1 || with == BTN_R1 || with == BTN_L1);
+            const int played = with == BTN_R1 && (melody_button_of(k) || k == BTN_L1 || k == BTN_L2 || k == BTN_SELECT);
+            const int quit = k == BTN_START && with == BTN_MENU;
+            CHECK(stop ? p && p->action == ACT_PRINT_STOP : played || quit ? p && p == s : !p);
+            CHECK(binding_printing(k, with, 0) == (p ? p->action : ACT_NONE));
+            CHECK(binding_printing(k, with, 1) == ACT_PRINT_STOP); /* over: any button, R1 held or not */
+        }
+    CHECK(binding_hint(CTX_PRINTING, 1)->action == ACT_PRINT_STOP && binding_layer(CTX_PRINTING, BTN_R1, 1));
+    CHECK(binding_place(CTX_PRINTING)[0]);
+
+    for (int c = 0; c < CTX_PRINTING; ++c) { /* a print has no help page */
         /* whatever does something is on the help page: with its own picture, or with that of
          * an entry of the same context and hold whose picture has its button lit */
         for (int i = 0; i < binding_count(); ++i) {
@@ -400,7 +559,7 @@ static void test_bindings(void)
                 if ((s->show >> k) & 1u)
                     CHECK(s->hold == BTN_MENU || binding_find(c, (s->key & 0xC0) | k, s->hold));
         }
-        CHECK(n >= 5 && n <= 20); /* two columns of ten rows of two lines */
+        CHECK(n >= 5 && n <= 24); /* two columns of twelve rows of two lines, set tight from eleven up */
         CHECK(binding_place(c)[0]);
 
         /* help opens everywhere, and the way there is in the hint bar */
@@ -415,11 +574,33 @@ static void test_bindings(void)
         CHECK(hinted && !binding_hint(c, 99));
     }
 
+    /* what must not fall off the end of the hint bar on the narrowest screen: the way to the chords, and help */
+    for (int playing = 0; playing < 2; ++playing) {
+        CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_WRITE) == 1);
+        CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_PICKER) && hinted_at(CTX_STAGE, 640, playing, ACT_PRINT));
+        CHECK(hinted_at(CTX_STAGE, 640, playing, ACT_HELP));
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_WRITE) == 1); /* and the ways back */
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_SLOT) && hinted_at(CTX_CHORDS, 640, playing, ACT_PART));
+        CHECK(hinted_at(CTX_CHORDS, 640, playing, ACT_UNDO) && hinted_at(CTX_CHORDS, 640, playing, ACT_DETAIL));
+        CHECK(hinted_at(CTX_DETAIL, 640, playing, ACT_DETAIL) && hinted_at(CTX_DETAIL, 640, playing, ACT_UNDO));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_PREV) && hinted_at(CTX_FLIP, 640, playing, ACT_LIST));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_WRITE) && hinted_at(CTX_FLIP, 640, playing, ACT_FLIP_BACK));
+        CHECK(hinted_at(CTX_FLIP, 640, playing, ACT_HELP) && hinted_at(CTX_STYLE, 640, playing, ACT_BUSIER));
+        CHECK(hinted_at(CTX_SONG, 640, playing, ACT_MUTE)); /* the Stage's has no room for it */
+    }
+    CHECK(binding_shown(CTX_STAGE, 0)->action == ACT_WRITE); /* first on the help page */
+    for (int c = 0; c < CTX_TITLE; ++c)
+        for (int w = 640; w <= 1280; w += 80) {
+            int wide;
+            CHECK(hint_count(c, w, 1, 1, &wide) > 0 && wide <= w - 8);
+        }
+
     /* the shoulder rule: a tap of L1 is the picker, held it mutes, on the Stage and on every
      * row alike */
     for (int c = CTX_STAGE; c <= CTX_EFFECTS; ++c) {
         CHECK(binding_find(c, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
         CHECK(!binding_find(c, BTN_L1, -1)); /* nothing on the press itself */
+        CHECK(binding_find(c, BTN_R1, BTN_SELECT)->action == ACT_WRITE); /* to the chords */
         for (int seat = 0; seat < SC_MAX_SEATS; ++seat)
             CHECK(binding_find(c, picker_mute_button(seat), BTN_L1)->action == ACT_MUTE);
         CHECK(binding_find(c, BTN_START, -1)->action == ACT_PLAY);
@@ -450,24 +631,64 @@ static void test_bindings(void)
         int n = 0;
         while (binding_layer(c, BTN_R1, n))
             CHECK(binding_layer(c, BTN_R1, n++)->hold == BTN_R1);
-        CHECK(n == 2); /* the melody and its octaves */
+        CHECK(n == 3); /* the melody, its octaves and its two layouts */
     }
     CHECK(binding_find(CTX_PRINT, BTN_SOUTH, -1)->action == ACT_PRINT_GO);
     CHECK(binding_find(CTX_PRINT, BTN_EAST, -1)->action == ACT_PRINT);
     CHECK(binding_find(CTX_PRINT, KEY_TAP | BTN_R1, -1)->action == ACT_PRINT);
     CHECK(binding_find(CTX_PRINT, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
     CHECK(!binding_find(CTX_PRINT, BTN_SOUTH, BTN_R1) && !binding_find(CTX_PRINT, BTN_SOUTH, BTN_L1));
-    for (int c = CTX_CHIP; c <= CTX_EFFECTS; ++c) {
+    for (int c = CTX_SONG; c <= CTX_EFFECTS; ++c) {
         CHECK(binding_find(c, BTN_UP, -1)->action == ACT_ROW_PREV);
         CHECK(binding_find(c, BTN_DOWN, -1)->action == ACT_ROW_NEXT);
         CHECK(binding_find(c, BTN_LEFT, -1)->action == ACT_PREV);
         CHECK(binding_find(c, BTN_RIGHT, -1)->action == ACT_NEXT);
         CHECK(binding_find(c, BTN_EAST, -1)->action == ACT_PICKER);
-        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c != CTX_PLAYERS && c != CTX_EFFECTS));
+        CHECK(!binding_find(c, BTN_SOUTH, -1) == (c == CTX_CHIP));
     }
+    /* South is more and North is less, on the style as on the effects */
+    CHECK(binding_find(CTX_STYLE, BTN_SOUTH, -1)->action == ACT_BUSIER && binding_find(CTX_STYLE, BTN_NORTH, -1)->action == ACT_CALMER);
+    CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
+    CHECK(binding_find(CTX_FLIP, BTN_SOUTH, -1)->action == ACT_LIST && binding_find(CTX_FLIP, BTN_NORTH, -1)->action == ACT_WRITE);
+    CHECK(binding_find(CTX_FLIP, BTN_WEST, -1)->action == ACT_FLIP_BACK && binding_find(CTX_STAGE, BTN_DOWN, BTN_SELECT)->action == ACT_FLIP);
     CHECK(binding_find(CTX_EFFECTS, BTN_SOUTH, -1)->action == ACT_FX_MORE);
     CHECK(binding_find(CTX_EFFECTS, BTN_NORTH, -1)->action == ACT_FX_LESS);
     CHECK(binding_find(CTX_EFFECTS, BTN_WEST, -1)->action == ACT_FX_STYLE);
+
+    /* the Chords screen and its detail view: what means the same everywhere means it here */
+    for (int c = CTX_CHORDS; c <= CTX_DETAIL; ++c) {
+        CHECK(binding_find(c, KEY_TAP | BTN_L1, -1)->action == ACT_PICKER);
+        CHECK(binding_find(c, KEY_TAP | BTN_R1, -1)->action == ACT_PRINT);
+        CHECK(!binding_find(c, BTN_L1, -1) && !binding_find(c, BTN_R1, -1));
+        for (int seat = 0; seat < SC_MAX_SEATS; ++seat) {
+            CHECK(binding_find(c, picker_mute_button(seat), BTN_L1)->action == ACT_MUTE);
+            CHECK(binding_find(c, picker_mute_button(seat), BTN_R1)->action == ACT_MELODY);
+        }
+        CHECK(binding_find(c, BTN_L1, BTN_R1)->action == ACT_OCTAVE && binding_find(c, BTN_L2, BTN_R1)->action == ACT_OCTAVE);
+        for (int with = -1; with <= BTN_COUNT; ++with)
+            if (with == -1 || with == BTN_L1 || with == BTN_R1)
+                CHECK(binding_find(c, BTN_START, with)->action == ACT_PLAY);
+        CHECK(binding_find(c, BTN_START, BTN_SELECT)->action == ACT_TAKE);
+        CHECK(binding_find(c, BTN_L1, BTN_SELECT)->action == ACT_HOME);
+        CHECK(binding_find(c, BTN_R1, BTN_SELECT)->action == ACT_WRITE);
+        CHECK(binding_find(c, KEY_TAP | BTN_SELECT, -1)->action == ACT_DETAIL);
+        /* the fill gives its own place to undo and keeps the one under the shoulders */
+        CHECK(binding_find(c, BTN_R2, -1)->action == ACT_UNDO && binding_find(c, BTN_R2, BTN_SELECT)->action == ACT_REDO);
+        CHECK(binding_find(c, BTN_R2, BTN_L2)->action == ACT_DELETE);
+        CHECK(binding_find(c, BTN_R2, BTN_L1)->action == ACT_FILL && binding_find(c, BTN_R2, BTN_R1)->action == ACT_FILL);
+        for (int k = 0; k < BTN_COUNT; ++k)
+            CHECK(!binding_find(c, k, PRESS_SPENT));
+    }
+    CHECK(binding_find(CTX_STAGE, BTN_R1, BTN_SELECT)->action == ACT_WRITE);
+    for (int f = BTN_NORTH; f <= BTN_WEST; ++f) {
+        CHECK(binding_find(CTX_CHORDS, f, -1)->action == ACT_PLACE && binding_find(CTX_CHORDS, f, HOLD_DPAD)->action == ACT_PLACE);
+        CHECK(binding_find(CTX_CHORDS, f, BTN_L2)->action == ACT_PLACE && binding_find(CTX_CHORDS, f, BTN_SELECT)->action == ACT_PLACE);
+    }
+    for (int d = BTN_UP; d <= BTN_RIGHT; ++d) {
+        CHECK(binding_find(CTX_CHORDS, KEY_TAP | d, -1)->action == ACT_SLOT && !binding_find(CTX_CHORDS, d, -1));
+        CHECK(binding_find(CTX_CHORDS, d, BTN_L2)->action == ACT_PART && !binding_find(CTX_CHORDS, d, BTN_SELECT));
+        CHECK(binding_find(CTX_DETAIL, d, -1)->action == ACT_POINT);
+    }
 
     const ui_binding *b = binding_find(CTX_STAGE, BTN_START, -1);
     CHECK(!strcmp(binding_label(b, 0, 0), "play") && !strcmp(binding_label(b, 1, 0), "stop"));
@@ -476,6 +697,8 @@ static void test_bindings(void)
     CHECK(!strcmp(keys, "hold Select"));
     binding_keys(binding_find(CTX_STAGE, BTN_UP, BTN_L1), keys, sizeof keys);
     CHECK(!strcmp(keys, "L1+D-pad or faces"));
+    binding_keys(binding_find(CTX_CHORDS, BTN_SOUTH, HOLD_DPAD), keys, sizeof keys);
+    CHECK(!strcmp(keys, "D-pad+faces"));
     binding_keys(binding_find(CTX_HUD, BTN_L1, -1), keys, 4); /* cut off, never past the end */
     CHECK(!strcmp(keys, "L1/"));
 }
@@ -592,8 +815,11 @@ static void test_shelf(void)
                 CHECK(sh.voice[0] == sc_seat_voice(&own)); /* the style's own comes first */
                 CHECK(sh.start[0] == 0 && sh.start[sh.families] == sh.count && sh.count <= SHELF_MAX);
                 CHECK(shelf_find(&sh, 255) == 0);
+                for (int i = 0; i < sh.count; ++i) /* effect sounds are for prints */
+                    bad += sh.voice[i] >= SC_VOICE_FX && sh.voice[i] < SC_VOICE_FX + 32;
                 if (role == SC_SEAT_DRUMS)
-                    CHECK(sh.families == 1 && sh.family[0] == SHELF_KITS && sh.count == 1 + SC_KIT_COUNT);
+                    CHECK(sh.families == 1 && sh.family[0] == SHELF_KITS &&
+                          sh.count == 1 + (e == SC_ENGINE_WAVE ? SC_KIT_BANKED : SC_KIT_COUNT));
                 else
                     CHECK(sh.families == SC_FAMILY_COUNT && sh.family[0] == sc_voice_family_of(sh.voice[0]));
                 for (int i = 0; i < sh.count; ++i) { /* each once, named, playable, among its own */
@@ -711,6 +937,27 @@ static void test_picks(void)
     CHECK(s.patch.macros[SC_MACRO_TONE] == 0.66f && s.patch.voice == 0);
 }
 
+/* The order of the chips in every list. An engine nobody gave a place would be missing from them. */
+static void test_chip_order(void)
+{
+    static const int want[] = { SC_ENGINE_SID, SC_ENGINE_CHIP, SC_ENGINE_QUAD, SC_ENGINE_FM, SC_ENGINE_WAVE };
+    int seen[SC_ENGINE_COUNT] = { 0 };
+    for (int i = 0; i < SC_ENGINE_COUNT; ++i) {
+        const int e = chip_at(i);
+        CHECK(e >= 0 && e < SC_ENGINE_COUNT && !seen[e]);
+        seen[e] = 1;
+        CHECK(chip_place(e) == i);
+        CHECK(chip_step(e, 1) == chip_at(i + 1) && chip_step(e, -1) == chip_at(i - 1) && chip_step(e, 0) == e);
+        CHECK(chip_at(i + SC_ENGINE_COUNT) == e && chip_at(i - 3 * SC_ENGINE_COUNT) == e);
+    }
+    for (int e = 0; e < SC_ENGINE_COUNT; ++e)
+        CHECK(seen[e]);
+    CHECK(chip_at(-1) == SC_ENGINE_WAVE); /* always last */
+    for (int i = 0; i < (int)(sizeof want / sizeof want[0]); ++i)
+        CHECK(chip_at(i) == want[i]);
+    CHECK(chip_place(-1) == 0 && chip_place(99) == 0);
+}
+
 /* L2 held: one player on another chip, from every chip, player and style. */
 static void test_stray(void)
 {
@@ -721,10 +968,10 @@ static void test_stray(void)
                 const sc_seat own = dressed(&p, role, e, style);
                 sc_seat s = own;
                 int bad = 0;
-                for (int k = 1; k <= SC_ENGINE_COUNT; ++k) { /* in the order of their ids, and round */
+                for (int k = 1; k <= SC_ENGINE_COUNT; ++k) { /* in the order of the lists, and round */
                     CHECK(sound_pick_change(&p, &s, e, style, REQ_CHIP) == 1);
                     s = dressed(&p, role, e, style);
-                    bad += s.patch.engine != (e + k) % SC_ENGINE_COUNT;
+                    bad += s.patch.engine != chip_step(e, k);
                     bad += s.patch.voice != own.patch.voice; /* the instrument goes along */
                     bad += !sc_voice_name(s.patch.engine, sc_seat_voice(&s));
                     bad += (p.role == PICK_NONE) != (k == SC_ENGINE_COUNT); /* the band's is no pick */
@@ -779,7 +1026,7 @@ static void test_stray(void)
     s = dressed(&kit, SC_SEAT_DRUMS, SC_ENGINE_CHIP, soul);
     CHECK(sound_pick_change(&kit, &s, SC_ENGINE_CHIP, soul, REQ_CHIP) == 1);
     s = dressed(&kit, SC_SEAT_DRUMS, SC_ENGINE_CHIP, soul);
-    CHECK(s.patch.engine == SC_ENGINE_FM && sc_seat_voice(&s) == SC_VOICE_KIT + SC_KIT_HAND);
+    CHECK(s.patch.engine == SC_ENGINE_QUAD && sc_seat_voice(&s) == SC_VOICE_KIT + SC_KIT_HAND);
 
     /* another chip for the band takes everybody along, those of other styles too; sounds stay */
     sound_pick all[3] = { p, kit, { SC_SEAT_BASS, (int8_t)jazz, PICK_NONE, SC_ENGINE_SID } };
@@ -839,12 +1086,129 @@ static void test_round_trip(void)
 /* ---- Effects ----------------------------------------------------------------------------- */
 
 /* A style's song as main.c makes it. */
+/* What slides on the PLAYERS row stays between the buttons before it and what stands after it. */
+static void slides_in(slide_room r, int wide, int before, int after)
+{
+    for (int dx = -SLIDE_SPAN; dx <= SLIDE_SPAN; dx += SLIDE_SPAN / 2) {
+        int x0, x1;
+        if (!slide_shown(r, PLAYER_VALUE_X, wide, dx, &x0, &x1))
+            continue;
+        CHECK(x0 > before && x1 < after);
+        CHECK(dx || (x0 == PLAYER_VALUE_X && x1 == PLAYER_VALUE_X + wide)); /* nothing is cut at rest */
+    }
+}
+
+static void test_slide_rooms(void)
+{
+    static const int row[] = { 508, 588 }; /* the row's inside on screens 640 and 720 wide */
+    shelf sh;
+    for (size_t z = 0; z < sizeof row / sizeof row[0]; ++z) {
+        const int w = row[z];
+        slides_in(player_who_room(w), font_measure(FONT_UI_L, "NOBODY"), PLAYER_KEYS_X + 28, w - PLAYER_NEXT_W);
+        for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+            for (int role = 0; role < SC_SEAT_ROLE_COUNT; ++role) {
+                shelf_make(&sh, engine, role, 0);
+                for (int i = 0; i < sh.count; ++i) {
+                    const int f = shelf_family(&sh, i), n = sh.start[f + 1] - sh.start[f];
+                    slides_in(player_sound_room(w, n), font_measure(FONT_UI_L, sc_voice_name((uint8_t)engine, sh.voice[i])),
+                              PLAYER_KEYS_X + 28, w - 10 - 8 * n);
+                }
+            }
+    }
+}
+
 static void fx_song(sc_song *s, const uint8_t pick[FX_COUNT], int style)
 {
     sc_song_demo(s);
     if (style >= 0)
         sc_song_apply_style(s, style, 0, 1, false);
     fx_apply(pick, s);
+}
+
+/* The switch at the end of the EFFECTS row, and what the row says of the others while it is on. */
+static void test_hardware_switch(void)
+{
+    sc_song s;
+    int seen[HARD_ALL + 1] = { 0 };
+    for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+        for (int mixed = 0; mixed < 2; ++mixed)
+            for (int on = 0; on < 2; ++on) {
+                const uint8_t pick[FX_COUNT] = { FX_FOLLOW, FX_FOLLOW };
+                fx_song(&s, pick, 0);
+                for (int i = 0; i < SC_MAX_SEATS; ++i)
+                    s.seats[i].patch.engine = (uint8_t)engine;
+                const int bass = sc_song_find_seat(&s, SC_SEAT_BASS), old = sc_engine_has_hardware((uint8_t)engine);
+                if (mixed)
+                    s.seats[bass].patch.engine = old ? SC_ENGINE_WAVE : SC_ENGINE_CHIP;
+                s.hardware = (uint8_t)on;
+                const int who = hard_who(&s, FX_NO_MELODY);
+                seen[who] = 1;
+                CHECK(who == (mixed ? HARD_SOME : old ? HARD_ALL : HARD_NONE));
+                CHECK(hard_all(&s, FX_NO_MELODY) == (on && old && !mixed));
+                CHECK(fx_heard(&s, FX_NO_MELODY, FX_SPACE) && fx_heard(&s, FX_NO_MELODY, FX_TONE) == !hard_all(&s, FX_NO_MELODY) && fx_heard(&s, FX_NO_MELODY, FX_HARD) == (who != HARD_NONE));
+
+                /* it turns one way at a time, and not at all where nobody has a use for it */
+                for (int dir = -1; dir <= 1; ++dir) {
+                    int h = on;
+                    const int turns = who != HARD_NONE && dir == (on ? -1 : 1);
+                    CHECK(hard_change(&h, who, dir) == turns && h == (turns ? !on : on));
+                }
+                /* the row does not promise a room or a filter nobody gets */
+                CHECK(!strcmp(fx_about(&s, FX_NO_MELODY, FX_SPACE), "echo and a room") == (!on || who == HARD_NONE));
+                CHECK(!strcmp(fx_about(&s, FX_NO_MELODY, FX_TONE), "filter and drive") == (!on || who == HARD_NONE));
+                for (int e = 0; e < FX_STOPS; ++e) {
+                    CHECK(fx_name(e)[0] && font_measure(FONT_UI_M, fx_name(e)) <= 136);
+                    CHECK(font_measure(FONT_UI_M, fx_about(&s, FX_NO_MELODY, e)) <= 400);
+                    for (int set = 0; set < 2; ++set) /* clear of the buttons beside it */
+                        CHECK(font_measure(FONT_UI_M, fx_state(&s, FX_NO_MELODY, e, set, set - 1)) <= 380);
+                }
+                /* a change of it waits for the bar line on whatever sounds different */
+                sc_song other = s;
+                other.hardware = (uint8_t)!on;
+                CHECK(!fx_waits(&s, FX_NO_MELODY, &s, FX_NO_MELODY, FX_HARD) && !fx_waits(&s, FX_NO_MELODY, &s, FX_NO_MELODY, FX_SPACE) && !fx_waits(&s, FX_NO_MELODY, &s, FX_NO_MELODY, FX_TONE));
+                CHECK(fx_waits(&other, FX_NO_MELODY, &s, FX_NO_MELODY, FX_HARD) == 1 || who == HARD_NONE);
+                CHECK(fx_waits(&other, FX_NO_MELODY, &s, FX_NO_MELODY, FX_SPACE) == (who != HARD_NONE) && fx_waits(&other, FX_NO_MELODY, &s, FX_NO_MELODY, FX_TONE) == (who != HARD_NONE));
+            }
+    CHECK(seen[HARD_NONE] && seen[HARD_SOME] && seen[HARD_ALL]);
+
+    /* an empty band has no use for it either; an amount set by hand is kept under it */
+    for (int i = 0; i < SC_MAX_SEATS; ++i)
+        s.seats[i].enabled = 0;
+    CHECK(hard_who(&s, FX_NO_MELODY) == HARD_NONE);
+    CHECK(hard_who(&s, SC_ENGINE_CHIP) == HARD_ALL && hard_who(&s, SC_ENGINE_WAVE) == HARD_NONE); /* the melody is heard */
+    CHECK(binding_find(CTX_SWITCH, BTN_SOUTH, -1)->action == ACT_FX_MORE && binding_find(CTX_SWITCH, BTN_NORTH, -1)->action == ACT_FX_LESS);
+    CHECK(!binding_find(CTX_SWITCH, BTN_WEST, -1)); /* no style has a say in it */
+    for (int k = 0; k < BTN_COUNT; ++k)
+        for (int with = -1; with < BTN_COUNT; ++with)
+            if (k != BTN_SOUTH && k != BTN_NORTH && k != BTN_WEST)
+                CHECK(binding_find(CTX_SWITCH, k, with) == binding_find(CTX_EFFECTS, k, with));
+}
+
+/* No lead sits and the melody's player kept a chip of its own: it is heard, so it counts. */
+static void test_hidden_melody(void)
+{
+    static sc_song s, off;
+    const uint8_t pick[FX_COUNT] = { FX_FOLLOW, FX_STEPS };
+    fx_song(&s, pick, 0);
+    for (int engine = 0; engine < SC_ENGINE_COUNT; ++engine)
+        for (int melody = 0; melody < SC_ENGINE_COUNT; ++melody) {
+            for (int i = 0; i < SC_MAX_SEATS; ++i)
+                s.seats[i].patch.engine = (uint8_t)engine;
+            const int old = sc_engine_has_hardware((uint8_t)engine), sings = sc_engine_has_hardware((uint8_t)melody);
+            const int who = hard_who(&s, melody);
+            CHECK(who == (old && sings ? HARD_ALL : old || sings ? HARD_SOME : HARD_NONE));
+            s.hardware = 1;
+            CHECK(fx_heard(&s, melody, FX_TONE) == !(old && sings)); /* a new chip has its filter */
+            CHECK(fx_heard(&s, melody, FX_HARD) == (old || sings));  /* an old one has its switch */
+            CHECK(hard_all(&s, melody) == (old && sings));
+            if (who == HARD_SOME)
+                CHECK(!strcmp(fx_about(&s, melody, FX_TONE), "filter and drive for some"));
+            off = s;
+            off.hardware = 0;
+            CHECK(!fx_waits(&s, melody, &s, melody, FX_TONE) && fx_waits(&off, melody, &s, melody, FX_HARD) == (who != HARD_NONE));
+            /* the melody going to another kind of chip waits for the bar line too */
+            CHECK(fx_waits(&s, melody, &s, engine, FX_TONE) == (old != sings));
+        }
 }
 
 static void test_effects(void)
@@ -935,7 +1299,9 @@ int main(void)
     test_layer_and_repeat();
     test_long_press();
     test_hold_or_tap();
+    test_mutes_sent();
     test_rows();
+    test_no_style();
     test_reopen();
     test_row_layout();
     test_bindings();
@@ -946,9 +1312,13 @@ int main(void)
     test_shelf();
     test_shelf_steps();
     test_picks();
+    test_chip_order();
     test_stray();
     test_round_trip();
     test_effects();
+    test_hardware_switch();
+    test_hidden_melody();
+    test_slide_rooms();
     test_fill_hold();
     printf("test_picker: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

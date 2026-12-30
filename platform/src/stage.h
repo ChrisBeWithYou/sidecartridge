@@ -3,7 +3,8 @@
  * The flower has one petal per stated chord tone, an outer row that fills in as richness
  * adds tones, and the bass as its centre. The next chord waits as a bud in the corner,
  * flies in just before the change and opens on it. Each player jumps on the notes its own
- * seat really plays. Everything is drawn through a material (material.h), so the look
+ * seat really plays. What species the flower is and what lies behind it belongs to the style
+ * (flower_look.h; the chord's flower_spec says whose it is). Everything is drawn through a material (material.h), so the look
  * changes with the engine family while this file stays the same. */
 #ifndef SC_STAGE_H
 #define SC_STAGE_H
@@ -22,6 +23,9 @@ enum {
     STAGE_KEEP         = 1 << 5  /* draw over what is there instead of clearing first */
 };
 
+/* The mark that a MIDI keyboard is there. */
+enum { KEYS_THERE = 1, KEYS_CHORD = 2, KEYS_MELODY = 4 }; /* low keys held, a high key just struck */
+
 typedef struct stage_view {
     int    w, h;             /* output size */
     int    show;             /* STAGE_SHOW_* */
@@ -34,6 +38,10 @@ typedef struct stage_view {
     double next_ms;          /* until the next chord */
     const char *chord;       /* symbols; empty when there are none */
     const char *next;
+    const char *next_word;   /* over it: NEXT, or LOOP for the written chord under a held one */
+    int    by_hand;          /* `chord` is held on a keyboard */
+    int    hand_next;        /* and so is `next`, on its way */
+    int    keys;             /* KEYS_* */
     const char *style;       /* ASCII, may be empty */
     int    density;          /* 0..2 */
     int    chairs_from;      /* the row glides from this many chairs to `chairs` */
@@ -48,6 +56,7 @@ typedef struct stage_view {
     stage_levels level;      /* how loud the band is, smoothed; for the scenery */
     int    motion;           /* motion_level */
     int    degrade;          /* over the frame budget */
+    int    plain;            /* 1: the first flower and the chip's scenery, whatever the style */
 } stage_view;
 
 /* Clears the screen and draws the parts asked for. */
@@ -59,8 +68,9 @@ void stage_draw_players(const stage_model *m, gfx *g, const stage_view *v, doubl
  * the edge, as for a muted one. kind < 0: the dashed square of an empty chair. */
 void stage_draw_figure(gfx *g, int kind, int engine, float cx, float feet, float size,
                        int outline, double hit);
-/* A still flower as it looks at a density (0..2) in a flower_hue, scale as for the Stage's own. */
-void stage_draw_density(gfx *g, int engine, float cx, float cy, float scale, int density, int hue);
+/* The mark, about 48 x 12: low keys left, high keys right, each half full while it is played. */
+#define KEYS_MARK_W 48
+void stage_draw_keys(gfx *g, int x, int y, int keys);
 /* A small flower in an engine's material, to stand for its cartridge. */
 void stage_draw_emblem(gfx *g, int engine, float cx, float cy, float r, float turn);
 

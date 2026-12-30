@@ -1,7 +1,9 @@
 /* The Print page and a live print under way. See print_view.h. */
 #include "print_view.h"
 #include "app.h"
+#include "chord_edit.h"
 #include "keys.h"
+#include "song_view.h"
 #include "motion.h"
 #include "stage.h"
 #include "theme.h"
@@ -16,13 +18,6 @@
 #define TAB_W 30
 #define BIT(b) (1u << (b))
 #define DARK  0x08090C
-
-static const char *const key_names[12] = { "C", "Db", "D", "Eb", "E", "F",
-                                           "F#", "G", "Ab", "A", "Bb", "B" };
-static const char *const mode_names[SC_MODE_COUNT] = {
-    "MAJOR", "MINOR", "DORIAN", "MIXOLYDIAN", "PHRYGIAN", "LYDIAN", "HARM. MINOR", "MEL. MINOR",
-    "LOCRIAN"
-};
 
 int print_page_visible(const print_page *p, const print_view *v)
 {
@@ -103,31 +98,35 @@ static void summary(gfx *g, const print_page *p, const print_view *v, int x, int
 {
     const theme *th = &theme_dark;
     const print_summary *s = v->sum;
-    const int left = x + 14, right = x + w - 14, one_shot = p->what == WHAT_DRUM_SHOTS ||
-                                                            p->what == WHAT_CHORD_SHOTS;
+    const int left = x + 14, right = x + w - 14, one_shot = print_page_shots(p);
     char line[96], a[16], b[16];
     gfx_rect(g, x, y, w, h, SC_ALPHA(DARK, 226));
     int pen = left + gfx_text(g, FONT_UI_M, left, y + 8, th->focus, "YOU GET") + 14;
 
     /* how long, first of all */
     number(s->seconds, a, sizeof a);
-    if (one_shot) {
-        snprintf(line, sizeof line, "%d slices, %s seconds", s->loops, a);
+    if (s->files > 1) {
+        snprintf(line, sizeof line, "%d files of %d slices, %s s", s->files, s->loops, a);
+    } else if (one_shot) {
+        snprintf(line, sizeof line, "%d slices, %s s", s->loops, a);
     } else {
         number(s->bars, b, sizeof b);
         if (p->what == WHAT_CHOPS)
-            snprintf(line, sizeof line, "%s bars, %s seconds", b, a);
+            snprintf(line, sizeof line, "%s bars, %s s", b, a);
         else
-            snprintf(line, sizeof line, "%s bars x %d %s, %s seconds", b, s->loops,
+            snprintf(line, sizeof line, "%s bars x %d %s, %s s", b, s->loops,
                      p->what == WHAT_SESSION ? "takes" : s->loops == 1 ? "loop" : "loops", a);
     }
-    gfx_text(g, FONT_UI_M, pen, y + 8, th->ink, line);
+    pen += gfx_text(g, FONT_UI_M, pen, y + 8, th->ink, line) + 24;
+    const int name_w = font_measure(FONT_UI_M, v->chords); /* which chords: they may not be heard yet */
+    text_cut(g, FONT_UI_M, right - name_w > pen ? right - name_w : pen, y + 8, right - pen, th->sec, v->chords);
 
     /* the band's own numbers, for the sampler's settings */
     number((double)s->tempo, a, sizeof a);
+    char key[SC_SYMBOL_MAX];
+    chord_key_name((chord_key){ v->song->key_root, v->song->key_mode }, key);
     snprintf(line, sizeof line, "%s%s%s BPM   %s %s", v->style, *v->style ? "   " : "", a,
-             key_names[v->song->key_root % 12],
-             mode_names[v->song->key_mode < SC_MODE_COUNT ? v->song->key_mode : 0]);
+             key, chord_mode_name(v->song->key_mode));
     pen = left + gfx_text(g, FONT_UI_M, left, y + 30, th->ink, line) + 12;
     if (s->moved && !one_shot) {
         snprintf(line, sizeof line, "exact: %.4f", (double)s->fitted);
@@ -136,7 +135,9 @@ static void summary(gfx *g, const print_page *p, const print_view *v, int x, int
     }
     players(g, v, left, y + 54, w - 28);
     if (print_page_to_file(p)) {
-        snprintf(line, sizeof line, "prints/%s.wav", s->name);
+        int n = snprintf(line, sizeof line, "prints/%s.wav", s->name);
+        if (s->files > 1)
+            snprintf(line + n, sizeof line - (size_t)n, " and %d more", s->files - 1);
         gfx_text(g, FONT_UI_M, left, y + 116, th->sec, line);
     } else {
         int you = 0, left_out = 0;
@@ -162,7 +163,8 @@ static void action(gfx *g, const print_page *p, const print_view *v, int x, int 
     int button = 1;
     small = NULL;
     if (st->saving) {
-        big = "STOP";
+        big = st->keeping ? "YOUR TAKE" : "STOP";
+        button = !st->keeping;
         snprintf(line, sizeof line, "SAVING %d%%", (int)(100.0 * st->saved));
         small = line;
     } else if (!v->sum->ok) {
@@ -170,7 +172,8 @@ static void action(gfx *g, const print_page *p, const print_view *v, int x, int 
         plate = th->sec;
         button = 0;
     } else {
-        big = print_page_to_file(p) ? "SAVE THE FILE" : "PRINT TO THE SAMPLER";
+        big = print_page_to_file(p) ? v->sum->files > 1 ? "SAVE THE FILES" : "SAVE THE FILE"
+                                    : "PRINT TO THE SAMPLER";
     }
     gfx_rect(g, x, y, w, h, plate);
     if (st->saving) { /* the plate fills up */
@@ -184,11 +187,12 @@ static void action(gfx *g, const print_page *p, const print_view *v, int x, int 
     if (st->saving) {
         gfx_text(g, FONT_UI_L, x + 24, y + h / 2 - 19, th->ink, small);
         tx = x + w - tw - kw - 24;
-        gfx_rect(g, tx - 10, y + 3, tw + kw + 31, h - 6, th->focus);
+        if (button)
+            gfx_rect(g, tx - 10, y + 3, tw + kw + 31, h - 6, th->focus);
     }
     if (button)
         keys_draw(g, BIT(BTN_SOUTH), tx, y + h / 2 - 20, 40, ink, SC_ALPHA(DARK, 90));
-    gfx_text(g, FONT_UI_L, tx + kw, y + h / 2 - 19, ink, big);
+    gfx_text(g, FONT_UI_L, tx + kw, y + h / 2 - 19, st->saving && !button ? th->ink : ink, big);
 }
 
 void print_page_draw(gfx *g, const print_page *p, const print_view *v)
@@ -215,8 +219,10 @@ void print_page_draw(gfx *g, const print_page *p, const print_view *v)
         const int good = st->how == SAVE_OK;
         char line[96];
         gfx_rect(g, EDGE, y + 112, w, 28, good ? th->ink : SC_RGB(0xFF7A66));
-        if (good)
-            snprintf(line, sizeof line, "SAVED  prints/%s", st->name);
+        if (good && st->files > 1)
+            snprintf(line, sizeof line, "SAVED  prints/%s and %d more", st->name, st->files - 1);
+        else if (good)
+            snprintf(line, sizeof line, "SAVED  prints/%s%s", st->name, st->line ? "  and your line alone" : "");
         else
             snprintf(line, sizeof line, "%s", save_text((save_result)st->how));
         gfx_text_center(g, FONT_UI_M, EDGE + w / 2, y + 117, th->label_ink, line);
@@ -258,9 +264,10 @@ void print_live_draw(gfx *g, const print_view *v, const live_print *l)
         big_center(g, cx, cy - 124, w, th->focus, wait ? "DO NOT ARM YET" : "SAMPLER");
         if (l->beats_to_go > 0)
             big_number(g, cx, cy - 40, 18, th->ink, l->beats_to_go);
-        gfx_text_center(g, FONT_UI_M, cx, cy + 100, th->ink,
-                        wait ? "four clicks now, then silence: arm it in the silence"
-                             : "beats until it starts. It is silent until then.");
+        if (!v->strip)
+            gfx_text_center(g, FONT_UI_M, cx, cy + 100, th->ink,
+                            wait ? "four clicks now, then silence: arm it in the silence"
+                                 : "beats until it starts. It is silent until then.");
     } else if (l->phase == LIVE_PLAYING) {
         big_center(g, cx, cy - 190, w, edge, "PRINTING");
         snprintf(line, sizeof line, "BAR %d OF %d", l->bar, l->bars);
@@ -277,7 +284,8 @@ void print_live_draw(gfx *g, const print_view *v, const live_print *l)
             gfx_rect(g, x0, cy + 40, (int)((double)box * fill), 36, edge);
         }
         snprintf(line, sizeof line, "%d seconds to go", (int)(l->seconds_left + 0.999));
-        gfx_text_center(g, FONT_UI_M, cx, cy + 100, th->ink, line);
+        if (!v->strip)
+            gfx_text_center(g, FONT_UI_M, cx, cy + 100, th->ink, line);
     } else {
         big_center(g, cx, cy - 150, w, th->ink, "DONE");
         snprintf(line, sizeof line, "%d BARS PRINTED", l->bars * l->loops);
@@ -287,10 +295,10 @@ void print_live_draw(gfx *g, const print_view *v, const live_print *l)
     char bpm[16];
     number((double)v->st->plan.tempo_bpm, bpm, sizeof bpm);
     snprintf(line, sizeof line, "%s BPM", bpm);
-    if (l->phase != LIVE_DONE)
+    if (l->phase != LIVE_DONE && !v->strip)
         gfx_text_center(g, FONT_UI_L, cx, cy + 122, th->ink, line);
-    gfx_text_center(g, FONT_UI_M, cx, cy + 170, th->focus,
-                    l->phase == LIVE_DONE ? "press any button to go back" : "any button stops the print");
+    gfx_text_center(g, FONT_UI_M, cx, cy + PRINT_LIVE_FOOT, th->focus,
+                    l->phase == LIVE_DONE ? "press any button to go back" : "Start stops the print. Hold R1 to play a melody.");
 
     /* the downbeat, hard: the whole screen white, then gone */
     const double since = l->since_downbeat;

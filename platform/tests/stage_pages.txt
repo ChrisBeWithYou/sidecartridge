@@ -1,3 +1,5 @@
+# The Stage, the band page and the help pages, 8-bit and 16-bit.
+#   sidecartridge --screen stage --script stage_pages.txt
 100 Start
 2600 shot stage-8bit.bmp
 2700 L1
@@ -8,20 +10,21 @@
 4100 Right
 4190 shot picker-style-flip.bmp
 7000 Down
-7600 shot picker-busy-8bit.bmp
+7600 shot picker-chords-8bit.bmp
 7700 Down
 7900 Right
 8400 shot picker-players-8bit.bmp
 8500 Up
 8550 Up
 8600 Up
+8700 Right
 8800 Right
 8890 shot picker-chip-swap.bmp
 12200 shot picker-chip-16bit.bmp
 12300 Down
 12900 shot picker-style-16bit.bmp
 13000 Down
-13600 shot picker-busy-16bit.bmp
+13600 shot picker-chords-16bit.bmp
 13700 Down
 13800 Right
 13900 Right

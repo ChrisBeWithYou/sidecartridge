@@ -1,0 +1,37 @@
+# Part two, after kept_1_pages.txt and with its folder: CONTINUE opens the song on the style's progression, and
+# YOUR OWN is the stop before the first. Then the chords of that song in a new one, under its name.
+#   sidecartridge --screen title --songs-dir songs-kept --script kept_2_pages.txt
+1800 South
+3500 L1
+3700 Down
+3800 Down
+4400 shot kept-05-opened.bmp
+4600 Left
+4800 Left
+7400 shot kept-06-own-is-there.bmp
+# again as it was, a style on: that style's chords stay as a stop too
+7600 Right
+7900 Up
+8100 Right
+8300 Down
+10800 shot kept-07-another-style.bmp
+11000 Right
+16000 shot kept-08-saved-itself.bmp
+# a new song, and the chords of the saved one from the list: they have its name
+16200 Up
+16300 Up
+16400 Up
+16600 Right
+16700 Right
+16800 Right
+17000 South
+18500 L1
+18800 Down
+18900 Down
+19000 Down
+19200 South
+19800 Down
+20400 shot kept-09-list.bmp
+20600 South
+20900 East
+21500 shot kept-10-its-name.bmp

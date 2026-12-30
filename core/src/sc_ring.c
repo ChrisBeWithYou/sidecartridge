@@ -35,6 +35,14 @@ bool sc_cmd_ring_pop(sc_cmd_ring *r, sc_cmd *c)
     return true;
 }
 
+const sc_cmd *sc_cmd_ring_peek(sc_cmd_ring *r)
+{
+    const unsigned tail = atomic_load_explicit(&r->tail, memory_order_relaxed);
+    if (atomic_load_explicit(&r->head, memory_order_acquire) == tail)
+        return NULL;
+    return &r->slots[tail & (SC_CMD_RING_CAP - 1u)];
+}
+
 void sc_stats_box_init(sc_stats_box *b)
 {
     memset(b->buf, 0, sizeof b->buf);

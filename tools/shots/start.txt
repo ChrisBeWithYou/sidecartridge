@@ -1,0 +1,3 @@
+# The start screen: the cartridge seated, the flower open in its window.
+# args: --screen title --engine fm
+1800 shot start-screen.bmp

@@ -35,6 +35,9 @@ with or without credit.** That is two classes, and nothing else:
 The samples are not sold. They are part of a free, open-source instrument, and one source
 asks that its samples not be sold on their own.
 
+The drum samples in `core/src/sc_pcm_data.c` are made of three of these recordings, all `cc0`, and of
+hits of our own engines: `tools/pcmgen/README.md`.
+
 ## Credits
 
 `CREDITS.md` is the legal notice and ships with the app. It has a credit for every source

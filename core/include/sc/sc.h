@@ -21,7 +21,7 @@ extern "C" {
 #define SC_CHANNELS     2
 #define SC_MAX_SEATS    8     /* lineup slots in a song; six is the usual lineup */
 #define SC_MAX_VOICES   32
-#define SC_MAX_CHORDS   16
+#define SC_MAX_CHORDS   32    /* one chord a bar over the longest loop; masks of chords are 32 bits */
 #define SC_MAX_CHORD_NOTES 6
 #define SC_MACROS       4     /* Tone, Shape, Motion, Space */
 #define SC_LOOKAHEAD_MS 80    /* scheduler sees at least this far ahead */
@@ -177,11 +177,20 @@ bool sc_chord_type_fields(int type, uint8_t *triad, uint8_t *seventh, uint8_t *t
 bool sc_chord_type_in_v1(int type);
 bool sc_chord_type_offers_ninth(int type);
 
+/* Moves the root to a pitch class: writes degree and accidental and nothing else, named as spec 5.1 has
+ * it. `triad` is the sc_triad the chord has there, or -1 for whatever the key gives. An auto triad
+ * follows the new root, so state the triad if it has to stay. */
+void sc_slot_set_root(sc_slot *f, uint8_t key_root, uint8_t key_mode, int root_pc, int triad);
+
 /* The borrow action (spec 5.2): rewrites the slot to the parallel mode's chord on
  * the same degree, or back to the diatonic chord if it already is that chord.
  * Seventh bits, tensions and bass are kept. Returns false when the parallel mode
  * has the same chord there ("same": nothing changes). */
 bool sc_slot_borrow(uint8_t h[4], uint8_t key_mode);
+
+/* The scale of a mode: its seven notes in semitones above the tonic, rising from 0. This is the table the
+ * diatonic chords are built from. A mode outside sc_mode is major, as in sc_song_compile(). */
+const uint8_t *sc_mode_scale(uint8_t key_mode);
 
 /* Migration from the old format (root pitch class, quality, extension), spec 12.
  * The result sounds identical in a major key with the same key root. */
@@ -247,6 +256,43 @@ typedef struct sc_harmony_frame {
 _Static_assert(sizeof(sc_harmony_frame) == 44, "sc_harmony_frame must be 44 bytes");
 _Static_assert(sizeof(sc_chord) == 10, "sc_chord must be 10 bytes");
 #endif
+
+/* ---- Harmony bus: a chord from held notes -------------------------------- */
+
+typedef enum {
+    SC_FIND_NONE = 0,       /* nothing readable, or fewer keys than asked for: keep the chord there is */
+    SC_FIND_ONE,            /* one pitch class: the key's own chord on that note */
+    SC_FIND_TWO,            /* two pitch classes with a reading */
+    SC_FIND_CHORD           /* three or more */
+} sc_find_status;
+
+typedef struct sc_found_chord {
+    uint8_t  h[4];          /* the slot, as in an sc_chord. All 0 for SC_FIND_NONE, which are also the
+                               bytes of the tonic triad: always read the status */
+    uint8_t  status;        /* sc_find_status */
+    uint8_t  root_pc;
+    uint8_t  cost;          /* three pitch classes and up: how unusual the best held root is, 0 = plain.
+                               Also set when that is why there is no chord. For tests and logs */
+    uint8_t  rootless;      /* 1 = the root is not held; the bass supplies it */
+    uint16_t filled;        /* pitch classes (bit 0 = C) the slot states but nobody holds */
+    uint16_t dropped;       /* and those held that it neither states nor has as its bass */
+} sc_found_chord;
+
+/* The chord that `count` held MIDI notes make in this key, as one slot; returns out->status. Give it
+ * the chord keys only. Any order, any doubling; notes over 127 are ignored, a key_mode of
+ * SC_MODE_COUNT or more counts as major. With fewer than `min_keys` different notes held the answer is
+ * SC_FIND_NONE: 1 (or 0) lets a single key be a chord, 3 asks for a whole one.
+ *
+ * What is held is stated; a missing third or fifth comes from the key. An inversion is just the chord,
+ * bass_iv 0. Only a lowest note at least 5 semitones under the next, in a hand at least an octave wide
+ * with three or more pitch classes, is meant as the bass. NONE: a second, three or more pitch
+ * classes within a major third, seven or more of them, or notes no chord explains well.
+ *
+ * Pure: no memory of earlier calls, no allocation, bounded time. The same notes and key always give
+ * the same slot. The slot always passes sc_slot_valid() and compiles without SC_HF_INVALID. For a
+ * chord with no known next one, compile it with sc_harmony_compile_one(..., NULL, ...). */
+sc_find_status sc_chord_find(uint8_t key_root, uint8_t key_mode, const uint8_t *notes, int count,
+                             int min_keys, sc_found_chord *out);
 
 /* Display text. */
 #define SC_SYMBOL_MAX  16  /* buffer for a symbol, NUL included */
@@ -394,6 +440,15 @@ typedef struct sc_song {
                                 sc_song_seat_player(), which read it. 0 = as always */
     uint8_t  swing_ease;     /* 1 = a swing of 67 on 8ths evens out from 140 BPM on, down to 60 at
                                 220, for everybody. Set by sc_song_apply_style() */
+    uint8_t  hardware;       /* 1 = hardware mode: seats on the old chips (sc_engine_has_hardware) as such
+                                a chip was heard. Places of its own, all the way at any width but 0:
+                                bass, drums and lead in the centre, the first chords seat left, section
+                                and arp right, whoever is left to the emptier side; no spread, no
+                                ensemble, tone filter or room; the echo is one bright repeat from the
+                                other side. Amounts and places stay in the song and come back with 0.
+                                Tape and vinyl are as they are set. No function here sets it, not even
+                                sc_song_apply_style(): a new song is the application's to decide.
+                                0 = as always (sc_hardware.c) */
     uint64_t seed;           /* fixes every random choice in a take */
     sc_chord chords[SC_MAX_CHORDS];
     sc_seat  seats[SC_MAX_SEATS];
@@ -535,11 +590,13 @@ typedef enum {
 /* ---- Commands: control thread to audio thread, lock-free --------------- */
 
 typedef enum {
-    SC_CMD_PLAY = 1,      /* start the loop from bar one */
+    SC_CMD_PLAY = 1,      /* start the loop from bar one, also while it plays; with the song posted
+                             last, which then no longer waits for its bar line */
     SC_CMD_STOP,          /* notes are released, and they and the echo ring out (the echo within
                              a bar); a print is cut to silence */
-    SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line */
-    SC_CMD_NOTE_ON,       /* u.live: play now, for auditioning and latency tests */
+    SC_CMD_SONG,          /* u.song: swap to this snapshot at the next bar line. The loop keeps its
+                             place, or with sc_cmd.from_top starts again at its first chord */
+    SC_CMD_NOTE_ON,       /* u.live: play now or on the next beat, for auditioning */
     SC_CMD_NOTE_OFF,      /* u.live */
     SC_CMD_ALL_NOTES_OFF,
     SC_CMD_PRINT,         /* u.print: print the song that is playing or loaded. What is
@@ -547,12 +604,43 @@ typedef enum {
                              posted before this command is used even if its bar line has not
                              come yet; one posted during the print waits until it is over (keep
                              it valid). SC_CMD_STOP cancels, SC_CMD_PLAY cancels and plays,
-                             another SC_CMD_PRINT starts over; notes are ignored. The engine
-                             is stopped afterwards. Nothing happens if no song is loaded. */
+                             another SC_CMD_PRINT starts over. Notes played during it are
+                             printed, see "Live notes in a print" below. The engine is stopped
+                             afterwards. Nothing happens if no song is loaded. */
     SC_CMD_SEAT_MUTE,     /* u.mute: a performance move, like the two below */
     SC_CMD_FILL,          /* u.fill: the drummer plays a fill */
-    SC_CMD_LIVE_RESET     /* every seat back in at once, nothing waiting, no fill */
+    SC_CMD_LIVE_RESET,    /* every seat back in at once, nothing waiting, no fill; a held chord is let go */
+    SC_CMD_HOLD_CHORD,    /* u.hold: the band plays this chord until it is let go, see "Held chords" */
+    SC_CMD_RELEASE_CHORD  /* back to the loop's own chords at the end of the bar */
 } sc_cmd_type;
+
+/* When a command is taken up. With sc_cmd.frame 0 as soon as the engine sees it: at the start of a chunk
+ * of at most 256 frames, in practice at the start of the next sc_engine_render() call. With a frame, on
+ * the clock of sc_stats.frames_rendered, exactly there, whatever the block size: a note played by hand
+ * sounds a fixed time after its key instead of up to a block later. A frame that has passed means now, and
+ * so does one more than SC_CMD_AHEAD_MS ahead, which is a fault. Commands are always taken in the order
+ * they were posted, so one posted behind a stamped one waits for it. */
+#define SC_CMD_AHEAD_MS 100
+
+/* Held chords. SC_CMD_HOLD_CHORD gives the band a chord to play in place of the loop's, which goes on
+ * underneath unheard. It makes no sound of its own and never touches the song.
+ *  - It lands on the beat after the key was pressed. Pressed at most late_ms after a beat (or a quarter
+ *    of a beat, if that is shorter), it counts for that beat and lands at once.
+ *  - Another SC_CMD_HOLD_CHORD replaces one that still waits, or follows one that is heard, by the same rule.
+ *  - At the landing chords, section and bass let go and strike the new chord, also where their part
+ *    rests. The arp goes on with its figure on the new notes. Drums and live notes do not change.
+ *  - From there every player plays his part as if the loop had this chord in every bar.
+ *  - SC_CMD_RELEASE_CHORD: the chord lasts to the end of the bar (or of a loop that stops short of one),
+ *    then the loop is heard at the place it has reached. Let go before it has landed, it still lands and
+ *    lasts for that bar.
+ *  - A new song leaves it alone: from its bar line on its players play the chord. The notes stay if the key
+ *    changes, because the slot is read in the key it came with.
+ *  - Mutes and fills work as ever. SC_CMD_STOP ends it; if it is still held then, or pressed while the band
+ *    is stopped, SC_CMD_PLAY starts on it.
+ *  - In a live print it is heard and printed. Held at the downbeat it lands there, on that frame; let go
+ *    in the pre-roll it is not in the print. In file prints nobody plays.
+ *  The same commands at the same frames give the same samples. A sustain pedal is not the engine's: hold the
+ *  release back while it is down. */
 
 /* Performance moves. They act on what is heard, not on the song: nothing here waits for a new
  * snapshot or for the look-ahead. A command is taken up at the first frame of the next
@@ -572,6 +660,25 @@ typedef enum {
  *  - At a musical point a note counts by where it is written, not by its feel: one that belongs
  *    to the beat but is played a little early is muted, or comes back, with the beat.
  *  - While stopped there is no beat to wait for, so everything takes effect at once.
+ *
+ * A live note can wait for a musical point in the same way (u.live.quantize) and end by itself
+ * (u.live.length_16ths). SC_CMD_NOTE_OFF for a note still waiting takes it back, and so do
+ * SC_CMD_ALL_NOTES_OFF, SC_CMD_STOP, SC_CMD_PLAY and a print. At most SC_LIVE_NOTES wait; one more
+ * is not played. A waiting note starts after the band's own notes of the same frame.
+ *
+ * Live notes in a print: a live print holds what is played during it, sample for sample what the
+ * same notes give in playback.
+ *  - What sounded or was held before SC_CMD_PRINT fades out with the rest and does not come back.
+ *  - The pre-roll and count-in stay silent. A note struck in them and still held at the downbeat
+ *    starts there, on that exact frame, after the band's own; one let go before is not in the print.
+ *  - From the downbeat to the end a note starts and ends where it is played. It is not moved to
+ *    a region line and rings across one, and it is in that pass of the loop only.
+ *  - At the end a held note is cut there (SC_PRINT_END_STOP) or let go there (SC_PRINT_END_RING).
+ *    A note struck after the end is not played, until SC_CMD_STOP, PLAY or the next print.
+ *  - The instrument of a seat that is left out can be played: its notes are printed, its player's
+ *    still are not. In a stem they belong to their seat, so the stems of the same notes add up.
+ *  - SC_CMD_ALL_NOTES_OFF during a print ends the live notes only.
+ * File prints have nobody playing and hold the band alone.
  *
  * A fill replaces the drummer's part from now on and ends on the next line with a hit there;
  * the first hit comes on the next 16th (swung as the groove is). Which fill it is depends only
@@ -600,24 +707,55 @@ typedef enum {
                               the crash. 2: louder with kicks on the beats, crash and kick.
                               A fill that lands inside a bar lands on the kick, 2 on both */
 
+#define SC_LIVE_NOTES 16   /* live notes that can wait at the same time */
+
+/* A chord as it was named, with the key it was named in. */
+typedef struct sc_held_chord {
+    uint8_t h[4];            /* slot bytes */
+    uint8_t key_root, key_mode;
+} sc_held_chord;
+
+#define SC_LATE_MS 90        /* the late window the players are used to */
+
 typedef struct sc_cmd {
     uint8_t type;
+    uint8_t from_top;        /* SC_CMD_SONG only, 0 or 1. 1: from its bar line on the song plays from
+                                its first bar, as after SC_CMD_PLAY, for new chords that are to be
+                                heard from their beginning. What the old song still holds is let go on
+                                the line; its release, echo and room ring out over the new one. Once
+                                nothing of it is left, every pass is sample for sample what a fresh
+                                start would play. 0: the loop goes on at the bar it had reached. A
+                                song that replaces one still waiting takes this wish over from it. No
+                                difference while stopped or printing: play starts at the top anyway.
+                                Not part of the song, so nothing of it is saved. */
     union {
         const sc_song *song; /* must stay valid until a later SC_CMD_SONG replaces it
                                 and sc_stats.song_serial has advanced */
-        struct { uint8_t seat, pitch; uint16_t velocity; } live;
+        struct { uint8_t seat, pitch; uint16_t velocity;
+                 uint8_t quantize;          /* sc_quantize; 0 = now */
+                 uint8_t length_16ths; } live; /* 0 = until its SC_CMD_NOTE_OFF */
         sc_print print;
         struct { uint8_t seat, on, quantize; } mute; /* on: 1 = mute; quantize: sc_quantize.
                                 The newest command for a seat replaces one still waiting */
         struct { uint8_t length, energy; } fill; /* sc_fill_length, 0..SC_FILL_ENERGIES - 1 */
+        struct { int64_t pressed;    /* frame the chord's first key went down at, 0 = now */
+                 uint8_t h[4];       /* slot bytes */
+                 uint8_t key_root, key_mode; /* the key they count from */
+                 uint8_t late_ms;    /* the late window: SC_LATE_MS, or 0 = always the next beat */
+        } hold;
     } u;
+    uint64_t frame;          /* when; 0 = now. See "When a command is taken up" */
 } sc_cmd;
 
-/* Single producer. Returns false if the queue is full; the caller may retry. */
+/* One producer at a time. The queue has no lock: two threads may both post only if a lock of their own
+ * keeps them apart, held for this call (and for whatever table decides what is posted, so that the order in
+ * the queue is the order of the decisions). The audio thread must never take that lock, and never posts.
+ * Returns false if the queue is full; the caller may retry. */
 bool sc_engine_post(sc_engine *e, const sc_cmd *cmd);
 
 /* ---- Stats: audio thread to control thread, lock-free ------------------ */
 
+typedef enum { SC_CHORD_WAITS_NOT = 0, SC_CHORD_WAITS, SC_CHORD_WAITS_LOOP } sc_chord_wait;
 typedef enum { SC_FILL_NONE = 0, SC_FILL_WAITING, SC_FILL_PLAYING } sc_fill_state;
 
 typedef struct sc_stats {
@@ -650,6 +788,13 @@ typedef struct sc_stats {
     uint8_t  live_waiting;       /* mask of seats whose change waits for its musical point */
     uint8_t  live_fill;          /* sc_fill_state; waiting = SC_FILL_ONE_BAR before its bar */
     uint16_t fills_refused;      /* running total */
+
+    /* The held chord, as of the end of the block. SC_UI_CHORD tells the exact frames. */
+    uint8_t  chord_down;         /* the player holds one */
+    uint8_t  chord_heard;        /* chord_now is what the band plays, else the loop */
+    uint8_t  chord_waits;        /* sc_chord_wait: what comes at chord_at */
+    sc_held_chord chord_now, chord_next; /* next: also one that waits for play or a downbeat */
+    uint64_t chord_at;           /* frame of the change that waits, 0 = none or not known yet */
 } sc_stats;
 
 void sc_engine_stats(sc_engine *e, sc_stats *out);
@@ -664,7 +809,7 @@ void sc_song_demo(sc_song *song);
 uint64_t sc_song_loop_frames(const sc_song *song, uint32_t sample_rate);
 
 /* Compiles every slot of the song into song->frames (two passes over the loop,
- * wrapping) and stamps frames_sig. Control thread; bounded, no allocation. */
+ * wrapping) and stamps frames_sig. Bounded, no allocation: the engine does it for a held chord. */
 void sc_song_compile(sc_song *song);
 
 /* Compiles one slot followed by `next` (NULL: the slot loops onto itself). */
@@ -700,6 +845,10 @@ uint8_t sc_seat_voice(const sc_seat *seat);
 const char *sc_voice_name(uint8_t engine, uint8_t id); /* NULL: the engine does not have it */
 int sc_voice_family_of(uint8_t id);                     /* role voices included; -1: unknown */
 
+/* An effect sound (sc_fx_id): "ZAP". NULL: the engine has no such one. Every engine has eight. They are
+ * for one-shots (SC_SHOTS_EFFECTS); in a song such an id is like any unknown one: the role's own voice. */
+const char *sc_fx_name(uint8_t engine, uint8_t id);
+
 /* Gives chords, section, bass, arp, lead and drums the sounds of a style. Call it after
  * sc_song_apply_style() and sc_song_set_engine(); the Shape a style chose for its pattern stays. */
 bool sc_song_apply_style_sounds(sc_song *song, int style);
@@ -719,6 +868,11 @@ const char *sc_engine_label(uint8_t engine);
 
 /* Index of the first enabled seat with this role, or -1. */
 int sc_song_find_seat(const sc_song *song, uint8_t role);
+
+/* The seat a melody is played on, by hand or in a print of single notes: seat SC_SEAT_LEAD if a lead sits
+ * there, else the first enabled lead. With no lead it is -1 while a chair is free (a player can be put
+ * there), and the first chords seat when all are taken, or seat SC_SEAT_LEAD without one of those. */
+int sc_song_melody_seat(const sc_song *song);
 
 /* True when an enabled, unmuted bass seat is playing. Frame consumers use it to
  * decide whether the chords may drop the root (the lift rule). */
@@ -743,16 +897,53 @@ void sc_song_set_take(sc_song *song, uint32_t take);
  * can be used for any number of prints, and equal requests give equal samples. */
 
 /* Receives interleaved stereo in blocks of at most 256 frames, in order. Return false to
- * cancel. */
+ * cancel. While one-shots are being measured, which comes first, it is called with 0 frames after each
+ * slice, so that a long print can be cancelled then too. */
 typedef bool (*sc_print_sink)(void *user, const float *stereo, uint32_t frames);
 
 /* The print from the downbeat on: plan.frames, then the tail if it rings (up to
  * plan.tail_max more). `preroll_*` and `count_in` do not apply. A wrapped start runs whole
  * passes of the loop first (at least four seconds, and the length of echo or room on top), so loop 1
- * equals the later loops. The live print gives the same samples whenever nothing that sounds at
+ * equals the later loops. The live print, if nobody plays along, gives the same samples whenever
+ * nothing that sounds at
  * the loop point, or is still in the echo or room there, began earlier than its pre-roll. Returns the
  * frames delivered. */
 uint64_t sc_print_render(sc_engine *e, const sc_song *song, const sc_print *p,
+                         sc_print_sink sink, void *user);
+
+/* ---- What was played during a live print -------------------------------------------------------- */
+
+/* The engine keeps the live notes and held chords of the last print, so that the same print can be made again as a
+ * file: whole, or only the line that was played (sc_print.stem). */
+#define SC_PLAYED_MAX 4096
+typedef struct sc_played {
+    int64_t  at;             /* frames from the downbeat; -1: struck before it, starts on it */
+    uint8_t  type;           /* SC_CMD_NOTE_ON, SC_CMD_NOTE_OFF, SC_CMD_ALL_NOTES_OFF, SC_CMD_HOLD_CHORD or
+                                SC_CMD_RELEASE_CHORD */
+    uint8_t  seat, pitch, quantize, length_16ths; /* of a chord: key_root, key_mode, 0, late_ms */
+    uint16_t velocity;
+    uint8_t  h[4];           /* a held chord's slot */
+    int32_t  before;         /* and how many frames before `at` it was pressed */
+} sc_played;
+
+/* Copies them. 0: nobody played or held a chord; -1: more than SC_PLAYED_MAX or `cap`, and then nothing is copied.
+ * On the control thread, once sc_stats.prints_done has gone up, or print_phase is off again after
+ * SC_CMD_STOP, and before the next SC_CMD_PRINT. */
+int sc_engine_played(sc_engine *e, sc_played *out, int cap);
+/* How many chords were held in it, for its name and its note. */
+int sc_played_chords(const sc_played *k, int n);
+/* The seats notes were played on. */
+uint8_t sc_played_seats(const sc_played *k, int n);
+/* The same as a value for sc_print.stem that holds the played line and nothing else. 0 if there is
+ * none, or if a player of the band is in the print on one of these seats. A lead has no part of his
+ * own. */
+uint8_t sc_played_line(const sc_song *song, const sc_print *p, const sc_played *k, int n);
+/* The live print again, from the downbeat on, with an engine of the caller's own at the sample rate
+ * of the live one: `song` and `p` as they were posted, `k` as sc_engine_played() gave it. The same
+ * samples as the live print, or with p->stem the part of them those seats have. The stems
+ * add up to the mix: each has its own echo and room, the limiter, tape and record go by the whole
+ * mix, and tape and record noise goes to the first seat whose player is in the print. */
+uint64_t sc_print_replay(sc_engine *e, const sc_song *song, const sc_print *p, const sc_played *k, int n,
                          sc_print_sink sink, void *user);
 
 /* `takes` prints one after the other, takes first_take, first_take + 1 and so on of the
@@ -767,8 +958,15 @@ uint64_t sc_print_session(sc_engine *e, const sc_song *song, const sc_print *p,
  * and vinyl (each slice has noise of its own). A spare slice is silent. Every slice starts from rest
  * on its hit and has faded to true zeros by its end. The chords are voiced as the song's take has
  * them. One gain for the whole set brings the loudest sample of its mono sum to about -4.4 dBFS;
- * without width both channels are that sum. So it is rendered twice, the first time to measure
- * (three times with tape or vinyl). */
+ * without width both channels are that sum. If a channel would clip then, the set is made narrower, or
+ * in hardware mode, where a chord is in one speaker, quieter. So it is rendered twice, the first time to measure
+ * (three times with tape or vinyl).
+ * The two kinds of single notes have the sound of sc_song_melody_seat, muted or not. Where that is
+ * -1 it is a lead seat that is switched off, and without one of those the engine's own lead. The
+ * tonic, or the root of the chord, lies in the octave from SC_SHOTS_NOTE_LOW up. A note is held for two
+ * beats and has the rest of its bar to die away. */
+#define SC_SHOTS_NOTE_LOW  55 /* so the second octave is where the melody layer puts its notes */
+#define SC_SHOTS_NOTES_MAX 16 /* most notes in one file of either kind */
 typedef enum {
     SC_SHOTS_DRUMS = 0, /* 16 slices: the kit's 12 drums (kick, snare, cross stick, closed,
                            open and pedal hat, ride, crash, low, mid, high and floor tom), then
@@ -777,29 +975,53 @@ typedef enum {
     SC_SHOTS_CHORDS,    /* the song's different chords, as the first enabled chords seat voices
                            them: a bank of held chords, then the same as short stabs. Banks
                            are 4 or 8 slices, spare slices are silent; with more than 8 chords
-                           there are 16 slices, all held */
+                           there are 16 slices, with more than 16 there are 32, all held */
+    SC_SHOTS_LEAD_NOTES, /* 16 single notes of the lead, going up: the tonic of the key, and from the tonic
+                           above it the seven notes of the mode over two octaves, both ends included */
+    SC_SHOTS_CHORD_NOTES, /* eight single notes of the lead for each different chord: its stated tones from
+                           low to high, then what the band may add to it from low to high, then the stated
+                           tones again an octave up until there are eight. Where that is too few (a power
+                           chord) the rest of the chord's scale joins what may be added. Never an avoid
+                           note. Chords with the same eight notes come once. Meant for a file per chord
+                           (`files`) */
+    SC_SHOTS_EFFECTS,   /* 8 slices of 2 s: the short effect sounds of the engine (sc_fx_id) in the order
+                           zap, chirp, tick, burst and the two that only this engine has; two are silent */
+    SC_SHOTS_TIMED,     /* 4 slices of a bar: riser and fall, each exactly a bar long; two are silent */
     SC_SHOTS_COUNT
 } sc_shots_kind;
 
 typedef struct sc_shots_plan {
-    uint32_t slices;        /* 0: nothing to print (no chords seat) */
+    uint32_t slices;        /* 0: nothing to print (no chords seat, no chords) */
     uint32_t hits;          /* slices that are not silent */
-    uint64_t hit_frames;    /* drums: 2 s; chords: one bar at the song's tempo */
+    uint64_t hit_frames;    /* drums and short effects: 2 s; all others: one bar at the song's tempo */
     uint64_t slice_frames;  /* the same, or longer by the tail if echo, room or ensemble are on: until
-                               nothing is left of them, for chords in whole beats */
+                               nothing is left of them, in whole beats but for those of 2 s */
     uint64_t frames;        /* slices * slice_frames */
+    uint32_t files;         /* 1, or for chord notes how many files the slices are for, equally many
+                               in each. They come one after the other, with one gain for all */
 } sc_shots_plan;
 
+/* Effect sounds are played by the seat of the lead notes, with its effects, on its engine. Those with a pitch
+ * have the root of the key; the sparkle runs through the song's first chord, or the tonic triad without
+ * one. In place of a kind these functions also take the id of an effect (SC_FX_ZAP ...): one slice
+ * with it alone, as loud as a set. No slices if the engine does not have it. */
 bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
                         sc_shots_plan *out);
 uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_print_sink sink,
                          void *user);
+/* The notes (MIDI) in one file of a print of single notes, in the order of its slices, and the chord
+ * slot they belong to (-1 for lead notes). Returns how many, 0 for another kind or no such file. */
+int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pitch[SC_SHOTS_NOTES_MAX],
+                   int *slot);
 
 /* File name for a print, without extension: style_tempo_key_bars[_Nsl][_seat][_takeK], for
  * example "soul_90_Cmin_4bar_16sl_bass_take3". Lower-case ASCII letters, digits and '-' in
  * the fields ('_' only separates them; flats are written 'b', as in "Dbmaj"), at most
  * SC_PRINT_NAME_LEN characters. If it would be longer, "4bar" and "take3" become "4b" and
- * "t3", then the style is cut short. The tempo is rounded to a whole number. */
+ * "t3", then the style is cut short. The tempo is rounded to a whole number.
+ * A chord goes before the take with its place in the progression: "soul_90_Cmin_8sl_02-Abmaj7". Sharp
+ * roots are written as flats, as the key is, any other sharp as 's' and what a file name cannot have as
+ * '-'. A very long one is cut short to leave three letters of the style. */
 #define SC_PRINT_NAME_LEN 32
 #define SC_PRINT_NAME_MAX (SC_PRINT_NAME_LEN + 1)
 typedef struct sc_print_name {
@@ -809,8 +1031,11 @@ typedef struct sc_print_name {
     uint32_t    bars;       /* 0 leaves the field out */
     uint32_t    slices;     /* 0 leaves the field out */
     const char *seat;       /* sc_print_seat_name() for a stem; "takes" for a session (slices =
-                               takes), "drum" or "chrd" for one-shots; else NULL */
+                               takes), "drum", "chrd" or "lead" for one-shots; else NULL */
     int32_t     take;       /* -1 leaves the field out */
+    const char *chord;      /* a chord symbol; NULL leaves the field out */
+    uint32_t    place;      /* of the chord in the progression, from 1 */
+    uint8_t     hand;       /* 1: chords were held by hand in it, "_hand" before the seat */
 } sc_print_name;
 int sc_print_name_make(char out[SC_PRINT_NAME_MAX], const sc_print_name *n);
 /* Short name of a seat for file names: chrd, bass, arp, lead, sect or drum, with a number from
@@ -876,9 +1101,48 @@ int  sc_style_default_feel(int style, bool next);
  * compiles the song. The key root stays. False for an unknown progression. */
 bool sc_song_apply_progression(sc_song *song, int prog);
 
+/* The progressions of a style: every style has a set written for it, apart from the general list
+ * above, each with the key and tempo it was written in and the feels it suits. One is known by a
+ * number that counts on from SC_STYLE_PROG_FIRST, so that it never meets a number of the general
+ * list and one variable can hold either. Numbers are for this build only and move when a
+ * progression is added: store the id, which always means the same one. The list keeps a style's
+ * own together, the best first. Control thread, no allocation. */
+#define SC_STYLE_PROG_FIRST 1024
+#define SC_STYLE_PROG_FEELS 4   /* most feels one can list */
+typedef struct sc_style_prog {
+    const char *id;             /* "soul_...", at most 40 characters */
+    const char *name;           /* for a screen, ASCII, at most 24 characters */
+    int16_t     style;
+    uint16_t    tempo_bpm;      /* suits the first feel it lists */
+    uint8_t     key_root;       /* pitch class */
+    uint8_t     key_mode;       /* sc_mode */
+    uint8_t     bars;           /* 1..32, exactly the lengths of its chords */
+    uint8_t     chord_count;    /* 1..32 */
+    uint8_t     feel_count;
+    uint8_t     feels[SC_STYLE_PROG_FEELS]; /* numbers of its style's feels, the best one first */
+    bool        start;          /* the one its style opens with; exactly one per style */
+} sc_style_prog;
+int  sc_style_prog_count(int style);          /* 0 for an unknown style */
+int  sc_style_prog_at(int style, int index);  /* its number, -1 out of range */
+int  sc_style_prog_find(const char *id);      /* the same for an id, -1 = there is none */
+bool sc_style_prog_info(int prog, sc_style_prog *out); /* false (nothing written) for an unknown number */
+/* The one to open with in a feel: the start one if it lists that feel, else the first that does, else
+ * the start one all the same. -1 for an unknown style. */
+int  sc_style_prog_opening(int style, int feel);
+/* The tempo to play one at in a feel of its style: its own where the feel allows it, else the
+ * feel's middle one. `next` as in sc_style_feel_tempo(). 0 for an unknown number. */
+int  sc_style_prog_tempo(int prog, int feel, bool next);
+/* Replaces the chords, with their lengths and pushes, sets the mode and compiles the song;
+ * `key_and_tempo` moves it to the progression's key and its own tempo as well. The band is not
+ * touched. False (song untouched) for an unknown number. */
+bool sc_song_apply_style_prog(sc_song *song, int prog, bool key_and_tempo);
+
 /* Puts every seat where its role usually stands (pan and spread, one table in sc_stereo.c). The
  * width stays, so a mono song stays mono. Nothing to recompile. Control thread. */
 void sc_song_set_stage(sc_song *song);
+/* sc_song.hardware does something for seats on this engine. False for one that copies no old chip, and
+ * for an unknown one: a band on such an engine only has no use for the switch. */
+bool sc_engine_has_hardware(uint8_t engine);
 
 /* TONE and SPACE as one number each, for a control: 0 = none, 100 = all. The home is where the
  * seats' own settings stand on that scale, 0 for a song without any; setting that amount gives
@@ -910,6 +1174,10 @@ bool sc_style_rhythm(int style, int tier, sc_rhythm *out);
 int         sc_style_count(void);
 const char *sc_style_id(int style);     /* NULL out of range */
 const char *sc_style_label(int style);  /* display text, UTF-8 */
+/* The name of a pattern (sc_feel.pattern) a role plays from the band tables: comp patterns for
+ * chords, figures for bass, grooves for drums. NULL for 0, out of range and roles without a table.
+ * Patterns may be numbered anew when the tables grow, their names stay: store the name. */
+const char *sc_pattern_id(uint8_t role, uint8_t pattern);
 int         sc_progression_count(void);
 const char *sc_progression_id(int prog);
 

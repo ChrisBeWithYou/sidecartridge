@@ -10,11 +10,16 @@
 
 #include "sc/sc.h"
 
-/* One engine for every seat, or a different one per seat. */
+/* One engine for every seat, or a different one per seat; the old chips once more in hardware mode, which
+ * has an output stage per voice but no room, ensemble or filter (neither is the dearer one by definition,
+ * so both are measured); then the first six with a chord held on them, a new one every beat
+ * (SC_BENCH_HOLD + the band). */
 typedef enum {
     SC_BENCH_CHIP = 0, SC_BENCH_FM, SC_BENCH_WAVE, SC_BENCH_SID, SC_BENCH_QUAD,
     SC_BENCH_MIXED,
-    SC_BENCH_VARIANTS
+    SC_BENCH_CHIP_HW, SC_BENCH_FM_HW, SC_BENCH_SID_HW, SC_BENCH_QUAD_HW,
+    SC_BENCH_HOLD,
+    SC_BENCH_VARIANTS = SC_BENCH_HOLD + SC_BENCH_MIXED + 1
 } sc_bench_variant;
 
 typedef struct sc_bench_result {
@@ -45,5 +50,20 @@ void sc_bench_song(sc_song *song, sc_bench_variant v);
 bool sc_bench_run(sc_bench_variant v, uint32_t rate, uint32_t block, double seconds,
                   void *mem, size_t mem_size, float *scratch, double *times, size_t times_cap,
                   double (*now_us)(void), sc_bench_result *out);
+
+/* A band of another size, for how a cost grows: the first `seats` seats play, the loop has `bars` bars. */
+typedef struct sc_bench_case {
+    sc_bench_variant v;
+    int      bars, seats;
+    uint32_t take;     /* 0 = the first; another one is planned with variations and costs more */
+} sc_bench_case;
+
+/* The loop above without the sums. Blocks are the same in every call, so that a caller can take the
+ * fastest of several runs, block by block, which leaves the machine's own interruptions out.
+ * pressed[i] (may be NULL): a chord was pressed in block i. Fills in all of *out that needs no times.
+ * Returns the number of blocks, 0 when something does not fit. */
+uint32_t sc_bench_play(const sc_bench_case *k, uint32_t rate, uint32_t block, double seconds,
+                       void *mem, size_t mem_size, float *scratch, double *times, uint8_t *pressed,
+                       size_t times_cap, double (*now_us)(void), sc_bench_result *out);
 
 #endif /* SC_BENCH_H */

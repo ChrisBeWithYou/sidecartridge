@@ -57,6 +57,8 @@ void   sc__ens_idle(sc_ens_rack *r, int seat);
 
 /* The voicing a seat gets, 0 = none: never on bass and drums, whatever the song asks for. */
 uint8_t sc__ens_voicing(const sc_seat *seat);
+/* No ensemble, whatever the seat asks for. */
+void   sc__ens_none(sc_ens_want *out);
 /* `loop` frames long, a pass starting at the absolute frame `origin`. */
 void   sc__ens_want(const sc_seat *seat, int64_t loop, int64_t origin, sc_ens_want *out);
 

@@ -21,9 +21,10 @@ void fx_pose_at(fx_pose *p, double step, double beat_ms, double hit, int calm);
 
 /* The small pictures' sprites. Call between gfx_init and gfx_upload; returns 0 when they fit. */
 int  fx_art_build(gfx *g);
-/* An effect at step n (0 = off) in the look of an engine, FX_UNITS * unit pixels each way.
+/* An effect at step n (0 = off; the switch: 0 or 1; hard: hardware mode is on for everybody) in the look of an engine, FX_UNITS * unit pixels each way.
  * plain: in that look's colours but the plain manner, which is the cheapest. */
-void fx_art_draw(gfx *g, int engine, int which, int n, int x, int y, int unit, const fx_pose *p, int plain);
+void fx_art_draw(gfx *g, int engine, int which, int n, int hard, int x, int y, int unit, const fx_pose *p,
+                 int plain);
 /* 28 x 28 pixels. on 0: an outline. */
 void fx_art_small(gfx *g, int engine, int which, int on, int x, int y);
 

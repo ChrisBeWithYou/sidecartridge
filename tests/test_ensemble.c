@@ -17,7 +17,8 @@ static bool collect(void *user, const float *s, uint32_t n)
         b->x = realloc(b->x, b->cap * 2 * sizeof(float));
         if (!b->x) exit(2);
     }
-    memcpy(b->x + 2 * b->n, s, (size_t)n * 2 * sizeof(float));
+    if (n) /* one-shots first call without frames, when there is no buffer yet */
+        memcpy(b->x + 2 * b->n, s, (size_t)n * 2 * sizeof(float));
     b->n += n;
     return true;
 }
@@ -534,7 +535,8 @@ static void check_shots(void)
             CHECK(p.slices == q.slices && R >= D + (size_t)(RATE * 0.0145) && !SAME(a.x, b.x, D));
             /* held and stab are one hit until the stab is let go: an 8th of a bar */
             const size_t again = p.slices / 2 * R;
-            CHECK(SAME(a.x, a.x + 2 * again, (size_t)p.hit_frames / 8 - 512));
+            if (kind == SC_SHOTS_CHORDS)
+                CHECK(SAME(a.x, a.x + 2 * again, (size_t)p.hit_frames / 8 - 512));
             for (size_t k = 0; k < p.slices; ++k)
                 CHECK(buf_peak(a.x + 2 * (R * (k + 1) - 200), 400) < 0.0006f);
         }

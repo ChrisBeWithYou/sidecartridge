@@ -33,7 +33,10 @@ int  wav_close(wav_file *w);
 
 typedef enum {
     PRINT_LOOP = 0, PRINT_LIVE, PRINT_STEMS, PRINT_CHOP, PRINT_SESSION, PRINT_DRUM_SHOTS,
-    PRINT_CHORD_SHOTS, PRINT_KINDS
+    PRINT_CHORD_SHOTS, PRINT_LEAD_NOTES, PRINT_CHORD_NOTES,
+    PRINT_EFFECTS,      /* the short effect sounds, or the one in `effect` */
+    PRINT_EFFECT_BARS,  /* riser and fall */
+    PRINT_KINDS
 } print_kind;
 
 typedef struct print_job {
@@ -41,22 +44,54 @@ typedef struct print_job {
     sc_print    p;       /* not used by the one-shots */
     uint32_t    takes;   /* PRINT_SESSION */
     uint32_t    take;    /* the first one */
+    uint32_t    file;    /* of a print that is several files, the one to name or to write about */
+    uint8_t     effect;  /* PRINT_EFFECTS: this one alone (sc_fx_id), of either set; 0 = the set */
     const char *style;   /* id, or NULL */
+    uint32_t    cut_16ths; /* a live print that was stopped: its file ends here; 0 = the whole */
+    int         hand;    /* a live print with chords held by hand: "_hand" in its name */
+    const char *by_hand; /* and those chords as print_hand_add() wrote them, for its note; or NULL */
 } print_job;
 
 /* The name without extension. seat: sc_print_seat_name() of a stem, else NULL. */
 void print_job_name(char out[SC_PRINT_NAME_MAX], const print_job *j, const sc_song *song,
                     uint32_t rate, const char *seat);
-/* Frames the file will have. A ringing end can add up to plan.tail_max. */
+/* The bars of the whole file are in it, not those of one loop: two loops of four bars are "8bar". */
+/* How many files the print is: one per chord for chord notes, else 1. All are equally long, and they
+ * are rendered one after the other, so a new one begins after print_job_frames / print_job_files. */
+uint32_t print_job_files(const print_job *j, const sc_song *song, uint32_t rate);
+/* Frames all its files will have together. A ringing end can add up to plan.tail_max. */
 uint64_t print_job_frames(const print_job *j, const sc_song *song, uint32_t rate);
 /* Renders into a sink with an engine of its own; every kind but PRINT_LIVE, which goes through
- * an audio device. song is take 0. Returns the frames delivered. */
+ * an audio device. song is take 0. Returns the frames delivered. No block has frames of two files. */
 uint64_t print_job_render(const print_job *j, sc_engine *e, const sc_song *song,
                           sc_print_sink sink, void *user);
 
-/* 1 and the slices' kind for a one-shot print. */
+/* 1 and the slices' kind for a one-shot print; for effects that of the whole set. */
 int print_job_shots(print_kind kind, uint8_t *shots);
 /* What a one-shot print will be, in the job's take. False for any other kind. */
 bool print_job_shots_plan(const print_job *j, const sc_song *song, uint32_t rate, sc_shots_plan *out);
+
+/* ---- The notes beside the prints ------------------------------------------------------- */
+
+/* PRINT_NOTES in the folder of the prints has a line for every file, so that one can still tell
+ * later what was played:
+ *   soul_112_Cmaj_8bar.wav | Am Fadd9 C G7 | C major | 112 BPM | 8 bars | 2 loops
+ * A live print in which chords were held has those first, with the bar and beat each was heard from:
+ *   soul_104_Cmaj_4bar_hand.wav | by hand: Am7 1.1, Fm7 2.3, loop 4.1 | written: Am F C G | C major | ...
+ * The chords are those of one loop as the Chords screen shows them, the tempo is the one printed at. */
+#define PRINT_NOTES    "prints.txt"
+#define PRINT_NOTE_MAX 1024
+/* The line without its end. file: with extension. seat: as for print_job_name. Returns its length. */
+size_t print_job_note(char *out, size_t cap, const print_job *j, const sc_song *song, uint32_t rate,
+                      const char *seat, const char *file);
+/* Adds a chord that is heard from this frame on (NULL: the loop's own again) to the list for by_hand. The beat
+ * counts from the downbeat, 0, through all loops. After PRINT_HAND_MAX it only counts. */
+#define PRINT_HAND_MAX 16
+typedef struct print_hand { char s[512]; int n; } print_hand;
+void print_hand_add(print_hand *h, const sc_held_chord *c, uint32_t beat);
+/* Adds a line at the end; those before it are never written again, and one that was cut off by a
+ * crash stays on a line of its own. create: begin the file when there is none; else it is then left
+ * alone, which is no failure. */
+bool print_note_add(const char *dir, const char *line, bool create);
 
 #endif /* SC_PRINT_FILE_H */

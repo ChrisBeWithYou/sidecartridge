@@ -992,7 +992,7 @@ static void test_demo_and_engine(void)
         sc_song_compile(&big);
     }
     double us = 1e6 * (double)(clock() - c0) / CLOCKS_PER_SEC / reps;
-    printf("sc_song_compile: %.2f us per 16-slot song (%.3f us per slot)\n", us, us / 16.0);
+    printf("sc_song_compile: %.2f us per %d-slot song (%.3f us per slot)\n", us, SC_MAX_CHORDS, us / SC_MAX_CHORDS);
     sc_config cfg = { 48000u, 512u };
     printf("sizeof(sc_song) %u, sizeof(sc_harmony_frame) %u, engine size %u bytes\n",
            (unsigned)sizeof(sc_song), (unsigned)sizeof(sc_harmony_frame),

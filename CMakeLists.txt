@@ -27,10 +27,14 @@ endif()
 
 add_subdirectory(core)
 add_subdirectory(tools/print)
+add_subdirectory(tools/song)
+add_subdirectory(tools/stylenotes)
 add_subdirectory(tools/bench)
 
 if(SC_BUILD_TOOLS)
   add_subdirectory(tools/render)
+  add_subdirectory(tools/bandgen)
+  add_subdirectory(tools/pcmgen)
 endif()
 
 if(SC_BUILD_APP)

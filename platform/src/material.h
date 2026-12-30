@@ -28,8 +28,8 @@ typedef struct mat_shape {
     float    glint;
 } mat_shape;
 
-/* What the scenery behind the Stage moves with. A scene picked by the style can later draw
- * over it, between this and the flower. */
+/* What the scenery behind the Stage moves with. A style with a world of its own (flower_world.h) has
+ * `sky` painted instead of it, and its flat pieces over that. */
 typedef struct mat_scene {
     int      w, h, horizon;  /* the horizon's height in pixels from the top */
     int      feet;           /* where the players stand */
@@ -43,10 +43,20 @@ typedef struct mat_scene {
     stage_levels level;      /* how loud the band is now */
 } mat_scene;
 
+/* A sky and a ground in given colours, where a style's world is not the chip's own scenery. */
+typedef struct mat_sky {
+    int      w, h, feet;
+    float    horizon;
+    uint32_t night, far;     /* both dark; far: towards the horizon */
+    int      lifted;         /* a look with few colours takes the second darkest for the night */
+    double   beats;
+} mat_sky;
+
 /* One of the effects on the band page as a large picture (fx_shape.h says what is in it; fx_art.h
  * draws it). The ground lies there already. */
 typedef struct mat_effect {
     int      which, n;       /* fx_id; its step, 0 = off */
+    int      repeats, rooms; /* of SPACE (fx_shape.h) */
     int      x, y, unit;     /* top left, and pixels to a unit */
     double   light[FX_STEPS + 1], jump, lift; /* as in fx_pose, already through `pose` */
     uint32_t ground, accent; /* of the look, the accent lifted so that it reads on the ground */
@@ -83,6 +93,12 @@ typedef struct material {
     /* An effect's picture, large, and small in 28 x 28 pixels. NULL: the plain ones of fx_art.c. */
     void (*effect)(gfx *g, const mat_effect *e);
     void (*effect_small)(gfx *g, int which, int on, int x, int y);
+    /* Clears the screen to a sky of these colours. */
+    void (*sky)(gfx *g, const mat_sky *s);
+    /* A convex shape in one tone, much cheaper than fill: what is not a note. Nowhere brighter than its
+     * colour. land: ground or water, whose edges are not drawn; ground: what lies behind it. */
+    void (*flat)(gfx *g, const float *pts, int n, uint32_t argb, uint32_t ground, int land);
+    uint8_t  steps;          /* even motion goes in so many steps a beat; 0 = smoothly */
     uint8_t  letters, plate; /* mat_letters, mat_plate */
     uint32_t ground;         /* behind everything, dark: every player colour reads on it */
     uint32_t accent;         /* the chip's own colour, never used for text or for a player */

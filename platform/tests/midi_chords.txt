@@ -1,0 +1,55 @@
+# A MIDI keyboard that is not there holds chords, with a melody over them, on the Stage and in a live print. The
+# log's play: lines say what was made of it and when it was heard; the ctest "midi_chords" compares them.
+#   sidecartridge --screen stage --capture-prints --script midi_chords.txt
+100 Start
+# the plug, then a whole chord, rolled, held for longer than a bar
+1000 90 48 01 80 48 00
+1500 shot keys-there.bmp
+2000 90 29 64
+2020 90 2D 64 30 64
+2060 shot keys-arriving.bmp
+3500 shot chord-held.bmp
+# a melody over it, and one with the buttons
+3600 90 45 5A
+3650 shot chord-melody.bmp
+3900 80 45 00
+4000 R1+
+4200 South+
+4300 shot chord-strip.bmp
+4400 South-
+4600 R1-
+# one finger that comes down again changes nothing
+4700 80 30 00
+4750 90 30 64
+# keys that are no chord
+5000 90 2A 64 2B 64 2C 64 2E 64 2F 64
+5150 shot chord-lost.bmp
+5300 80 2A 00 2B 00 2C 00 2E 00 2F 00
+5600 80 29 00 2D 00 30 00
+5700 shot chord-let-go.bmp
+9000 shot loop-again.bmp
+# one key
+9500 90 2D 64
+11500 shot one-key.bmp
+11600 80 2D 00
+# a live print with two chords and a line
+12000 R1
+12300 South
+22000 90 29 64 2D 64 30 64
+24500 shot print-held.bmp
+24600 90 48 64
+25000 80 48 00
+26000 80 29 00 2D 00 30 00
+29000 90 32 64
+30500 80 32 00
+40000 shot print-done.bmp
+40200 East
+40700 East
+# the band is stopped: the chord sounds by itself while it is held, and Start begins on it
+41000 90 28 64 2B 64 2F 64
+41500 shot chord-stopped.bmp
+42000 Start
+43000 shot started-held.bmp
+43500 80 28 00 2B 00 2F 00
+44000 gone
+44500 shot keys-gone.bmp
