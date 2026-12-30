@@ -1,0 +1,60 @@
+# Builds the project page with its audio clips and publishes it with Pages.
+#
+# Nothing audible is kept in the repository: tools/site/build_site.py builds sc_render,
+# renders every clip listed in site/clips.txt, encodes it and writes the page to build/site.
+#
+# It only runs when someone starts it by hand (Actions, "site", Run workflow), so merging a
+# change publishes nothing. Before the first run, set the repository's Pages source to
+# "Actions" in its settings; until then the deploy job fails and the build job still shows
+# whether the site builds.
+#
+# To publish on every change to main later, add a push trigger beside workflow_dispatch:
+#
+#   on:
+#     workflow_dispatch:
+#     push:
+#       branches: [main]
+#
+# The clips are rendered by the engine, so with that trigger the page follows every merge
+# that changes how it sounds. Add a paths filter (site/**, tools/site/**, core/**, tools/**,
+# docs/images/**) if it should run for those only.
+name: site
+
+on:
+  workflow_dispatch:
+
+# One deployment at a time; a run that is already publishing is left to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Build sc_render, render the clips and write the page
+        run: python3 tools/site/build_site.py --out build/site
+      - name: Upload the site
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: build/site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write      # to publish
+      id-token: write   # to prove the deployment comes from this workflow
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish
+        id: deployment
+        uses: actions/deploy-pages@v5

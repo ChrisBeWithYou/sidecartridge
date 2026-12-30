@@ -1,0 +1,130 @@
+# The clips on the project page, in the order they appear.
+#
+# tools/site/build_site.py reads this list, renders every clip with sc_render and writes the
+# page. No audio is kept in the repository: change a line here, build again, and listen.
+#
+# A block is a run of "key: value" lines; an empty line ends it. A line that starts with a
+# space continues the value above it. Lines that start with # are skipped.
+#
+#   group:    starts a group of clips. Its value is a short id.
+#     title:  the heading of the group
+#     text:   one or two sentences under the heading
+#
+#   clip:     a clip in the group above. Its value is the id: the file is ID.wav, then ID.mp3.
+#     title:    the name of the clip
+#     caption:  one plain sentence about what is heard
+#     chip:     chip, fm, wave, sid or quad: only picks the colour of the player
+#     args:     the sc_render arguments, without -o. The page shows them as they are here.
+#     level:    (optional) the id of an earlier clip: turn this one up by the same amount as
+#               that one, so that the two can be compared
+#     pads:     (optional) N: the file is a chop print of N regions, and the page gets a pad
+#               for each region. Must be the number given to --regions.
+#
+# Keep a clip between 10 and 20 seconds. A loop print with --clean --ring starts from rest and
+# lets the last notes ring out, so it needs no fade.
+
+group: chips
+title: One loop, five chips
+text: The same band plays the same four bars of soul on each of the five sound chips. Each
+  chip brings its own version of the style's instruments; nothing else changes.
+
+clip: soul-8bit
+title: Soul, 8-bit chip
+caption: Four bars at 96 BPM on the 8-bit chip (2A03 style): chords, bass and the drummer.
+chip: chip
+args: --style soul --engine chip --sounds --drums --bpm 96 --print loop --clean --ring
+
+clip: soul-fm
+title: Soul, 16-bit FM chip
+caption: The same four bars on the 16-bit FM chip, four operators to a voice.
+chip: fm
+args: --style soul --engine fm --sounds --drums --bpm 96 --print loop --clean --ring
+
+clip: soul-wavetable
+title: Soul, wavetable chip
+caption: The same four bars on the wavetable chip.
+chip: wave
+args: --style soul --engine wave --sounds --drums --bpm 96 --print loop --clean --ring
+
+clip: soul-6581
+title: Soul, 6581-style chip
+caption: The same four bars on the 6581-style chip: three oscillators into a resonant filter.
+chip: sid
+args: --style soul --engine sid --sounds --drums --bpm 96 --print loop --clean --ring
+
+clip: soul-4bit-wave
+title: Soul, 4-bit wave chip
+caption: The same four bars on the 4-bit wave chip: four channels of pulses and 32-step waves.
+chip: quad
+args: --style soul --engine quad --sounds --drums --bpm 96 --print loop --clean --ring
+
+group: styles
+title: Four of the 31 styles
+text: Each style has a chord part, a bass and a drummer, with its own patterns and timing.
+  Each of these plays one of its style's own progressions at a tempo from the style's range.
+
+clip: funk-fm
+title: Funk, 16-bit FM chip
+caption: A two-bar Dorian vamp at 100 BPM, three times round.
+chip: fm
+args: --style funk --engine fm --sounds --drums --prog dorian_vamp --bpm 100 --print loop --loops 3 --clean --ring
+
+clip: reggae-6581
+title: Reggae, 6581-style chip
+caption: Two minor chords at 76 BPM, twice round, with the echo the style puts on the chords.
+chip: sid
+args: --style reggae --engine sid --sounds --drums --prog i-iv --bpm 76 --print loop --loops 2 --clean --ring
+
+clip: synthwave-wavetable
+title: Synthwave, wavetable chip
+caption: Four minor-key chords at 108 BPM, with a pad beside the chords. The style's echo and
+  room ring out after the last bar.
+chip: wave
+args: --style synthwave --engine wave --sounds --drums --prog i-VI-III-VII --bpm 108 --print loop --clean --ring
+
+clip: bossa-4bit-wave
+title: Bossa nova, 4-bit wave chip
+caption: A ii-V-I at 126 BPM, twice round.
+chip: quad
+args: --style latin --engine quad --sounds --drums --prog ii-V-I --bpm 126 --print loop --loops 2 --clean --ring
+
+group: media
+title: Clean, off a cassette, off a record
+text: The renderer can play the whole band as if it came off a cassette or a record. These
+  three are the same take of the same swing loop, turned up by the same amount.
+
+clip: jazz-clean
+title: Jazz, as it is
+caption: A vi-ii-V-I at 132 BPM on the 16-bit FM chip, twice round, with neither effect.
+chip: fm
+args: --style jazz --engine fm --sounds --drums --prog vi-ii-V-I --bpm 132 --print loop --loops 2 --clean --ring
+
+clip: jazz-cassette
+title: Jazz, off a cassette
+caption: The same loop with the tape effect at 67 of 100: saturation, a duller top end, wow
+  and flutter, and a little hiss.
+chip: fm
+level: jazz-clean
+args: --style jazz --engine fm --sounds --drums --prog vi-ii-V-I --bpm 132 --tape 67 --print loop --loops 2 --clean --ring
+
+clip: jazz-record
+title: Jazz, off a record
+caption: The same loop with the vinyl effect at 67 of 100: crackle, surface noise, rumble and
+  a narrower low end.
+chip: fm
+level: jazz-clean
+args: --style jazz --engine fm --sounds --drums --prog vi-ii-V-I --bpm 132 --vinyl 67 --print loop --loops 2 --clean --ring
+
+group: chop
+title: A loop ready to chop
+text: A chop print is the loop in one file, opening on a struck chord, with every region
+  exactly the same length, so that a sampler can cut it into equal slices. It sounds like the
+  loop because it is the loop. What matters is where the cuts fall.
+
+clip: soul-chop
+title: Soul, 16 regions
+caption: The soul loop on the 16-bit FM chip without the drummer, four bars in 16 equal
+  regions of one beat each.
+chip: fm
+pads: 16
+args: --style soul --engine fm --sounds --bpm 96 --print chop --regions 16
