@@ -149,7 +149,7 @@ On the Print page Up and Down choose a row and Left and Right change it.
 |--|--|
 | WHAT | Loop, chops, a session of takes, drum hits, chord hits, effect hits, lead notes, chord notes |
 | LOOPS, SLICES or TAKES | How many |
-| AS | For one-shots, in the same place: SEPARATE is a file for every sound, ONE FILE is equal slices |
+| AS | For hits and lead notes, in the same place: SEPARATE is a file for every sound, ONE FILE is equal slices (two files for effect hits) |
 | DRUMS | The drummer in or out of the print |
 | COUNT-IN | Four clicks before a live print. Arm the sampler in the silence after them |
 | TO | Live, for a sampler to record, or a file |

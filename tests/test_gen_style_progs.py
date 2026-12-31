@@ -40,9 +40,14 @@ gen.Facts = OneStyle
 @contextlib.contextmanager
 def new_folder():
     """With a name of numbers: the brand check reads paths too, and random letters can spell a brand."""
-    new_folder.count += 1
-    path = Path(tempfile.gettempdir()) / f"progs-{os.getpid()}-{new_folder.count}"
-    path.mkdir()
+    while True:
+        new_folder.count += 1
+        path = Path(tempfile.gettempdir()) / f"progs-{os.getpid()}-{new_folder.count}"
+        try:
+            path.mkdir()
+            break
+        except FileExistsError:  # left by a run that was killed
+            pass
     try:
         yield str(path)
     finally:
