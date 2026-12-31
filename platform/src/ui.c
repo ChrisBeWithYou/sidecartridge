@@ -583,15 +583,13 @@ int ui_button(ui_state *u, const input_event *e, uint32_t held)
 
 /* ---- Audio clock and heard events ---------------------------------------------- */
 
-/* A style's id as words in capitals; empty without a style. */
+/* As the STYLE row has it; empty without a style. */
 static void style_label(int style, char *out, size_t cap)
 {
-    size_t n = 0;
-    for (const char *id = sc_style_id(style); id && *id && n + 1 < cap; ++id) {
-        char c = *id;
-        out[n++] = c >= 'a' && c <= 'z' ? (char)(c - 'a' + 'A') : c == '_' || c == '-' ? ' ' : c;
-    }
-    out[n] = '\0';
+    if (style < 0)
+        *out = '\0';
+    else
+        style_name(style, out, cap);
 }
 
 void ui_song_posted(ui_state *u, const sc_song *song, uint32_t serial, int style, int density,

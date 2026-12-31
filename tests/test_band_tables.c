@@ -8,25 +8,25 @@
 #define N_OF(a) (sizeof(a) / sizeof((a)[0]))
 
 /* The generator's summary for the committed tables (gen_band_tables.py output). */
-#define EXPECT_COMP 110
-#define EXPECT_COMP_POOL 1584
-#define EXPECT_BASS 69
-#define EXPECT_BASS_POOL 1052
+#define EXPECT_COMP 177
+#define EXPECT_COMP_POOL 3228
+#define EXPECT_BASS 135
+#define EXPECT_BASS_POOL 2652
 #define EXPECT_SCALE 28
 #define EXPECT_PROG 48
 #define EXPECT_PROG_POOL 226
-#define EXPECT_STYLE 31
-#define EXPECT_RECIPE 317
-#define EXPECT_FEEL 64
+#define EXPECT_STYLE 39
+#define EXPECT_RECIPE 419
+#define EXPECT_FEEL 85
 #define EXPECT_CELL 9
 #define EXPECT_CELL_POOL 43
 #define EXPECT_LEAN 7
 #define EXPECT_VOICE_ORDER 13
-#define EXPECT_DRUM 107
-#define EXPECT_DRUM_LANES 563
+#define EXPECT_DRUM 149
+#define EXPECT_DRUM_LANES 797
 #define EXPECT_DRUM_OVERLAYS 4
-#define EXPECT_DRUM_POOL 12796
-#define EXPECT_STYLE_FEELS 123
+#define EXPECT_DRUM_POOL 16976
+#define EXPECT_STYLE_FEELS 157
 #define EXPECT_FEEL_NEXTS 32
 
 static size_t g_string_bytes = 0;
@@ -95,7 +95,7 @@ static void test_comp(void)
         CHECK(p->category <= SC_BAND_CAT_DROP);
         CHECK((p->flags & SC_BAND_PAT_RETARGET) || p->category == SC_BAND_CAT_KEYS);
         CHECK(((p->flags & SC_BAND_PAT_DROP) != 0) == (p->category == SC_BAND_CAT_DROP));
-        CHECK((p->flags & ~7u) == 0);
+        CHECK((p->flags & ~15u) == 0);
         retarget += (p->flags & SC_BAND_PAT_RETARGET) != 0;
         drop += p->category == SC_BAND_CAT_DROP;
         variants += p->variants;
@@ -342,7 +342,7 @@ static void test_drums(void)
         CHECK((g->flags & ~1u) == 0);
         /* a pre-swung groove is written in triplets */
         CHECK(((g->flags & SC_BAND_DRUM_PRE_SWUNG) != 0) == (g->div == 3));
-        CHECK(g->lane_count >= 2);
+        CHECK(g->lane_count >= 2 || sc_band_drum_infos[i].flags & SC_BAND_INFO_PLAIN); /* he may have a kick alone */
         int hits = check_drum_lanes(g->id, g->lane_offset, g->lane_count, g->bars, &next_lane,
                                     &next_step);
         CHECK_MSG(hits > 0, "drum groove %s has no hits", g->id);
@@ -382,7 +382,7 @@ static void test_style_feels(void)
         CHECK(f->style == style || f->style == style + 1);
         number = f->style == style ? number + 1 : 0;
         style = f->style;
-        CHECK(number < 4 && (number == 0) == (f->feel == SC_BAND_FEEL_default));
+        CHECK(number < 5 && (number == 0) == (f->feel == SC_BAND_FEEL_default));
         CHECK_MSG(f->bpm[0] >= 40 && f->bpm[0] < f->bpm[1] && f->bpm[1] < f->bpm[2] &&
                       f->bpm[2] <= 240, "%s: tempo", f->name);
         CHECK(f->swing_pct >= 50 && f->swing_pct <= 67);
@@ -434,10 +434,24 @@ static void test_style_feels(void)
         const sc_band_drum_info *d = &sc_band_drum_infos[g];
         for (int t = 0; t < 3; ++t)
             CHECK(d->fill_every[t] <= 32 && d->turn_beats[t] <= 2);
-        CHECK(!(d->flags & SC_BAND_INFO_TIERED) || (d->bank < SC_BAND_BANK_COUNT &&
+        const bool plain = d->flags & SC_BAND_INFO_PLAIN;
+        if (plain) {
+            const sc_band_drum_groove *b = &sc_band_drum_grooves[g];
+            CHECK(b->bars == 1 && b->fill == SC_BAND_FILL_NONE && b->overlay_count == 0);
+            CHECK(!d->fill_every[0] && !d->fill_every[1] && !d->fill_every[2]);
+            CHECK(!d->turn_beats[0] && !d->turn_beats[1] && !d->turn_beats[2]);
+        }
+        CHECK(plain || !(d->flags & SC_BAND_INFO_TIERED) || (d->bank < SC_BAND_BANK_COUNT &&
                                                     d->moves < SC_BAND_MOVES_COUNT));
         CHECK(d->overlays_from < SC_BAND_TIER_COUNT);
     }
+    for (int s = 0; s < SC_BAND_STYLE_COUNT; ++s) /* and nobody else plays one of those */
+        CHECK(sc_band_style_plain[s] == SC_BAND_NONE ||
+              (sc_band_style_plain[s] < SC_BAND_DRUM_COUNT &&
+               (sc_band_drum_infos[sc_band_style_plain[s]].flags & SC_BAND_INFO_PLAIN)));
+    for (int r = 0; r < SC_BAND_RECIPE_COUNT; ++r)
+        CHECK(sc_band_recipes[r].drums == SC_BAND_NONE ||
+              !(sc_band_drum_infos[sc_band_recipes[r].drums].flags & SC_BAND_INFO_PLAIN));
 }
 
 static void test_small_tables(void)

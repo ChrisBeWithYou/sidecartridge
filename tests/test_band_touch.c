@@ -71,6 +71,7 @@ static void test_limits(void)
                     const int share = sc_band_touch_engine_pct((uint8_t)e);
                     /* 12 % of a 16th, drift and rest up to 1.3 times */
                     const int cap = (int)(1800000.0f / s.tempo_bpm);
+                    const int loose = 1000 * st->feel.loose_ms; /* 4 ms in the first styles */
                     const int lean = abs(st->feel.timing_ms * 1000) < cap ? abs(st->feel.timing_ms * 1000) : cap;
                     collect(&s, seat, &g_a);
                     for (int i = 0; i < g_a.n; ++i) {
@@ -87,13 +88,13 @@ static void test_limits(void)
                             limb = SC_BAND_LIMB_BASS;
                             hi = n->tick % BAR == 0 ? 4000 : 8000;
                             lo = -hi;
-                            CHECK(abs(us) <= lean + 4000 * share / 100 + ROUND_US);
+                            CHECK(abs(us) <= lean + loose * share / 100 + ROUND_US);
                         } else if (st->role == SC_SEAT_CHORDS) {
                             limb = SC_BAND_LIMB_CHORDS;
                             lo = -8000;
                             hi = 25000;
                             if (e == SC_ENGINE_CHIP) /* no strum */
-                                CHECK(abs(us) <= lean + 4000 * share / 100 * 12 / 10 + ROUND_US);
+                                CHECK(abs(us) <= lean + loose * share / 100 * 12 / 10 + ROUND_US);
                         } else if (st->role == SC_SEAT_SECTION) {
                             limb = SC_BAND_LIMB_SECTION;
                             lo = 0;
@@ -107,8 +108,8 @@ static void test_limits(void)
                             limb = ghost ? SC_BAND_LIMB_GHOST : SC_BAND_LIMB_BACKBEAT;
                             lo = ghost ? -12000 : -5000;
                             hi = ghost ? 12000 : 20000;
-                            if (ghost) /* no lean */
-                                CHECK(abs(us) <= 4000 * share / 100 * 12 / 10 + ROUND_US);
+                            if (ghost) /* only a lean of its own, which the first styles have none of */
+                                CHECK(abs(us) <= abs(st->feel.ghost_ms) * 1000 + 4000 * share / 100 * 12 / 10 + ROUND_US);
                         } else {
                             limb = SC_BAND_LIMB_CYMBAL;
                             hi = 3000 * share / 100 * 12 / 10;
@@ -187,6 +188,7 @@ static void test_strum(void)
             sc_song s;
             band(&s, k, 0, 4, (uint8_t)e, 1);
             collect(&s, SC_SEAT_CHORDS, &g_a);
+            const int strum = s.seats[SC_SEAT_CHORDS].feel.strum_ms;
             for (int i = 0; i < g_a.n; i += g_a.v[i].voice_count) {
                 int lo = INT32_MAX, hi = INT32_MIN;
                 const int voices = g_a.v[i].voice_count;
@@ -196,7 +198,7 @@ static void test_strum(void)
                 }
                 if (e == SC_ENGINE_CHIP || g_a.v[i].tick == 0)
                     CHECK(lo == hi);
-                CHECK(US(hi - lo) <= 16000 + ROUND_US);
+                CHECK(US(hi - lo) <= (strum > 16 ? strum : 16) * 1000 + ROUND_US);
                 rolled += hi > lo;
             }
         }
@@ -294,16 +296,20 @@ static void test_accents(void)
         for (int voice = SC_BAND_DV_HH_CLOSED; voice <= SC_BAND_DV_RIDE; ++voice) {
             if (voice == SC_BAND_DV_HH_OPEN || voice == SC_BAND_DV_HH_PEDAL)
                 continue;
-            int lo = 65535, hi = 0, n = 0;
+            int lo = 65535, hi = 0, n = 0, place = -1;
+            bool apart = g < SC_BAND_DRUM_house_four, loud = apart; /* a later one may have one stroke a beat, or only ghosts */
             for (int i = 0; i < g_b.n; ++i) {
                 if (g_b.v[i].pitch != voice)
                     continue;
                 CHECK(g_b.v[i].tick == g_a.v[i].tick && g_b.v[i].offset_frames == 0);
                 lo = g_b.v[i].velocity < lo ? g_b.v[i].velocity : lo;
                 hi = g_b.v[i].velocity > hi ? g_b.v[i].velocity : hi;
+                apart = apart || (place >= 0 && place != g_b.v[i].tick % SC_PPQ);
+                place = (int)(g_b.v[i].tick % SC_PPQ);
+                loud = loud || g_b.v[i].accent != 0;
                 ++n;
             }
-            if (n > 0)
+            if (n > 0 && apart && loud && !(sc_band_drum_infos[g].flags & SC_BAND_INFO_PLAIN)) /* he is meant to be even */
                 CHECK_MSG(lo * 100 <= hi * 93, "%s voice %d is flat: %d to %d",
                           sc_band_drum_grooves[g].id, voice, lo, hi);
         }

@@ -2,6 +2,7 @@
 #include "band_takes.h"
 
 #include "../sc_internal.h"
+#include "band_new_styles.h"
 #include "band_pick.h"
 
 #include <string.h>
@@ -201,6 +202,7 @@ static const move k_comp[] = {
     { C(punk_down8), ANY, 1, { { 5, 0, 0 } } },
     { C(punk_down8), ANY, 1, { { 7, 0, 0 } } },
     { C(punk_down8), END, 2, { { 5, 0, 0 }, { 7, 0, 0 } } },
+    SC_NEW_STYLES_COMP_MOVES /* generated, like the two below */
 };
 #undef C
 
@@ -298,6 +300,7 @@ static const move k_bass[] = {
     { B(tresillo_nola), ANY, 1, { { 3, 0, 1 } } },
     { B(tresillo_nola), ANY, 1, { { 6, 12, 1 } } },
     { B(tresillo_nola), END, 2, { { 12, 9, 1 }, { 14, APPR, 1 } } },
+    SC_NEW_STYLES_BASS_MOVES
 };
 #undef B
 
@@ -448,6 +451,7 @@ static const move k_drums[] = {
     { SC_BAND_FILL_JAZZ_TOM, FILL, 2, { { T(8), 0, SN }, { T(7), HN, SN } } },
     { SC_BAND_FILL_JAZZ_TOM, FILL, 2, { { T(9), 0, TM }, { T(9), HN, TH } } },
     { SC_BAND_FILL_JAZZ_TOM, FILL, 1, { { T(4), HG, SN } } },
+    SC_NEW_STYLES_DRUM_MOVES
 };
 #undef G
 #undef S

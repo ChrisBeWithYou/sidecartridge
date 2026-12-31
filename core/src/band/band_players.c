@@ -1,7 +1,9 @@
 /* Styles and progressions: the band tables applied to a song. Control thread only. */
+#include "band_looks.h"
 #include "../sc_internal.h"
 #include "band_bare.h"
 #include "band_drums.h"
+#include "band_new_styles.h"
 #include "band_tables.h"
 
 #include <string.h>
@@ -15,7 +17,8 @@
  * chip sounds. The chords get a common loudness, short stabs as much of it as their peaks
  * allow, and the bass and the section are set against what the chords reach.
  * test_band_play renders every style and fails when a pattern, a sound or a level drifts
- * away from this. */
+ * away from this. tools/bandgen/loudness.c measures a new pattern. This table and those of the fullness, the
+ * effects and the width end with what the later styles bring (band_new_styles.h, generated). */
 #define CHORDS_RMS      0.0325f /* target */
 #define CHORDS_MAX      0.19f   /* level cap: three or four stabbed pulses peak high */
 #define BASS_OVER       1.41f   /* bass RMS over chords RMS: +3 dB */
@@ -36,7 +39,8 @@ static const uint16_t k_comp_loud[] = { /* sc_band_comp_id order */
     312, 379, 312, 358,  86, 266, 145, 106, 131,      /* rock_half_riff .. grass_chop */
     143, 101, 118, 189, 229, 349,  86, 113, 274,      /* grass_strum .. broken_chord */
     207, 334, 365, 336, 263, 356, 331, 383, 246,      /* prelude_16 .. emo_hook */
-    360,  95,  57                                     /* emo_cross7 .. post_scratch */
+    360,  95,  57,                                    /* emo_cross7 .. post_scratch */
+    SC_NEW_STYLES_COMP_LOUD
 };
 static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
     167, 136, 133, 187, 168, 179, 177, 149,  96,      /* sustained_root .. funk_pocket_16 */
@@ -46,7 +50,8 @@ static const uint16_t k_bass_loud[] = { /* sc_band_bass_id order */
     149, 149, 102, 111, 128, 128, 192, 171, 167,      /* afro_low .. buleria_bass */
     117, 121, 160, 154, 191, 129, 142, 188, 148,      /* waltz_bass .. boogie_low */
     188, 163, 180, 193, 130, 142, 148,  97, 153,      /* octave_walk .. city_pops */
-    180, 177, 179, 181, 185, 155, 189                 /* chorale_bass .. post_riff */
+    180, 177, 179, 181, 185, 155, 189,                /* chorale_bass .. post_riff */
+    SC_NEW_STYLES_BASS_LOUD
 };
 _Static_assert(sizeof k_comp_loud / sizeof k_comp_loud[0] == SC_BAND_COMP_COUNT, "one per comp");
 _Static_assert(sizeof k_bass_loud / sizeof k_bass_loud[0] == SC_BAND_BASS_COUNT, "one per figure");
@@ -133,6 +138,7 @@ static const uint8_t k_style_richness[] = {
     [SC_BAND_STYLE_western_swing] = 2, [SC_BAND_STYLE_latin] = 2,
     [SC_BAND_STYLE_funk] = 2,          [SC_BAND_STYLE_soul] = 2,
     [SC_BAND_STYLE_gospel] = 2,        [SC_BAND_STYLE_city_pop] = 2,
+    SC_NEW_STYLES_RICHNESS
 };
 _Static_assert(sizeof k_style_richness == SC_BAND_STYLE_COUNT, "one per style");
 
@@ -151,6 +157,7 @@ static const echo_sends k_style_echo[SC_BAND_STYLE_COUNT] = {
     [SC_BAND_STYLE_emo]       = { 15, 10, 30, 35 },
     [SC_BAND_STYLE_prog]      = { 10, 10, 30, 35 },
     [SC_BAND_STYLE_city_pop]  = { 10, 10, 25, 30 },
+    SC_NEW_STYLES_ECHO
 };
 
 static uint8_t style_echo(int style, uint8_t role)
@@ -179,6 +186,7 @@ static const ensemble_use k_style_ensemble[SC_BAND_STYLE_COUNT] = {
     [SC_BAND_STYLE_soul]      = { 45, 30 },
     [SC_BAND_STYLE_classical] = { 45,  0 },
     [SC_BAND_STYLE_pop]       = { 40,  0 },
+    SC_NEW_STYLES_ENSEMBLE
 };
 
 static uint8_t style_ensemble(int style, uint8_t role)
@@ -415,6 +423,9 @@ static int kit_pct(const sc_band_style_feel *f, uint8_t groove)
                                                                                       : f->kit_pct;
 }
 
+/* Up to this style a default feel takes its lean and swing from tables of their own. */
+#define LAST_WITH_LEAN_TABLE SC_BAND_STYLE_synthwave
+
 bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_default_key)
 {
     static const uint8_t k_busy[SC_BAND_TIER_COUNT] = { 17, 50, 84 };
@@ -440,8 +451,8 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     for (int i = 0; i < SC_BAND_LEAN_COUNT; ++i)
         if (sc_band_leans[i].style == style)
             lean = sc_band_leans[i];
-    /* The default feel leans and swings as its style always has; the others say how. */
-    const bool own = feel > 0 || next;
+    /* The default feel of the first styles leans and swings as it always has; the others say how. */
+    const bool own = feel > 0 || next || style > LAST_WITH_LEAN_TABLE;
     const int8_t *leans = next ? next->lean_ms : row->lean_ms;
     const uint8_t *loose = next ? next->loose_ms : row->loose_ms;
     if (own) {
@@ -518,6 +529,7 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
     sc__style_effects(song, style); /* filter and room: sc_amounts.c */
     sc_song_set_stage(song);        /* sc_stereo.c, like the width */
     song->width = sc__style_width(style);
+    sc_band_look_effects(song, style); /* what this feel has of its own: band_looks.h */
 
     song->swing_pct = next ? next->swing_pct : own ? row->swing_pct : swing_pct_of(st, r);
     song->swing_grid = next ? next->swing_grid : own ? row->swing_grid : 8;
@@ -527,6 +539,39 @@ bool sc_song_apply_style(sc_song *song, int style, int feel, int tier, bool use_
         sc_song_compile(song);
     }
     return true;
+}
+
+/* The feel's own, or else the style's; SC_BAND_NONE. */
+static uint8_t plain_groove(int style, int feel)
+{
+    if (style < 0 || style >= SC_BAND_STYLE_COUNT)
+        return SC_BAND_NONE;
+    const sc_band_look *l = sc_band_look_of(style, feel);
+    return l && l->plain != SC_BAND_AS_STYLE ? l->plain : sc_band_style_plain[style];
+}
+
+bool sc_style_has_plain_drummer(int style, int feel)
+{
+    return plain_groove(style, feel) != SC_BAND_NONE;
+}
+
+/* The groove has one bar, no fills and no turns, and no take has moves for it. What is left to take
+ * away is what a player adds: lean, drift and strokes that differ. */
+bool sc_song_plain_drummer(sc_song *song, int style)
+{
+    if (!song || !sc_style_has_plain_drummer(style, song->feel))
+        return false;
+    bool found = false;
+    for (int i = 0; i < SC_MAX_SEATS; ++i) {
+        sc_seat *seat = &song->seats[i];
+        if (seat->role != SC_SEAT_DRUMS || !seat->feel.pattern)
+            continue;
+        seat->feel.pattern = (uint8_t)(plain_groove(style, song->feel) + 1);
+        seat->feel.timing_ms = seat->feel.ghost_ms = seat->feel.hat_ms = 0;
+        seat->feel.loose_ms = 0;
+        found = true;
+    }
+    return found;
 }
 
 bool sc_song_apply_progression(sc_song *song, int prog)

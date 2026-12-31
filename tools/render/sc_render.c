@@ -3,7 +3,7 @@
  *
  *   sc_render [--bars N | --loops N | --kit] [--style ID] [--tier T] [--prog ID] [--bpm N]
  *             [--feel N] [--drums-next] [--engine chip|fm|wave|sid|quad] [--comp N] [--richness N]
- *             [--drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
+ *             [--drums | --plain-drums] [--echo N] [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N] [--space N]
  *             [--tape N] [--vinyl N] [--hardware 0|1] [--sounds] [--voice SEAT=SOUND] [--rate 48000|44100|32000] [-o out.wav]
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots|lead-notes|chord-notes|effect-shots [--out-dir DIR] ...
@@ -35,7 +35,7 @@ static void usage(void)
 {
     fprintf(stderr,
             "usage: sc_render [--bars N | --loops N | --session N | --kit] [--style ID] [--tier T] [--prog ID]\n"
-            "                 [--engine chip|fm|wave|sid|quad] [--bpm N] [--comp N] [--richness N] [--drums] [--echo N]\n"
+            "                 [--engine chip|fm|wave|sid|quad] [--bpm N] [--comp N] [--richness N] [--drums | --plain-drums] [--echo N]\n"
             "                 [--ensemble N] [--width N] [--tone N] [--sweep BARS] [--room N] [--song-tone N]\n"
             "                 [--space N] [--tape N] [--vinyl N] [--sounds] [--voice SEAT=SOUND] [--rate R] [-o out.wav]\n"
             "                 [--feel N] [--drums-next] [--hardware 0|1]\n"
@@ -97,6 +97,7 @@ static void usage(void)
             "              SOUND is a number or a name from --list, 'own' for the role's own. The seat joins\n"
             "              the band if it sits out; with --kit only 'drums' counts\n"
             "  --drums     include the drummer (left out by default, as in a print)\n"
+            "  --plain-drums  the style's plain drummer instead: one steady bar, no fills (styles marked so in --list)\n"
             "  --list      print the engine, instrument, style (with its effects) and progression ids\n"
             "  --rate R    sample rate, 48000 (default), 44100 or 32000\n"
             "  -o PATH     output file (default: sc_demo.wav)\n");
@@ -116,7 +117,7 @@ static void usage(void)
             "              their order: --engine --bpm --prog --style-prog --comp --richness --echo --ensemble --width\n"
             "              --tone --sweep --room --song-tone --space --hardware --voice --drums --take. Those that would\n"
             "              put another band in its place do not go with it: --style --tier --feel\n"
-            "              --drums-next --sounds --kit\n"
+            "              --drums-next --plain-drums --sounds --kit\n"
             "              Players who were muted when it was saved stay silent, also with --drums and in\n"
             "              prints, but for one-shots, which are made all the same; without --print,\n"
             "              --live \"unmute:SEAT@1.1.1\" lets one in. A player the song was saved with as\n"
@@ -412,10 +413,12 @@ static void list_ids(void)
             printf("%s %d%s%s %s %d-%d", k ? "," : "", k, sc_style_feel_has_next(i, k) ? "+" : "",
                    k && k == sc_style_default_feel(i, true) ? "*" : "", /* where --drums-next starts */
                    sc_style_feel_name(i, k, false), bpm[0], bpm[2]);
+            if (k && sc_style_has_plain_drummer(i, k) && !sc_style_has_plain_drummer(i, 0))
+                printf(" (plain drummer)");
             if (newer[0] != bpm[0] || newer[2] != bpm[2])
                 printf(" (+ %d-%d)", newer[0], newer[2]);
         }
-        printf(")\n");
+        printf(")%s\n", sc_style_has_plain_drummer(i, 0) ? " (plain drummer)" : "");
     }
     list_stage();
     printf("progressions:\n");
@@ -1018,7 +1021,7 @@ int main(int argc, char **argv)
 {
     long bars = 0, loops = 0, richness = -1, comp = -1, session = 0, take = 0, feel = -1, sweep = -1;
     long tape = -1, vinyl = -1, hardware = -1; /* -1: as the song has it */
-    int kit_only = 0, drums = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
+    int kit_only = 0, drums = 0, plain = 0, next = 0, sounds = 0, voices = 0, style = -1, prog = -1, tier = -1, engine = -1;
     double bpm = 0.0, echo = -1.0, ensemble = -1.0, width = -1.0;
     double tone = -1.0, room = -1.0, song_tone = -1.0, space = -1.0;
     unsigned rate = 0;
@@ -1108,6 +1111,8 @@ int main(int argc, char **argv)
             kit_only = 1;
         } else if (!strcmp(argv[i], "--drums")) {
             drums = 1;
+        } else if (!strcmp(argv[i], "--plain-drums")) {
+            drums = plain = 1;
         } else if (!strcmp(argv[i], "--sounds")) {
             sounds = 1;
         } else if (!strcmp(argv[i], "--voice") && i + 1 < argc) {
@@ -1246,6 +1251,10 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: --tier, --feel, --drums, --drums-next and --sounds need --style\n");
         return 2;
     }
+    if (plain && (song_path || !sc_style_has_plain_drummer(style, feel < 0 ? sc_style_default_feel(style, next) : feel))) {
+        fprintf(stderr, "sc_render: --plain-drums needs a --style or a --feel with a plain drummer (see --list)\n");
+        return 2;
+    }
     if (feel >= sc_style_feel_count(style) && feel > 0) {
         fprintf(stderr, "sc_render: %s has %d feel%s, see --list\n", sc_style_id(style),
                 sc_style_feel_count(style), sc_style_feel_count(style) == 1 ? "" : "s");
@@ -1331,6 +1340,7 @@ int main(int argc, char **argv)
     } else {
         doc.band.style = (int16_t)style;
         doc.band.tier = (uint8_t)(tier < 0 ? SC_TIER_GROOVE : tier);
+        doc.band.plain_drummer = (uint8_t)plain;
         if (engine < 0)
             engine = SC_ENGINE_CHIP;
     }
@@ -1351,6 +1361,8 @@ int main(int argc, char **argv)
         }
         /* The arp has no band patterns yet: straight 8ths over a style only get in the way. */
         demo.seats[SC_SEAT_ARP].enabled = 0;
+        if (plain)
+            sc_song_plain_drummer(&demo, style);
     }
     const int chords = player_seat(&demo, SC_SEAT_CHORDS); /* a song may have them in any seat */
     if (comp >= 0 && chords >= 0)

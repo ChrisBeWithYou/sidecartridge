@@ -10,6 +10,7 @@
  * side. This one never does (its real part is 1 - sinc^2), and the lean falls off twice as fast
  * as the level. */
 #include "sc_stereo.h"
+#include "band_new_styles.h"
 #include "band_tables.h"
 
 #include <string.h>
@@ -60,7 +61,8 @@ static const uint8_t k_width[SC_BAND_STYLE_COUNT] = {
     [SC_BAND_STYLE_emo] = 75,          [SC_BAND_STYLE_prog] = 75,
 
     [SC_BAND_STYLE_city_pop] = 100,    [SC_BAND_STYLE_shoegaze] = 100,
-    [SC_BAND_STYLE_synthwave] = 100
+    [SC_BAND_STYLE_synthwave] = 100,
+    SC_NEW_STYLES_WIDTH
 };
 
 uint8_t sc__style_width(int style)

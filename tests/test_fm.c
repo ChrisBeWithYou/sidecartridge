@@ -428,7 +428,7 @@ static void test_takeover(void)
 static void test_styles(void)
 {
     float loudest = 0.0f;
-    for (int style = 0; style < sc_style_count(); ++style) {
+    FOR_PLAYED_STYLES(style, 0) {
         sc_song s;
         sc_song_demo(&s);
         sc_song_apply_style(&s, style, 0, 1, false);

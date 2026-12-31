@@ -11,7 +11,7 @@
 #include <stdint.h>
 
 #define SONG_FORMAT_MAJOR 1
-#define SONG_FORMAT_MINOR 1 /* 1.1: hardware, [kept-chords], melody-frozen */
+#define SONG_FORMAT_MINOR 2 /* 1.1: hardware, [kept-chords], melody-frozen; 1.2: plain-drummer */
 #define SONG_NAME_MAX     64     /* bytes of UTF-8, NUL included */
 #define SONG_TEXT_MAX     32768  /* no song file is longer; a full one takes less than half */
 #define SONG_LINE_MAX     255
@@ -45,6 +45,7 @@ typedef struct song_band {
     uint8_t    engine;      /* the band's; a seat may have another */
     uint8_t    richness;    /* 0..4, or SONG_AS_STYLE */
     uint8_t    drummer;     /* 0: sent home */
+    uint8_t    plain_drummer; /* the style's plain one plays (sc_song_plain_drummer), where it has one */
     uint8_t    muted;       /* seats that were muted live when the song was saved, a bit each: for
                                SC_CMD_SEAT_MUTE. Not sc_seat.muted, which is the song's own */
     uint32_t   take;        /* 0 = the first one; the seats' seeds are those of this take */

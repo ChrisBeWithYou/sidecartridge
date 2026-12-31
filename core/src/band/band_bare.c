@@ -117,7 +117,15 @@ void sc_band_bare_drums_build(sc_band_bare_drums *b, const sc_band_drummer *d)
     if (bits(b->kick[0]) + bits(b->kick[1]) + bits(b->time[0]) + bits(b->time[1]) >= sparse)
         for (int k = 0; k < 2; ++k)
             b->kick[k] &= 0 - b->kick[k];
+    /* One that has no more than that to begin with keeps one stroke of the time a bar, and no end. */
+    if (bits(b->kick[0]) + bits(b->kick[1]) + bits(b->time[0]) + bits(b->time[1]) >= sparse) {
+        for (int k = 0; k < 2; ++k)
+            b->time[k] &= 0 - b->time[k];
+        return;
+    }
 
+    if (flags & SC_BAND_INFO_PLAIN) /* every bar of his is the same */
+        return;
     /* The end of the loop: one hit an 8th before it, a take may have it a 16th or a beat's third
      * before. A loop of one bar has no end to mark. */
     if (d->loop_ticks < 2 * BAR || d->loop_ticks > SC_MAX_LOOP_BARS * BAR)

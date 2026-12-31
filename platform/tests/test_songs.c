@@ -861,7 +861,7 @@ static void as_before(int style, int engine, int tier, int rich, int drums, int 
     none.role = PICK_NONE;
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (out->seats[i].enabled)
-            sound_pick_apply(&none, &out->seats[i], engine, style);
+            sound_pick_apply(&none, &out->seats[i], engine, style, out->feel);
     const uint8_t follow[FX_COUNT] = { FX_FOLLOW, FX_FOLLOW };
     fx_apply(follow, out);
     sc_song_compile(out);
@@ -876,6 +876,77 @@ static size_t text_of(const band_state *b, const chord_edit *e, const sc_song *g
 }
 
 static char text_a[SONG_TEXT_MAX], text_b[SONG_TEXT_MAX];
+
+/* A feel's own sounds and amounts, the hand before the feel before the style, through a file and back. */
+static void test_feel_looks(void)
+{
+    static sc_song now, back;
+    static song_doc d;
+    band_state b, b2;
+    chord_edit e, e2;
+    int rnb = 0, boogie = 0;
+    uint32_t muted = 0;
+    for (int i = 0; i < sc_style_count(); ++i) {
+        if (!strcmp(sc_style_id(i), "rnb")) rnb = i;
+        if (!strcmp(sc_style_id(i), "boogie")) boogie = i;
+    }
+    band_init(&b, SC_ENGINE_FM);
+    band_restyle(&b, rnb);
+    chord_edit_init(&e);
+    band_build(&b, &e, 0, &now);
+    const int style_keys = sc_seat_voice(&now.seats[SC_SEAT_CHORDS]), style_echo = now.seats[SC_SEAT_CHORDS].echo;
+    b.feel = 1; /* swing-beat: a stab, and no echo on it */
+    band_build(&b, &e, 0, &now);
+    const int stab = sc_seat_voice(&now.seats[SC_SEAT_CHORDS]);
+    CHECK(stab == SC_VOICE_STAB && stab != style_keys && style_echo > 0 && now.seats[SC_SEAT_CHORDS].echo == 0);
+
+    /* "the style's sound" is the feel's: first on the shelf, and going round to it takes the pick away */
+    shelf sh;
+    shelf_make(&sh, SC_ENGINE_FM, SC_SEAT_CHORDS, rnb, 1);
+    CHECK(sh.voice[0] == SC_VOICE_STAB);
+    CHECK(sound_pick_change(&b.sounds[0], &now.seats[0], b.engine, b.style, now.feel, REQ_FAMILY) == 1);
+    band_build(&b, &e, 0, &now);
+    const int mine = sc_seat_voice(&now.seats[0]);
+    CHECK(mine != stab && mine != style_keys);
+
+    /* the pick stays through the feels, the amounts are still each feel's own */
+    for (int f = 0; f < sc_style_feel_count(rnb); ++f) {
+        b.feel = f;
+        band_build(&b, &e, 0, &now);
+        CHECK(sc_seat_voice(&now.seats[0]) == mine);
+        CHECK((now.seats[0].echo == 0) == (f == 1));
+    }
+    b.feel = 1;
+    b.fx_pick[FX_SPACE] = FX_STEPS; /* and an amount set by hand is the hand's in all of them */
+    for (int f = 0; f < sc_style_feel_count(rnb); ++f) {
+        b.feel = f;
+        band_build(&b, &e, 0, &now);
+        CHECK(fx_step_of(fx_now(&now, FX_SPACE)) == FX_STEPS);
+    }
+
+    /* what is heard is in the file, comes back, and is the same after the next press */
+    b.feel = 1;
+    band_build(&b, &e, 0, &now);
+    band_to_doc(&b, &e, &now, 0, "Own", &d);
+    band_from_doc(&d, &b2, &e2, &back, &muted);
+    CHECK(back.feel == 1 && !memcmp(back.seats, now.seats, sizeof now.seats) && back.space == now.space);
+    text_of(&b, &e, &now, muted, text_a);
+    band_build(&b2, &e2, 0, &back);
+    text_of(&b2, &e2, &back, muted, text_b);
+    CHECK(!strcmp(text_a, text_b));
+    CHECK(sound_pick_change(&b2.sounds[0], &back.seats[0], b2.engine, b2.style, back.feel, REQ_STYLE_SOUND) == 1);
+    band_build(&b2, &e2, 0, &back);
+    CHECK(sc_seat_voice(&back.seats[0]) == stab); /* back to the feel's, not the style's first one */
+
+    /* the lead with nobody in his chair has the feel's sound too */
+    band_init(&b, SC_ENGINE_FM);
+    band_restyle(&b, boogie);
+    b.feel = 2;
+    band_build(&b, &e, 0, &now);
+    sc_seat lead;
+    band_lead_make(&b, &now, &lead);
+    CHECK(sc_seat_voice(&lead) == SC_VOICE_SQUARE);
+}
 
 static void test_band(void)
 {
@@ -902,6 +973,52 @@ static void test_band(void)
             CHECK(!strcmp(text_a, text_b));
         }
 
+    /* the drummer's switch: full, plain where the style has one, out */
+    int plain_styles = 0;
+    for (int style = -1; style < sc_style_count(); ++style) {
+        const bool has = sc_style_has_plain_drummer(style, 0);
+        plain_styles += has;
+        chord_edit_init(&e);
+        band_init(&b, SC_ENGINE_CHIP);
+        band_restyle(&b, style);
+        band_build(&b, &e, 0, &was);
+        const int seat = sc_song_find_seat(&was, SC_SEAT_DRUMS);
+        band_next_drummer(&b);
+        CHECK(b.drums == (has ? DRUMMER_PLAIN : DRUMMER_OUT));
+        if (has && seat >= 0) {
+            memset(&now, 0, sizeof now);
+            band_build(&b, &e, 0, &now);
+            const sc_seat *full = &was.seats[seat], *plain = &now.seats[seat];
+            CHECK(plain->enabled && plain->feel.pattern != full->feel.pattern && plain->level == full->level);
+            CHECK(plain->patch.voice == full->patch.voice && plain->feel.loose_ms == 0);
+            for (int i = 0; i < SC_MAX_SEATS; ++i) /* the others play what they played */
+                CHECK(i == seat || !memcmp(&was.seats[i], &now.seats[i], sizeof was.seats[i]));
+            band_to_doc(&b, &e, &now, 0, "Plain", &d); /* and he comes back from a file */
+            uint32_t muted;
+            band_from_doc(&d, &b2, &e2, &back, &muted);
+            CHECK(b2.drums == DRUMMER_PLAIN && back.seats[seat].feel.pattern == plain->feel.pattern);
+            b.chair_role[seat] = SC_SEAT_DRUMS; /* seated by hand he stays the plain one */
+            band_build(&b, &e, 0, &now);
+            CHECK(now.seats[seat].feel.pattern == back.seats[seat].feel.pattern);
+            b.chair_role[seat] = CHAIR_AS_STYLE;
+            band_next_drummer(&b);
+        }
+        CHECK(b.drums == DRUMMER_OUT);
+        band_build(&b, &e, 0, &now);
+        CHECK(sc_song_find_seat(&now, SC_SEAT_DRUMS) < 0);
+        band_next_drummer(&b);
+        CHECK(b.drums == DRUMMER_FULL);
+    }
+    CHECK(plain_styles > 0);
+    band_init(&b, SC_ENGINE_CHIP); /* the wish waits in a style that has none */
+    band_restyle(&b, 0);
+    b.drums = DRUMMER_PLAIN;
+    chord_edit_init(&e);
+    band_build(&b, &e, 0, &now);
+    b.drums = DRUMMER_FULL;
+    band_build(&b, &e, 0, &was);
+    CHECK(!memcmp(now.seats, was.seats, sizeof now.seats));
+
     /* what a song has of its own is still there after the next press */
     band_init(&b, SC_ENGINE_FM);
     b.style = 0;
@@ -927,7 +1044,7 @@ static void test_band(void)
     memset(&now, 0, sizeof now);
     now.tempo_bpm = 93.0f;
     band_build(&b, &e, 0, &now);
-    sound_pick_change(&b.sounds[0], &now.seats[0], b.engine, b.style, REQ_SOUND);
+    sound_pick_change(&b.sounds[0], &now.seats[0], b.engine, b.style, now.feel, REQ_SOUND);
     band_build(&b, &e, 0, &now);
     CHECK(now.feel == 1 && now.drums_next == 1 && now.tape == 40 && now.vinyl == 25 && now.hardware == 1 && now.tempo_bpm == 93.0f && now.key_root == 9);
     band_to_doc(&b, &e, &now, 0x12, "Own", &d);
@@ -1717,6 +1834,7 @@ int main(int argc, char **argv)
     test_names();
     test_meanwhile();
     test_sheets();
+    test_feel_looks();
     test_band();
     test_style_song();
     test_left_over();

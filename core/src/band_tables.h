@@ -31,7 +31,8 @@ typedef enum { SC_BAND_CAT_KEYS = 0, SC_BAND_CAT_PLACEMENT, SC_BAND_CAT_DROP } s
 enum {
     SC_BAND_PAT_NO_SWING = 1 << 0, /* played straight even in a swung song */
     SC_BAND_PAT_RETARGET = 1 << 1, /* keep the rhythm, re-voice for keys or synth */
-    SC_BAND_PAT_DROP     = 1 << 2  /* not meant for keys or synth as written */
+    SC_BAND_PAT_DROP     = 1 << 2, /* not meant for keys or synth as written */
+    SC_BAND_PAT_LINE     = 1 << 3  /* a tune of single notes: another take leaves the voicings alone */
 };
 
 typedef struct sc_band_comp_pattern {
@@ -281,6 +282,73 @@ typedef enum {
     SC_BAND_COMP_emo_cross7,
     SC_BAND_COMP_brass_push,
     SC_BAND_COMP_post_scratch,
+    SC_BAND_COMP_house_two,
+    SC_BAND_COMP_house_stab,
+    SC_BAND_COMP_house_stab_full,
+    SC_BAND_COMP_house_late,
+    SC_BAND_COMP_house_deep_call,
+    SC_BAND_COMP_house_piano,
+    SC_BAND_COMP_house_piano_full,
+    SC_BAND_COMP_house_bump_chop,
+    SC_BAND_COMP_hiphop_hold,
+    SC_BAND_COMP_hiphop_dust,
+    SC_BAND_COMP_hiphop_dust_full,
+    SC_BAND_COMP_hiphop_lofi,
+    SC_BAND_COMP_hiphop_lofi_full,
+    SC_BAND_COMP_hiphop_chop,
+    SC_BAND_COMP_hiphop_chop_full,
+    SC_BAND_COMP_hiphop_pocket,
+    SC_BAND_COMP_trap_bells_low,
+    SC_BAND_COMP_trap_bells,
+    SC_BAND_COMP_trap_bells_up,
+    SC_BAND_COMP_trap_drill_keys,
+    SC_BAND_COMP_trap_drill_keys_up,
+    SC_BAND_COMP_trap_pluck,
+    SC_BAND_COMP_trap_pluck_up,
+    SC_BAND_COMP_trap_slow_keys,
+    SC_BAND_COMP_rnb_air,
+    SC_BAND_COMP_rnb_jam,
+    SC_BAND_COMP_rnb_bells,
+    SC_BAND_COMP_rnb_swing,
+    SC_BAND_COMP_rnb_swing_full,
+    SC_BAND_COMP_rnb_dark,
+    SC_BAND_COMP_rnb_pluck,
+    SC_BAND_COMP_rnb_pocket,
+    SC_BAND_COMP_chip_skip_arp,
+    SC_BAND_COMP_chip_arp_16,
+    SC_BAND_COMP_chip_arp_weave,
+    SC_BAND_COMP_chip_cave_drip,
+    SC_BAND_COMP_chip_cave_ripple,
+    SC_BAND_COMP_chip_battle_pump,
+    SC_BAND_COMP_chip_town_bounce,
+    SC_BAND_COMP_chip_town_roll,
+    SC_BAND_COMP_film_ostinato,
+    SC_BAND_COMP_film_short_strings,
+    SC_BAND_COMP_film_swell,
+    SC_BAND_COMP_film_clock,
+    SC_BAND_COMP_film_creep,
+    SC_BAND_COMP_film_tremble,
+    SC_BAND_COMP_film_breath,
+    SC_BAND_COMP_film_chase,
+    SC_BAND_COMP_amb_bloom,
+    SC_BAND_COMP_amb_drops,
+    SC_BAND_COMP_amb_drops_full,
+    SC_BAND_COMP_amb_stab,
+    SC_BAND_COMP_amb_stab_hold,
+    SC_BAND_COMP_amb_low,
+    SC_BAND_COMP_amb_low_swell,
+    SC_BAND_COMP_boogie_bed,
+    SC_BAND_COMP_boogie_gloss,
+    SC_BAND_COMP_boogie_gloss_full,
+    SC_BAND_COMP_boogie_punch,
+    SC_BAND_COMP_boogie_roll,
+    SC_BAND_COMP_boogie_bells,
+    SC_BAND_COMP_boogie_bells_full,
+    SC_BAND_COMP_boogie_brass,
+    SC_BAND_COMP_jump_answer,
+    SC_BAND_COMP_jump_shout,
+    SC_BAND_COMP_dub_throw,
+    SC_BAND_COMP_dub_skank,
     SC_BAND_COMP_COUNT
 } sc_band_comp_id;
 
@@ -355,6 +423,72 @@ typedef enum {
     SC_BAND_BASS_emo_tenor,
     SC_BAND_BASS_pulse_16,
     SC_BAND_BASS_post_riff,
+    SC_BAND_BASS_house_offbeat_bass,
+    SC_BAND_BASS_house_organ,
+    SC_BAND_BASS_house_organ_full,
+    SC_BAND_BASS_house_root,
+    SC_BAND_BASS_house_deep_line,
+    SC_BAND_BASS_house_offbeat_octave,
+    SC_BAND_BASS_house_bump_bass,
+    SC_BAND_BASS_house_bump_full,
+    SC_BAND_BASS_half_low,
+    SC_BAND_BASS_hiphop_kick,
+    SC_BAND_BASS_hiphop_kick_full,
+    SC_BAND_BASS_hiphop_lofi_bass,
+    SC_BAND_BASS_hiphop_lofi_bass_full,
+    SC_BAND_BASS_hiphop_chop_bass,
+    SC_BAND_BASS_hiphop_chop_bass_full,
+    SC_BAND_BASS_hiphop_pocket_root,
+    SC_BAND_BASS_hiphop_pocket_bass,
+    SC_BAND_BASS_trap_sub,
+    SC_BAND_BASS_trap_sub_up,
+    SC_BAND_BASS_trap_drill_low,
+    SC_BAND_BASS_trap_drill_sub,
+    SC_BAND_BASS_trap_drill_sub_up,
+    SC_BAND_BASS_trap_fast_sub,
+    SC_BAND_BASS_trap_fast_sub_up,
+    SC_BAND_BASS_rnb_jam_bass,
+    SC_BAND_BASS_rnb_jam_bass_full,
+    SC_BAND_BASS_rnb_swing_low,
+    SC_BAND_BASS_rnb_swing_bass,
+    SC_BAND_BASS_rnb_swing_bass_full,
+    SC_BAND_BASS_rnb_sub,
+    SC_BAND_BASS_rnb_pocket_bass,
+    SC_BAND_BASS_rnb_pocket_bass_full,
+    SC_BAND_BASS_chip_hero_bass,
+    SC_BAND_BASS_chip_gallop_octave,
+    SC_BAND_BASS_chip_cave_step,
+    SC_BAND_BASS_chip_cave_crawl,
+    SC_BAND_BASS_chip_battle_riff,
+    SC_BAND_BASS_chip_battle_16,
+    SC_BAND_BASS_chip_town_walk,
+    SC_BAND_BASS_chip_town_hop,
+    SC_BAND_BASS_film_march,
+    SC_BAND_BASS_film_low_hits,
+    SC_BAND_BASS_film_heartbeat,
+    SC_BAND_BASS_film_heart_creep,
+    SC_BAND_BASS_film_sing,
+    SC_BAND_BASS_film_sing_full,
+    SC_BAND_BASS_film_chase_low,
+    SC_BAND_BASS_film_chase_bass,
+    SC_BAND_BASS_amb_drone,
+    SC_BAND_BASS_amb_drone_fifth,
+    SC_BAND_BASS_amb_heartbeat,
+    SC_BAND_BASS_amb_heavy_bass,
+    SC_BAND_BASS_amb_heavy_full,
+    SC_BAND_BASS_amb_chill_line,
+    SC_BAND_BASS_boogie_simple,
+    SC_BAND_BASS_boogie_rubber,
+    SC_BAND_BASS_boogie_rubber_full,
+    SC_BAND_BASS_boogie_broken,
+    SC_BAND_BASS_boogie_thick,
+    SC_BAND_BASS_boogie_thick_full,
+    SC_BAND_BASS_boogie_seq,
+    SC_BAND_BASS_boogie_seq_full,
+    SC_BAND_BASS_jump_climb,
+    SC_BAND_BASS_jump_skip,
+    SC_BAND_BASS_riddim_dub_low,
+    SC_BAND_BASS_riddim_dub,
     SC_BAND_BASS_COUNT
 } sc_band_bass_id;
 
@@ -478,6 +612,14 @@ typedef enum {
     SC_BAND_STYLE_prog,
     SC_BAND_STYLE_western_swing,
     SC_BAND_STYLE_synthwave,
+    SC_BAND_STYLE_house,
+    SC_BAND_STYLE_hiphop,
+    SC_BAND_STYLE_trap,
+    SC_BAND_STYLE_rnb,
+    SC_BAND_STYLE_chiptune,
+    SC_BAND_STYLE_film_score,
+    SC_BAND_STYLE_ambient,
+    SC_BAND_STYLE_boogie,
     SC_BAND_STYLE_COUNT
 } sc_band_style_id;
 
@@ -590,6 +732,48 @@ typedef enum {
     SC_BAND_DRUM_nola_roll,
     SC_BAND_DRUM_surf_moody,
     SC_BAND_DRUM_punk_post,
+    SC_BAND_DRUM_house_four,
+    SC_BAND_DRUM_house_deep,
+    SC_BAND_DRUM_house_ride,
+    SC_BAND_DRUM_house_bump,
+    SC_BAND_DRUM_house_plain,
+    SC_BAND_DRUM_hiphop_boom,
+    SC_BAND_DRUM_hiphop_lofi_kit,
+    SC_BAND_DRUM_hiphop_chop_kit,
+    SC_BAND_DRUM_hiphop_pocket_kit,
+    SC_BAND_DRUM_hiphop_plain,
+    SC_BAND_DRUM_trap_half,
+    SC_BAND_DRUM_trap_drill,
+    SC_BAND_DRUM_trap_fast,
+    SC_BAND_DRUM_trap_slow,
+    SC_BAND_DRUM_trap_plain,
+    SC_BAND_DRUM_rnb_jam_kit,
+    SC_BAND_DRUM_rnb_swing_kit,
+    SC_BAND_DRUM_rnb_dark_kit,
+    SC_BAND_DRUM_rnb_plain,
+    SC_BAND_DRUM_chip_overworld,
+    SC_BAND_DRUM_chip_cave,
+    SC_BAND_DRUM_chip_battle,
+    SC_BAND_DRUM_chip_town,
+    SC_BAND_DRUM_chip_plain,
+    SC_BAND_DRUM_film_epic,
+    SC_BAND_DRUM_film_suspense,
+    SC_BAND_DRUM_film_tender,
+    SC_BAND_DRUM_film_chase_toms,
+    SC_BAND_DRUM_film_plain,
+    SC_BAND_DRUM_amb_air,
+    SC_BAND_DRUM_amb_heavy_kit,
+    SC_BAND_DRUM_amb_chill_kit,
+    SC_BAND_DRUM_amb_heart,
+    SC_BAND_DRUM_amb_plain,
+    SC_BAND_DRUM_boogie_four,
+    SC_BAND_DRUM_boogie_broken_kit,
+    SC_BAND_DRUM_boogie_slow_kit,
+    SC_BAND_DRUM_boogie_machine,
+    SC_BAND_DRUM_boogie_plain,
+    SC_BAND_DRUM_blues_jump,
+    SC_BAND_DRUM_blues_jump_plain,
+    SC_BAND_DRUM_dub_steppers,
     SC_BAND_DRUM_COUNT
 } sc_band_drum_id;
 
@@ -603,6 +787,7 @@ typedef enum {
     SC_BAND_FEEL_slow128,
     SC_BAND_FEEL_rhumba,
     SC_BAND_FEEL_straight,
+    SC_BAND_FEEL_jump,
     SC_BAND_FEEL_drive,
     SC_BAND_FEEL_half,
     SC_BAND_FEEL_toms,
@@ -623,6 +808,7 @@ typedef enum {
     SC_BAND_FEEL_rockers,
     SC_BAND_FEEL_steppers,
     SC_BAND_FEEL_lilt,
+    SC_BAND_FEEL_dub,
     SC_BAND_FEEL_hats,
     SC_BAND_FEEL_slow,
     SC_BAND_FEEL_samba,
@@ -659,6 +845,25 @@ typedef enum {
     SC_BAND_FEEL_groups,
     SC_BAND_FEEL_back,
     SC_BAND_FEEL_dark,
+    SC_BAND_FEEL_piano,
+    SC_BAND_FEEL_bump,
+    SC_BAND_FEEL_lofi,
+    SC_BAND_FEEL_chop,
+    SC_BAND_FEEL_offgrid,
+    SC_BAND_FEEL_drill,
+    SC_BAND_FEEL_fast,
+    SC_BAND_FEEL_swingbeat,
+    SC_BAND_FEEL_pocket,
+    SC_BAND_FEEL_cave,
+    SC_BAND_FEEL_battle,
+    SC_BAND_FEEL_town,
+    SC_BAND_FEEL_suspense,
+    SC_BAND_FEEL_tender,
+    SC_BAND_FEEL_chase,
+    SC_BAND_FEEL_heavy,
+    SC_BAND_FEEL_chill,
+    SC_BAND_FEEL_broken,
+    SC_BAND_FEEL_machine,
     SC_BAND_FEEL_COUNT
 } sc_band_feel_id;
 
@@ -676,20 +881,20 @@ typedef enum {
     SC_BAND_CELL_COUNT
 } sc_band_cell_id;
 
-#define SC_BAND_RECIPE_COUNT 317
+#define SC_BAND_RECIPE_COUNT 419
 #define SC_BAND_LEAN_COUNT 7
 #define SC_BAND_VOICE_ORDER_COUNT 13
-#define SC_BAND_COMP_POOL 1584
-#define SC_BAND_BASS_POOL 1052
+#define SC_BAND_COMP_POOL 3228
+#define SC_BAND_BASS_POOL 2652
 #define SC_BAND_PROG_POOL 226
 #define SC_BAND_CELL_POOL 43
-#define SC_BAND_STYLE_PROG_POOL 128
-#define SC_BAND_STYLE_SCALE_POOL 101
-#define SC_BAND_DRUM_POOL 12796
-#define SC_BAND_DRUM_LANE_COUNT 563
+#define SC_BAND_STYLE_PROG_POOL 167
+#define SC_BAND_STYLE_SCALE_POOL 125
+#define SC_BAND_DRUM_POOL 16976
+#define SC_BAND_DRUM_LANE_COUNT 797
 #define SC_BAND_DRUM_OVERLAY_COUNT 4
 #define SC_BAND_FEEL_NEXT_COUNT 32
-#define SC_BAND_STYLE_FEEL_COUNT 123
+#define SC_BAND_STYLE_FEEL_COUNT 157
 
 /* ---- Density tiers and feels ---- */
 
@@ -777,7 +982,8 @@ enum {
     SC_BAND_INFO_BELL      = 1 << 3, /* the same for the hat or ride hand */
     SC_BAND_INFO_COMPOUND  = 1 << 4, /* 12/8: all three triplets count */
     SC_BAND_INFO_BRUSH     = 1 << 5, /* wants brushes: the sticks play it softer */
-    SC_BAND_INFO_TWO_KICKS = 1 << 6  /* two kick pedals */
+    SC_BAND_INFO_TWO_KICKS = 1 << 6, /* two kick pedals */
+    SC_BAND_INFO_PLAIN     = 1 << 7  /* the plain drummer's: the same bar all the way, no fills */
 };
 /* Two more comp targets, one note of the seat's voicing: its lowest, and the one at count / 2. */
 enum { SC_BAND_T_LOW = SC_BAND_T_COUNT, SC_BAND_T_MID, SC_BAND_T_LAST = SC_BAND_T_MID };
@@ -824,6 +1030,8 @@ extern const sc_band_drum_info sc_band_drum_infos[SC_BAND_DRUM_COUNT];
 extern const uint8_t sc_band_bass_lens[SC_BAND_BASS_POOL];
 extern const sc_band_style_feel sc_band_style_feels[SC_BAND_STYLE_FEEL_COUNT];
 extern const sc_band_feel_next sc_band_feel_nexts[SC_BAND_FEEL_NEXT_COUNT];
+/* The groove of a style's plain drummer (sc_band_drum_id), SC_BAND_NONE if it has none. */
+extern const uint8_t sc_band_style_plain[SC_BAND_STYLE_COUNT];
 /* The feel a style starts with, by its own number: now, and with sc_song.drums_next. */
 extern const uint8_t sc_band_style_default[SC_BAND_STYLE_COUNT][2];
 

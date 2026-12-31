@@ -172,6 +172,7 @@ class Groove:
         self.double, self.marked = bool(g.get("doublePedal")), new
         self.overlays_from = int(g.get("overlaysFrom", 0))
         self.family = g.get("fillFamily")
+        self.plain = bool(g.get("plain"))
 
     def slots(self, tier: int, lanes=None):
         """slot -> [(limb, voice, hit, lane)] over the groove."""
@@ -194,12 +195,14 @@ def expand(gid: str, g: dict, cells: dict, rep: Report) -> Groove:
             ln = {**cells[ln["cell"]], **{k: v for k, v in ln.items() if k != "cell"}}
         lanes += split_lane(gid, ln, bars, n, rep)
     unknown = set(g) - {"div", "bars", "preSwung", "compound", "flow", "timeline", "brush",
-                        "doublePedal", "fillBank", "fillEvery", "turnBeats", "moves", "lanes"}
+                        "doublePedal", "fillBank", "fillEvery", "turnBeats", "moves", "lanes", "plain"}
     if unknown:
         rep.error(gid, f"unknown fields {sorted(unknown)}")
     out = Groove(gid, g, lanes, True)
     if (out.div == 3) != out.pre_swung:
         rep.error(gid, "preSwung goes with triplets, and only with them")
+    if out.plain and (bars != 1 or out.bank or out.moves or any(out.fill_every) or any(out.turn_beats)):
+        rep.error(gid, "a plain groove is one bar, without fills, turns or moves")
     # Fills as the engine has them today: only a one-bar groove that names a spacing.
     every = out.fill_every[1] or out.fill_every[2]
     if bars == 1 and not out.flow and every:
@@ -358,7 +361,13 @@ def check_groove(g: Groove, high: float, rep: Report) -> None:
     if g.marked:
         prints = [sorted((s, e[1], e[2]) for s, es in g.slots(t).items() for e in es)
                   for t in range(3)]
-        if prints[0] == prints[1] or prints[1] == prints[2]:
+        if g.plain:
+            if (prints[0] == prints[1]) != (prints[1] == prints[2]):
+                rep.error(g.id, "a plain groove has one part for all tiers, or three")
+            if any(hit == 3 for tier in prints for _, _, hit in tier):
+                rep.error(g.id, "a plain groove has no ghost notes")
+            g.marked = prints[0] != prints[1]
+        elif prints[0] == prints[1] or prints[1] == prints[2]:
             rep.error(g.id, "two tiers play the same notes")
     if g.timeline and g.timeline not in ("hand", "time"):
         rep.error(g.id, f"timeline {g.timeline!r}")
@@ -459,7 +468,7 @@ def move_result(g: Groove, mv: dict, bar: int, tier: int):
 
 def check_moves(g: Groove, moves: dict, sets: dict, rep: Report) -> None:
     if not g.moves:
-        if g.marked:
+        if g.marked and not g.plain:
             rep.error(g.id, "no move set")
         return
     if g.moves not in sets:
@@ -540,11 +549,11 @@ def short_comp(k: str, v: dict) -> dict:
         if target in ("drone", "deg_root", "deg_third", "deg_fifth"):
             fail(f"comp {k}: the target {target} makes no sound")
         grid[step - 1] = {"t": target, "a": artic, "acc": acc}
-    if set(v.get("flags", [])) - {"retarget"}:
+    if set(v.get("flags", [])) - {"retarget", "line"}:
         fail(f"comp {k}: flags {v['flags']}")
     return {"label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
             "category": v.get("category", "keys_or_synth"), "noSwing": v["div"] == 3,
-            "retarget": "retarget" in v.get("flags", [])}
+            "retarget": "retarget" in v.get("flags", []), "line": "line" in v.get("flags", [])}
 
 
 def short_bass(k: str, v: dict) -> dict:
@@ -566,6 +575,21 @@ def short_bass(k: str, v: dict) -> dict:
         grid[step - 1] = {"iv": iv, "acc": "a" in fl, "g": "g" in fl, "hold": "h" in fl}
     return {"kind": "pattern", "label": v["label"], "div": v["div"], "bars": v["bars"], "grid": grid,
             "lens": lens}
+
+
+def fastest(f: dict) -> int:
+    """Of today's tempos and the next ones: a groove has to be playable in both."""
+    return max(f["bpm"][2], f.get("bpmNext", f["bpm"])[2])
+
+
+def plain_misfit(g: Groove, f: dict) -> str | None:
+    """Why a plain drummer's groove does not suit a feel, under today's swing or the next one; None if it does."""
+    swings = {f["swing"], f.get("swingNext", f["swing"])}
+    if g.pre_swung:
+        return None if swings == {67} and f["grid"] == 8 else f"{g.id} is on triplets, and {f['id']} is not"
+    if 67 in swings and any(ln.hit[i] and i % ln.div * 2 % ln.div for ln in g.lanes for i in range(ln.steps)):
+        return f"{g.id} has 16ths, and {f['id']} is on triplets"
+    return None
 
 
 def same_band(st: str, rows: list, s, arr: dict, rep: Report) -> None:
@@ -595,9 +619,21 @@ class Stage2:
     recipes (new keys of arrangements.json), feels (rows by style), banks, move_sets."""
 
 
-def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: list) -> tuple[Stage2, Report]:
+def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: list,
+         more=None) -> tuple[Stage2, Report]:
+    """`more`: a new_styles.NewStyles, whose parts go after everything in feels.json."""
     with (folder / "feels.json").open(encoding="utf-8") as f:
         d = json.load(f)
+    if more:
+        for key, new in (("newComp", more.comp), ("newBass", more.bass), ("cells", more.cells),
+                         ("grooves", more.grooves), ("styles", more.feels)):
+            if taken := set(d[key]) & set(new):
+                fail(f"{key}: {sorted(taken)} exist already")
+            d[key].update(new)
+        for st, rows in more.more_feels.items():
+            d["styles"][st]["feels"] += rows
+        more.feel_ids = {st: [f["id"] for f in x["feels"] if not f.get("hold")] for st, x in d["styles"].items()
+                         if isinstance(x, dict)}
     with (folder / "fills.json").open(encoding="utf-8") as f:
         fills = json.load(f)
     rep, s = Report(), Stage2()
@@ -619,7 +655,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
     s.banks = sorted({f["bank"] for f in fills["fills"]})
     s.move_sets = list(skip(d["moveSets"]))
     for g in s.grooves.values():
-        if g.marked and g.bank not in s.banks:
+        if g.marked and not g.plain and g.bank not in s.banks:
             rep.error(g.id, f"unknown fill bank {g.bank!r}")
 
     # -- feels
@@ -653,7 +689,7 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             for a, b, c in (f["bpm"], f.get("bpmNext", f["bpm"])):
                 if not 40 <= a < b < c <= 240:
                     rep.error(w, f"tempo {[a, b, c]}")
-            hi = max(hi, f.get("bpmNext", f["bpm"])[2])
+            hi = fastest(f)
             if not 50 <= f["swing"] <= 67 or f["grid"] not in (8, 16):
                 rep.error(w, f"swing {f['swing']} on {f['grid']}")
             lean, bounds = f["lean"], ((-5, 15), (-2, 2), (0, 16), (0, 8), (-6, 8))
@@ -756,12 +792,38 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
         olds = list(dict.fromkeys(olds))
         if [r["id"] for r in rows[:len(olds)]] != olds:
             rep.error(st, f"today's feels {olds} would get other numbers")
+    s.plain = dict(more.plain) if more else {}
+    for st, gid in s.plain.items():
+        if gid is None:
+            continue
+        if gid in used or not s.grooves[gid].plain:
+            rep.error(st, f"{gid} is not a groove for the plain drummer alone")
+        used.add(gid)
+        high[gid] = max(fastest(f) for f in s.feels[st])
+        if s.grooves[gid].pre_swung:
+            rep.error(st, f"{gid} is on triplets; the plain drummer plays under every feel")
+            continue
+        for f in s.feels[st]: # its kicks need no bass under them: nothing is anchored
+            if why := plain_misfit(s.grooves[gid], f):
+                rep.error(st, why)
+    own_plain = more.feel_plain() if more else {}
+    for (st, fid), gid in own_plain.items(): # one feel's own: only what that feel plays has to suit him
+        f = next((f for f in s.feels[st] if f["id"] == fid), None)
+        if f is None or gid in used or not s.grooves[gid].plain:
+            rep.error(f"{st}:{fid}", f"{gid} is not a groove for the plain drummer alone")
+            continue
+        used.add(gid)
+        high[gid] = fastest(f)
+        if why := plain_misfit(s.grooves[gid], f):
+            rep.error(f"{st}:{fid}", why)
     for gid in s.grooves:
         if gid not in used and s.grooves[gid].new:
             rep.error(gid, "no feel plays it")
 
     # -- grooves
     for gid, g in s.grooves.items():
+        if g.plain and gid not in (*s.plain.values(), *own_plain.values()):
+            rep.error(gid, "a plain groove that is no style's or feel's plain drummer")
         check_groove(g, high.get(gid, 0), rep)
     for (gid, figure), who in pairs.items():
         check_anchors(s.grooves[gid], figure, all_bass, who, rep)

@@ -170,7 +170,7 @@ typedef struct shelf {
     uint8_t start[SC_FAMILY_COUNT + 1]; /* where each family begins; one more, the end */
     int8_t  family[SC_FAMILY_COUNT];    /* sc_voice_family, or SHELF_KITS */
 } shelf;
-void shelf_make(shelf *s, int engine, int role, int style); /* style -1: the role's own first */
+void shelf_make(shelf *s, int engine, int role, int style, int feel); /* style -1: the role's own first */
 int  shelf_find(const shelf *s, int voice);                 /* its place, 0 when it is not there */
 int  shelf_family(const shelf *s, int at);                  /* which of the families holds a place */
 int  shelf_next(const shelf *s, int at);                    /* the next one in the family, round */
@@ -195,9 +195,9 @@ typedef struct sound_pick {
 /* Carries out one of REQ_SOUND to REQ_STYLE_SOUND for a seat as it sounds now in a band on
  * `engine`. Coming round to what the style gives on the band's chip takes the pick away. Returns 0
  * when there is nothing else to pick. */
-int  sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style, int type);
+int  sound_pick_change(sound_pick *p, const sc_seat *seat, int engine, int style, int feel, int type);
 /* The whole rule for a seat's sound: the band's chip, the style's sound, then the pick. */
-void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style);
+void sound_pick_apply(const sound_pick *p, sc_seat *seat, int engine, int style, int feel);
 /* The band has changed its chip: everybody goes along, whatever chip was picked for them in any
  * style. Sounds picked by hand stay. */
 void sound_picks_join(sound_pick *p, int count);

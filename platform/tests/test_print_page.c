@@ -1252,7 +1252,7 @@ static void test_sounds_printed(const char *render)
         }
         band(&s, "soul", SC_ENGINE_FM);
         for (int i = 0; i < SC_MAX_SEATS; ++i)
-            sound_pick_apply(&pick[i], &s.seats[i], SC_ENGINE_FM, soul);
+            sound_pick_apply(&pick[i], &s.seats[i], SC_ENGINE_FM, soul, 0);
         sc_song_compile(&s);
         print_page_init(&p);
         p.to_file = 1;
@@ -1293,7 +1293,7 @@ static void test_stray_printed(void)
         const sound_pick bass = { SC_SEAT_BASS, (int8_t)soul, PICK_NONE,
                                   e == SC_ENGINE_FM ? (uint8_t)PICK_NONE : (uint8_t)e };
         band(&s, "soul", SC_ENGINE_FM);
-        sound_pick_apply(&bass, &s.seats[SC_SEAT_BASS], SC_ENGINE_FM, soul);
+        sound_pick_apply(&bass, &s.seats[SC_SEAT_BASS], SC_ENGINE_FM, soul, 0);
         sc_song_compile(&s);
         print_page_init(&p);
         p.to_file = 1;

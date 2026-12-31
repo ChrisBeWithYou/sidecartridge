@@ -91,7 +91,7 @@ for that; without the setting no button leads there.
 | Menu + Start | Quit |
 | Select + Start | New take: the band plays the same chords differently |
 | Select + Left / Right | Plainer / richer chords |
-| Select + Up | Drummer in or out |
+| Select + Up | Drummer in, plain (the same bar all the way, in styles that have it) or out |
 | Select + Down | Other chords: the built-in progressions one after another, and "empty" |
 | Select + R1 | The Chords screen, to write your own; and back |
 | Select + L1 / R1 (test readout) | Test tone, silence or the band |

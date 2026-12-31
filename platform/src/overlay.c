@@ -701,7 +701,7 @@ static void player_sound(gfx *g, const picker *p, const overlay_view *v, const S
     const char *name = sc_voice_name(s->patch.engine, (uint8_t)voice);
     char buf[32];
     shelf sh;
-    shelf_make(&sh, s->patch.engine, s->role, v->style);
+    shelf_make(&sh, s->patch.engine, s->role, v->style, v->want->feel);
     const int at = shelf_find(&sh, voice), f = shelf_family(&sh, at);
     const int from = sh.start[f], n = sh.start[f + 1] - from;
     player_line(g, v, r, "SOUND", 1u << BTN_WEST, &p->sound, player_sound_room(r->w, n), name ? name : "", 3,

@@ -1,5 +1,11 @@
 # Plain C test executables, registered with CTest. No framework.
 
+# Emulated tests take ten times as long, and there are more styles all the time: those that play each one
+# in full take every fourth there. The desktop builds play them all.
+if(CMAKE_CROSSCOMPILING)
+  add_compile_definitions(TEST_STYLE_STEP=4)
+endif()
+
 set(SC_TESTS
   test_init
   test_silence
@@ -17,6 +23,7 @@ set(SC_TESTS
   test_band_timeline
   test_band_feel
   test_band_bare
+  test_feel_looks
   test_band_bass
   test_band_voicing
   test_band_drums
@@ -125,6 +132,18 @@ if(CMAKE_CROSSCOMPILING)
   add_test(NAME test_hardware COMMAND test_hardware)
 else()
   add_test(NAME test_hardware COMMAND test_hardware all)
+endif()
+
+# The plain drummer. Under an emulator one style is heard; the notes are checked in all of them.
+add_executable(test_plain_drummer test_plain_drummer.c)
+target_link_libraries(test_plain_drummer PRIVATE sc_core sc_core_internal sc_warnings)
+if(NOT MSVC)
+  target_link_libraries(test_plain_drummer PRIVATE m)
+endif()
+if(CMAKE_CROSSCOMPILING)
+  add_test(NAME test_plain_drummer COMMAND test_plain_drummer)
+else()
+  add_test(NAME test_plain_drummer COMMAND test_plain_drummer all)
 endif()
 
 # Notes played during a live print. Under an emulator a sample of the engines and styles.

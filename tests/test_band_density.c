@@ -66,7 +66,7 @@ static bool same_strokes(const sc_note *a, int na, const sc_note *b, int nb)
 
 static void test_every_groove(void)
 {
-    int tiered = 0;
+    int tiered = 0, plain_ones = 0;
     for (int g = 0; g < SC_BAND_DRUM_COUNT; ++g) {
         const sc_band_drum_groove *gr = &sc_band_drum_grooves[g];
         const sc_band_drum_info *info = &sc_band_drum_infos[g];
@@ -87,12 +87,14 @@ static void test_every_groove(void)
         }
         CHECK(same_strokes(plain, plain_count, g_n[1], count[1])); /* no density: the groove tier */
         tiered += varies;
+        plain_ones += (info->flags & SC_BAND_INFO_PLAIN) && !varies;
         for (int t = 1; t < SC_BAND_TIER_COUNT; ++t)
             CHECK_MSG(same_strokes(g_n[t - 1], count[t - 1], g_n[t], count[t]) != varies,
                       "%s: tiers %d and %d", gr->id, t - 1, t);
         CHECK_MSG(!varies || count[0] <= count[2], "%s thins out upward", gr->id);
     }
-    CHECK(tiered == 12 + SC_BAND_DRUM_COUNT - FIRST_STAGE); /* every new one, twelve of the first */
+    /* every new one but the plain drummers with one part, twelve of the first */
+    CHECK(tiered == 12 + SC_BAND_DRUM_COUNT - FIRST_STAGE - plain_ones);
 }
 
 /* With the moves and overlays of a take on top the limbs still suffice, in every tier. */

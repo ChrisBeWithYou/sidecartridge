@@ -5,7 +5,7 @@
 
 #include <stddef.h>
 
-#define COUNT 368
+#define COUNT 475
 
 /* in the order of the engine's table */
 static const char *const k_note[COUNT] = {
@@ -33,6 +33,20 @@ static const char *const k_note[COUNT] = {
     "Two dominants rock back and forth and neither one resolves; the IV slides in an 8th early with its ninth.",
     /* blues_one_chord */
     "The oldest way: one dominant chord that never moves, so the groove and the phrase on top do all the talking.",
+    /* blues_jump_sixth_home */
+    "Home is a bright sixth chord and turns into a seventh only in bar 4, to throw the band at the IV9. The V is held for two bars.",
+    /* blues_jump_stop_time */
+    "In the first three bars a chord a half step above home falls on beat 4 and frames each bar like a band hit; then the IV lets the swing run.",
+    /* blues_jump_eight_dim_lift */
+    "The bass climbs from the IV through a diminished chord to home over its fifth, then a chain of dominants runs back to the top.",
+    /* blues_jump_dominant_bridge */
+    "Four dominants, two bars each, every one falling a fifth to the next. Home is never played, so it always wants to go round again.",
+    /* blues_jump_two_beat_round */
+    "Two chords a bar at a fast swing. The second time round it starts on the iii instead of home, so four bars pass before it repeats.",
+    /* blues_jump_minor_riff */
+    "The dark side of the dance floor: a minor sixth chord that swings for two bars, its minor IV, and a half-step fall into the V.",
+    /* blues_jump_tag_early_five */
+    "One bar of home, then flat six falls to the V, which comes an 8th early like a horn kick. Two bars, one chop.",
     /* rock_flat_seven_four */
     "A full bar of home, then two quick major chords fall back to it by fourths. No dominant anywhere.",
     /* rock_sus_falls */
@@ -257,6 +271,10 @@ static const char *const k_note[COUNT] = {
     "A vocal-group tune over the chop: slow changes first, then I7 tips into IV and the turnaround moves twice as fast.",
     /* reggae_sixteen_major_chorus */
     "Eight bars of verse sit on the minor home and dip once per four; the chorus opens on the relative major.",
+    /* reggae_dub_one_chord */
+    "Nothing changes but what is dropped: room for the echo, the filter and the bass.",
+    /* reggae_dub_two_minors */
+    "Two minor chords, each long enough for a chop to ring out before the next one comes.",
     /* disco_minor_circle */
     "The bass falls by fifths through the whole key; a suspended V holds the strings up before the turn home.",
     /* disco_dorian_two_chord */
@@ -325,6 +343,20 @@ static const char *const k_note[COUNT] = {
     "The verse sits still and hangs on the five; the chorus jumps in on the four, steps down to home and moves twice as fast at the end.",
     /* soul_twelve_bar_sus_turn */
     "The 12-bar as a stomper: four full bars at home, straight 8ths, and a suspended five at the end where the horns hold on.",
+    /* soul_four_chords_bar_each */
+    "The slow-dance loop: home sinks to vi, the sixth on IV keeps it sweet, and V7 asks for one more round. A bar each for a singer.",
+    /* soul_two_for_four_three_for_one */
+    "The ballad loop with ii in place of IV, softer into V7. The second time iii stands in for home, so the tune does not land yet.",
+    /* soul_two_bar_turnaround */
+    "Two chords a bar, round and round: the intro, the ending and the bed for a spoken verse. The shortest loop of the set.",
+    /* soul_six_then_minor_four_home */
+    "The cry: IV turns minor with only one note moving, A to A flat, and it falls to G as home arrives. A late V7 starts it again.",
+    /* soul_half_steps_up_to_five */
+    "The bass climbs C to G by half steps, a diminished chord in every gap. The upper voices hardly move; the floor does the lifting.",
+    /* soul_sixteen_two_seven_bridge */
+    "Eight bars of the ballad loop end at home, whose seventh opens the bridge on IV. A bright II7 then lifts it to V7 and the verse.",
+    /* soul_four_chords_two_speeds */
+    "The ballad changes sent to the dance floor: long and easy for six bars, then all four again in two bars to turn it round.",
     /* afrobeat_minor_bright_four */
     "Two bars each: the first chord leaves room, the major-third four lifts bars 3 and 4 where the horns answer.",
     /* afrobeat_one_minor_chord */
@@ -745,6 +777,188 @@ static const char *const k_note[COUNT] = {
     "Brass stab chords over one held bass note; the flat seven comes an 8th early and the four falls home.",
     /* synthwave_minor_flat_six */
     "Two minor chords that share only the note C. The sixth chord should be major; making it minor turns the room cold.",
+    /* house_minor_lift */
+    "Two bars at home let the whole riff speak, then two chords each land an 8th early and lean into the turn.",
+    /* house_dorian_two */
+    "The major IV over a minor home is the light coming on. Each chord gets both halves of the riff.",
+    /* house_major_piano_climb */
+    "Climbs from the four and only touches home on the way round, over its third. Plain triads, loud, for the piano.",
+    /* house_parallel_ninths */
+    "The same minor ninth on three roots, as if one sampled chord were replayed higher. C minor is outside the key on purpose.",
+    /* house_half_step_fall */
+    "A bar and a half of home, then the same chord a half step up falls back into it. The smallest move that still turns a loop.",
+    /* house_minor_steps_home */
+    "All minor, no leading note: it walks up by step and then rests two bars at home.",
+    /* house_floating_two */
+    "Two chords a half step apart in the bass, two bars each. The home chord never comes, so it can go round for ever.",
+    /* house_one_chord_nine */
+    "Nothing changes but the players. The ninth is the colour of the whole tune.",
+    /* house_never_lands */
+    "A gospel ii and a V that hangs, then iii and vi carry it back to the ii. The home chord is promised and withheld.",
+    /* house_borrowed_four */
+    "One inner voice falls by half steps all the way round. Church harmony at dance tempo.",
+    /* house_still_bass */
+    "Triads move over one bass note, so the bass can be cut anywhere and still fit every chop.",
+    /* house_organ_blues_turn */
+    "Two bars for the organ bass to state its hook, then two dominants a half step apart push it back to the top.",
+    /* hiphop_minor_nine_soft_five */
+    "Two bars at home, then two steps away. The five stays minor, so nothing pulls hard and the loop can run all night.",
+    /* hiphop_two_minor_nines */
+    "Two minor ninths a fourth apart, a bar each. No leading chord, no ending: it only rocks.",
+    /* hiphop_one_shape_repitched */
+    "The same minor ninth on three notes, as if one sampled chord were played at three speeds. Outside the key on purpose.",
+    /* hiphop_slide_from_below */
+    "The last 8th is the home chord a half step low, so the hands slide up into the downbeat each time round.",
+    /* hiphop_soft_step_down */
+    "Major sevenths and minor sevenths walking down the scale, a bar each. Warm, with no dominant anywhere.",
+    /* hiphop_home_by_half_steps */
+    "The jazz-record turn with the five swapped for the chord a half step above home. The bass slides D, Db, C, then rests.",
+    /* hiphop_dark_minor_sixth */
+    "Film-score dark: a minor sixth at home, then the half-diminished two and a sour five. The hardest one to leave unchopped.",
+    /* hiphop_flat_two_over_root */
+    "The bass stays on C while the chord leans a half step up and back. Menace from one moving part.",
+    /* hiphop_one_minor_eleven */
+    "One close-packed chord and nothing else. The drummer's fill and the new takes are the only events; take any bar you like.",
+    /* hiphop_eight_bar_late_five */
+    "Two bars a chord, long enough to rap over. The only real dominant waits for the last bar, and the fill lands on it.",
+    /* hiphop_soul_round_from_six */
+    "Starts away from home, sinks to it in bar three, and two quick chords carry it back round. The R&B side of the style.",
+    /* trap_held_home_six_five */
+    "Two bars at home, then two chords that sink a half step apart. The major V pulls hard back to the minor home.",
+    /* trap_flat_two_pair */
+    "Home and the major chord a half step above it. The whole loop is that one half step, and it is the coldest of the set.",
+    /* trap_one_minor_chord */
+    "No change at all: the riff and the long low note are the song, and there is room for anything on top.",
+    /* trap_iv_over_home */
+    "The fifth leans up a half step and falls back while the bass stays home. It returns to home for the whole second bar.",
+    /* trap_home_late */
+    "Starts away from home and arrives in the third bar, so each round of the loop opens on a question.",
+    /* trap_climb_to_minor */
+    "Two major chords climb by step into a minor home that then holds for two bars. The sung one, for slow keys.",
+    /* trap_six_two_five */
+    "Drill with a story: the low note drops to the flat two and leaps to a major V. Every chord after home is major, none is bright.",
+    /* trap_pedal_flat_two */
+    "The low note never leaves home. The chords above it move up a half step, then down below home, and rub against it.",
+    /* trap_long_six */
+    "Leaves home at once and rests on the major six for half the loop. Sad rather than threatening.",
+    /* trap_eight_bar_turn */
+    "Home and six in two-bar blocks, then the flat two and the major V hurry the last two bars. Long enough for a drum fill.",
+    /* rnb_home_by_way_of_six */
+    "A soft major ninth at home, a small minor two-five that melts into vi, then a suspended V that never bites. A singer fits between.",
+    /* rnb_minor_two_answers */
+    "Home for a bar, then two quick chords answer. The sharp-nine V comes round twice, from iv and from bVI. Church chords at dance tempo.",
+    /* rnb_two_dark_ninths */
+    "Two chords, two bars each. Most of the notes stay where they are and only the bass really moves, so the floor shifts under the voice.",
+    /* rnb_two_five_slips_back */
+    "A silky two-five-one. In bar four iii slides to a bright chord on the flat three and lands back on ii by half steps.",
+    /* rnb_four_three_six_slide */
+    "Never goes home. The last beat is a passing chord a half step above IV, so the loop pours back into its own start.",
+    /* rnb_climb_to_sus */
+    "Four chords step up the scale, two a bar, and hang on a suspended V that comes an 8th early. It lifts and never lands.",
+    /* rnb_one_minor_eleven */
+    "One hollow chord for the whole loop. The sub and the small high notes are the tune, and the middle is left for a voice.",
+    /* rnb_flat_six_minor_five */
+    "Starts away from home and sinks. The V is minor, so nothing pulls; home just arrives in bar three and stays.",
+    /* rnb_minor_four_side_door */
+    "IV turns minor and leaves by the flat seven instead of V. Then iii, vi, ii and a suspended V, two a bar, fall back round to IV.",
+    /* rnb_minor_bass_falls */
+    "The bass walks down G F E Eb D while the chord above hardly moves. The E natural in bar three is the note everybody remembers.",
+    /* rnb_eight_bar_half_step_lift */
+    "The last-chorus trick as a loop: three bars, a suspended V that slides up, the same three a half step higher, and one V to fall back.",
+    /* rnb_eight_bar_vamp_then_fall */
+    "Four bars on one chord for the verse, then one chord a bar steps down 6 5 4 and a sharp-nine V throws it back to the top.",
+    /* chiptune_flat_six_lift */
+    "Two bars of bright home, then two borrowed major chords climb back into it by whole steps. The win is the loop point.",
+    /* chiptune_dorian_pedal */
+    "The bass never leaves home while the chords above it brighten and sink again. The major IV is the lamp in the dark.",
+    /* chiptune_half_step_threat */
+    "The chord a half step above home cuts in after six beats, then comes back from below through a minor bvii.",
+    /* chiptune_town_walk_down */
+    "Three chords over a bass that steps D C# B, then two quick ones that turn it round. Friendly and never finished.",
+    /* chiptune_eight_bar_journey */
+    "Sets out in minor, finds the relative major halfway, and stops on a suspended V that turns major just before the loop.",
+    /* chiptune_mixolydian_road */
+    "The open-road major: no V anywhere. The flat seven comes twice, the second time in half the time, and tips into home.",
+    /* chiptune_lydian_sky */
+    "Two major chords a step apart over one bass note. The raised fourth in the second one is what makes it float.",
+    /* chiptune_cave_steps_down */
+    "The bass falls D C B Bb, a bar each, under chords that share most of their notes. The last half step pulls the floor away.",
+    /* chiptune_diminished_pedal */
+    "The bass drives on while the chord over it goes sour, then bVI and a major V throw it back to the start.",
+    /* chiptune_minor_thirds_up */
+    "The same minor chord moved up a minor third each bar, as if only one number in the data changed; a major V ends the climb.",
+    /* chiptune_shop_minor_four */
+    "A plain home and four, but the second four loses its smile for two beats before the V puts it back.",
+    /* chiptune_cave_half_step */
+    "Three bars where nothing happens and one where something moves. The half step falls home exactly at the loop.",
+    /* film_score_rising_flat_two */
+    "Three slow chords open the picture, then a major chord a half step above home leans on the turn. No dominant anywhere.",
+    /* film_score_half_step_threat */
+    "The bass refuses to move while the chord above it slides up a half step and back. Two bars, made to be sampled.",
+    /* film_score_major_minor_four */
+    "One note falls a half step inside the four chord and the light goes out. The bass comes back to the home note on every bar.",
+    /* film_score_pedal_under_fire */
+    "Two bars of engine, then two major chords press down on it from both sides. The bass never leaves home.",
+    /* film_score_heroic_flat_lift */
+    "Two borrowed major chords climb by whole steps into a major home. It arrives without a dominant, so it sounds won.",
+    /* film_score_thirds_circle */
+    "Three major chords a major third apart cut the octave in equal parts. Each keeps one note of the last and none is the way home.",
+    /* film_score_slow_lift */
+    "Two bars a chord, each one a mediant or a fourth on, and a suspended five that waits a whole bar before it opens.",
+    /* film_score_lydian_horizon */
+    "A bright major chord a whole step up over a bass that stays: wonder without a goal. It can go round for ever.",
+    /* film_score_two_minor_worlds */
+    "Two minor chords a major third apart that do not belong to one key. The home note in the bass rubs against the second.",
+    /* film_score_sliding_dim */
+    "Two diminished chords sink by a half step over the pedal and drop into home. Every voice moves the same way.",
+    /* film_score_late_suspension */
+    "The bass walks down D C Bb A and the last chord holds its fourth for half a bar before the third is allowed in.",
+    /* film_score_minor_thirds_climb */
+    "The same minor chord a minor third higher every two bars: four steps and it is home again. Eight bars, so the toms get a fill.",
+    /* ambient_shared_tones */
+    "D, F# and C# stay in both chords while the floor under them moves; the raised fourth keeps it from landing.",
+    /* ambient_bass_falls */
+    "One minor chord as if sampled once, and a bass that walks down under it by half steps.",
+    /* ambient_never_home */
+    "Warm sevenths step down from the four and turn back before they reach home, so the loop has no seam.",
+    /* ambient_flat_two_drone */
+    "The low root never moves. The chord a half step above it leans on it for four bars and lets go.",
+    /* ambient_minor_two_clouds */
+    "Only the bass really changes: D, F and A belong to both chords. Long enough to chop into beds.",
+    /* ambient_four_on_home_root */
+    "The oldest drift there is: the four arrives over the home root, so it feels like light and not like a move.",
+    /* ambient_one_voice_moves */
+    "Four bars a chord over one bass note. Each change moves one or two inner notes and leaves the rest ringing.",
+    /* ambient_flat_side_fall */
+    "Two bars of home, then two dark major sevenths. The last one sits a half step above home and sinks into it.",
+    /* ambient_soft_five_pair */
+    "The short one to sample. A minor five has no pull, and E is the lowest root the bass has.",
+    /* ambient_one_dark_chord */
+    "No change at all for eight bars. The filter, the inner notes and the takes are the movement.",
+    /* ambient_sour_seventh */
+    "A plain minor chord, then the same one with a major seventh. One note turns it from sad to uneasy.",
+    /* ambient_bright_to_grey */
+    "Two major sevenths a third apart. D and A stay while the bright third sinks a half step.",
+    /* boogie_ninth_to_thirteen */
+    "The style in two chords: one note falls a half step and the minor ninth turns bright. The bass has two bars on each to talk.",
+    /* boogie_two_five_float */
+    "A ii-V that goes round for ever. Home is never played, so it stays in the air and any two bars make a loop.",
+    /* boogie_glossy_fall */
+    "Two smooth major sevenths step down from the minor home, then a sharp-nine V bites and throws it back to the top.",
+    /* boogie_early_home */
+    "Climbs from the glossy bVI and lands on the minor ninth an 8th early, together with the bass. Then two bars to let it ride.",
+    /* boogie_bass_steps_down */
+    "The slow one: the bass walks 1, b7, b6, 5 under chords that hardly move. The soft minor v keeps it rolling.",
+    /* boogie_machine_punches */
+    "Three bars on one chord for the machine bass, then two bright chords punch the way back; the last one is an 8th early.",
+    /* boogie_four_three_six */
+    "Starts bright on the four, steps down once and settles on the minor chord for two bars. Sweet on top, dark below.",
+    /* boogie_ninths_slide */
+    "One minor ninth chord in four places: home, up a third, then down by half steps into the top of the loop.",
+    /* boogie_major_glide */
+    "The sunny side: two bars at a major home, then a 13th on the flat seven and the four. No V, so it never sounds like a song ending.",
+    /* boogie_vamp_and_lift */
+    "Four bars of the two-chord vamp, then a change every bar down to a V that hangs, bites and turns it round.",
 };
 
 const char *style_prog_note(int prog)
@@ -753,4 +967,4 @@ const char *style_prog_note(int prog)
          ? k_note[prog - SC_STYLE_PROG_FIRST] : NULL;
 }
 
-uint32_t style_prog_notes_hash(void) { return 0x937A7F7Bu; }
+uint32_t style_prog_notes_hash(void) { return 0x25F529F1u; }

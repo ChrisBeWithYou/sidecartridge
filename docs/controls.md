@@ -56,7 +56,7 @@ LOAD appear once there are saved songs.
 | Face buttons | Notes of the first chord, while held |
 | Select + Start | New take of the same chords |
 | Select + Left / Right | Plainer / richer chords |
-| Select + Up | Drummer in or out |
+| Select + Up | Drummer in, plain (the same bar all the way, in styles that have it) or out |
 | Select + Down | The next chords on the band page's CHORDS row |
 | Select (hold) | Help |
 | Menu + Start | Quit |

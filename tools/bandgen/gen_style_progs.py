@@ -52,10 +52,7 @@ CHORDS_MAX, BARS_MAX, FEELS_MAX = 32, 32, 4
 NUMBER = r"(?:0|[1-9][0-9]*)"  # "08" is no number: in C a leading zero means octal
 PUSH_16THS = [0, 1, 2, 4]  # sc_push
 FLAG_INVALID = 128  # SC_HF_INVALID
-# Feels whose parts are in triplets. A chord cannot change inside their beats.
-TRIPLET = {"blues": {1}, "country": {3}, "gospel": {2}, "soul": {1}, "afrobeat": {2}, "norteno": {2, 3},
-           "bluegrass": {3}, "new_orleans": {3}, "flamenco": {2}, "folk": {1}, "manouche_jazz": {3},
-           "surf": {3}, "funk": {3}}
+TRIPLET_PARTS = 1 | 2  # what sc_prog_read says of a feel: chords, bass; drums alone (4) do not count
 
 
 class Facts:
@@ -64,6 +61,7 @@ class Facts:
     def __init__(self, reader: str) -> None:
         self.styles: dict[str, dict[int, tuple[int, int]]] = {}
         self.defaults: dict[str, set[int]] = {}
+        self.triplet: dict[str, set[int]] = {}  # feels whose chords or bass are: no chord may change inside a beat
         self.general: set[str] = set()
         style = ""
         for line in run(reader, "--facts"):
@@ -72,12 +70,14 @@ class Facts:
                 self.general.add(rest[0])
             elif kind == "style":
                 style = rest[0]
-                self.styles[style] = {}
+                self.styles[style], self.triplet[style] = {}, set()
                 self.defaults[style] = {int(rest[1]), int(rest[2])}
             elif kind == "feel":
-                k, lo, hi, next_lo, next_hi = map(int, rest)
+                k, lo, hi, next_lo, next_hi, parts = map(int, rest)
                 # a feel may have newer parts for another range: stay where both agree
                 self.styles[style][k] = (max(lo, next_lo), min(hi, next_hi))
+                if parts & TRIPLET_PARTS:
+                    self.triplet[style].add(k)
 
 
 def run(reader: str, arg: str) -> list[str]:
@@ -205,7 +205,7 @@ def read_chords(reader: str, blocks: list[dict]) -> dict[str, list[str]]:
         return out
 
 
-def check_chords(style: str, b: dict, said: list[str], errs: list[str], notes: list[str]) -> None:
+def check_chords(b: dict, said: list[str], triplets: set[int], errs: list[str], notes: list[str]) -> None:
     pid = b["id"]
     packed = []
     for line in said:
@@ -223,7 +223,7 @@ def check_chords(style: str, b: dict, said: list[str], errs: list[str], notes: l
         return
     if b["mode"] != MODES.index(b["f"]["key"].split()[1]):
         errs.append(f"{pid}: the mode came back as another")
-    triplet = bool(TRIPLET.get(style, set()) & set(b["listed"]))
+    triplet = bool(triplets & set(b["listed"]))
     total = 0
     for i, ((n, _, want), (c, got)) in enumerate(zip(b["chords"], packed)):
         push, length, valid, flags = c[4], c[7], c[8], c[12]
@@ -379,7 +379,9 @@ def shipped_ids() -> list[str]:
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--in", dest="inp", required=True, help="folder with one text file per style")
+    ap.add_argument("--in", dest="inp", required=True, action="append",
+                    help="folder with one text file per style; may be given again for more styles")
+    ap.add_argument("--more", type=Path, help="folder with files that go on where a style's file ends")
     ap.add_argument("--reader", required=True, help="the sc_prog_read of a build")
     ap.add_argument("--check", action="store_true", help="validate and report, write nothing")
     ap.add_argument("--drop", action="append", default=[], metavar="ID", help="an id that may go though it shipped")
@@ -387,7 +389,14 @@ def main() -> int:
 
     args.reader = str(Path(args.reader).resolve())
     facts = Facts(args.reader)
-    files = {p.stem: p for p in sorted(Path(args.inp).glob("*.txt")) if not p.name.startswith("_")}
+    files: dict[str, Path] = {}
+    more: dict[str, Path] = {}
+    for p in sorted(args.more.glob("*.txt")) if args.more else []:
+        more[p.stem] = p
+    for p in (p for folder in args.inp for p in sorted(Path(folder).glob("*.txt")) if not p.name.startswith("_")):
+        if p.stem in files:
+            raise SystemExit(f"error: {p.name} is in two folders")
+        files[p.stem] = p
     bad = 0
     notes: list[str] = []
     everything: list[dict] = []
@@ -399,14 +408,18 @@ def main() -> int:
         for e in errs:
             print(f"error: {name}: {e}", file=sys.stderr)
 
-    report("the folder", [f"{s}.txt is no style's" for s in files if s not in facts.styles]
+    report("the folder", [f"{s}.txt is no style's" for s in (*files, *more) if s not in facts.styles]
            + [f"{s}.txt is missing" for s in facts.styles if s not in files])
     order = [s for s in facts.styles if s in files]  # the engine's order
     for style in order:
         errs: list[str] = []
-        named, blocks = parse(files[style], errs)
-        if named != style:
-            errs.append(f"its style line says {named}")
+        blocks = []
+        for path in (files[style], more.get(style)):
+            if path:
+                named, found = parse(path, errs)
+                blocks += found
+                if named != style:
+                    errs.append(f"the style line of {path.name} says {named}")
         fit = all([check_block(style, b, facts, errs) for b in blocks]) and not errs
         for b in blocks:
             b["style"] = style
@@ -416,7 +429,7 @@ def main() -> int:
         if fit:  # a line that is not understood could swallow the ones after it
             said = read_chords(args.reader, blocks) if blocks else {}
             for b in blocks:
-                check_chords(style, b, said.get(b["id"], []), errs, notes)
+                check_chords(b, said.get(b["id"], []), facts.triplet[style], errs, notes)
             check_file(style, blocks, facts, errs, notes)
         report(files[style].name, errs)
         everything += blocks

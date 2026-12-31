@@ -133,7 +133,7 @@ static void test_takeover(void)
 static void test_styles(void)
 {
     for (uint8_t e = 0; e < SC_ENGINE_COUNT; ++e)
-        for (int st = 0; st < sc_style_count(); ++st) {
+        FOR_PLAYED_STYLES(st, e) {
             sc_song s, was;
             sc_song_demo(&s);
             sc_song_apply_style(&s, st, 0, 1, false);
