@@ -194,13 +194,13 @@ typedef enum { LIVE_OFF = 0, LIVE_ASKED, LIVE_RUNNING } live_state;
 
 /* ---- Engine commands -------------------------------------------------------- */
 
-/* 0: the engine has not taken it. */
 static const char *drummer_word(const band_state *b)
 {
     const drummer_state who = band_drummer(b);
     return who == DRUMMER_OUT ? "off" : who == DRUMMER_PLAIN ? "plain" : "on";
 }
 
+/* 0: the engine has not taken it. */
 static int post(app *a, const sc_cmd *c)
 {
     return desk_post(&a->desk, c);

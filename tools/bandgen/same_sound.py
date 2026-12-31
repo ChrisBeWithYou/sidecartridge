@@ -88,6 +88,8 @@ def main() -> int:
     ap.add_argument("--out")
     ap.add_argument("--against")
     a = ap.parse_args()
+    if not (a.out if a.what == "record" else a.against):  # said before the minutes of rendering, not after
+        ap.error("record needs --out, check needs --against")
     render = str(Path(a.render).resolve())
     def failed(files: dict[str, dict[str, str]]) -> list[str]:
         return [n for n, f in files.items() if not f or "" in f]
