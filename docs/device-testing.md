@@ -249,6 +249,16 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
     Does the name say what you hear? On the wavetable chip the switch must say NOT HERE.
     Result: ____________________
 
+12d. **Effect hits and separate files.** While the band plays, tap R1, press Right until WHAT says EFFECT
+    HITS, and press West. How long does it say GETTING THE EFFECTS READY? Does the band go and come back
+    without a click, and does the sound ever crackle while they are made? You should hear eight sounds, a
+    riser and a fall last; turn SPACE up on the band page and try again: do they have the echo and the room?
+    Press West in the middle of one: does it stop at once? Then South: how long does it take, and is there a
+    new folder in `prints` with eight files? Choose DRUM HITS and print those too (16 files). Load both folders
+    into your sampler: can you read the names on its screen, and is the kit in balance without touching the
+    levels? Then set AS to ONE FILE and print again: is one file with slices quicker for you or not?
+    Result: ready after ____ s, saved after ____ s, ____________________
+
 13. **Pulling the power.** Change something, count to ten, and switch the handheld off the hard way
     (hold the power button). Start it again: the song must be there with the change. Do it once more
     without waiting: the change may be lost, but the song must open as it was before. A song that
@@ -285,6 +295,6 @@ Checks 3, 4, 5, 9 and 10 need `debug = 1` (section 3).
   USB audio device, and the Stage runs smoothly on the 8-bit chip's look.
 - **Tested off the device:** the desktop build on Windows, and the aarch64 build with every
   test run under emulation.
-- **Not tested:** a TV or monitor over HDMI; saved songs on a device, how long its card takes, and switching it off while a song
+- **Not tested:** hearing the effect hits on a device, and how long they take to make there; a TV or monitor over HDMI; saved songs on a device, how long its card takes, and switching it off while a song
   is being saved; other firmwares, other screen sizes on a device, and the frame rate of the
   16-bit look on a device.

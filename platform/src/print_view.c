@@ -105,7 +105,11 @@ static void summary(gfx *g, const print_page *p, const print_view *v, int x, int
 
     /* how long, first of all */
     number(s->seconds, a, sizeof a);
-    if (s->files > 1) {
+    if (s->folders) { /* how long a sound is shows when it is made */
+        snprintf(line, sizeof line, "%d %s, each as long as it sounds", s->files, s->files == 1 ? "file" : "files");
+    } else if (s->more_loops) {
+        snprintf(line, sizeof line, "2 files of %d and %d slices, %s s", s->loops, s->more_loops, a);
+    } else if (s->files > 1) {
         snprintf(line, sizeof line, "%d files of %d slices, %s s", s->files, s->loops, a);
     } else if (one_shot) {
         snprintf(line, sizeof line, "%d slices, %s s", s->loops, a);
@@ -135,8 +139,10 @@ static void summary(gfx *g, const print_page *p, const print_view *v, int x, int
     }
     players(g, v, left, y + 54, w - 28);
     if (print_page_to_file(p)) {
-        int n = snprintf(line, sizeof line, "prints/%s.wav", s->name);
-        if (s->files > 1)
+        int n = snprintf(line, sizeof line, s->folders ? "in prints/%s/" : "prints/%s.wav", s->name);
+        if (s->folders > 1)
+            snprintf(line + n, sizeof line - (size_t)n, " and a second folder");
+        else if (s->files > 1 && !s->folders)
             snprintf(line + n, sizeof line - (size_t)n, " and %d more", s->files - 1);
         gfx_text(g, FONT_UI_M, left, y + 116, th->sec, line);
     } else {
@@ -219,12 +225,26 @@ void print_page_draw(gfx *g, const print_page *p, const print_view *v)
         const int good = st->how == SAVE_OK;
         char line[96];
         gfx_rect(g, EDGE, y + 112, w, 28, good ? th->ink : SC_RGB(0xFF7A66));
-        if (good && st->files > 1)
+        if (good && st->folders)
+            snprintf(line, sizeof line, "SAVED  %d %s in prints/%s%s", st->files, st->files == 1 ? "file" : "files",
+                     st->name, st->folders > 1 ? " and one more" : "");
+        else if (good && st->files > 1)
             snprintf(line, sizeof line, "SAVED  prints/%s and %d more", st->name, st->files - 1);
         else if (good)
             snprintf(line, sizeof line, "SAVED  prints/%s%s", st->name, st->line ? "  and your line alone" : "");
         else
             snprintf(line, sizeof line, "%s", save_text((save_result)st->how));
+        gfx_text_center(g, FONT_UI_M, EDGE + w / 2, y + 117, th->label_ink, line);
+    }
+    if (st->hearing && !st->saving) { /* the same place: what is heard now */
+        char line[96];
+        gfx_rect(g, EDGE, y + 112, w, 28, th->focus);
+        if (st->sound)
+            snprintf(line, sizeof line, "YOU HEAR %d OF %d: %s", st->sound, st->sounds, st->word);
+        else
+            snprintf(line, sizeof line, "GETTING THE EFFECTS READY");
+        for (char *c = line; *c; ++c)
+            *c = (char)(*c >= 'a' && *c <= 'z' ? *c - 32 : *c);
         gfx_text_center(g, FONT_UI_M, EDGE + w / 2, y + 117, th->label_ink, line);
     }
     y += sum_h + GAP + air;

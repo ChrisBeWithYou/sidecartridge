@@ -19,6 +19,10 @@ typedef struct print_status {
     int           how;
     const char   *name;       /* its file, or the first of them */
     int           files;      /* how many */
+    int           folders;    /* the name is a folder's, and there are so many; 0: none */
+    int           hearing;    /* 1: the effect hits are being played, or made for it */
+    int           sound, sounds; /* the one that is heard, from 1, of so many; 0: none yet */
+    const char   *word;       /* its name */
     int           line;       /* and beside it one with the played line alone */
 } print_status;
 

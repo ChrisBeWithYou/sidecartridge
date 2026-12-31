@@ -44,6 +44,7 @@ set(SC_TESTS
   test_voice
   test_bank
   test_effects
+  test_shots_apart
   test_echo
   test_ensemble
   test_stereo

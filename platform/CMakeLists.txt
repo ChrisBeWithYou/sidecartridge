@@ -110,6 +110,8 @@ add_executable(sidecartridge
   src/print_page.c
   src/print_view.c
   src/printer.c
+  src/tryout.c
+  src/hear_fx.c
   src/overlay.c
   src/title_shape.c
   src/title.c
@@ -314,7 +316,7 @@ if(SC_BUILD_TESTS)
 
   # The Print page: rows, summary, progress, and files compared with those of sc_render, with
   # sounds picked as on the band page. That one is run as a program, so not when it was built for another machine. No SDL.
-  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/picker.c src/chip_order.c
+  add_executable(test_print_page tests/test_print_page.c src/print_page.c src/tryout.c src/picker.c src/chip_order.c
     src/stage_model.c src/motion.c src/chord_edit.c src/font.c src/font_data.c)
   target_include_directories(test_print_page PRIVATE src)
   target_link_libraries(test_print_page PRIVATE sc_print_file sc_warnings)
@@ -341,10 +343,11 @@ if(SC_BUILD_TESTS)
   endif()
 
   # Songs: when and where one is saved, the sheets, the band behind a song, and real files: saved,
-  # opened and printed, by this code and by sc_render (not when that was built for another machine). No SDL.
+  # opened and printed, by this code and by sc_render (not when that was built for another machine; the test
+  # then also renders less, because it runs under an emulator). No SDL.
   add_executable(test_songs tests/test_songs.c src/song_session.c src/song_job.c src/song_sheet.c src/chord_list.c
     src/band_state.c src/chord_edit.c src/picker.c src/chip_order.c src/stage_model.c src/motion.c
-    src/print_page.c src/font.c src/font_data.c)
+    src/print_page.c src/tryout.c src/font.c src/font_data.c)
   target_include_directories(test_songs PRIVATE src)
   target_link_libraries(test_songs PRIVATE sc_song_file sc_print_file sc_warnings)
   if(NOT WIN32)
@@ -353,6 +356,8 @@ if(SC_BUILD_TESTS)
   if(TARGET sc_render AND NOT CMAKE_CROSSCOMPILING)
     add_test(NAME test_songs COMMAND test_songs $<TARGET_FILE:sc_render>)
     add_dependencies(test_songs sc_render)
+  elseif(NOT CMAKE_CROSSCOMPILING)
+    add_test(NAME test_songs COMMAND test_songs all)
   else()
     add_test(NAME test_songs COMMAND test_songs)
   endif()

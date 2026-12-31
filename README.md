@@ -57,10 +57,16 @@ A print is audio made to be cut up. Tap R1 from the Stage and choose what kind.
 | **Loop** | The loop 1, 2, 4 or 8 times, bar-exact. Tails wrap round, so the end runs into the start. | As a file, drop it on a pad and let it run. No trimming. |
 | **Chops** | One pass of the loop in 4, 8, 16 or 32 equal slices, opening on a struck chord. | Divide by 16 and every slice lands on a pad, in time. |
 | **Session** | 2, 4, 8 or 16 takes of the same chords in one file, each looping by itself. | Digging, except that everything in the crate is in your key and at your tempo. |
-| **Drum hits** | 16 hits from the drummer's kit in equal slices: kicks, snares, stick, hats, ride, crash, toms, ghost notes. | A kit that matches the loop, one hit to a pad. |
+| **Drum hits** | 16 hits from the drummer's kit, a file for each: kicks, snares, stick, hats, ride, crash, toms, ghost notes. | A kit that matches the loop, one hit to a pad. |
 | **Chord hits** | The song's different chords, held. With up to eight of them, short stabs as well. | Replay the progression on pads, in your own order. |
+| **Effect hits** | Eight effect sounds of the chip you are on, a file for each: a zap, a burst, a riser and a fall of one bar, and so on. West plays them to you first. | Transitions in your key and at your tempo. |
 | **Lead notes** | 16 single notes in the sound of the melody, in equal slices: the low tonic, then two octaves of the scale going up. | A melody of your own on the pads, in key. Nothing in the file is a tune; that part is yours. |
 | **Chord notes** | A file for each different chord, with eight notes that fit it. | Two files fill 16 pads. Play each over its chord. |
+
+Drum hits and effect hits come as separate files in a folder of their own, each as long as it sounds and as loud
+beside the others as the band has it. The row AS puts them into one file of equal slices instead; the effects make two,
+one for the six short ones and one for the riser and the fall. Chord hits and lead notes start as one file and can be
+had separately too.
 
 Loops and chops go out **live** or to a **file**. Sessions, hits and notes are always files. A melody you
 play during a live print is in it. The print is then saved too, with your line alone as a second file if
@@ -319,7 +325,6 @@ Because you have one. Every hour spent on an arranger here would make a worse co
 
 Finished and in review, not in this version yet:
 
-- one-shots as separate files
 - house, the first of a batch of new styles, with fills of its own
 
 ## How it is built

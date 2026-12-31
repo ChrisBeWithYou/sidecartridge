@@ -390,6 +390,27 @@ static void draw_world(const painter *p, const flower_look *k, const mat_scene *
     draw_pieces(p, q, flower_world(k, w, q, WORLD_PIECES));
 }
 
+/* How a flower swells and turns on its pulse at this moment, and breathes when stopped. Returns its size. */
+static float flower_sway(const flower_look *k, const flower_time *t, const stage_view *v, double pulse, float *turn)
+{
+    float swell = 1.0f, strain = 1.0f, whirl;
+    *turn = 0.0f;
+    if (v->motion == MOTION_OFF)
+        return 1.0f;
+    const float half = v->motion == MOTION_CALM ? 0.5f : 1.0f;
+    *turn = flower_turn(k, t, pulse);
+    flower_strain(k, t, &strain, &whirl);
+    if (k->turn_how != TURN_COUNT)
+        *turn = half * (*turn + whirl);
+    if (v->playing) {
+        swell += k->swell * (float)pulse * half;
+    } else if (k->rest == REST_BREATHE) {
+        double four = 4.0 * v->beat_ms, at = t->now - four * floor(t->now / four);
+        swell += 0.03f * sinf(2.0f * PI_F * (float)(at / four));
+    }
+    return swell * strain;
+}
+
 void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
 {
     painter p;
@@ -478,25 +499,11 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
         p.mat->ring(g, l.cx, l.cy, 40.0f + (float)ease_out(skin) * 0.75f * (float)v->w, 24.0f,
                     SC_ALPHA(p.th->ink, (uint32_t)(220.0 * (1.0 - skin))));
 
-    /* the flower: swells and turns on its pulse, breathes when stopped */
-    float swell = 1.0f, turn = 0.0f, strain = 1.0f;
-    if (v->motion != MOTION_OFF) {
-        const float half = v->motion == MOTION_CALM ? 0.5f : 1.0f;
-        float whirl;
-        turn = flower_turn(look, &time, pulse);
-        flower_strain(look, &time, &strain, &whirl);
-        if (look->turn_how != TURN_COUNT)
-            turn = half * (turn + whirl);
-        if (v->playing) {
-            swell += look->swell * (float)pulse * half;
-        } else if (look->rest == REST_BREATHE) {
-            double four = 4.0 * v->beat_ms, t = now - four * floor(now / four);
-            swell += 0.03f * sinf(2.0f * PI_F * (float)(t / four));
-        }
-    }
+    float turn;
+    const float size = flower_sway(look, &time, v, pulse, &turn);
     const int home = !(v->flower_scale > 0.0f);
     flower_stand at;
-    at.scale = (home ? l.scale : v->flower_scale) * swell * strain;
+    at.scale = (home ? l.scale : v->flower_scale) * size;
     at.cx = home ? l.cx : v->flower_cx;
     at.cy = (home ? l.cy : v->flower_cy) + flower_drop(look) * (home ? l.scale : v->flower_scale);
     if (look->place == PLACE_WATER)
@@ -514,9 +521,12 @@ void stage_draw(const stage_model *m, gfx *g, const stage_view *v, double now)
     }
     if (v->show & STAGE_SHOW_FLOWER) {
         const flower_look *was = v->plain ? &flower_soul : flower_look_of(m->old.style - 1);
-        flower_stand from = at;
+        flower_stand from = at; /* the one that leaves goes on in its own way */
+        const double beat = v->motion == MOTION_OFF ? 0.0 : p.mat->pose(flower_pulse(was, &time));
         world_piece q[16];
+        from.scale = (home ? l.scale : v->flower_scale) * flower_sway(was, &time, v, beat, &from.turn);
         from.cy += (flower_drop(was) - flower_drop(look)) * (home ? l.scale : v->flower_scale);
+        from.cy += 6.0f * l.scale * (float)((was->place == PLACE_WATER ? beat : 0.0) - (look->place == PLACE_WATER ? pulse : 0.0));
         const int own = home && look->place != PLACE_CHIP && !(v->show & STAGE_KEEP);
         if (own && look->stem)
             draw_pieces(&p, q, flower_stem(look, &world, at.cx, at.cy, q, 16));

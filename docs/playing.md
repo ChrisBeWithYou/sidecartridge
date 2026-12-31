@@ -215,7 +215,11 @@ Further along the WHAT row:
 
 - **SESSION** puts 2, 4, 8 or 16 takes of the same chords in one file, one after another. Each loops
   by itself. Keep the one you like.
-- **DRUM HITS** gives 16 hits from the drummer's kit in equal slices.
+- **DRUM HITS** gives 16 hits from the drummer's kit, a WAV for each, in a folder of their own. The AS row
+  below it puts them into one file of equal slices instead.
+- **EFFECT HITS** gives eight effect sounds of the chip you are on in the same way, among them a riser and a
+  fall of one bar. As one file they make two: the six short ones, then the riser and the fall. Press West (`J`)
+  to hear them first.
 - **CHORD HITS** gives the different chords of the song, held, and as stabs too if there are no more
   than eight. Every slice is the same length, with room for the echo to die away.
 

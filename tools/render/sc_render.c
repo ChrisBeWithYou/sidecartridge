@@ -8,6 +8,7 @@
  *   sc_render --live "mute:bass@2.3.1,unmute:bass@4.1.1,fill@3.4.1" ...
  *   sc_render --print loop|live|stems|chop|session|drum-shots|chord-shots|lead-notes|chord-notes|effect-shots [--out-dir DIR] ...
  *   sc_render --print effect-shots --effect NAME [-o out.wav] ...
+ *   sc_render --print drum-shots|chord-shots|lead-notes|effect-shots --separate [--out-dir DIR] ...
  *   sc_render --song FILE [the options above that change a song]
  *   sc_render --save-song FILE [--replace] ...
  *   sc_render --list
@@ -158,6 +159,10 @@ static void usage(void)
             "  effect-bars  the second of those files alone\n"
             "              One-shots have every effect that is on; a sweep stands still in them\n"
             "  --effect NAME  with effect-shots: this one alone (names per engine in --list)\n"
+            "  --separate  drum-shots, chord-shots, lead-notes, effect-shots and effect-bars: a file for every\n"
+            "              sound, each as long as it sounds, in a new folder in --out-dir\n"
+            "              (soul_90_Cmin_drum/01-kick_90_Cmin.wav); the set keeps its balance\n"
+            "  --note N    with lead-notes --separate: this note alone, 12 to 108 (60 is C4)\n"
             "print options:\n"
             "  --out-dir D    folder for the named files (default: the current one). If it has a\n"
             "                 prints.txt, a line about each file is added there, as the application does\n"
@@ -729,8 +734,10 @@ typedef struct render_files {
     const print_job  *job;
     const sc_song    *song;
     const char       *stem;
-    uint64_t          each; /* frames of a file; UINT64_MAX: there is only one */
-    uint32_t          begun; /* files */
+    uint32_t          file, of; /* the one that is open, or was last; and how many the print has */
+    uint32_t          begun;
+    print_folders     folders; /* n 0: none, the files are in dir itself */
+    int               open, failed;
     const char       *path;       /* of the one being written: r->path, or made */
     char              made[1024];
     wav_file          w;
@@ -745,7 +752,9 @@ static int file_path(render_files *f, uint32_t file)
         print_job job = *f->job;
         job.file = file;
         print_job_name(base, &job, f->song, r->rate, f->stem);
-        const int n = snprintf(f->made, sizeof f->made, "%s/%s%s.wav", r->dir, base, job.kind == PRINT_LIVE ? "-live" : "");
+        const char *const folder = f->folders.n ? f->folders.name[file / PRINT_FOLDER_FILES] : "";
+        const int n = snprintf(f->made, sizeof f->made, "%s/%s%s%s%s.wav", r->dir, folder, *folder ? "/" : "", base,
+                               job.kind == PRINT_LIVE ? "-live" : "");
         f->path = f->made;
         if (n < 0 || (size_t)n >= sizeof f->made) {
             fprintf(stderr, "sc_render: this folder's path is too long: %s\n", r->dir);
@@ -757,43 +766,65 @@ static int file_path(render_files *f, uint32_t file)
 
 static int file_open(render_files *f)
 {
-    if (file_path(f, f->begun) != 0 || open_wav(&f->w, f->path, f->r->rate, f->r->bits) != 0)
-        return -1;
-    ++f->begun;
-    return 0;
+    f->open = file_path(f, f->file) == 0 && open_wav(&f->w, f->path, f->r->rate, f->r->bits) == 0;
+    f->begun += (uint32_t)f->open;
+    return f->open ? 0 : -1;
 }
 
-/* Closes the last file. Then each gets its line in the notes; or, when a print of several files was
- * not finished, all of them are removed: half a set is of no use, and the application keeps none either. */
+static int file_close(render_files *f)
+{
+    const int open = f->open;
+    f->open = 0;
+    return open ? close_wav(&f->w, f->path) : 0;
+}
+
+/* Closes the last file. Then each gets its line in the notes, or each folder; or, when a print of several
+ * files was not finished, all of them are removed: half a set is of no use, and the application keeps none
+ * either. */
 static int files_end(render_files *f)
 {
     const render_job *r = f->r;
-    const int bad = close_wav(&f->w, f->path) != 0;
-    if (r->path || f->job->kind == PRINT_LIVE || (bad && f->each == UINT64_MAX))
+    const int bad = file_close(f) != 0 || f->failed;
+    if (r->path || f->job->kind == PRINT_LIVE || (bad && f->of < 2u && !f->folders.n))
         return bad ? -1 : 0;
     for (uint32_t i = 0; i < f->begun && file_path(f, i) == 0; ++i) {
-        char line[PRINT_NOTE_MAX];
+        char line[PRINT_NOTE_MAX], folder[PRINT_FOLDER_MAX + 1];
         print_job job = *f->job;
         if (bad) {
             (void)remove(f->path);
             continue;
         }
+        if (f->folders.n && (i + 1u) % PRINT_FOLDER_FILES != 0 && i + 1u < f->begun)
+            continue; /* a folder has one line, for its last file */
         job.file = i;
-        print_job_note(line, sizeof line, &job, f->song, r->rate, f->stem, strrchr(f->path, '/') + 1);
+        if (f->folders.n)
+            snprintf(folder, sizeof folder, "%s/", f->folders.name[i / PRINT_FOLDER_FILES]);
+        print_job_note(line, sizeof line, &job, f->song, r->rate, f->stem,
+                       f->folders.n ? folder : strrchr(f->path, '/') + 1);
         if (!print_note_add(r->dir, line, false)) /* where the application keeps notes, so do we */
             fprintf(stderr, "sc_render: no line written to %s/%s\n", r->dir, PRINT_NOTES);
     }
+    if (bad && f->folders.n)
+        print_folders_remove(&f->folders, r->dir);
     if (bad)
         fprintf(stderr, "sc_render: the set is not complete, so its files were removed\n");
     return bad ? -1 : 0;
 }
 
+static bool files_begin(void *files, uint32_t file, uint32_t of)
+{
+    render_files *f = files;
+    f->failed = f->failed || file_close(f) != 0;
+    f->file = file;
+    f->of = of;
+    f->failed = f->failed || file_open(f) != 0;
+    return !f->failed;
+}
+
 static bool files_put(void *files, const float *x, uint32_t frames)
 {
     render_files *f = files;
-    if (frames && f->w.frames == f->each && (close_wav(&f->w, f->path) != 0 || file_open(f) != 0))
-        return false;
-    return wav_put(&f->w, x, frames);
+    return !frames || wav_put(&f->w, x, frames);
 }
 
 /* Posts what is due before frame `end`, stamped: the engine starts it on its own frame. */
@@ -852,13 +883,19 @@ static int run_print(const render_job *r, const sc_song *song)
     }
     job.takes = (uint32_t)r->takes;
     job.take = (uint32_t)r->take;
-    if (print_job_shots(job.kind, &shot)) {
-        (void)print_job_shots_plan(&job, song, r->rate, &shots);
-        printf("%u slices of %llu frames, %u hits", (unsigned)shots.slices,
-               (unsigned long long)shots.slice_frames, (unsigned)shots.hits);
-        if (shots.files > 1)
-            printf(", %u slices for each of %u chords", (unsigned)(shots.slices / shots.files), (unsigned)shots.files);
-        printf("\n");
+    if (job.apart) {
+        printf("sounds: %u, a file each\n", (unsigned)print_job_files(&job, song, r->rate));
+    } else if (print_job_shots(job.kind, &shot)) {
+        for (uint32_t set = 0; set < (job.kind == PRINT_EFFECTS && !job.effect ? 2u : 1u); ++set) {
+            job.file = set; /* the effects are two files, with slices of their own */
+            (void)print_job_shots_plan(&job, song, r->rate, &shots);
+            printf("%u slices of %llu frames, %u hits", (unsigned)shots.slices,
+                   (unsigned long long)shots.slice_frames, (unsigned)shots.hits);
+            if (shots.files > 1)
+                printf(", %u slices for each of %u chords", (unsigned)(shots.slices / shots.files), (unsigned)shots.files);
+            printf("\n");
+        }
+        job.file = 0;
     } else {
         printf("tempo %.5f, loop %llu frames%s", (double)plan.tempo_bpm,
                (unsigned long long)plan.loop_frames, plan.tempo_exact ? ", beat-exact" : "");
@@ -885,17 +922,21 @@ static int run_print(const render_job *r, const sc_song *song)
             break;
         }
         render_files f;
-        const uint32_t files = r->path ? 1u : print_job_files(&job, song, r->rate);
-        const uint64_t frames = print_job_frames(&job, song, r->rate);
         memset(&f, 0, sizeof f);
         f.r = r;
         f.job = &job;
         f.song = song;
         f.stem = stem;
-        f.each = files > 1u ? frames / files : UINT64_MAX;
-        if (file_open(&f) != 0) {
+        if (job.apart && !print_folders_make(&f.folders, r->dir, &job, song, r->rate)) {
+            fprintf(stderr, "sc_render: %s\n", print_job_files(&job, song, r->rate) ? "cannot make a folder there" : "nothing to print");
             status = 1;
             break;
+        }
+        if (job.kind == PRINT_LIVE || r->path) { /* one file whatever the print is */
+            if (file_open(&f) != 0) {
+                status = 1;
+                break;
+            }
         }
         if (job.kind == PRINT_LIVE) {
             sc_song take = *song;
@@ -907,8 +948,10 @@ static int run_print(const render_job *r, const sc_song *song)
             }
             render_live(e, &job, &take, &plan, r->notes, &f.w);
         } else {
-            print_job_render(&job, e, song, files_put, &f);
+            print_job_render(&job, e, song, r->rate, r->path ? NULL : files_begin, files_put, &f);
         }
+        if (!f.begun && !f.failed) /* nothing came: an empty file says so, as ever */
+            f.failed = file_open(&f) != 0;
         if (files_end(&f) != 0)
             status = 1;
     }
@@ -1017,6 +1060,16 @@ int main(int argc, char **argv)
                 fprintf(stderr, "sc_render: unknown effect '%s' (see --list)\n", argv[i]);
                 return 2;
             }
+        } else if (!strcmp(argv[i], "--separate")) {
+            job.job.apart = 1;
+        } else if (!strcmp(argv[i], "--note") && i + 1 < argc) {
+            long note;
+            if (!parse_whole(argv[++i], "note", 108, "", &note)) return 2;
+            if (note < 12) {
+                fprintf(stderr, "sc_render: note must be 12 to 108\n");
+                return 2;
+            }
+            job.job.note = (uint8_t)note;
         } else if (!strcmp(argv[i], "--out-dir") && i + 1 < argc) {
             job.dir = argv[++i];
         } else if (!strcmp(argv[i], "--bits") && i + 1 < argc) {
@@ -1221,6 +1274,17 @@ int main(int argc, char **argv)
         fprintf(stderr, "sc_render: effect-shots are two files: no -o without --effect, use --out-dir\n");
         return 2;
     }
+    uint8_t shots_kind;
+    if (job.job.apart && (!job.on || path || job.job.effect || !print_job_shots(job.job.kind, &shots_kind) ||
+                          job.job.kind == PRINT_CHORD_NOTES)) {
+        fprintf(stderr, "sc_render: --separate goes with --print drum-shots, chord-shots, lead-notes, effect-shots or "
+                        "effect-bars, without -o and --effect\n");
+        return 2;
+    }
+    if (job.job.note && (job.job.kind != PRINT_LEAD_NOTES || !job.job.apart)) {
+        fprintf(stderr, "sc_render: --note goes with --print lead-notes --separate\n");
+        return 2;
+    }
     if (live_list && (job.on || session > 0 || kit_only)) {
         fprintf(stderr, "sc_render: a print never has performance moves in it: no --live there\n");
         return 2;
@@ -1387,12 +1451,7 @@ int main(int argc, char **argv)
                 return 2;
             }
         }
-        const int status = run_print(&job, &demo);
-        if (status == 0 && job.job.kind == PRINT_EFFECTS && !job.job.effect) { /* the second file */
-            job.job.kind = PRINT_EFFECT_BARS;
-            return run_print(&job, &demo);
-        }
-        return status;
+        return run_print(&job, &demo);
     }
     if (!path)
         path = "sc_demo.wav";

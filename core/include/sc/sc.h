@@ -1009,6 +1009,20 @@ bool sc_shots_plan_make(const sc_song *song, uint8_t kind, uint32_t sample_rate,
                         sc_shots_plan *out);
 uint64_t sc_shots_render(sc_engine *e, const sc_song *song, uint8_t kind, sc_print_sink sink,
                          void *user);
+/* The same set with every sound by itself, for a file each: spare slices are left out, and each sound ends
+ * where nothing of it is left to hear, 20 ms after its last sample above -80 dBFS (measured without tape and
+ * vinyl, whose noise has no end), faded out over its last 10 ms. A riser or fall is never shorter than its
+ * bar. The gain is that of the whole set, so a kit keeps its balance: up to that fade a sound is, sample for
+ * sample, the beginning of its slice. begin comes before the first frame of each, with its number from 0 and
+ * how many there are; false cancels. note: with SC_SHOTS_LEAD_NOTES this MIDI note alone in place of the 16,
+ * as loud as a set; else 0. Returns the frames delivered. */
+typedef bool (*sc_shot_begin)(void *user, uint32_t number, uint32_t of);
+uint64_t sc_shots_render_apart(sc_engine *e, const sc_song *song, uint8_t kind, uint8_t note,
+                               sc_shot_begin begin, sc_print_sink sink, void *user);
+/* The word for one of these sounds in a file name: "kick", "snare-hard", "Am7", "Am7-stab", "Eb4" (C4 is 60),
+ * "zap". Letters, digits and '-'; a chord too long for cap is cut short, its "-stab" is not. Returns its
+ * length, 0 if there is no such sound. cap: 8 or more. */
+int sc_shots_word(const sc_song *song, uint8_t kind, uint32_t number, uint8_t note, char *out, size_t cap);
 /* The notes (MIDI) in one file of a print of single notes, in the order of its slices, and the chord
  * slot they belong to (-1 for lead notes). Returns how many, 0 for another kind or no such file. */
 int sc_shots_notes(const sc_song *song, uint8_t kind, uint32_t file, uint8_t pitch[SC_SHOTS_NOTES_MAX],

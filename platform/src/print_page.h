@@ -14,7 +14,7 @@ typedef enum {
 } print_row;
 
 typedef enum {
-    WHAT_LOOP = 0, WHAT_CHOPS, WHAT_SESSION, WHAT_DRUM_SHOTS, WHAT_CHORD_SHOTS,
+    WHAT_LOOP = 0, WHAT_CHOPS, WHAT_SESSION, WHAT_DRUM_SHOTS, WHAT_CHORD_SHOTS, WHAT_EFFECTS,
     WHAT_LEAD_NOTES, WHAT_CHORD_NOTES, WHAT_COUNT
 } print_what;
 
@@ -33,6 +33,7 @@ typedef struct print_page {
     int    what;             /* print_what */
     int    loops, slices, takes; /* places in their lists */
     int    drums, count_in, to_file;
+    unsigned apart;          /* one-shots saved as a file per sound, a bit per print_what */
 } print_page;
 
 void print_page_init(print_page *p);
@@ -44,8 +45,12 @@ void print_page_change(print_page *p, int dir, double now_ms);
 int  print_row_applies(const print_page *p, int row);
 /* Sessions and one-shots are always files. */
 int  print_page_to_file(const print_page *p);
-/* One hit or note per slice: drum hits, chord hits, lead notes, chord notes. */
+/* Single sounds: drum hits, chord hits, effect hits, lead notes, chord notes. */
 int  print_page_shots(const print_page *p);
+/* Whether every one of them gets a file of its own. */
+int  print_page_apart(const print_page *p);
+/* Nobody in the band plays the effects, so this page can play them (audition.h). */
+int  print_page_effects(const print_page *p);
 /* Single notes in the sound of the melody. The song to show and to print then needs whoever plays that,
  * also when nobody sits in the lead's chair. */
 int  print_page_notes(const print_page *p);
@@ -73,10 +78,12 @@ typedef struct print_summary {
     int      moved;          /* the two differ, if only in the fourth decimal: shown, not hidden */
     double   bars;           /* of one loop */
     int      loops;          /* loops, takes, or slices of a one-shot print, in each of its files */
-    int      files;          /* 1, or one per different chord for chord notes; `seconds` is all of them */
-    double   seconds;        /* from the downbeat to the end */
+    int      more_loops;     /* the slices of the second file where they are not as many, else 0 */
+    int      files;          /* 1, one per different chord for chord notes, two for effects, or one per sound */
+    int      folders;        /* 0, or how many they go into */
+    double   seconds;        /* from the downbeat to the end, all files together; 0: not known before */
     uint8_t  seat[SC_MAX_SEATS]; /* print_seat */
-    char     name[SC_PRINT_NAME_MAX]; /* a file's, the first one's, without extension */
+    char     name[PRINT_FOLDER_MAX]; /* a file's, the first one's, without extension; or the first folder's */
 } print_summary;
 
 /* rate: of the audio device; files are PRINT_FILE_RATE. */
@@ -148,8 +155,10 @@ typedef struct save_job {
     /* result */
     save_result result;
     int       no_note;       /* the file is there, but its line could not be written */
-    char      name[SC_PRINT_NAME_MAX + 16]; /* with counter and extension; of several files the first */
+    char      name[PRINT_FOLDER_MAX + 1]; /* with counter and extension; of several files the first; or
+                                               the first folder with "/" */
     int       files;         /* how many there are, the played line's not counted */
+    int       folders;       /* they are in so many; 0: in dir itself */
     char      line[SC_PRINT_NAME_MAX + 16]; /* the file of the played line, "" if there is none */
 } save_job;
 
@@ -163,7 +172,8 @@ int save_job_live(save_job *s, const print_job *job, const sc_song *song, uint32
 /* Renders and writes the file; takes as long as it takes, so call it from a worker. Makes the
  * folder, never replaces a file (a counter is added: name-2.wav), and leaves no half-written
  * file behind. A print of several files has the same counter on all, and either all of them are there
- * in the end or none. A file that is complete gets its line in PRINT_NOTES (print_file.h). */
+ * in the end or none. One-shots with a file each go into a new folder of their own, which leaves with them if
+ * the print fails or is stopped. A file (or folder) that is complete gets its line in PRINT_NOTES (print_file.h). */
 save_result save_job_run(save_job *s);
 
 /* Silence at once: a print that never gets past its silent beginning. The engine fades what sounds in 5

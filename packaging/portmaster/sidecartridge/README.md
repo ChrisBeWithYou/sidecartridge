@@ -147,8 +147,9 @@ On the Print page Up and Down choose a row and Left and Right change it.
 
 | Row | Choices |
 |--|--|
-| WHAT | Loop, chops, a session of takes, drum hits, chord hits, lead notes, chord notes |
+| WHAT | Loop, chops, a session of takes, drum hits, chord hits, effect hits, lead notes, chord notes |
 | LOOPS, SLICES or TAKES | How many |
+| AS | For hits and lead notes, in the same place: SEPARATE is a file for every sound, ONE FILE is equal slices (two files for effect hits) |
 | DRUMS | The drummer in or out of the print |
 | COUNT-IN | Four clicks before a live print. Arm the sampler in the silence after them |
 | TO | Live, for a sampler to record, or a file |
@@ -162,7 +163,17 @@ eight chairs are taken and none is a lead, the melody shares the chords player's
 is in the print only the print is saved. A print you stop is kept up to its last
 whole bar. If you play nothing there are no files. Players you have muted are left out. East or a tap of R1 closes the page.
 
-The last four choices of WHAT are one-shots: one hit or note per slice, always a file. The two with
+The last five choices of WHAT are one-shots, always files. Drum hits and effect hits start as SEPARATE:
+a folder in `prints` with a WAV for every sound, numbered (`soul_90_Cmin_drum/01-kick_90_Cmin.wav`), never
+more than 16 to a folder. They keep the balance they have in the band. Chord hits and lead notes start as
+ONE FILE. Left or Right on the row AS changes it.
+
+EFFECT HITS are eight sounds of the chip in the lead's chair: zap, chirp, tick, burst, two that only this
+chip has, and a riser and a fall that last one bar. As ONE FILE they are two files, because the last two are
+longer. West plays them one after another, with the effects that are on, as they will be in the files. The
+band is silent meanwhile; West again or any other button brings it back.
+
+The two with
 notes are for playing a melody of your own on the sampler's pads, in the sound you have on R1:
 
 - LEAD NOTES: one file of 16 slices going up. The first is the low tonic of the key, the other 15 are
@@ -172,7 +183,7 @@ notes are for playing a melody of your own on the sampler's pads, in the sound y
   chord and its place in the progression (`soul_112_Cmaj_8sl_02-Fadd9.wav`; sharp chords are written as
   flats). Two files fill 16 pads.
 
-On the sampler, load the file and chop it into equal regions, as many as the name says before `sl`.
+On the sampler, load a file of slices and chop it into equal regions, as many as the name says before `sl`.
 
 A tap is a press shorter than a quarter of a second with no other button in between; set
 `tap_ms` in the settings file if that does not suit your hands.

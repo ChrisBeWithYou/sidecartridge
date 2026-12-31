@@ -65,6 +65,10 @@ static void apply_picks(const band_state *b, sc_song *song)
     for (int i = 0; i < SC_MAX_SEATS; ++i)
         if (song->seats[i].enabled)
             sound_pick_apply(&b->sounds[i], &song->seats[i], b->engine, b->style);
+    /* with no lead at all a print of his notes still has his sound, from the song's file too */
+    for (int i = 0; i < SC_MAX_SEATS && sc_song_find_seat(song, SC_SEAT_LEAD) < 0; ++i)
+        if (song->seats[i].role == SC_SEAT_LEAD)
+            sound_pick_apply(&b->sounds[LIVE_PART], &song->seats[i], b->engine, b->style);
 }
 
 void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_song *song)
@@ -103,6 +107,24 @@ void band_build(const band_state *b, const chord_edit *chords, int lineup, sc_so
     apply_picks(b, song);
     fx_apply(b->fx_pick, song); /* last: it goes by what all seats have of their own */
     sc_song_compile(song);
+}
+
+/* ---- Nobody in the lead's chair ------------------------------------------------------- */
+
+void band_lead_make(const band_state *b, const sc_song *song, sc_seat *s)
+{
+    int chair = 0; /* the one the core would take */
+    while (chair < SC_MAX_SEATS && (song->seats[chair].enabled || song->seats[chair].role != SC_SEAT_LEAD))
+        ++chair;
+    const uint8_t echo = chair < SC_MAX_SEATS ? song->seats[chair].echo : 0;
+    const uint8_t room = chair < SC_MAX_SEATS ? song->seats[chair].room : 0;
+    sc_seat_default(s, SC_SEAT_LEAD);
+    s->level = LIVE_LEVEL;
+    s->print = 0;
+    s->echo = echo;
+    s->room = room;
+    s->patch.macros[SC_MACRO_TONE] = LIVE_TONE;
+    sound_pick_apply(&b->sounds[LIVE_PART], s, b->engine, b->style);
 }
 
 /* ---- Files ------------------------------------------------------------------------ */

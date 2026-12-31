@@ -22,7 +22,8 @@
 #define AMOUNT  B(CTX_EFFECTS)
 #define SWITCH  B(CTX_SWITCH)
 #define EFFECTS (AMOUNT | SWITCH)
-#define PRINT   B(CTX_PRINT)
+#define PRINTFX B(CTX_PRINT_FX)
+#define PRINT   (B(CTX_PRINT) | PRINTFX)
 #define CHORDS  B(CTX_CHORDS)
 #define DETAIL  B(CTX_DETAIL)
 #define WRITE   (CHORDS | DETAIL)
@@ -98,6 +99,7 @@ const ui_binding ui_bindings[] = {
     { AMOUNT, -1, BTN_WEST, ACT_FX_STYLE, B(BTN_WEST), 5, "style's",
       "As the style has it", 0, NULL },
     { PRINT,  -1, BTN_SOUTH, ACT_PRINT_GO, B(BTN_SOUTH), 4, "print", "Start the print", 0, NULL },
+    { PRINTFX, -1, BTN_WEST, ACT_HEAR, B(BTN_WEST), 5, "hear", "Hear the effects, or stop", ALT_HEARING, "stop" },
     { PRINT,  -1, TAP(BTN_R1), ACT_PRINT, B(BTN_R1), 6, "close", "Close this page", 0, NULL },
     /* a live print has the output: Start ends it, R1 plays over it (below), the rest does nothing */
     { PRINTING, -1, BTN_START, ACT_PRINT_STOP, B(BTN_START), 1, "stop", "Stop the print", 0, NULL },
@@ -343,7 +345,7 @@ const ui_binding *binding_shown(int ctx, int n)
 const char *binding_label(const ui_binding *b, int playing, int band)
 {
     if ((b->alt == ALT_PLAYING && playing) || (b->alt == ALT_BAND && (band & 1)) ||
-        (b->alt == ALT_FROZEN && (band & 2)))
+        (b->alt == ALT_FROZEN && (band & 2)) || (b->alt == ALT_HEARING && (band & 4)))
         return b->alt_label;
     return b->label;
 }
@@ -403,6 +405,7 @@ const char *binding_place(int ctx)
         "CHORDS", "CHORD DETAIL",
         "SAVED SONGS", "ALL CHORDS", "DELETE A SONG", "NAME OF THE SONG",
         "BAND, EFFECTS ROW",
+        "PRINT",
         "A LIVE PRINT",
         "START"
     };

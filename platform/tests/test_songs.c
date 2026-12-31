@@ -3,12 +3,15 @@
  * song; and all of it with real files: a song written, saved and opened again prints the same bytes.
  * Plain C, no SDL.
  *
- * usage: test_songs [path to sc_render]   (without it the comparison with sc_render is left out) */
+ * usage: test_songs [all | path to sc_render]
+ * With the path everything is tried and compared with sc_render, with "all" everything but that comparison.
+ * With neither, for an emulator, the prints without a lead are a sample (test_no_lead). */
 #include "band_state.h"
 #include "chord_list.h"
 #include "print_page.h"
 #include "song_job.h"
 #include "song_sheet.h"
+#include "tryout.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,13 +19,16 @@
 #ifdef _WIN32
 #include <direct.h>
 #include <process.h>
+#define mkdir(path, mode) _mkdir(path)
 #define rmdir _rmdir
 #define getpid _getpid
 #else
+#include <sys/stat.h>
 #include <unistd.h>
 #endif
 
 static int checks, failures;
+static int g_all; /* 0: under an emulator */
 
 #define CHECK(c)                                                                  \
     do {                                                                          \
@@ -35,6 +41,7 @@ static int checks, failures;
 
 #define DIR_SONGS "songs_out"
 #define DIR_OUT   "songs_print_out"
+#define DIR_OTHER "songs_print_other"
 
 /* ---- The rules, without files -------------------------------------------------------- */
 
@@ -1451,8 +1458,255 @@ static void test_files(const char *render)
     forget();
 }
 
+/* ---- Prints of the lead's notes with nobody in his chair ------------------------------- */
+
+static void notes_of(const sc_song *g, uint8_t what, const char *style, char path[PRINT_PATH_MAX])
+{
+    static save_job a;
+    print_page p;
+    print_page_init(&p);
+    p.what = what;
+    p.apart = 0;
+    save_job_set(&a, &p, g, 0, style, DIR_OUT);
+    CHECK(save_job_run(&a) == SAVE_OK);
+    snprintf(path, PRINT_PATH_MAX, "%s", a.name); /* of a set the first: they are made in one go */
+}
+
+/* Removes the prints named in the notes, those of sc_render under the same names, and the notes. */
+static void clear_prints(void)
+{
+    char line[512];
+    FILE *f = fopen(DIR_OUT "/prints.txt", "r");
+    while (f && fgets(line, sizeof line, f)) {
+        char *end = strstr(line, " |"), file[PRINT_PATH_MAX];
+        if (end) {
+            *end = 0;
+            snprintf(file, sizeof file, "%s/%.200s", DIR_OUT, line);
+            remove(file);
+            snprintf(file, sizeof file, "%s/%.200s", DIR_OTHER, line);
+            remove(file);
+        }
+    }
+    if (f)
+        fclose(f);
+    remove(DIR_OUT "/prints.txt");
+}
+
+/* Slices with sound after the bar the note has, in a file of 24-bit stereo. */
+static uint32_t slices_with_tail(const char *path, const sc_shots_plan *q)
+{
+    FILE *f = fopen(path, "rb");
+    uint32_t n = 0;
+    CHECK(f != NULL);
+    for (uint32_t k = 0; f && k < q->slices / q->files; ++k) {
+        unsigned char x[6];
+        int sound = 0;
+        fseek(f, (long)(44u + 6u * (k * q->slice_frames + q->hit_frames)), SEEK_SET);
+        for (uint64_t i = q->hit_frames; i < q->slice_frames && !sound && fread(x, 1, 6, f) == 6; ++i)
+            sound = x[0] || x[1] || x[2] || x[3] || x[4] || x[5];
+        n += (uint32_t)sound;
+    }
+    if (f)
+        fclose(f);
+    return n;
+}
+
+static int go_on(void *user, int count)
+{
+    (void)user;
+    (void)count;
+    return 1;
+}
+
+/* What West plays on the page is what is saved with a file for each, and what sc_render saves. */
+static void effects_heard(const char *render, const sc_song *g, const char *style)
+{
+    static save_job a;
+    static tryout t;
+    static wav_file w;
+    char sound[SC_PRINT_NAME_MAX], path[PRINT_PATH_MAX + 64], cmd[1400];
+    print_page p;
+    print_page_init(&p);
+    p.what = WHAT_EFFECTS;
+    p.apart = 1u << p.what;
+    save_job_set(&a, &p, g, 0, style, DIR_OUT);
+    CHECK(save_job_run(&a) == SAVE_OK && a.files == 8 && a.folders == 1);
+    CHECK(tryout_set(&t, &p, g, 0, style, PRINT_FILE_RATE) && tryout_make(&t, go_on, NULL) && t.n == 8);
+    if (render) {
+        snprintf(cmd, sizeof cmd, "\"%s\" --song %s/empty.song --print effect-shots --separate --out-dir %s", render,
+                 DIR_OUT, DIR_OTHER);
+        CHECK(system(cmd) == 0);
+    }
+    for (int i = 0; i < t.n; ++i) {
+        a.job.file = (uint32_t)i;
+        print_job_name(sound, &a.job, &a.song, PRINT_FILE_RATE, NULL);
+        snprintf(path, sizeof path, "%s/%s%s.wav", DIR_OUT, a.name, sound);
+        CHECK(wav_open(&w, DIR_OUT "/heard.wav", PRINT_FILE_RATE, PRINT_FILE_BITS, 1) == WAV_OK);
+        for (uint32_t at = 0; at < t.len[i]; at += 256u)
+            CHECK(wav_put(&w, t.pcm + 2u * (t.from[i] + at), t.len[i] - at < 256u ? t.len[i] - at : 256u));
+        CHECK(wav_close(&w) == 0 && same_file(path, DIR_OUT "/heard.wav"));
+        remove(DIR_OUT "/heard.wav");
+        if (render) {
+            char other[PRINT_PATH_MAX + 64];
+            snprintf(other, sizeof other, "%s/%s%s.wav", DIR_OTHER, a.name, sound);
+            CHECK(same_file(path, other));
+            remove(other);
+        }
+        remove(path);
+    }
+    tryout_free(&t);
+    a.name[strlen(a.name) - 1] = '\0';
+    snprintf(path, sizeof path, "%s/%s", DIR_OUT, a.name);
+    CHECK(rmdir(path) == 0);
+    snprintf(path, sizeof path, "%s/%s", DIR_OTHER, a.name);
+    CHECK(!render || rmdir(path) == 0);
+    clear_prints();
+}
+
+/* A live print with a phrase played on this seat: the print and the line alone, by name. */
+static void live_with(const sc_song *g, int seat, const char *style, char mix[PRINT_PATH_MAX], char line[PRINT_PATH_MAX])
+{
+    static const uint8_t note[4] = { 72, 74, 76, 79 };
+    static save_job j;
+    print_page p;
+    print_job want;
+    print_page_init(&p);
+    print_page_job(&p, g, 0, NULL, &want);
+    memset(&j, 0, sizeof j);
+    for (int i = 0; i < 4; ++i) {
+        sc_played *k = &j.played[2 * i];
+        k[0].at = 1000 + 30000 * i;
+        k[1].at = k[0].at + 12000;
+        k[0].type = SC_CMD_NOTE_ON;
+        k[1].type = SC_CMD_NOTE_OFF;
+        k[0].seat = k[1].seat = (uint8_t)seat;
+        k[0].pitch = k[1].pitch = note[i];
+        k[0].velocity = 50000;
+    }
+    CHECK(save_job_live(&j, &want, g, 48000u, 8, style, DIR_OUT));
+    CHECK(save_job_run(&j) == SAVE_OK && j.line[0]);
+    snprintf(mix, PRINT_PATH_MAX, "%s/%s", DIR_OUT, j.name);
+    snprintf(line, PRINT_PATH_MAX, "%s/%s", DIR_OUT, j.line);
+}
+
+/* Nobody sits in the lead's chair, or a pad does: his notes and the effects print as with a lead seated, as
+ * sc_render makes them from the song's file, and as he is heard when somebody plays the melody.
+ * The sample is quicker songs and each thing once: lead notes and a live print with an empty chair and an echo,
+ * the effects with a pad in the chair, chord notes in a style that has neither echo nor room. */
+static void test_no_lead(const char *render)
+{
+    static const struct { const char *style; int engine, echo, room, tape, take; } k[] = {
+        { "reggae", SC_ENGINE_FM, 1, 0, 0, 0 }, { "jazz", SC_ENGINE_CHIP, 0, 1, 0, 0 },
+        { "synthwave", SC_ENGINE_SID, 1, 1, 40, 0 }, { "funk", SC_ENGINE_QUAD, 0, 0, 0, 0 },
+        { "reggae", SC_ENGINE_WAVE, 1, 0, 40, 3 }
+    };
+    static const struct { uint8_t what, kind; const char *word; } kinds[] = {
+        { WHAT_LEAD_NOTES, SC_SHOTS_LEAD_NOTES, "lead-notes" }, { WHAT_CHORD_NOTES, SC_SHOTS_CHORD_NOTES, "chord-notes" },
+        { WHAT_EFFECTS, SC_SHOTS_EFFECTS, "effect-shots" }
+    };
+    static chord_edit e;
+    static sc_song seated, empty, print, dry;
+    static song_doc d;
+    char name[PRINT_PATH_MAX], path[PRINT_PATH_MAX + 32], other[PRINT_PATH_MAX + 32], cmd[1400];
+    band_state b;
+    mkdir(DIR_OUT, 0777);
+    mkdir(DIR_OTHER, 0777);
+    chord_edit_init(&e);
+    for (int turn = 0; turn < 2 * (int)(sizeof k / sizeof k[0]); ++turn) {
+        const int i = turn / 2, pad = turn % 2, wet = k[i].echo || k[i].room;
+        if (pad && i != 0 && i != 2) /* twice is enough */
+            continue;
+        if (!g_all && i != 0 && i != 3)
+            continue;
+        const int only = i ? 1 : pad ? 2 : 0; /* of the kinds, in the sample */
+        band_init(&b, k[i].engine);
+        for (int st = 0; st < sc_style_count(); ++st)
+            if (!strcmp(sc_style_id(st), k[i].style))
+                b.style = st;
+        b.tape = k[i].tape;
+        b.take = k[i].take;
+        memset(&seated, 0, sizeof seated);
+        memset(&empty, 0, sizeof empty);
+        if (!g_all)
+            seated.tempo_bpm = empty.tempo_bpm = 180.0f;
+        band_build(&b, &e, 0, &seated);
+        b.chair_role[SC_SEAT_LEAD] = pad ? SC_SEAT_SECTION : CHAIR_NOBODY;
+        band_build(&b, &e, 0, &empty);
+        CHECK(sc_song_find_seat(&empty, SC_SEAT_LEAD) < 0);
+        int at = SC_SEAT_LEAD; /* the free seat he plays on */
+        while (at < SC_MAX_SEATS - 1 && empty.seats[at].enabled)
+            ++at;
+        CHECK(!empty.seats[at].enabled && (at != SC_SEAT_LEAD) == pad);
+        print = empty;
+        band_lead_make(&b, &print, &print.seats[at]);
+        const sc_seat *l = &print.seats[at], *was = &seated.seats[SC_SEAT_LEAD];
+        CHECK(l->role == SC_SEAT_LEAD && l->enabled && !l->print && (l->echo > 0) == k[i].echo && (l->room > 0) == k[i].room);
+        CHECK(l->echo == was->echo && l->room == was->room && l->level == was->level &&
+              sc_seat_voice(l) == sc_seat_voice(was));
+        band_to_doc(&b, &e, &empty, 0, "Empty", &d);
+        CHECK(song_save(DIR_OUT "/empty.song", &d, 1) == SONG_OK);
+
+        dry = print;
+        dry.seats[at].echo = dry.seats[at].room = 0;
+        for (int n = 0; n < 3; ++n) {
+            const int fx = kinds[n].what == WHAT_EFFECTS;
+            if (!g_all && n != only)
+                continue;
+            sc_shots_plan q, bare;
+            CHECK(sc_shots_plan_make(&print, kinds[n].kind, PRINT_FILE_RATE, &q));
+            CHECK(sc_shots_plan_make(&dry, kinds[n].kind, PRINT_FILE_RATE, &bare));
+            CHECK(q.hit_frames == bare.hit_frames && bare.slice_frames == bare.hit_frames);
+            CHECK((q.slice_frames > bare.slice_frames) == wet);
+            notes_of(&print, kinds[n].what, k[i].style, name);
+            snprintf(path, sizeof path, "%s/%s", DIR_OUT, name);
+            /* the repeats are heard after the note's bar; a room alone is over before, but has its time */
+            CHECK(fx || k[i].tape || slices_with_tail(path, &q) == (k[i].echo ? q.slices / q.files : 0u));
+            if (render && !k[i].take) { /* it does not matter who prints the song; sc_render names the take as well */
+                snprintf(cmd, sizeof cmd, "\"%s\" --song %s/empty.song --print %s --out-dir %s", render, DIR_OUT,
+                         kinds[n].word, DIR_OTHER);
+                CHECK(system(cmd) == 0);
+                snprintf(other, sizeof other, "%s/%s", DIR_OTHER, name);
+                CHECK(same_file(path, other));
+            }
+            notes_of(&seated, kinds[n].what, k[i].style, name); /* nor whether he has a chair */
+            snprintf(other, sizeof other, "%s/%s", DIR_OUT, name);
+            CHECK(strcmp(path, other) != 0 && same_file(path, other));
+            clear_prints();
+        }
+        if (g_all || only == 2)
+            effects_heard(k[i].take ? NULL : render, &print, k[i].style);
+
+        if (!g_all && only != 0) {
+            remove(DIR_OUT "/empty.song");
+            continue;
+        }
+
+        /* played live: the line alone is that of a lead who is seated, and so is the whole when the band is the same */
+        char mix[3][PRINT_PATH_MAX], line[3][PRINT_PATH_MAX];
+        live_with(&print, at, k[i].style, mix[0], line[0]);
+        live_with(&seated, SC_SEAT_LEAD, k[i].style, mix[1], line[1]);
+        live_with(&dry, at, k[i].style, mix[2], line[2]);
+        CHECK(same_file(mix[0], mix[1]) == !pad);
+        CHECK(same_file(line[0], line[1]) || (pad && k[i].tape)); /* the tape does to a line what it does to the whole */
+        CHECK(same_file(line[0], line[2]) == !wet && same_file(mix[0], mix[2]) == !wet);
+        clear_prints();
+        remove(DIR_OUT "/empty.song");
+    }
+
+    /* no lead's chair at all: there is nothing to say what he sends */
+    b.chair_role[SC_SEAT_LEAD] = b.chair_role[6] = SC_SEAT_SECTION;
+    band_build(&b, &e, 0, &empty);
+    sc_seat live;
+    band_lead_make(&b, &empty, &live);
+    CHECK(live.role == SC_SEAT_LEAD && live.echo == 0 && live.room == 0);
+    rmdir(DIR_OTHER);
+    rmdir(DIR_OUT);
+}
+
 int main(int argc, char **argv)
 {
+    g_all = argc > 1;
+    const char *render = g_all && strcmp(argv[1], "all") ? argv[1] : NULL;
     test_autosave();
     test_asking();
     test_home();
@@ -1467,7 +1721,8 @@ int main(int argc, char **argv)
     test_style_song();
     test_left_over();
     test_whole_files();
-    test_files(argc > 1 ? argv[1] : NULL);
+    test_files(render);
+    test_no_lead(render);
     printf("test_songs: %d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;
 }
