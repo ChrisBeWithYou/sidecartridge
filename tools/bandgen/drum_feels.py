@@ -582,6 +582,16 @@ def fastest(f: dict) -> int:
     return max(f["bpm"][2], f.get("bpmNext", f["bpm"])[2])
 
 
+def plain_misfit(g: Groove, f: dict) -> str | None:
+    """Why a plain drummer's groove does not suit a feel, under today's swing or the next one; None if it does."""
+    swings = {f["swing"], f.get("swingNext", f["swing"])}
+    if g.pre_swung:
+        return None if swings == {67} and f["grid"] == 8 else f"{g.id} is on triplets, and {f['id']} is not"
+    if 67 in swings and any(ln.hit[i] and i % ln.div * 2 % ln.div for ln in g.lanes for i in range(ln.steps)):
+        return f"{g.id} has 16ths, and {f['id']} is on triplets"
+    return None
+
+
 def same_band(st: str, rows: list, s, arr: dict, rep: Report) -> None:
     """Without the drummer a feel is its chords and its bass: names two feels that share both."""
     recipes = {**arr, **s.recipes}
@@ -792,10 +802,10 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
         high[gid] = max(fastest(f) for f in s.feels[st])
         if s.grooves[gid].pre_swung:
             rep.error(st, f"{gid} is on triplets; the plain drummer plays under every feel")
+            continue
         for f in s.feels[st]: # its kicks need no bass under them: nothing is anchored
-            if f["swing"] == 67 and any(ln.hit[i] and i % ln.div * 2 % ln.div for ln in s.grooves[gid].lanes
-                                        for i in range(ln.steps)):
-                rep.error(st, f"{gid} has 16ths, and {f['id']} is on triplets")
+            if why := plain_misfit(s.grooves[gid], f):
+                rep.error(st, why)
     own_plain = more.feel_plain() if more else {}
     for (st, fid), gid in own_plain.items(): # one feel's own: only what that feel plays has to suit him
         f = next((f for f in s.feels[st] if f["id"] == fid), None)
@@ -804,8 +814,8 @@ def load(folder: Path, comp: dict, bass: dict, drums: dict, arr: dict, styles: l
             continue
         used.add(gid)
         high[gid] = fastest(f)
-        if s.grooves[gid].pre_swung and (f["swing"], f["grid"]) != (67, 8):
-            rep.error(f"{st}:{fid}", f"{gid} is on triplets, the feel is not")
+        if why := plain_misfit(s.grooves[gid], f):
+            rep.error(f"{st}:{fid}", why)
     for gid in s.grooves:
         if gid not in used and s.grooves[gid].new:
             rep.error(gid, "no feel plays it")

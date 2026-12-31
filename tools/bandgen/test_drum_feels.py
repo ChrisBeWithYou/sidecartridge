@@ -51,6 +51,28 @@ class PlainGrooves(unittest.TestCase):
         self.assertTrue(self.errors(fillEvery=[0, 16, 8])[0])
         self.assertTrue(self.errors(lanes=[{"lane": "hand", "div": 4, "pat": ".... a..g .... a..."}])[0])
 
+    @staticmethod
+    def misfit(pat, div=4, **feel):
+        g = df.expand("p", {"div": div, "bars": 1, "plain": True, "preSwung": div == 3,
+                            "lanes": [{"lane": "kick", "div": div, "pat": pat}]}, {}, df.Report())
+        return df.plain_misfit(g, {"id": "f", "swing": 50, "grid": 8, **feel})
+
+    def test_16ths_are_refused_under_triplets_of_either_swing(self):
+        sixteenths, eighths = "n..n .... n... ....", "n.n. .... n... ...."
+        self.assertIsNone(self.misfit(sixteenths))
+        self.assertIsNone(self.misfit(sixteenths, swingNext=58))
+        self.assertIn("16ths", self.misfit(sixteenths, swing=67))
+        self.assertIn("16ths", self.misfit(sixteenths, swingNext=67))
+        self.assertIn("16ths", self.misfit(sixteenths, swing=67, swingNext=50))
+        self.assertIsNone(self.misfit(eighths, swing=67, swingNext=67))
+
+    def test_triplets_are_refused_unless_both_swings_are(self):
+        triplets = "n.n ... n.. ..."
+        self.assertIsNone(self.misfit(triplets, 3, swing=67))
+        self.assertIn("triplets", self.misfit(triplets, 3))
+        self.assertIn("triplets", self.misfit(triplets, 3, swing=67, swingNext=58))
+        self.assertIn("triplets", self.misfit(triplets, 3, swing=67, grid=16))
+
 
 class OneFileStyles(unittest.TestCase):
     @staticmethod
