@@ -197,7 +197,7 @@ The detail view is for people with opinions about the fifth. Each chord has:
 
 Nine modes in twelve keys, up to 32 chords, up to 32 bars.
 
-If you would rather choose than write, there are 368 progressions written for the styles and 48
+If you would rather choose than write, there are 475 progressions written for the styles and 48
 general ones. Songs save as text files you can read.
 
 | Every part of a chord | Progressions to flip through |
